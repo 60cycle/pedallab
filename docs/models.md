@@ -11,7 +11,7 @@ pedals whose circuits were studied.
 ## The models
 
 Sweep = the peak at heel and toe with the pedal mapping in the model's file;
-Q and gain = at the pot's ends (line source, `reference/out/<id>/metrics.csv`).
+Q and gain = at the pot's ends (line source, `plugins/wahlab/reference/out/<id>/metrics.csv`).
 
 | id | Menu name | Based on | Source | Sweep | Q toe..heel | Peak gain | Transistors |
 |---|---|---|---|---|---|---|---|
@@ -22,7 +22,7 @@ Q and gain = at the pot's ends (line source, `reference/out/<id>/metrics.csv`).
 | `badhorsie2` | Wild Horso | Morley Bad Horsie 2 | Morley print, transcribed | 372 Hz - 1.85 kHz | 2.5 - 4.5 | +12..18 dB | 2N3904, TL074 |
 | `badhorsie2contour` | Wild Horso Contour | Morley Bad Horsie 2, Contour mode | Morley print, transcribed | the same, plus a fixed peak at 470 Hz - 3.3 kHz (CONTOUR) | 0.7 - 5.0 | +11..22 dB | 2N3904, TL074 |
 
-The guitarix circuits (`reference/collected/guitarix-gschem/*.sch`) were netlisted
+The guitarix circuits (`plugins/wahlab/reference/collected/guitarix-gschem/*.sch`) were netlisted
 from the gschem files with the stock gEDA symbols, keeping every part and designator,
 including the inductor DC resistance drawn on each. Caveats:
 
@@ -73,7 +73,7 @@ macro as the SPICE file. Caveats:
 - The inductor's losses set the heel's Q. An ideal inductor gives Q 22 at the pot's end
   stop; with its measured losses (100 ohm in series, below) Q rises from ~2.7 (toe) to
   ~8 (heel), and peak gain is +16 to +19 dB.
-- Calibration without a pedal (`reference/fit_gcb95.py`, `out/gcb95/fit.txt`, `fit_ccrma.png`)
+- Calibration without a pedal (`plugins/wahlab/reference/fit_gcb95.py`, `out/gcb95/fit.txt`, `fit_ccrma.png`)
   uses two published measurements:
   - CCRMA's response of a real GCB-95 at heel, middle and toe (J. O. Smith, "Digitizing
     the CryBaby"). The circuit matches the shape of all three curves within about 1 dB
@@ -87,15 +87,15 @@ macro as the SPICE file. Caveats:
   The model uses 100 ohm, where both agree.
 - The transistors' current gain hardly changes the response
   (`out/gcb95/hfe_sensitivity.png`), so the passive parts set the sound.
-- The MPSA18 is National Semiconductor's SPICE card (`reference/spice/transistors.lib`,
+- The MPSA18 is National Semiconductor's SPICE card (`core/spice/transistors.lib`,
   source in its comment). It replaced a card written from memory: the response moved by
   under 0.05 dB and the harmonics by under 0.3 dB (GCB-95 and V847), because the wah runs
   its transistors at 0.2..0.4 mA, where both cards have a current gain of about 700..800.
 - The input buffer of later revisions doesn't change the filter; it only changes how
   the pedal loads the guitar. Unbuffered, the pickup's inductance and the 68k input
   roll off the highs.
-- The netlist was cross-checked against three independent ones in `reference/collected/`:
-  LiveSPICE's GCB-95 (pin by pin, with `reference/livespice_net.py`), camilotejeiro's
+- The netlist was cross-checked against three independent ones in `plugins/wahlab/reference/collected/`:
+  LiveSPICE's GCB-95 (pin by pin, with `plugins/wahlab/reference/livespice_net.py`), camilotejeiro's
   clone and guitarix's `wahwah.sch` (values). The wah core matches all three part for part.
   They differ only in the input buffer (LiveSPICE: 1.8 MΩ instead of 1 MΩ base bias, one
   transistor instead of a Darlington; not in the plugin's model), the MPSA18's current
@@ -108,7 +108,7 @@ macro as the SPICE file. Caveats:
 
 Besides CCRMA's GCB-95, Helmholtz's bench measurements in the music-electronics-forum.com
 thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixels;
-`reference/measured.py` holds the numbers and checks the models against them
+`plugins/wahlab/reference/measured.py` holds the numbers and checks the models against them
 (`out/measured.txt`):
 
 - **Vox V847**, whose circuit is the GCB-95's but for two resistors: heel 488 Hz, Q 7.9,

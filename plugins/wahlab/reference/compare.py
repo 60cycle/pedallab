@@ -29,8 +29,7 @@ import numpy as np
 import run_sweep as rs
 from wahs import POTS, Wah, variants
 
-ROOT = Path(__file__).resolve().parent
-TOOL = ROOT.parent / "build" / "tools" / "wahtool"
+TOOL = rs.REPO / "build" / "tools" / "wahtool"
 FS = 96000.0
 BAND = (40.0, 12000.0)  # band the errors are reported over
 

@@ -23,7 +23,7 @@ Every binary download carries a `licenses/` folder with the full licence text of
 
 This software is based in part on the work of the Independent JPEG Group.
 
-JUCE's FLAC, Ogg Vorbis, Opus and WebP codecs are turned off (`CMakeLists.txt`) and are not in the binaries.
+JUCE's FLAC, Ogg Vorbis, Opus and WebP codecs are turned off (`plugins/wahlab/CMakeLists.txt`) and are not in the binaries.
 
 ## Used at run time, not included
 
@@ -31,8 +31,8 @@ JUCE's FLAC, Ogg Vorbis, Opus and WebP codecs are turned off (`CMakeLists.txt`) 
 
 ## Circuits
 
-The wah models are built from published schematics; `reference/collected/README.md` and the header
-of each `reference/spice/*.lib` name the source. The guitarix schematics are GPL-2.0-or-later.
+The wah models are built from published schematics; `plugins/wahlab/reference/collected/README.md` and the header
+of each `plugins/wahlab/reference/spice/*.lib` name the source. The guitarix schematics are GPL-2.0-or-later.
 
 ## Trademarks
 

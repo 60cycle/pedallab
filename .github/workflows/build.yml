@@ -50,23 +50,26 @@ jobs:
           if [ -d build/_deps/juce-src/.git ]; then opts+=(-DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/build/_deps/juce-src"); fi
           cmake -S . -B build "${opts[@]}" -DCMAKE_BUILD_TYPE=Release
 
-      # every format the platform has: VST3, on macOS also the Audio Unit; plus the end-to-end test host
+      # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit), and
+      # each plugin's end-to-end test host
       - name: Build
         run: cmake --build build --config Release --target WahLab_All plugintest --parallel
 
-      - name: Test the VST3 like a host
+      - name: Test each VST3 like a host
         shell: bash
         run: |
           exe=build/tools/plugintest
           if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/plugintest.exe; fi
-          "$exe" build/WahLab_artefacts/Release/VST3/WahLab.vst3
+          "$exe" build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3
 
+      # Every plugin into one folder: one download with all of them
       - name: Collect
         shell: bash
         run: |
           mkdir -p out
-          cp -R build/WahLab_artefacts/Release/VST3/WahLab.vst3 out/
-          if [ "$RUNNER_OS" = "macOS" ]; then cp -R build/WahLab_artefacts/Release/AU/WahLab.component out/; fi
+          a=build/wahlab/WahLab_artefacts/Release
+          cp -R $a/VST3/WahLab.vst3 out/
+          if [ "$RUNNER_OS" = "macOS" ]; then cp -R $a/AU/WahLab.component out/; fi
           # a binary must never travel without its licences and the pointer to its source
           cp README.md out/
           tools/collect-licenses.sh out/licenses build
@@ -109,7 +112,7 @@ jobs:
           fi
 
       # What Logic and GarageBand do before they offer an Audio Unit: one that fails here does not show up there.
-      # aumf (music effect: it takes MIDI for the expression pedal); PLUGIN_CODE and PLUGIN_MANUFACTURER_CODE in CMakeLists.txt
+      # aumf (music effect: it takes MIDI for the expression pedal); PLUGIN_CODE and PLUGIN_MANUFACTURER_CODE in plugins/wahlab/CMakeLists.txt
       - name: Validate the Audio Unit
         if: runner.os == 'macOS'
         timeout-minutes: 10
@@ -119,19 +122,19 @@ jobs:
           killall -9 AudioComponentRegistrar 2>/dev/null || true    # so that the new component is seen
           auval -v aumf Gcb9 Crwh
 
-      # One archive per platform. An artifact drops the executable bits; a zip made here keeps them.
+      # One archive per platform with every plugin. An artifact drops the executable bits; a zip made here keeps them.
       - name: Package
         shell: bash
         run: |
           cd out
           if [ "$RUNNER_OS" = "Windows" ]; then
-            7z a -tzip -bso0 ../WahLab-${{ matrix.name }}.zip .
+            7z a -tzip -bso0 ../PedalLab-${{ matrix.name }}.zip .
           else
-            zip -r -y -q ../WahLab-${{ matrix.name }}.zip .
+            zip -r -y -q ../PedalLab-${{ matrix.name }}.zip .
           fi
 
       - uses: actions/upload-artifact@v7
         with:
-          name: WahLab-${{ matrix.name }}
-          path: WahLab-${{ matrix.name }}.zip
+          name: PedalLab-${{ matrix.name }}
+          path: PedalLab-${{ matrix.name }}.zip
           compression-level: 0

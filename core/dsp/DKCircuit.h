@@ -31,7 +31,7 @@ namespace wah {
 
 // Ebers-Moll transistor plus the Gummel-Poon terms that matter at audio
 // frequencies and these bias currents: forward Early effect and base-emitter leakage.
-// Defaults: MPSA18. Models state their transistors explicitly (dsp/models/).
+// Defaults: MPSA18. Models state their transistors explicitly (Transistors.h).
 struct NpnParams {
     double Is = 33.58e-15;  // saturation current (A)
     double Bf = 2365.0;     // forward current gain

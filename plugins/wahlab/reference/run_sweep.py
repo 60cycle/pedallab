@@ -24,10 +24,12 @@ import numpy as np
 from wahs import POTS, WAHS, Wah, variants
 
 ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parents[2]
 SPICE = ROOT / "spice"
+CORE_SPICE = REPO / "core" / "spice"  # transistor models shared by every pedal
 OUT = ROOT / "out"
 NGSPICE = subprocess.run(
-    [str(ROOT.parent / "tools" / "get-ngspice.sh")], check=True, capture_output=True, text=True
+    [str(REPO / "tools" / "get-ngspice.sh")], check=True, capture_output=True, text=True
 ).stdout.strip()
 
 
@@ -44,7 +46,7 @@ def netlist(wah: Wah, pot: float, source: str, buffered: bool, *, transistors: s
     buf = f"Xbuf in bin vcc {wah.buffer}\n" if buffered else ""
     extra = "".join(f".param {k}={v}\n" for k, v in (params or {}).items())
     return f"""* {wah.name} reference
-.include {SPICE / transistors}
+.include {CORE_SPICE / transistors}
 .include {SPICE / wah.lib}
 {extra}Vcc vcc 0 DC {wah.vcc}
 Vsig src 0 DC 0 {sig}

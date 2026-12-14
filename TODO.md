@@ -22,30 +22,30 @@ estimated values get dialed in by ear, with a dev panel in the plugin.
          Q); for the Boomerang, R2 for the gain and how vocal the peak is.
       4. Check with a guitar at several Drive settings and both footswitches; watch that
          the Boomerang stays clear of oscillating (`wahtool stability`).
-      5. Copy the values, put them in `dsp/models/*.cpp` and the SPICE netlist, regenerate
+      5. Copy the values, put them in `plugins/wahlab/dsp/models/*.cpp` and the SPICE netlist, regenerate
          the sweep (`run_sweep.py`), peakHz, `compare.py`, and note in `docs/models.md` that the
          values were dialed in by ear (and against which reference).
 
 ## More wah models (later, after the GCB-95 is done)
 
-Circuits are collected in `reference/collected/` (see its README for the list).
+Circuits are collected in `plugins/wahlab/reference/collected/` (see its README for the list).
 
 Steps per model: "Adding a wah model" in `docs/development.md`.
 
 - [x] Guitarix circuits (V847, Colorsound, Maestro Boomerang): SPICE subcircuits, reference sweeps, C++ models, validated
       (`compare.py`), model menu in the editor.
 - [x] Checked against published measurements where any exist: GCB-95 (CCRMA), V847 and
-      Colorsound (Helmholtz, `reference/measured.py`). Open: real transistor models instead
+      Colorsound (Helmholtz, `plugins/wahlab/reference/measured.py`). Open: real transistor models instead
       of guitarix's Ebers-Moll values for the BC109C and BC368 (only the MPSA18 has a
       vendor card); neither changes the sweep much (Colorsound toe: none, heel 4 % over
       hFE 250..1200).
 - [x] Inductor losses and pedal taper for the GCB-95, fitted to published measurements
-      (`reference/fit_gcb95.py`); the other models since (next item). Level-dependent core loss
+      (`plugins/wahlab/reference/fit_gcb95.py`); the other models since (next item). Level-dependent core loss
       was tried and dropped (see "Open points" in `docs/models.md`).
 - [x] GCB-95 netlist cross-checked against LiveSPICE, camilotejeiro and guitarix
       (see "GCB-95 findings" in `docs/models.md`): no differences in the wah core. The supply is 9 V (zener
       across it, no series diode), not guitarix's 8.15 V.
-- [x] V847 and Colorsound fixed to measurements of real pedals (`reference/measured.py`).
+- [x] V847 and Colorsound fixed to measurements of real pedals (`plugins/wahlab/reference/measured.py`).
       Boomerang and Bad Horsie 2: typical core loss added (estimate); no measurement found
       of either, nor of the Bad Horsie's LDR range. Oscillation limits re-mapped
       (`wahtool stability`): the Colorsound no longer needs one, the Boomerang's is wider.
@@ -53,7 +53,7 @@ Steps per model: "Adding a wah model" in `docs/development.md`.
       jorgelandiars) as cross-checks or new models.
 - [ ] Write netlists by hand for wahs with no file yet: Vox Clyde McCoy (660 mH),
       Thomas Organ Cry Baby, Dunlop 535Q, Fulltone Clyde, using the leads in
-      `reference/collected/README.md`.
+      `plugins/wahlab/reference/collected/README.md`.
 - [ ] Morley Bad Horsie 2: SPICE reference and C++ model done and validated (from
       Morley's Rev A print, transcribed twice independently and matched). Open:
       - LDR2's resistance range is assumed (1k..1M), and its law over the pedal
@@ -80,27 +80,30 @@ circuit simulator. Order: FuzzLab, DriveLab, PhaseLab.
 
 ### 1. Monorepo first, with WahLab as its only plugin
 
-- [ ] `git mv` into `core/` (dsp, reference tools, shared plugin code) and `plugins/wahlab/`.
-      Keep it small: only move what is clearly shared, the rest stays with WahLab until
-      FuzzLab needs it.
+- [x] `git mv` into `core/` and `plugins/wahlab/`. `core/` has only what is clearly shared:
+      the solver, the pickup source, the transistor parameters and SPICE models. The rest
+      stays with WahLab until FuzzLab needs it.
+- [x] One download per platform with every plugin: CI packages `PedalLab-<platform>.zip`,
+      one version for all (`project(PedalLab VERSION ...)`).
 - [ ] Rename the repo to pedallab (GitHub redirects the old URLs). Check the name is free first.
-- [ ] One download per platform with every plugin: `PedalLab-<platform>.zip`, one version
-      for all, one release. The README and the Releases page link that one zip.
-- [ ] CI builds and tests every plugin (plugintest per plugin), then packages the one zip.
 
 ### 2. FuzzLab: silicon Fuzz Face (no simulator changes: two BC109C NPNs)
 
-- [ ] SPICE netlist (`reference/spice/`) and transient references: a sine at several input
-      levels, Fuzz and Volume positions, guitar volume at 10 and 5 (pickup via `Source`).
+- [ ] SPICE netlist (`plugins/fuzzlab/reference/spice/`) and transient references: a sine
+      at several input levels, Fuzz and Volume positions, guitar volume at 10 and 5 (pickup via `Source`).
 - [ ] Time-domain comparison tool (waveform and harmonics against the SPICE transients):
-      `compare.py` only compares frequency sweeps. Every fuzz and drive model reuses it.
+      WahLab's `compare.py` already does this for the wahs (sine in, rms error, H1..H5);
+      move it to `core/` and make it pedal-agnostic. Every fuzz and drive model reuses it.
 - [ ] A model interface for non-wah pedals (knob list, level trim) next to `WahModel`.
 - [ ] C++ model on `DKCircuit`, validated, level-matched.
 - [ ] CLI tool: a DI recording through the model to a WAV, at a few settings. Checkpoint:
       does it clean up with the guitar volume like the real pedal?
 - [ ] Oversampling for clipping: check how ≥ 88.2 kHz sounds, expect 4× or more.
 - [ ] `plugins/fuzzlab/` (second `juce_add_plugin`): greybox art, Fuzz, Volume, SOURCE.
-      Goes into the same zip.
+      In CI: build it, its plugintest, and collect it into the same zip.
+- [ ] The core's namespace is still `wah::`: rename it (`pedal::`) once FuzzLab uses it.
+      Shared plugin code (JUCE settings in `plugins/wahlab/CMakeLists.txt`, pickup source
+      parameter) moves to `core/` then too.
 
 ### 3. Then
 

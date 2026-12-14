@@ -1,8 +1,8 @@
 """Procedural wah pedal for the plugin UI, built after ref_target.png (top) and ref_side.jpg (heights).
 
-  blender -b -P assets/pedal/build_pedal.py -- art preview  # the editor's art, quick greybox (see ART)
-  blender -b -P assets/pedal/build_pedal.py -- art release  # the editor's art, Cycles: hours; resumes
-  blender -P assets/pedal/build_pedal.py -- scene [pedal]   # open the editor's scene in the Blender window
+  blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art preview  # the editor's art, quick greybox (see ART)
+  blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art release  # the editor's art, Cycles: hours; resumes
+  blender -P plugins/wahlab/assets/pedal/build_pedal.py -- scene [pedal]   # open the editor's scene in the Blender window
 
 Units are metres. Y runs heel (0) -> toe (+L), Z is up, X is the pedal's right side.
 """

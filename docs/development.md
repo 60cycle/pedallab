@@ -8,47 +8,56 @@ the models themselves is in [models.md](models.md); building from source is in t
 ## Layout
 
 ```
-dsp/                    circuit simulation, no framework dependencies (library wahdsp)
-  DKCircuit.*           generic solver: netlist in, samples out
-  Dense.h               the solver's dense matrix type
-  WahModel.h            what a wah model is: id, pot, taper, peak table, netlist function
-  Wah.*                 runs any model: guitar/line source -> model -> amp input
-  Source.*              guitar pickup models and DI compensation (same for every model)
-  Measure.*             a model's impulse response, resonant peak and stability (plugin and wahtool)
-  models/               one file per wah model, the list of all models (Models.cpp),
-                        and the shared transistor parameters (Transistors.h)
-plugin/                 JUCE plugin
-  PluginProcessor.*     the processor: configuration, the oversampled circuit, the mix
-  Parameters.*          the parameter layout and IDs (hosts and saved projects depend on them)
-  PedalInput.*          expression pedal input: MIDI CC, auto range, learn
-  PedalSetup.*          the pedal's learn, reset and status text, and saving them
-  AutoWah.h             the auto-wah: envelope follower and LFO
-  DryDelay.h            the dry signal, delayed to match the circuit's latency
-  DevTuning.*           the dev panel's tweaks, background measurement and tuned model
-  PluginEditor.*        the editor: rendered art, controls, display
-  Art.*                 loading the art and its frames
-  Controls.*            the controls; the art underneath is their look
-  Overlays.*            the display and the gear, drawn over the art
-  Theme.h               the colours, shared by the editor and its panels
-  SettingsPanel.*       the gear's callout: expression pedal, quality, CPU
-  DevPanel.*            the dev window, for dialing a model in by ear
-  art/                  the editor's rendered art, release and preview (see Editor art)
+core/                   shared by every plugin, no framework dependencies (library pedalcore)
+  dsp/DKCircuit.*       generic solver: netlist in, samples out
+  dsp/Dense.h           the solver's dense matrix type
+  dsp/Source.*          guitar pickup models and DI compensation (same for every pedal)
+  dsp/Transistors.h     transistor parameters, the engine's side of spice/transistors_em.lib
+  spice/transistors*.lib  transistor models: full (Gummel-Poon) and the engine's own
+plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
+  CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools
+  dsp/                  the wah engine, no framework dependencies
+    WahModel.h          what a wah model is: id, pot, taper, peak table, netlist function
+    Wah.*               runs any model: guitar/line source -> model -> amp input
+    Measure.*           a model's impulse response, resonant peak and stability (plugin and wahtool)
+    models/             one file per wah model, and the list of all models (Models.cpp)
+  plugin/               JUCE plugin
+    PluginProcessor.*   the processor: configuration, the oversampled circuit, the mix
+    Parameters.*        the parameter layout and IDs (hosts and saved projects depend on them)
+    PedalInput.*        expression pedal input: MIDI CC, auto range, learn
+    PedalSetup.*        the pedal's learn, reset and status text, and saving them
+    AutoWah.h           the auto-wah: envelope follower and LFO
+    DryDelay.h          the dry signal, delayed to match the circuit's latency
+    DevTuning.*         the dev panel's tweaks, background measurement and tuned model
+    PluginEditor.*      the editor: rendered art, controls, display
+    Art.*               loading the art and its frames
+    Controls.*          the controls; the art underneath is their look
+    Overlays.*          the display and the gear, drawn over the art
+    Theme.h             the colours, shared by the editor and its panels
+    SettingsPanel.*     the gear's callout: expression pedal, quality, CPU
+    DevPanel.*          the dev window, for dialing a model in by ear
+    art/                the editor's rendered art, release and preview (see Editor art)
+  assets/pedal/         the Blender pedal the art is rendered from
+  tools/
+    wahtool.cpp         offline engine checks (responses, transients, CPU), used by compare.py
+    plugintest.cpp      loads the built VST3 like a DAW and checks it end to end
+    editorshot.cpp      renders the editor to PNGs, one per model (layout checks)
+  reference/
+    wahs.py             the models that have a SPICE reference (Python side of dsp/models/)
+    spice/<id>.lib      each model's circuit as a SPICE subcircuit
+    run_sweep.py        SPICE sweep across the pot -> out/<id>/
+    compare.py          engine vs SPICE -> out/<id>/validation.txt
+    fit_gcb95.py        GCB-95 inductor losses and pedal taper from published measurements
+    out/<id>/           reference curves, metrics, plots, validation report (tracked)
+    collected/          third-party wah schematics, unmodified (see its README)
 tools/
-  wahtool.cpp           offline engine checks (responses, transients, CPU), used by compare.py
-  plugintest.cpp        loads the built VST3 like a DAW and checks it end to end
-  editorshot.cpp        renders the editor to PNGs, one per model (layout checks)
   get-ngspice.sh        fetches ngspice into .tools/ (no root needed)
   collect-licenses.sh   the licence texts that go with every binary
-reference/
-  wahs.py               the models that have a SPICE reference (Python side of dsp/models/)
-  spice/<id>.lib        each model's circuit as a SPICE subcircuit
-  spice/transistors*.lib  transistor models: full (Gummel-Poon) and the engine's own
-  run_sweep.py          SPICE sweep across the pot -> out/<id>/
-  compare.py            engine vs SPICE -> out/<id>/validation.txt
-  fit_gcb95.py          GCB-95 inductor losses and pedal taper from published measurements
-  out/<id>/             reference curves, metrics, plots, validation report (tracked)
-  collected/            third-party wah schematics, unmodified (see its README)
 ```
+
+Commands run from the repository root. CMake builds each plugin into `build/<plugin>/` and
+every tool into `build/tools/`. A path below without `core/`, `tools/` or `build/` in front
+is in `plugins/wahlab/`.
 
 One rule ties the two sides together: the **pot position t** (0..1) is the
 resistance between the wiper and the pot's end B, as a fraction of the track. The
@@ -69,8 +78,8 @@ in two qualities that each have folders of their own:
 | Plugin art   | `plugin/art/preview/`, not committed      | `plugin/art/release/`, committed: ships |
 
 ```sh
-blender -b -P assets/pedal/build_pedal.py -- art preview
-blender -b -P assets/pedal/build_pedal.py -- art release
+blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art preview
+blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
@@ -119,8 +128,8 @@ middle and toe for each setting, whether it rings out, and a note held while bot
 ## Reference and validation
 
 ```sh
-uv run reference/run_sweep.py [id ...]   # SPICE curves, all models by default
-uv run reference/compare.py [id ...]     # needs build/tools/wahtool
+uv run plugins/wahlab/reference/run_sweep.py [id ...]   # SPICE curves, all models by default
+uv run plugins/wahlab/reference/compare.py [id ...]     # needs build/tools/wahtool
 ```
 
 Status (`reference/out/<id>/validation.txt`, 96 kHz): every model but one is within
@@ -132,16 +141,17 @@ in the time domain at up to 2 V input, harmonics within about 0.5 dB.
 
 1. **SPICE.** Write `reference/spice/<id>.lib` with `.subckt <id> in out vcc params: Pot=0.5`
    (copy `gcb95.lib`: original designators in comments, the source in the header).
-   Put new transistor types in both `transistors.lib` and `transistors_em.lib`.
+   Put new transistor types in both `core/spice/transistors.lib` and `transistors_em.lib`,
+   and in `core/dsp/Transistors.h`.
    Add the model to `WAHS` in `reference/wahs.py`.
-2. **Sweep.** `uv run reference/run_sweep.py <id>`. Check the curves against the
+2. **Sweep.** `uv run plugins/wahlab/reference/run_sweep.py <id>`. Check the curves against the
    published sweep range for that pedal. The run prints the model's `peakHz` table.
 3. **C++.** Copy `dsp/models/GCB95.cpp` to `dsp/models/<Name>.cpp`: same netlist,
    `addPot` with end B where the SPICE `Pot` fraction goes, the taper and travel, and
    the `peakHz` table. Values that are estimates can go in `parts` (read by `build`
    from its `parts` argument): the dev panel then offers them for dialing in. Declare it in `Models.h`, add it to the list in `Models.cpp`
    and to `wahdsp` in `CMakeLists.txt`.
-4. **Validate.** Build, then `uv run reference/compare.py <id>`. Commit `reference/out/<id>/`.
+4. **Validate.** Build, then `uv run plugins/wahlab/reference/compare.py <id>`. Commit `reference/out/<id>/`.
    Run `build/tools/wahtool loudness` and set the model's `levelTrimDb` to the trim it prints.
 5. **Plugin.** Nothing to do: the model menu lists `models::all()`, and the plugin
    saves the choice by id. `build/tools/plugintest` checks every model through the

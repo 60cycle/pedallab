@@ -1,11 +1,11 @@
 // Transistor parameters shared by the models: the same values as
-// reference/spice/transistors.lib, as far as the engine's model (Ebers-Moll with Early
+// core/spice/transistors.lib, as far as the engine's model (Ebers-Moll with Early
 // effect and B-E leakage, DKCircuit.h NpnParams) can hold them.
 #pragma once
 
 #include <limits>
 
-#include "../DKCircuit.h"
+#include "DKCircuit.h"
 
 namespace wah::models::npn {
 

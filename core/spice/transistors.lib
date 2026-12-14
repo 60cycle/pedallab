@@ -6,7 +6,7 @@
 * copies (Analog Devices forum, diyAudio) agree. With its B-E leakage (Ise, Ne) the
 * current gain is ~360 at 36 uA, ~870 at 0.9 mA, ~1360 at 14 mA (Vce 5 V); the wah
 * runs its transistors at 0.2..0.4 mA. Bf is a parameter (BF18) for run_sweep.py's
-* sensitivity plot (hfe_param in wahs.py).
+* sensitivity plot (hfe_param in plugins/wahlab/reference/wahs.py).
 .param BF18=2365
 .model MPSA18 NPN(Is=33.58f Xti=3 Eg=1.11 Vaf=100 Bf={BF18} Ne=1.579
 + Ise=166.7f Ikf=.1172 Xtb=1.5 Br=5.774 Nc=2 Isc=0 Ikr=0 Rc=1
@@ -21,17 +21,17 @@ Qa c b m NPNGEN
 Qb c m e NPNGEN
 .ends MPSA13
 
-* Transistors of the guitarix wahs (reference/collected/guitarix-gschem). guitarix gives
+* Transistors of the guitarix wahs (plugins/wahlab/reference/collected/guitarix-gschem). guitarix gives
 * only Is, Bf and Br (Ebers-Moll), so these cards are the same in transistors.lib and
 * transistors_em.lib. PROVISIONAL: not checked against vendor files (MPSA18 is).
-* BF is a parameter for the hFE sensitivity plot (hfe_param in wahs.py).
+* BF is a parameter for the hFE sensitivity plot (hfe_param in plugins/wahlab/reference/wahs.py).
 .param BF109C=677 BF368=187.6
 .model BC109C NPN(Is=7.049f Bf={BF109C} Br=2.359)
 .model BC368  NPN(Is=14.06f Bf={BF368} Br=4.541)
 
 * Parts of the Morley Bad Horsie 2 (badhorsie2.lib). PROVISIONAL like the others:
 * widely circulated vendor-style cards, not checked against datasheets here.
-* 2N3904: the core's two transistors. BF is a parameter (hfe_param in wahs.py).
+* 2N3904: the core's two transistors. BF is a parameter (hfe_param in plugins/wahlab/reference/wahs.py).
 .param BF3904=416.4
 .model 2N3904 NPN(Is=6.734f Xti=3 Eg=1.11 Vaf=74.03 Bf={BF3904} Ne=1.259 Ise=6.734f
 + Ikf=66.78m Xtb=1.5 Br=.7371 Nc=2 Isc=0 Ikr=0 Rc=1 Cjc=3.638p Mjc=.3085 Vjc=.75

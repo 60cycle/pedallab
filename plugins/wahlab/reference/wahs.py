@@ -44,7 +44,7 @@ WAHS = {
 POTS = np.geomspace(1e-3, 1.0, 16)
 
 # Typical passive single-coil pickup plus about 3 m of cable, as seen from the jack
-# (dsp/Source.cpp, Source::SingleCoil).
+# (core/dsp/Source.cpp, Source::SingleCoil).
 GUITAR = "Rpu src p1 6k\nLpu p1 in 2.5\nCpu in 0 400p"
 LINE = "Rs src in 1"
 

@@ -148,7 +148,7 @@ that point.
 ## For developers
 
 WahLab is a JUCE plugin (C++20) around a small circuit simulator with no framework
-dependencies (`dsp/`). Each wah model is a netlist, solved sample by sample with the nodal
+dependencies (`core/`). Each wah model is a netlist, solved sample by sample with the nodal
 DK method and non-linear transistor models.
 
 | | |
@@ -162,11 +162,11 @@ DK method and non-linear transistor models.
 ```sh
 cmake -S . -B build              # fetches JUCE on the first run
 cmake --build build -j
-build/tools/plugintest "build/WahLab_artefacts/Release/VST3/WahLab.vst3"   # loads it like a DAW and checks it
-cp -r "build/WahLab_artefacts/Release/VST3/WahLab.vst3" ~/.vst3/
+build/tools/plugintest "build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3"   # loads it like a DAW and checks it
+cp -r "build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3" ~/.vst3/
 ```
 
-On macOS the Audio Unit is in `build/WahLab_artefacts/Release/AU/WahLab.component`, and
+On macOS the Audio Unit is in `build/wahlab/WahLab_artefacts/Release/AU/WahLab.component`, and
 `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` builds one binary for Apple Silicon and Intel.
 `-DWAHLAB_ART=preview` builds with the quick greybox art (see
 [Editor art](docs/development.md#editor-art)); `-DWAHLAB_LTO=ON` turns on link-time
@@ -184,7 +184,7 @@ Every model goes through the same four steps; [docs/models.md](docs/models.md) h
    part against three independent netlists; the Vox, Colorsound and Maestro from the guitarix
    project's schematics; the Morley transcribed from Morley's own engineering print, twice and
    independently, until the two netlists matched.
-2. **Simulate it in SPICE.** Each circuit is a SPICE subcircuit (`reference/spice/<id>.lib`),
+2. **Simulate it in SPICE.** Each circuit is a SPICE subcircuit (`plugins/wahlab/reference/spice/<id>.lib`),
    swept across the whole pot travel with ngspice. Those curves are the reference.
 3. **Match the real pedals.** A schematic is not a pedal: what matters most is often not on
    the diagram. The biggest is the coil's loss, which sets how sharp the heel is; without it
@@ -193,7 +193,7 @@ Every model goes through the same four steps; [docs/models.md](docs/models.md) h
    V847. The Vox and Colorsound are fixed to bench measurements of real units, and each
    pedal's taper and travel are fitted to the measured heel and toe.
 4. **Solve it in C++ and compare.** The same netlist runs in the plugin's solver and is
-   compared with SPICE (`reference/compare.py`), in frequency and in time, at up to 2 V input.
+   compared with SPICE (`plugins/wahlab/reference/compare.py`), in frequency and in time, at up to 2 V input.
 
 | Menu name | `id` | Source | Sweep | Q (toe..heel) | Error vs SPICE |
 |---|---|---|---|---|---|
@@ -204,7 +204,7 @@ Every model goes through the same four steps; [docs/models.md](docs/models.md) h
 | Wild Horso | `badhorsie2` | Morley print, transcribed | 372 Hz – 1.85 kHz | 2.5 – 4.5 | ≤ 0.4 dB |
 | Wild Horso Contour | `badhorsie2contour` | Morley print, transcribed | the same, plus a second peak at 470 Hz – 3.3 kHz | 0.7 – 5.0 | 0.64 dB |
 
-Errors are for a line source at 96 kHz (`reference/out/<id>/validation.txt`). In time, every
+Errors are for a line source at 96 kHz (`plugins/wahlab/reference/out/<id>/validation.txt`). In time, every
 model is within 1.5 % RMS of SPICE at up to 2 V input, harmonics within about 0.5 dB. Still
 estimates: the coil losses of the Boomerang and the Bad Horsie 2 (no measurement of either
 pedal was found), and the Bad Horsie 2's light-dependent resistor, whose range the print
