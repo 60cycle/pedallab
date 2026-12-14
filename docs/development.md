@@ -18,6 +18,7 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/OpAmp.h           the op-amp macro models (an amplifier and a follower, output clamped at the rails)
   dsp/Parts.h           a part value the Guts panel may change (PartSpec)
   spice/transistors*.lib  transistor and diode models: full (Gummel-Poon) and the engine's own
+  spice/opamps.lib      the op-amp macros, the SPICE side of dsp/OpAmp.h
   plugin/               JUCE code every plugin shares (library pedalplugin):
     LabProcessor.*      the processor's base: buses, state, the model's id, the meters
     StereoCircuit.h     the circuit oversampled, an engine per channel (one for a mono source)
@@ -31,7 +32,7 @@ core/                   shared by every plugin, no framework dependencies (libra
     QualitySettings.*   the settings' Quality, CPU load (CpuMeter.h) and Guts button, and the
                         gear's callout with them alone (SettingsCallout)
   tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h)
-                        share, and the offline tools' WAV files (Wav.h)
+                        share, and the offline tools' WAV files (Wav.h) and loudness (Loudness.h)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies
@@ -287,7 +288,8 @@ plugins/phaselab/
                         LFO), knobs, the Mode switch, part values, bias probes
   dsp/Phaser.*          runs any model: guitar or line -> audio circuit -> amp input, its
                         control nodes held at the LFO circuit's outputs
-  dsp/models/           a file per circuit (Phase90.cpp), and the list of all models (Models.cpp)
+  dsp/models/           a file per circuit (Phase90.cpp, Phase45.cpp), and the list of all models
+                        (Models.cpp)
   plugin/               JUCE plugin: processor (with the sweep meter the display shows),
                         parameters, the editor (its knobs, the Mode names, the display)
   tools/phasetool.cpp   offline engine checks and renders, used by compare.py
@@ -327,6 +329,8 @@ build/tools/phasetool models                                  # ids, knobs, Mode
 build/tools/phasetool lfo 96000 0.5 20 lfo.csv                # the LFO alone: rate and swing
 build/tools/phasetool response 96000 0 2.6 resp.csv           # Script, gates held at 2.6 V: the notches
 build/tools/phasetool render di.wav out.wav single 0.5,1 0    # a DI recording, Speed and Depth, Script
+build/tools/phasetool --model phase45 --part 0=80e3 lfo 96000 0.5 20 lfo.csv   # a part changed (Guts row 0)
+build/tools/phasetool loudness                                # every model's level, and its trim
 uv run --with numpy --with matplotlib plugins/phaselab/reference/compare.py [id ...]
 ```
 
@@ -335,6 +339,7 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz):
 | Model | Response | Time domain | LFO |
 |---|---|---|---|
 | Phase 90 | notches within 1 % to 5 kHz, gain within 0.6 dB to 2.65 V on the gates | 0.6 % RMS, harmonics within 0.2 dB | rate 0.00 %, swing within 0.1 mV |
+| Phase 45 | notch within 2 % (the frequency grids' step), gain within 0.5 dB | 0.2 % RMS, harmonics within 0.1 dB | rate 0.01 %, swing within 0.1 mV |
 
 The response holds the gates at five voltages across the sweep and compares the engine's
 impulse response with SPICE's AC analysis. Above 5 kHz the engine's notches sit lower, by the
@@ -344,12 +349,24 @@ notch is at about 5 kHz, so the warping shows only on the checks above its swing
 miss the Phase 90's operating point near pinch-off: compare.py rejects a run that fell back to
 its pseudo-transient start, which can stop at another point.
 
-CPU: the Phase 90 takes about 20 % of one core at 96 kHz per channel (a mono source on a stereo
-track runs one engine), two Newton iterations a sample over 15 nonlinear ports: four JFETs,
-the mixer transistor and the five op-amps' output clamps.
+CPU at 96 kHz, per channel (a mono source on a stereo track runs one engine): the Phase 90
+about 20 % of one core, two Newton iterations a sample over 15 nonlinear ports (four JFETs,
+the mixer transistor and the five op-amps' output clamps); the Phase 45 about 7 %.
+
+The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
+the split between the two circuits would lose: its LFO circuit carries a copy of them, their
+capacitors to the bias line, where they sit at the LFO's rates (their other side is the
+stages' half drain voltage: the bias line plus a little of the signal). The audio circuit has
+the real ones. The SPICE LFO subcircuit has the same copy, so the two compare like for like.
+
+The models' levels are matched with `phasetool loudness` (`PhaseModel::levelTrimDb`): the
+Phase 45 is trimmed to the Phase 90's two modes' mean.
 
 Adding a phaser model follows "Adding a wah model": `reference/spice/<id>.lib` with an audio
 subcircuit (`.subckt <id> in out vcc <controls> params: Mode=0`) and an LFO subcircuit
 (`<id>_lfo <controls> vcc kick params: Speed=...`), the model in `PHASERS`
-(`reference/phasers.py`), then `dsp/models/<Name>.cpp` (both build functions, its `parts` and
-bias `probes`), `Models.h`, `Models.cpp` and `phasedsp` in `CMakeLists.txt`.
+(`reference/phasers.py`, with its Mode positions) and its cases in `compare.py` (`RESPONSE`,
+`TRANSIENT`), then `dsp/models/<Name>.cpp` (both build functions, its `parts` and bias
+`probes`), `Models.h`, `Models.cpp` and `phasedsp` in `CMakeLists.txt`. Set `levelTrimDb` from
+`phasetool loudness`. The MODEL knob's art has five detents: while PhaseLab has fewer models,
+each takes the next one.

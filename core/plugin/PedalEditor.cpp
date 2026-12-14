@@ -41,7 +41,10 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
 
     const int last = juce::jmax(1, modelNames.size() - 1);
     auto& knob = addPatch("knob_model", [this, last](int frames) {
-        return frameFor((float)modelIndex() / (float)last, frames);  // a position per model
+        // a position per model: the art's detents in order while there are fewer models (a lab
+        // still adding them), else spread over them
+        if (frames > modelNames.size()) return juce::jlimit(0, frames - 1, modelIndex());
+        return frameFor((float)modelIndex() / (float)last, frames);
     });
     knob.cover(modelKnob, knob.layer.rect.reduced(knob.layer.rect.getWidth() / 5));
     modelKnob.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);

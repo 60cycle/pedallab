@@ -1,6 +1,9 @@
 // Offline checks of the phaser DSP against the SPICE reference, and renders to listen to.
 //
-//   phasetool [--model <id>] <command> ...      (default model: the first in phasetool models)
+//   phasetool [--model <id>] [--part <i>=<value> ...] <command> ...
+//
+// --model: default the first in phasetool models. --part: part value i (PhaseModel::parts, the
+// Guts panel's rows in order) instead of the model's, for every command.
 //
 //   models
 //       Lists the model ids, their knobs and their Mode switch's positions.
@@ -20,6 +23,11 @@
 //       A DI recording through the model. Knobs as rotations 0..1 (a model's missing knob is
 //       ignored). [volts]: input volts at digital full scale (default 1, a hot single coil).
 //       [oversampling]: factor (default 2). Writes 32-bit float, the circuit's volts as samples.
+//   loudness [peak volts]
+//       For every model and Mode position: loudness of a plucked-guitar riff (single coil,
+//       DI-compensated, 0.25 V peak by default) with SPEED at its starting rotation, K-weighted
+//       (ITU-R BS.1770), against the dry signal; then the trim that would match the model to
+//       the first, its levelTrimDb and the difference left with it.
 //   bench <fs>
 //       CPU cost of 10 s of audio (single coil, 0.5 V input, the LFO running).
 #include <algorithm>
@@ -28,10 +36,12 @@
 #include <cstdio>
 #include <cstring>
 #include <numbers>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include "Loudness.h"
 #include "Phaser.h"
 #include "Wav.h"
 #include "models/Models.h"
@@ -42,6 +52,15 @@ namespace {
 constexpr double kPi = std::numbers::pi;
 
 const PhaseModel* gModel = nullptr;
+std::vector<std::pair<int, double>> gParts;  // --part
+
+// The model's part values with --part's changes, or the model's own.
+std::optional<PartValues> parts() {
+    if (gParts.empty()) return std::nullopt;
+    PartValues v = gModel->defaultParts();
+    for (const auto& [i, value] : gParts) v[(size_t)i] = value;
+    return v;
+}
 
 Source parseSource(const std::string& s) {
     if (s == "line") return Source::Line;
@@ -70,7 +89,7 @@ int listModels() {
 
 int op() {
     Phaser p;
-    p.prepare(*gModel, 96000, {.source = Source::Line});
+    p.prepare(*gModel, 96000, {.source = Source::Line, .parts = parts()});
     const auto& v = p.circuit().dcNodeVoltages();
     for (size_t k = 1; k < v.size(); ++k) std::printf("audio node %zu: %.4f V\n", k, v[k]);
     const auto& l = p.lfoCircuit().dcNodeVoltages();
@@ -84,7 +103,7 @@ int op() {
 // two (the start), and the range over the same cycles.
 int lfo(double fs, double speed, double secs, const char* path) {
     Phaser p;
-    p.prepare(*gModel, fs, {.source = Source::Line});
+    p.prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
     p.setControls({speed, 0.5});
     const int n = (int)(secs * fs);
     std::vector<double> c((size_t)n);
@@ -118,7 +137,7 @@ int tran(const std::string& source, double fs, int mode, double control, double 
     Phaser p;
     p.setMode(mode);
     p.holdControls(std::array<double, kMaxControls>{control});
-    p.prepare(*gModel, fs, {.source = parseSource(source), .diCompensation = comp});
+    p.prepare(*gModel, fs, {.source = parseSource(source), .diCompensation = comp, .parts = parts()});
     FILE* fh = std::fopen(path, "w");
     std::fprintf(fh, "t,vin,vout\n");
     const int n = (int)(secs * fs);
@@ -140,7 +159,7 @@ int response(double fs, int mode, double control, const char* path) {
     Phaser p;
     p.setMode(mode);
     p.holdControls(std::array<double, kMaxControls>{control});
-    p.prepare(*gModel, fs, {.source = Source::Line});
+    p.prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
     for (int k = 0; k < (int)(0.5 * fs); ++k) p.process(0.0);
     const double rest = p.process(0.0), amp = 1e-3;
     const int n = (int)fs;
@@ -178,7 +197,7 @@ int render(const char* in, const char* out, const std::string& source, const std
     factor = std::max(1, factor);
     Phaser p;
     p.setMode(mode);
-    p.prepare(*gModel, fs * factor, {.source = parseSource(source)});
+    p.prepare(*gModel, fs * factor, {.source = parseSource(source), .parts = parts()});
     p.setControls(rot);
     const std::vector<double> result = wav::oversampled(x, factor, volts, [&p](double v) { return p.process(v); });
     double peak = 0;
@@ -189,7 +208,7 @@ int render(const char* in, const char* out, const std::string& source, const std
 
 int bench(double fs) {
     Phaser p;
-    p.prepare(*gModel, fs, {.source = Source::SingleCoil});
+    p.prepare(*gModel, fs, {.source = Source::SingleCoil, .parts = parts()});
     p.setControls({0.8, 0.5});
     const int n = (int)(10 * fs);
     double sink = 0;
@@ -205,6 +224,36 @@ int bench(double fs) {
                 fs, secs, 100.0 * secs / 10.0, (double)iters / n, sink * 0);
     return 0;
 }
+int loudness(double peakVolts) {
+    const double fs = 96000;
+    std::vector<double> riff = lufs::guitarRiff(fs);
+    for (double& v : riff) v *= peakVolts;
+    const double dryDb = lufs::kLoudnessDb(riff, fs);
+    std::printf("plucked riff, single coil (DI-compensated), %.2f V peak, SPEED at its start, K-weighted, dB "
+                "relative to the dry signal\n", peakVolts);
+    std::printf("%-12s %8s %8s   %s\n", "model", "mode", "dB", "trim to the first  (now, after now)");
+    double first = 0.0;
+    for (const PhaseModel* m : models::all()) {
+        double mean = 0.0;
+        const int modes = m->hasModes() ? 2 : 1;
+        for (int mode = 0; mode < modes; ++mode) {
+            Phaser p;
+            p.setMode(mode);
+            p.prepare(*m, fs, {.source = Source::SingleCoil});
+            for (int n = 0; n < (int)(0.2 * fs); ++n) p.process(0.0);
+            std::vector<double> y(riff.size());
+            for (size_t n = 0; n < riff.size(); ++n) y[n] = p.process(riff[n]);
+            const double db = lufs::kLoudnessDb(y, fs) - dryDb;
+            mean += db / modes;
+            std::printf("%-12s %8s %8.2f\n", m->id, m->hasModes() ? m->modes[(size_t)mode] : "-", db);
+        }
+        if (m == models::all()[0]) first = mean + m->levelTrimDb;
+        std::printf("%-12s %8s %8.2f   %+5.1f  (%+5.1f, %+5.1f)\n", m->id, "mean", mean, first - mean, m->levelTrimDb,
+                    mean + m->levelTrimDb - first);
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -212,6 +261,17 @@ int main(int argc, char** argv) {
     if (argc >= 3 && std::strcmp(argv[1], "--model") == 0) {
         gModel = models::find(argv[2]);
         if (gModel == nullptr) { std::fprintf(stderr, "unknown model %s (see: phasetool models)\n", argv[2]); return 2; }
+        argc -= 2;
+        argv += 2;
+    }
+    while (argc >= 3 && std::strcmp(argv[1], "--part") == 0) {
+        const char* eq = std::strchr(argv[2], '=');
+        const int i = std::atoi(argv[2]);
+        if (eq == nullptr || i < 0 || i >= gModel->numParts()) {
+            std::fprintf(stderr, "--part %s: <i>=<value>, i below %d\n", argv[2], gModel->numParts());
+            return 2;
+        }
+        gParts.emplace_back(i, std::atof(eq + 1));
         argc -= 2;
         argv += 2;
     }
@@ -228,6 +288,7 @@ int main(int argc, char** argv) {
     if (cmd == "render" && argc >= 7)
         return render(argv[2], argv[3], argv[4], argv[5], std::atoi(argv[6]), argc >= 8 ? std::atof(argv[7]) : 1.0,
                       argc >= 9 ? std::atoi(argv[8]) : 2);
+    if (cmd == "loudness") return loudness(argc >= 3 ? std::atof(argv[2]) : 0.25);
     if (cmd == "bench" && argc >= 3) return bench(std::atof(argv[2]));
     std::fprintf(stderr, "bad arguments\n");
     return 2;

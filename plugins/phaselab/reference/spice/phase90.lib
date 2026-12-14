@@ -12,7 +12,7 @@
 * What is modelled: the audio path and the LFO. Left out: the supply filter (D1) and the
 * bypass switching. The bias line (5.1 V zener D2 behind R16 10k, bypassed by C6 10u) is an
 * ideal 5.0 V source, what GGG measured on their replica: the zener at its low current. The
-* op-amps (LM741) are the macro models below; Q5 (2N4125) is a 2N3906, as GGG's kit ships.
+* op-amps (LM741) are core/spice/opamps.lib's macros; Q5 (2N4125) is a 2N3906, as GGG's kit ships.
 * The JFETs are a matched set of 2N5952s: the card in transistors.lib, its pinch-off spread
 * by 20 mV from Q1 to Q4 (the C++ model's default parts).
 *
@@ -23,32 +23,32 @@ Evb  vb   0    vcc 0  {5.0/9.0}   $ D2, R16, C6: the bias line
 R1   in   n1   10k
 C1   n1   a    10n
 R2   a    vb   470k
-XIC1 a    x1   vcc op741buf
+XIC1 a    x1   vcc opampbuf
 * IC2..IC5 all-pass stages
 R7   x1   m1   10k
 R11  m1   x2   10k
 C2   x1   p1   47n
 R3   p1   vb   22k
 J1   p1   gate vb  P90Q1
-XIC2 p1   m1   x2  vcc op741
+XIC2 p1   m1   x2  vcc opamp
 R8   x2   m2   10k
 R12  m2   x3   10k
 C3   x2   p2   47n
 R4   p2   vb   22k
 J2   p2   gate vb  P90Q2
-XIC3 p2   m2   x3  vcc op741
+XIC3 p2   m2   x3  vcc opamp
 R9   x3   m3   10k
 R13  m3   x4   10k
 C4   x3   p3   47n
 R5   p3   vb   22k
 J3   p3   gate vb  P90Q3
-XIC4 p3   m3   x4  vcc op741
+XIC4 p3   m3   x4  vcc opamp
 R10  x4   m4   10k
 R14  m4   x5   10k
 C5   x4   p4   47n
 R6   p4   vb   22k
 J4   p4   gate vb  P90Q4
-XIC5 p4   m4   x5  vcc op741
+XIC5 p4   m4   x5  vcc opamp
 R15  x5   m2   {1e12 - Mode*(1e12 - 22k)}  $ Block feedback, into IC3's inverting input
 * Q5 summing stage
 R24  x5   b5   150k              $ wet
@@ -79,7 +79,7 @@ R25  o    p    470k
 R19  m    nk   150k
 Ek   n    nk   kick 0  1
 C8   n    o    10n
-XIC6 p    n    o   vcc op741
+XIC6 p    n    o   vcc opamp
 R20  o    w20  4.7k
 R21a w20  m    {500k*(1-Speed)+1}
 R21b w20  lug  {500k*Speed+1}
@@ -90,30 +90,3 @@ R17  trim gate 1Meg
 R18  m    gate 3.9Meg
 C10  gate vb   47n
 .ends phase90_lfo
-
-* LM741 on 9 V, as the engine's addOpAmp and addFollower (core/dsp/OpAmp.h): open-loop gain
-* 10k into a diode clamp through 10k (the follower: gain 1 through 1k), then a buffer and
-* 50 ohm out. The clamp at 2 V from each rail; its diodes add their drop.
-.subckt op741 inp inn out vcc
-E1   a   0   inp inn 10k
-R1   a   b   10k
-Dhi  b   hi  DCLAMP
-Vhi  vcc hi  2
-Dlo  lo  b   DCLAMP
-Vlo  lo  0   2
-E2   o   0   b   0   1
-Rout o   out 50
-.model DCLAMP D(Is=1e-14)
-.ends op741
-
-.subckt op741buf inp out vcc
-E1   a   0   inp 0   1
-R1   a   b   1k
-Dhi  b   hi  DCLAMP
-Vhi  vcc hi  2
-Dlo  lo  b   DCLAMP
-Vlo  lo  0   2
-E2   o   0   b   0   1
-Rout o   out 50
-.model DCLAMP D(Is=1e-14)
-.ends op741buf

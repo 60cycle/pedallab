@@ -9,6 +9,7 @@
 namespace phase::models {
 
 extern const PhaseModel phase90;
+extern const PhaseModel phase45;
 
 // In menu order. The plugin saves a model by its id, so the order may change freely.
 std::span<const PhaseModel* const> all();

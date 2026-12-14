@@ -2,7 +2,7 @@
 
 Each model is two subcircuits in spice/<lib>:
 
-    .subckt <id> in out vcc <controls> params: Mode=<0|1>
+    .subckt <id> in out vcc <controls> params: Mode=<0|1>   (Mode does nothing without a switch)
     .subckt <id>_lfo <controls> vcc kick params: Speed=<t> ...
 
 the audio path, its control nodes (the Phase 90's JFET gates) as pins, and the LFO that drives
@@ -22,11 +22,13 @@ class Phaser:
     lib: str  # file in spice/
     controls: tuple[str, ...]  # the audio subcircuit's control pins, in the C++ model's order
     speed_taper: float  # the SPEED pot's taper base (core/dsp/Pot.h)
+    modes: int = 2  # the Mode switch's positions (1: no switch)
     vcc: float = 9.0
 
 
 PHASERS = {p.id: p for p in [
     Phaser("phase90", "MXR Phase 90", "phase90.lib", ("gate",), speed_taper=1 / 81),
+    Phaser("phase45", "MXR Phase 45", "phase45.lib", ("gate",), speed_taper=1 / 81, modes=1),
 ]}
 
 

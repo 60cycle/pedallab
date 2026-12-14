@@ -20,6 +20,7 @@ endif()
 
 add_executable(wahtool tools/wahtool.cpp)
 target_link_libraries(wahtool PRIVATE wahdsp)
+target_include_directories(wahtool PRIVATE ${PROJECT_SOURCE_DIR}/core/tools)
 set_target_properties(wahtool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
 if(PEDALLAB_BUILD_PLUGINS)

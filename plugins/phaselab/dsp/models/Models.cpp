@@ -5,7 +5,7 @@
 namespace phase::models {
 
 std::span<const PhaseModel* const> all() {
-    static const std::array list{&phase90};
+    static const std::array list{&phase90, &phase45};
     return list;
 }
 

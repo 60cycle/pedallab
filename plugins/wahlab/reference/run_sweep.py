@@ -47,6 +47,7 @@ def netlist(wah: Wah, pot: float, source: str, buffered: bool, *, transistors: s
     extra = "".join(f".param {k}={v}\n" for k, v in (params or {}).items())
     return f"""* {wah.name} reference
 .include {CORE_SPICE / transistors}
+.include {CORE_SPICE / 'opamps.lib'}
 .include {SPICE / wah.lib}
 {extra}Vcc vcc 0 DC {wah.vcc}
 Vsig src 0 DC 0 {sig}

@@ -1,8 +1,7 @@
-// Op-amps in a DKCircuit netlist: the macro models the SPICE references use (tl07x and
-// tl07xbuf in plugins/wahlab/reference/spice/badhorsie2.lib, op741 and op741buf in
-// plugins/phaselab/reference/spice/phase90.lib). Two controlled sources around a clamp: no
-// slew rate or bandwidth, which the circuits here never reach, and the output swing as two
-// diodes to fixed voltages (ClampParams), so it clips softly.
+// Op-amps in a DKCircuit netlist: the macro models the SPICE references use (opamp and
+// opampbuf in core/spice/opamps.lib). Two controlled sources around a clamp: no slew rate or
+// bandwidth, which the circuits here never reach, and the output swing as two diodes to
+// fixed voltages (ClampParams), so it clips softly.
 #pragma once
 
 #include "DKCircuit.h"

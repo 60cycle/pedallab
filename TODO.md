@@ -77,7 +77,8 @@ Uni-Vibe's Speed and Intensity) and the lag of a lamp or LED and its LDRs.
            as the longer one.
          - CPU: 20 % of one core at 96 kHz. The five op-amps' clamps are a third of the
            Newton ports (as on the Bad Horsie 2).
-      2. Phase 45: the Phase 90's two-stage sibling. Check its own schematic.
+      2. [x] Phase 45: the Phase 90's two-stage sibling, its JFETs linearized. Validated against
+         SPICE (docs/models.md). Open: a real unit's sweep range, as for the Phase 90.
       3. Uni-Vibe: the lamp and LDR model. Mode = Chorus / Vibrato, Depth = Intensity, its
          Volume is Output Level. Reference: Darabundit et al., DAFx-19 (stage caps 15n, 220n,
          470p, 4.7n; LDRs 6-13k lit, 2.6-4.2M dark; Speed 0-7.6 Hz). About 20 transistors:

@@ -40,7 +40,7 @@ C13  v2   0    1u         $ C13 (electrolytic, + to V/2)
 C5   in   n5   10n        $ C5
 R10  n5   inb  1k         $ R10
 R11  inb  v2   1Meg       $ R11 bias
-XU2C inb  buf  vcc tl07xbuf $ U2C follower
+XU2C inb  buf  vcc opampbuf $ U2C follower
 * wah core
 R12  buf  n12  68k        $ R12 input resistor
 C7   n12  b3   10n        $ C7  input coupling
@@ -77,7 +77,7 @@ C20  n36  inn  4.7n       $ C20
 R37  vcc  inp  1Meg       $ R37
 R38  inp  0    1.2Meg     $ R38
 C21  inp  0    1u         $ C21
-XU2B inp  inn  cout vcc tl07x  $ U2B
+XU2B inp  inn  cout vcc opamp  $ U2B
 C22  inn  n22  5p         $ C22 (drawn in series with R39)
 R39  n22  cout 1.2Meg     $ R39
 R40  inn  cout 470k       $ R40
@@ -96,7 +96,7 @@ RSWC sw   clev {Mode<0.5 ? 1G : 0.01}  $ SW1A W2-W1
 C14  sw   n14  10n        $ C14
 R27  n14  ina  1k         $ R27
 R28  ina  v2   1Meg       $ R28 bias
-XU2A ina  bufa vcc tl07xbuf $ U2A follower
+XU2A ina  bufa vcc opampbuf $ U2A follower
 C15  bufa wet  30n        $ C15
 R29  wet  v2   470k       $ R29
 * JFET switch, wah engaged: F2 off (open), F1 on. 219 ohm = 1/gds + Rd + Rs of the
@@ -108,7 +108,7 @@ R30  mix  v2   470k       $ R30
 C16  mix  nac  47n        $ C16
 R31  nac  v2   470k       $ R31
 R33  nac  ind  1k         $ R33
-XU2D ind  bufd vcc tl07xbuf $ U2D follower
+XU2D ind  bufd vcc opampbuf $ U2D follower
 C17  bufd n17  100n       $ C17
 R34  n17  out  10k        $ R34
 .ends badhorsie2
@@ -120,37 +120,5 @@ R34  n17  out  10k        $ R34
 X1 in out vcc badhorsie2 params: Pot={Pot} Mode=1 P1={Contour} P2=0
 .ends badhorsie2contour
 
-* TL074 sections, as static macros with the output clamped about 1.4 V inside the
-* 9 V rails (V- = ground). The same macros are in dsp/models/BadHorsie2.cpp. Static,
-* because the TL074's 3 MHz bandwidth is far above audio at these gains, and a pole
-* there would make both solvers stiff. Each clamp is two diodes (Is 1e-14) from the
-* clamped node to vcc-2 V and to +2 V.
-*
-* Unity-gain follower (U2A, U2C, U2D): input copied to the clamp through 1k.
-.subckt tl07xbuf inp out vcc
-E1   a   0   inp 0   1
-R1   a   b   1k
-Dhi  b   hi  DCLAMP
-Vhi  vcc hi  2
-Dlo  lo  b   DCLAMP
-Vlo  lo  0   2
-E2   o   0   b   0   1
-Rout o   out 50
-.model DCLAMP D(Is=1e-14)
-.ends tl07xbuf
-
-* General section (U2B): open-loop gain 10k into the clamp through 10k. Not more: with
-* 200k, ngspice's matrix gets too badly conditioned for compare.py's tolerances and its
-* transient stalls at t = 0. A real TL074 has about 3000 at 1 kHz anyway, and in U2B
-* (closed-loop gain about 3) 10k is within 0.03 % of an ideal op-amp.
-.subckt tl07x inp inn out vcc
-E1   a   0   inp inn 10k
-R1   a   b   10k
-Dhi  b   hi  DCLAMP
-Vhi  vcc hi  2
-Dlo  lo  b   DCLAMP
-Vlo  lo  0   2
-E2   o   0   b   0   1
-Rout o   out 50
-.model DCLAMP D(Is=1e-14)
-.ends tl07x
+* The TL074's sections are core/spice/opamps.lib's opamp and opampbuf (the clamp about
+* 1.4 V inside the 9 V rails, V- = ground), as dsp/models/BadHorsie2.cpp's.

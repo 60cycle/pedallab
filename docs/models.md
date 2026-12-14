@@ -208,3 +208,39 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   0.2 dB; its notches within 1 % to 5 kHz; the LFO's rate and swing match exactly.
 - Not yet checked against a real pedal: the sweep's range and the LFO's shape are the
   circuit's with mid-range JFETs; recordings of a real unit are the next reference.
+
+## PhaseLab: Phase 45
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `phase45` | Phase 45 | MXR Phase 45 (1976) | General Guitar Gadgets' trace | two 2N5952 JFETs, a matched pair (GGG's kit: 2N5485s) |
+
+- Circuit: General Guitar Gadgets' trace (schematic "MXR Phase 45", version 2012January13,
+  https://generalguitargadgets.com/effects-projects/phase-shifters/mxr-phase-45/); only its
+  values and designators are used here. An input stage with a gain of 1.5 (IC1a), two all-pass
+  stages (IC1b, IC2a), and the dry and shifted signals mixed through two 10k resistors (R9,
+  R10) and out through C4. Two stages turn the phase by 360 degrees: one notch, where the
+  Phase 90's four make two. The op-amps are TL072s.
+- The JFETs are linearized: each gate gets half the drain-source voltage, from a divider on the
+  drain (R12 and R14, R13 and R15, 10k each) through C5, C6 (10n), on top of the LFO's bias
+  through R17, R18 (470k). Half the drain voltage on the gate cancels the square law's bend, so
+  the channel stays a resistor however far the signal swings: at 0.3 V the Phase 45's third
+  harmonic is 63 dB under the fundamental, the Phase 90's 14 dB. The divider also sits across
+  each JFET: with the JFET pinched off, the stage still has 20k, which sets the bottom of the
+  sweep (170 Hz with C2, C3 47n).
+- The bias line: a 4.7 V zener (1N5230) behind 10k, which GGG measured at 4.0 V on their
+  replica (the zener at about half a milliamp, far below its 20 mA test current). The model
+  takes 4.0 V; it is a Guts row, 3.5 to 4.7 V, as real zeners differ.
+- The trimmer (R26, 250k): set, like the Phase 90's, so that the bottom of the swing (1.50 V
+  on the gates at Speed 5) is at the model JFETs' pinch-off (4.0 - 2.5 V): 59k from the wiper
+  to ground. The notch then sweeps from 170 Hz to 2.75 kHz. GGG lists "about 2.2 V" on the
+  gates for their kit's 2N5485s, whose pinch-off differs; their instructions say to set the
+  trimmer by ear.
+- LFO: the Phase 90's oscillator, centred on half the supply (R21, R23, R22) rather than the
+  bias line, with C10 10u and R24 7k5: from 0.14 Hz with Speed at 0 to 7.9 Hz at 10 (0.43,
+  1.24 and 3.3 Hz at 2.5, 5 and 7.5). The gates swing 0.44 V slow and 0.16 V at 7.9 Hz,
+  rising over 50 to 56 % of each cycle.
+- Level: 2.8 dB quieter than the Phase 90 (`phasetool loudness`); the plugin trims it up.
+- Validation (`plugins/phaselab/reference/out/phase45/validation.txt`): the engine is within
+  0.2 % RMS of SPICE in the time domain, harmonics within 0.1 dB, the notch within 2 % (the
+  step of the frequency grids it is read from) and the gain within 0.5 dB, the LFO's rate and swing exact.

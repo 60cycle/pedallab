@@ -5,7 +5,8 @@
 add_library(phasedsp STATIC
   dsp/Phaser.cpp
   dsp/models/Models.cpp
-  dsp/models/Phase90.cpp)
+  dsp/models/Phase90.cpp
+  dsp/models/Phase45.cpp)
 target_include_directories(phasedsp PUBLIC dsp)
 target_link_libraries(phasedsp PUBLIC pedalcore)
 set_target_properties(phasedsp PROPERTIES POSITION_INDEPENDENT_CODE ON)

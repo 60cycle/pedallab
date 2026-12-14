@@ -67,7 +67,8 @@ def run_spice(body: str, data: Path, what: str) -> np.ndarray:
 
 
 def header(p: Phaser) -> str:
-    return f"* {p.name}\n.include {CORE_SPICE / 'transistors_em.lib'}\n.include {SPICE / p.lib}\nVcc vcc 0 DC {p.vcc}\n"
+    return (f"* {p.name}\n.include {CORE_SPICE / 'transistors_em.lib'}\n.include {CORE_SPICE / 'opamps.lib'}\n"
+            f".include {SPICE / p.lib}\nVcc vcc 0 DC {p.vcc}\n")
 
 
 def controls(p: Phaser, volts: float) -> str:
@@ -107,8 +108,9 @@ def notches(f: np.ndarray, db: np.ndarray) -> list[float]:
 
 
 # The controls for the response checks: the bottom of the sweep (pinch-off), its middle, its
-# top, and past it (the model's default trim sweeps the gates over about 2.5 .. 2.8 V).
-RESPONSE = {"phase90": [2.45, 2.55, 2.65, 2.8, 3.0]}
+# top, and past it (the models' default trims sweep the gates over about 2.5 .. 2.8 V on the
+# Phase 90, 1.5 .. 1.9 V on the Phase 45).
+RESPONSE = {"phase90": [2.45, 2.55, 2.65, 2.8, 3.0], "phase45": [1.45, 1.55, 1.65, 1.8, 2.0]}
 
 
 def check_responses(p: Phaser) -> tuple[list[str], float]:
@@ -116,9 +118,9 @@ def check_responses(p: Phaser) -> tuple[list[str], float]:
              "  (a notch above 5 kHz sits lower in the engine, by the trapezoidal rule's frequency warping at",
              "  96 kHz: 1 % at 5 kHz, 3 % at 8 kHz, a quarter of that at 192 kHz; the error is where the gain",
              "  is steepest, on its slopes)"]
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    fig, axes = plt.subplots(1, p.modes, figsize=(7 * p.modes, 5), squeeze=False)
     worst = 0.0
-    for ax, mode in zip(axes, (0, 1)):
+    for ax, mode in zip(axes.flat, range(p.modes)):
         for i, volts in enumerate(RESPONSE[p.id]):
             fs_, ds = spice_response(p, mode, volts)
             fd, dd = dsp_response(p, mode, volts)
@@ -131,7 +133,7 @@ def check_responses(p: Phaser) -> tuple[list[str], float]:
             lines.append(f"    mode {mode}, control {volts:.2f} V: max error {err:.3f} dB; notches Hz DSP/SPICE  {pairs}")
             ax.semilogx(fs_, ds, color="0.6", lw=3, label="SPICE" if i == 0 else None)
             ax.semilogx(fd, dd, color=f"C{i}", lw=1, label=f"DSP, {volts} V")
-        ax.set_title(f"{p.name}, mode {mode}: response at held controls")
+        ax.set_title(f"{p.name}{f', mode {mode}' if p.modes > 1 else ''}: response at held controls")
         ax.set_xlabel("Hz")
         ax.set_ylabel("dB")
         ax.set_ylim(-45, 15)
@@ -197,6 +199,16 @@ TRANSIENT = {
         ("block, 1 kHz", 1, 2.6, False, 1000, 0.3),
         ("block, hot", 1, 2.7, False, 1000, 1.5),
         ("single coil", 0, 2.6, True, 220, 0.3),
+    ],
+    "phase45": [
+        ("quiet", 0, 1.6, False, 220, 0.01),
+        ("mid", 0, 1.6, False, 220, 0.3),
+        ("mid, 1 kHz", 0, 1.6, False, 1000, 0.3),
+        ("hot", 0, 1.6, False, 220, 1.5),
+        ("pinched", 0, 1.45, False, 220, 0.3),
+        ("top", 0, 1.9, False, 220, 0.3),
+        ("top, hot 1 kHz", 0, 1.9, False, 1000, 1.5),
+        ("single coil", 0, 1.6, True, 220, 0.3),
     ],
 }
 
