@@ -3,6 +3,15 @@
     3840,
     2576
   ],
+  "quality": "release",
+  "inputs": {
+    "build_pedal.py": "b41b2347b4b55bd06ea0e9bea20ecf8b061eb0394b52ec6b20a1a9efd7e4144d",
+    "../../../../core/assets/pedal/pedal.py": "41ae02b5eca2b1ae0a30934eb2bd59d17700813d27a2acbf855c7951e86f7783",
+    "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
+    "../../../../core/assets/pedal/tex_floor.jpg": "bbe09cd109f8ffdcbfada824c65eb240d3f3437d2e1ec97cb6e326668dd00413",
+    "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92",
+    "rocker.py": "54ca1e6587d6be70d57e52d49df247adc80321f98cafbc6d160cbb29388d1d4a"
+  },
   "layers": {
     "pedal": {
       "rect": [
@@ -23,35 +32,6 @@
         341
       ],
       "frames": 64,
-      "fixedCapRadius": 0.125,
-      "angle": [
-        -135,
-        135
-      ]
-    },
-    "knob_output": {
-      "rect": [
-        2058,
-        392,
-        341,
-        340
-      ],
-      "frames": 64,
-      "fixedCapRadius": 0.125,
-      "angle": [
-        -135,
-        135
-      ]
-    },
-    "knob_boost": {
-      "rect": [
-        2058,
-        738,
-        341,
-        341
-      ],
-      "frames": 64,
-      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -65,7 +45,6 @@
         341
       ],
       "frames": 64,
-      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -79,7 +58,32 @@
         341
       ],
       "frames": 64,
-      "fixedCapRadius": 0.125,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_output": {
+      "rect": [
+        2058,
+        392,
+        341,
+        340
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_boost": {
+      "rect": [
+        2058,
+        738,
+        341,
+        341
+      ],
+      "frames": 64,
       "angle": [
         -135,
         135
@@ -93,7 +97,6 @@
         341
       ],
       "frames": 64,
-      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -107,7 +110,6 @@
         341
       ],
       "frames": 64,
-      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -121,7 +123,6 @@
         341
       ],
       "frames": 64,
-      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -135,7 +136,6 @@
         341
       ],
       "frames": 64,
-      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -149,7 +149,6 @@
         341
       ],
       "frames": 64,
-      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -163,7 +162,6 @@
         340
       ],
       "frames": 6,
-      "fixedCapRadius": 0.125,
       "angle": [
         -120,
         120
@@ -177,7 +175,6 @@
         340
       ],
       "frames": 5,
-      "fixedCapRadius": 0.125,
       "angle": [
         -120,
         120
@@ -232,14 +229,5 @@
       ],
       "radius": 17.7
     }
-  },
-  "quality": "release",
-  "inputs": {
-    "build_pedal.py": "b41b2347b4b55bd06ea0e9bea20ecf8b061eb0394b52ec6b20a1a9efd7e4144d",
-    "../../../../core/assets/pedal/pedal.py": "b24fd557971be5690b09ad1b84e37301b8e72024512dd8771b0b1eeff8bbcf6d",
-    "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
-    "../../../../core/assets/pedal/tex_floor.jpg": "bbe09cd109f8ffdcbfada824c65eb240d3f3437d2e1ec97cb6e326668dd00413",
-    "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92",
-    "rocker.py": "54ca1e6587d6be70d57e52d49df247adc80321f98cafbc6d160cbb29388d1d4a"
   }
 }
