@@ -26,11 +26,10 @@ estimated values get dialed in by ear, with the Guts panel in the plugin.
          the sweep (`run_sweep.py`), peakHz, `compare.py`, and note in `docs/models.md` that the
          values were dialed in by ear (and against which reference).
 
-## More wah models (later, after the GCB-95 is done)
+## Wah models
 
-Circuits are collected in `plugins/wahlab/reference/collected/` (see its README for the list).
-
-Steps per model: "Adding a wah model" in `docs/development.md`.
+No new wah models for now: the open work is on the ones WahLab has. Circuits are collected in
+`plugins/wahlab/reference/collected/` (see its README for the list).
 
 - [x] Guitarix circuits (V847, Colorsound, Maestro Boomerang): SPICE subcircuits, reference sweeps, C++ models, validated
       (`compare.py`), model menu in the editor.
@@ -49,11 +48,6 @@ Steps per model: "Adding a wah model" in `docs/development.md`.
       Boomerang and Bad Horsie 2: typical core loss added (estimate); no measurement found
       of either, nor of the Bad Horsie's LDR range. Oscillation limits re-mapped
       (`wahtool stability`): the Colorsound no longer needs one, the Boomerang's is wider.
-- [ ] Remaining collected files (Vox V847 KiCad, z2amiller WahWahWah voicings,
-      jorgelandiars) as cross-checks or new models.
-- [ ] Write netlists by hand for wahs with no file yet: Vox Clyde McCoy (660 mH),
-      Thomas Organ Cry Baby, Dunlop 535Q, Fulltone Clyde, using the leads in
-      `plugins/wahlab/reference/collected/README.md`.
 - [ ] Morley Bad Horsie 2: SPICE reference and C++ model done and validated (from
       Morley's Rev A print, transcribed twice independently and matched). Open:
       - LDR2's resistance range is assumed (1k..1M), and its law over the pedal
@@ -78,11 +72,10 @@ Order: FuzzLab, then PhaseLab, then CompLab. Overdrives are out (a DriveLab was 
 Klon, RAT and the like have high-impedance inputs and little that moves, and captures of
 real units already do them very well.
 
-- FuzzLab: Fuzz Face Si, Fuzz Face Ge, Rangemaster, Tone Bender MkII, Big Muff, Octavia
+- FuzzLab: Fuzz Face Si, Fuzz Face Ge, Rangemaster, Tone Bender MkII, Big Muff, Octavia (no
+  new fuzz models for now)
 - PhaseLab: Phase 90, Small Stone, Uni-Vibe, optical tremolo, Boss TR-2, Tremulus Lune,
   brownface harmonic tremolo (LFO-driven, and the LFO tick and pulse shape are the circuit's)
-- WahLab gets the Mu-Tron III (envelope filter), built with PhaseLab: both need the LDR's lag;
-  then the EHX Doctor Q and Q-Tron on the same envelope follower
 - CompLab: Dyna Comp, Ross, Orange Squeezer, Boss Slow Gear. The sound follows the playing
   and the pickup, and attack and release are the circuit's state: a capture only learns one
   fixed setting. Almost free after PhaseLab: the CA3080 OTA as in the Small Stone, the JFET
@@ -172,15 +165,12 @@ SPICE proves the solver, not the model; the wahs only got right once fitted to m
 - [ ] The overall output level: every model is trimmed to the Si Face's loudness, which sits at
       about -24 dBFS with the knobs at their start. Pick the reference level.
 
-### 4. Mu-Tron III and PhaseLab
+### 4. PhaseLab
 
 - [ ] LDR lag (fast to light, slow to dark; for the Uni-Vibe also the lamp's thermal lag): one
-      model for the Mu-Tron III, the Uni-Vibe and the optical tremolo.
-- [ ] Mu-Tron III in WahLab: an envelope follower drives the LED, its LDRs tune a
-      state-variable filter.
+      model for the Uni-Vibe and the optical tremolo.
 - [ ] JFETs (Phase 90) and OTAs (Small Stone), then PhaseLab.
 - [ ] Tremolos: TR-2, Tremulus Lune, brownface harmonic tremolo.
-- [ ] Doctor Q and Q-Tron in WahLab, on the Mu-Tron's envelope follower.
 
 ### 5. CompLab
 
