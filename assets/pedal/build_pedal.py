@@ -1363,12 +1363,13 @@ def render(path):
 # Two qualities, each in folders of its own so neither overwrites the other: the renders in
 # out/<quality>/, and what the plugin embeds (JPEGs and manifest.json) in plugin/art/<quality>/.
 # CMake's WAHLAB_ART picks which one a build embeds; release is the default and what ships.
+# A run does nothing when plugin/art/<quality> was already rendered from the current ART_INPUTS.
 ART = {
     # Workbench greybox (flat greys, no textures or lights), half size, 16 frames for the rocker
     # and each continuous knob: about a minute. For working on the pedal; not committed.
     "preview": {"width": 1920, "sweep_frames": 16},
     # Cycles at full size, PEDAL_FRAMES and KNOB_FRAMES: hours. Committed. A run picks up where
-    # the last one stopped, and does nothing if plugin/art/release is already from these ART_INPUTS.
+    # the last one stopped.
     "release": {"width": 3840, "sweep_frames": None, "samples": 128},
 }
 ART_INPUTS = ("build_pedal.py", "tex_base.jpg", "tex_floor.jpg", "tex_scratch.jpg")  # what the art is made from
@@ -1626,14 +1627,13 @@ def art(quality):
     release = quality == "release"
     dst = os.path.join(ART_DIR, quality)
     inputs = art_inputs()
-    if release:
-        try:
-            current = json.load(open(os.path.join(dst, "manifest.json"))).get("inputs")
-        except (OSError, ValueError):
-            current = None
-        if current == inputs:
-            print(f"ART {quality}: up to date ({dst})")
-            return
+    try:
+        current = json.load(open(os.path.join(dst, "manifest.json"))).get("inputs")
+    except (OSError, ValueError):
+        current = None
+    if current == inputs:
+        print(f"ART {quality}: up to date ({dst})")
+        return
     renders = Renders(quality, inputs, resume=release)
 
     clear_scene()

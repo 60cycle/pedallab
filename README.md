@@ -103,9 +103,9 @@ blender -b -P assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
-`art release` picks up where an interrupted run stopped, and does nothing when
-`plugin/art/release` was already rendered from the current pedal: the manifest records the
-sha256 of each file the art was made from. CMake warns when the art a build uses is older than
+`art` does nothing when that quality's art was already rendered from the current pedal (the
+manifest records the sha256 of each file it was made from), and `art release` picks up where an
+interrupted run stopped. CMake warns when the art a build uses is older than
 the pedal, so render the release art again before a release. `-- scene` opens the pedal in
 Blender's window, and `build/tools/editorshot <dir> --native` shows the editor at the art's
 full resolution.
