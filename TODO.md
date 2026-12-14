@@ -74,15 +74,24 @@ circuit simulator. Only families where simulating the circuit beats other plugin
 generic DSP): where the sound depends on more than the input at one setting, that is on the
 guitar in front (pickup loading, its volume pot), on settings that move while playing
 (sweeps, envelopes, LFOs) or on the circuit's own state (bias drift, gating, oscillation).
-Order: FuzzLab, then PhaseLab. Overdrives are out (a DriveLab was planned): the Tube Screamer,
+Order: FuzzLab, then PhaseLab, then CompLab. Overdrives are out (a DriveLab was planned): the Tube Screamer,
 Klon, RAT and the like have high-impedance inputs and little that moves, and captures of
 real units already do them very well.
 
 - FuzzLab: Fuzz Face Si, Fuzz Face Ge, Rangemaster, Tone Bender MkII, Big Muff, Octavia
-- PhaseLab: Phase 90, Small Stone, Uni-Vibe, optical tremolo
-- WahLab gets the Mu-Tron III (envelope filter), built with PhaseLab: both need the LDR's lag
-- Left out: compressors (Dyna Comp, Ross), BBD chorus and delay (CE-2, Memory Man), the Fuzz
-  Factory (five knobs: more than FuzzLab's parameters and pedal art hold)
+- PhaseLab: Phase 90, Small Stone, Uni-Vibe, optical tremolo, Boss TR-2, Tremulus Lune,
+  brownface harmonic tremolo (LFO-driven, and the LFO tick and pulse shape are the circuit's)
+- WahLab gets the Mu-Tron III (envelope filter), built with PhaseLab: both need the LDR's lag;
+  then the EHX Doctor Q and Q-Tron on the same envelope follower
+- CompLab: Dyna Comp, Ross, Orange Squeezer, Boss Slow Gear. The sound follows the playing
+  and the pickup, and attack and release are the circuit's state: a capture only learns one
+  fixed setting. Almost free after PhaseLab: the CA3080 OTA as in the Small Stone, the JFET
+  as in the Phase 90.
+- Candidates, not planned: ring modulator (Maestro RM-1, MF-102: a diode ring with
+  transformers, after the Octavia), analog octave down (Boss OC-2: needs flip-flops)
+- Left out: BBD chorus and delay (CE-2, Memory Man), the Fuzz Factory (five knobs: more than
+  FuzzLab's parameters and pedal art hold), anything mechanical (spring reverb, tape echo,
+  Leslie: a physical model, not a circuit) or digital
 
 Colours: each lab is the same enclosure in its own colour. Only the enclosure changes;
 the finish, the dark inset panels, cream lettering, knobs, amber LEDs and wood floor are
@@ -170,6 +179,14 @@ SPICE proves the solver, not the model; the wahs only got right once fitted to m
 - [ ] Mu-Tron III in WahLab: an envelope follower drives the LED, its LDRs tune a
       state-variable filter.
 - [ ] JFETs (Phase 90) and OTAs (Small Stone), then PhaseLab.
+- [ ] Tremolos: TR-2, Tremulus Lune, brownface harmonic tremolo.
+- [ ] Doctor Q and Q-Tron in WahLab, on the Mu-Tron's envelope follower.
+
+### 5. CompLab
+
+- [ ] Dyna Comp and Ross (CA3080), Orange Squeezer (JFET), Slow Gear (envelope-driven swell).
+- [ ] References that move: plucked notes at several levels, compared over time (attack,
+      release, pumping), not one sine level per setting.
 
 ### Later
 
