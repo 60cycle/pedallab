@@ -41,6 +41,10 @@ class Layout:
     camera_distance: float = 2.02
     corner_radius: float = DECK_CORNER
     panel_radius: float = 4 * mm
+    print_height: float = 1.0
+    label_lift: float = 0.0  # tuck the end values and titles closer to the knobs
+    heel_flare: float = 0.0  # widen and extend the top face at the footswitch end
+    frame_size: tuple = (1580, 1060)
 
     @property
     def glass_radius(self):
@@ -478,6 +482,11 @@ def build(layout):
     deck_top = FEET + DECK_H
     deck_len = DECK_Y1 - DECK_Y0
     deck = rounded_box("deck", DECK_W, deck_len, DECK_H, layout.corner_radius, 3 * mm, top_inset=DECK_SLOPE)
+    if layout.heel_flare:
+        for v in deck.data.vertices:
+            if v.co.z > DECK_H / 2 and v.co.y < 0:
+                v.co.x += math.copysign(layout.heel_flare, v.co.x)
+                v.co.y -= layout.heel_flare
     deck.location = (DECK_CX, (DECK_Y0 + DECK_Y1) / 2, FEET)
     assign(deck, M["base"])
     plate = rounded_box("bottom_plate", DECK_W - 3 * mm, deck_len - 3 * mm, 1.5 * mm, layout.corner_radius - 1.5 * mm, 0.5 * mm)
@@ -922,11 +931,11 @@ def build_controls(layout, M, deck_top):
     ink = mat_plain("panel_ink", (0.03, 0.03, 0.032), 0.9)   # matte: must not mirror the softbox
     ink.node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.15
     z = deck_top
-    TITLE, TITLE_DY = 4.4 * mm, 22.5 * mm    # every control's name: same size, just under the end values
-    END, TICK_R = 3.0 * mm, 17 * mm
+    TITLE, TITLE_DY = 4.4 * mm * layout.print_height, 22.5 * mm - layout.label_lift    # every control's name: same size, just under the end values
+    END, TICK_R = 3.0 * mm * layout.print_height, 17 * mm
 
     def title(text, x, y):
-        label(text, x, y - TITLE_DY, z, TITLE, paint)
+        label(text, x, y - TITLE_DY, z, TITLE, paint).scale.x = 1 / layout.print_height
 
     def cont_knob(name, text, x, y, lo, hi, angle=-KNOB_RANGE):
         """Continuous knob: 11 ticks over -135..+135 and the end values."""
@@ -935,7 +944,7 @@ def build_controls(layout, M, deck_top):
         print_ticks(x, y, z, TICK_R, 11, -KNOB_RANGE, KNOB_RANGE, paint)
         for t, a in ((lo, -140), (hi, 140)):
             ar = math.radians(a)
-            label(t, x + 22.5 * mm * math.sin(ar), y + 22.5 * mm * math.cos(ar) - 1.0 * mm, z, END, paint)
+            label(t, x + 22.5 * mm * math.sin(ar), y + 22.5 * mm * math.cos(ar) - 1.0 * mm + layout.label_lift, z, END, paint)
         title(text, x, y)
 
     def step_knob(name, text, x, y, steps, rng, names=None):
@@ -958,7 +967,7 @@ def build_controls(layout, M, deck_top):
             lx, ly = tx + 15.5 * mm, y + dy
             print_line(tx + 6.5 * mm, y + dy * 0.35, lx - 3.2 * mm, ly, z, 0.35 * mm, paint)
             indicator(f"led_{name}_{i}", lx, ly, z, M)
-            label_left(t, lx + 4.5 * mm, ly, z, END + 0.4 * mm, paint)
+            label_left(t, lx + 4.5 * mm, ly, z, END + 0.4 * mm * layout.print_height, paint)
         set_lit(bpy.data.objects[f"led_{name}_1"], True)
         title(text, x, y)
 
@@ -986,7 +995,8 @@ def build_controls(layout, M, deck_top):
         fill.location = (cx, cy, z)
         assign(fill, ink)
         # the name inside along the top, bigger than the control names and letter-spaced
-        lab = label(text, cx, y1 - PANEL_TITLE_DY, z, 5.0 * mm, paint)
+        lab = label(text, cx, y1 - PANEL_TITLE_DY, z, 5.0 * mm * layout.print_height, paint)
+        lab.scale.x = 1 / layout.print_height
         lab.data.space_character = 1.4
 
     def switch(name, text, x, y, mount=None):
@@ -994,7 +1004,7 @@ def build_controls(layout, M, deck_top):
         surface = mount(x, y, z) if mount else z
         footswitch("footswitch_" + name, x, y, surface)
         indicator("led_" + name, x, y + 15 * mm, surface, M)
-        label(text, x, y - 15 * mm, surface, TITLE, paint)
+        label(text, x, y - 15 * mm, surface, TITLE, paint).scale.x = 1 / layout.print_height
 
     layout.controls(SimpleNamespace(panel=panel, cont_knob=cont_knob, step_knob=step_knob,
                                     three_way=three_way, two_way=two_way, switch=switch, paint=paint, surface=z))
@@ -1123,8 +1133,9 @@ def stage():
     sc.render.filter_size = 1.0
 
 
-def camera(target, distance):
+def camera(layout):
     """The editor's view: the whole casting, nearly straight down."""
+    target, distance = layout.target, layout.camera_distance
     cam_d = bpy.data.cameras.new("cam")
     cam = bpy.data.objects.new("cam", cam_d)
     bpy.context.collection.objects.link(cam)
@@ -1137,7 +1148,7 @@ def camera(target, distance):
     cam_d.ortho_scale = distance * 36 / 200
     cam_d.sensor_fit = "VERTICAL"     # framing follows the height; width just adds floor
     cam_d.sensor_height = 36
-    sc.render.resolution_x, sc.render.resolution_y = 1580, 1060
+    sc.render.resolution_x, sc.render.resolution_y = layout.frame_size
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     return cam
 
@@ -1363,7 +1374,7 @@ def art(layout, quality):
     clear_scene()
     controls, pivot = build(layout)
     stage()
-    camera(layout.target, layout.camera_distance)
+    camera(layout)
     bake_modifiers()
     sc = bpy.context.scene
     scale = cfg["width"] / sc.render.resolution_x
@@ -1547,7 +1558,7 @@ def open_scene(layout, p):
         if pivot:
             layout.rocker.set_pedal(pivot, p)
         stage()
-        camera(layout.target, layout.camera_distance)
+        camera(layout)
         area.spaces.active.region_3d.view_perspective = "CAMERA"
     if "--quit" in sys.argv:   # smoke test
         print("SCENE OK", len(bpy.data.objects), "objects")

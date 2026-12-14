@@ -104,6 +104,9 @@ blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
+The table gives WahLab’s dimensions. FuzzLab uses 1920 × 1440 for preview and 3840 × 2880
+for release. PhaseLab uses 1920 × 1280 and 3840 × 2560, respectively.
+
 FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`.
 FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's Tone) is a
 slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode

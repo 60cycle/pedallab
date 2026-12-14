@@ -1,12 +1,12 @@
 {
   "size": [
     3840,
-    2576
+    2560
   ],
   "quality": "release",
   "inputs": {
-    "build_pedal.py": "d6fc694596c4d566e45eea9d5e6aa80cafc3655f8e3b19711bd43066659c3c3f",
-    "../../../../core/assets/pedal/pedal.py": "41ae02b5eca2b1ae0a30934eb2bd59d17700813d27a2acbf855c7951e86f7783",
+    "build_pedal.py": "1ed5f0072931dd89c1337f0ee518a5c6c3bb958d4cfdd285230896ba9a53ccca",
+    "../../../../core/assets/pedal/pedal.py": "76373ac65a5c41bd071fc7e69cb6d49bd82173511d1531cba6f0288759942208",
     "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
     "../../../../core/assets/pedal/tex_floor.jpg": "bbe09cd109f8ffdcbfada824c65eb240d3f3437d2e1ec97cb6e326668dd00413",
     "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92"
@@ -14,10 +14,10 @@
   "layers": {
     "knob_input": {
       "rect": [
-        788,
-        1441,
-        465,
-        465
+        791,
+        1042,
+        464,
+        464
       ],
       "frames": 64,
       "angle": [
@@ -27,10 +27,10 @@
     },
     "knob_speed": {
       "rect": [
-        1426,
-        1441,
-        465,
-        465
+        1428,
+        1042,
+        464,
+        464
       ],
       "frames": 64,
       "angle": [
@@ -40,10 +40,10 @@
     },
     "knob_depth": {
       "rect": [
-        1949,
-        1441,
-        465,
-        465
+        1948,
+        1042,
+        464,
+        464
       ],
       "frames": 64,
       "angle": [
@@ -53,10 +53,10 @@
     },
     "knob_output": {
       "rect": [
-        2587,
-        1093,
-        465,
-        465
+        2585,
+        1042,
+        464,
+        464
       ],
       "frames": 64,
       "angle": [
@@ -66,9 +66,9 @@
     },
     "knob_model": {
       "rect": [
-        1426,
-        746,
-        465,
+        1428,
+        551,
+        464,
         464
       ],
       "frames": 5,
@@ -79,9 +79,9 @@
     },
     "toggle_source": {
       "rect": [
-        740,
-        776,
-        426,
+        743,
+        581,
+        425,
         393
       ],
       "frames": 3,
@@ -89,9 +89,9 @@
     },
     "toggle_mode": {
       "rect": [
-        1861,
-        776,
-        427,
+        1862,
+        581,
+        425,
         393
       ],
       "frames": 2,
@@ -99,9 +99,9 @@
     },
     "footswitch_phase": {
       "rect": [
-        2664,
-        1673,
-        310,
+        2662,
+        1730,
+        309,
         394
       ],
       "frames": 10,
@@ -109,12 +109,12 @@
     },
     "display": {
       "rect": [
-        2567,
-        475,
-        504,
-        378
+        2566,
+        474,
+        502,
+        377
       ],
-      "radius": 126.0
+      "radius": 24.1
     }
   }
 }

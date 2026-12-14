@@ -68,9 +68,11 @@ PedalEditor::~PedalEditor() = default;
 
 void PedalEditor::start() {
     setResizable(true, true);
-    getConstrainer()->setFixedAspectRatio((double)artSize.x / (double)artSize.y);
-    setResizeLimits(711, 477, artSize.x, artSize.y);
-    setSize(1185, 795);
+    const double aspect = (double)artSize.x / (double)artSize.y;
+    getConstrainer()->setFixedAspectRatio(aspect);
+    constexpr int minHeight = 477, initialHeight = 795;
+    setResizeLimits(juce::roundToInt(minHeight * aspect), minHeight, artSize.x, artSize.y);
+    setSize(juce::roundToInt(initialHeight * aspect), initialHeight);
     startTimerHz(30);
     timerCallback();
 }

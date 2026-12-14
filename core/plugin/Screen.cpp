@@ -39,18 +39,18 @@ void paintReflection(juce::Graphics& g, juce::Rectangle<float> glass, float corn
 }
 
 void paintMeter(juce::Graphics& g, juce::Rectangle<float> box, const char* name, float db, juce::Colour amber,
-                juce::Colour dim) {
-    glowText(g, name, box.removeFromLeft(44.0f), 20.0f, true, juce::Justification::centredLeft, dim);
+                juce::Colour dim, int segments, float textHeight) {
+    glowText(g, name, box.removeFromLeft(2.2f * textHeight), textHeight, true, juce::Justification::centredLeft, dim);
     glowText(g, db > -99.0f ? juce::String(juce::roundToInt(db)) : juce::String::fromUTF8("–"),
-             box.removeFromRight(42.0f), 21.0f, false, juce::Justification::centredRight, db > -0.5f ? kRed : amber);
+             box.removeFromRight(2.1f * textHeight), textHeight + 1.0f, false, juce::Justification::centredRight,
+             db > -0.5f ? kRed : amber);
     const auto seg = box.reduced(4.0f, 0.0f).withSizeKeepingCentre(box.getWidth() - 8.0f, 9.0f);
-    const int n = 12;
-    const float w = seg.getWidth() / (float)n;
-    const float lit = (db + 60.0f) / 60.0f * (float)n;
-    for (int i = 0; i < n; ++i) {
+    const float w = seg.getWidth() / (float)segments;
+    const float lit = (db + 60.0f) / 60.0f * (float)segments;
+    for (int i = 0; i < segments; ++i) {
         const auto cell = juce::Rectangle<float>(seg.getX() + w * (float)i, seg.getY(), w - 2.0f, seg.getHeight());
         const bool on = (float)i < lit;
-        const auto c = i >= n - 1 ? kRed : amber;  // the last cell: 0 dB
+        const auto c = i >= segments - 1 ? kRed : amber;  // the last cell: 0 dB
         g.setColour(on ? c : c.withAlpha(0.10f));
         g.fillRoundedRectangle(cell, 1.5f);
     }
@@ -77,8 +77,8 @@ void paintSlider(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth,
 
 void paintSweep(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth, const juce::String& name,
                 float position, const juce::String& value, juce::Colour amber, juce::Colour dim) {
-    glowText(g, name, row.removeFromLeft(nameWidth), 21.0f, true, juce::Justification::centredLeft, dim);
-    glowText(g, value, row.removeFromRight(84.0f), 21.0f, false, juce::Justification::centredRight, amber);
+    glowText(g, name, row.removeFromLeft(nameWidth), 25.0f, true, juce::Justification::centredLeft, dim);
+    glowText(g, value, row.removeFromRight(86.0f), 25.0f, false, juce::Justification::centredRight, amber);
     const auto track = row.reduced(8.0f, 0.0f);
     const float y = track.getCentreY(), x = track.getX() + track.getWidth() * juce::jlimit(0.0f, 1.0f, position);
     g.setColour(amber.withAlpha(0.3f));

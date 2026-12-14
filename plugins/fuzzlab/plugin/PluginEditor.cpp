@@ -143,7 +143,7 @@ FuzzLabEditor::DisplayRows FuzzLabEditor::displayRows() const {
     DisplayRows rows;
     auto r = glass().reduced(24.0f);
     const float h = r.getHeight();
-    rows.top = r.removeFromTop(h * (hasTone() ? 0.3f : 0.4f));
+    rows.top = r.removeFromTop(h * (hasTone() ? 0.3f : 0.32f));
     r.removeFromTop(h * 0.05f);
     const float gap = h * 0.03f;
     const int n = hasTone() ? 3 : 2;
@@ -182,14 +182,14 @@ void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
         top.removeFromRight(8.0f);
         if (!shownOn)
             ui::glowText(g, "BYPASS", top.removeFromRight(92.0f), 22.0f, true, juce::Justification::centredRight, dim);
-        ui::glowText(g, juce::String::fromUTF8(proc.model().name).toUpperCase(), top, 30.0f, false,
+        ui::glowText(g, juce::String::fromUTF8(proc.model().name).toUpperCase(), top, 44.0f, false,
                      juce::Justification::centredLeft, shownOn ? amber : dim);
     }
     if (hasTone()) {
         ui::paintSlider(g, rows.tone, 70.0f, juce::String(proc.model().knobs[2].name).toUpperCase(),
                         (float)tone.valueToProportionOfLength(tone.getValue()), tone.isMouseOverOrDragging(), amber, dim);
     }
-    ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim);
-    ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim);
+    ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, 24, 28.0f);
+    ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, 24, 28.0f);
     ui::paintReflection(g, glassArea, glassCorner());
 }

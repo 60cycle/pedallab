@@ -1,12 +1,12 @@
 {
   "size": [
     3840,
-    2576
+    2880
   ],
   "quality": "release",
   "inputs": {
-    "build_pedal.py": "e6dd46351ed0860b53d42ea24ec5009317bf0938a1e2c9d67777a456a0ec82c1",
-    "../../../../core/assets/pedal/pedal.py": "41ae02b5eca2b1ae0a30934eb2bd59d17700813d27a2acbf855c7951e86f7783",
+    "build_pedal.py": "3d7f3e81600658d56072a2d523f29135c999bfe0496a210d4655613f69e913d1",
+    "../../../../core/assets/pedal/pedal.py": "76373ac65a5c41bd071fc7e69cb6d49bd82173511d1531cba6f0288759942208",
     "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
     "../../../../core/assets/pedal/tex_floor.jpg": "bbe09cd109f8ffdcbfada824c65eb240d3f3437d2e1ec97cb6e326668dd00413",
     "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92"
@@ -14,10 +14,10 @@
   "layers": {
     "knob_input": {
       "rect": [
-        1049,
-        1093,
-        465,
-        465
+        920,
+        1044,
+        534,
+        534
       ],
       "frames": 64,
       "angle": [
@@ -27,10 +27,10 @@
     },
     "knob_guitarvol": {
       "rect": [
-        1049,
-        1615,
-        465,
-        464
+        920,
+        1560,
+        534,
+        534
       ],
       "frames": 64,
       "angle": [
@@ -40,10 +40,10 @@
     },
     "knob_volume": {
       "rect": [
-        1687,
-        1093,
-        466,
-        465
+        1653,
+        1044,
+        534,
+        534
       ],
       "frames": 64,
       "angle": [
@@ -53,10 +53,10 @@
     },
     "knob_fuzz": {
       "rect": [
-        1687,
-        1615,
-        466,
-        464
+        1653,
+        1560,
+        534,
+        534
       ],
       "frames": 64,
       "angle": [
@@ -66,10 +66,10 @@
     },
     "knob_output": {
       "rect": [
-        2326,
-        1093,
-        465,
-        465
+        2386,
+        1116,
+        534,
+        534
       ],
       "frames": 64,
       "angle": [
@@ -79,10 +79,10 @@
     },
     "knob_model": {
       "rect": [
-        1687,
-        572,
-        466,
-        465
+        1653,
+        528,
+        534,
+        534
       ],
       "frames": 6,
       "angle": [
@@ -92,32 +92,32 @@
     },
     "toggle_source": {
       "rect": [
-        1001,
-        602,
-        426,
-        393
+        864,
+        563,
+        490,
+        452
       ],
       "frames": 3,
       "note": "BUF / SC / HB"
     },
     "footswitch_fuzz": {
       "rect": [
-        2403,
-        1673,
-        310,
-        394
+        2475,
+        1787,
+        357,
+        454
       ],
       "frames": 10,
       "note": "five travel steps, off / on at each step"
     },
     "display": {
       "rect": [
-        2306,
-        475,
-        504,
-        378
+        2364,
+        451,
+        579,
+        445
       ],
-      "radius": 126.0
+      "radius": 27.8
     }
   }
 }

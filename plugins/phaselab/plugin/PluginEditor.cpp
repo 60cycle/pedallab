@@ -29,9 +29,9 @@ const char* const kSourceNames[] = {"BUFFERED", "SINGLE COIL", "HUMBUCKER"};  //
 
 // Where the Mode switch's names are printed: right of its LEDs, in layout units (the 3840-wide
 // release art's pixels / 1.62), on the LEDs' centres, as high as the SOURCE names.
-constexpr float kModeNameX = 1389.0f, kModeNameW = 120.0f;
-constexpr float kModeNameY[] = {561.0f, 644.5f};
-constexpr float kPrintHeight = 24.5f;
+constexpr float kModeNameX = 1388.0f, kModeNameW = 120.0f;
+constexpr float kModeNameY[] = {441.5f, 525.0f};
+constexpr float kPrintHeight = 28.0f;
 const juce::Colour kPrint{0xffd5d3d1};  // the pedal's printing
 
 juce::StringArray phaserNames() {
@@ -193,12 +193,12 @@ void PhaseLabEditor::paintDisplay(juce::Graphics& g) {
         top.removeFromRight(8.0f);
         if (!shownOn)
             ui::glowText(g, "BYPASS", top.removeFromRight(92.0f), 22.0f, true, juce::Justification::centredRight, dim);
-        ui::glowText(g, juce::String::fromUTF8(proc.model().name).toUpperCase(), top, 30.0f, false,
+        ui::glowText(g, juce::String::fromUTF8(proc.model().name).toUpperCase(), top, 38.0f, false,
                      juce::Justification::centredLeft, shownOn ? amber : dim);
     }
     const auto& sweep = proc.sweep();
-    ui::paintSweep(g, rows.sweep, 80.0f, "SWEEP", sweep.position(), rateText(sweep.hz()), amber, dim);
-    ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim);
-    ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim);
+    ui::paintSweep(g, rows.sweep, 84.0f, "SWEEP", sweep.position(), rateText(sweep.hz()), amber, dim);
+    ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, 12, 25.0f);
+    ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, 12, 25.0f);
     ui::paintReflection(g, glassArea, glassCorner());
 }

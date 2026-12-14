@@ -23,7 +23,7 @@ void paintReflection(juce::Graphics& g, juce::Rectangle<float> glass, float corn
 
 // A level meter, -60 .. 0 dBFS, segmented like an LED bar: its name, the bar, the level in dB.
 void paintMeter(juce::Graphics& g, juce::Rectangle<float> box, const char* name, float db, juce::Colour amber,
-                juce::Colour dim);
+                juce::Colour dim, int segments = 12, float textHeight = 20.0f);
 
 // A knob on the display (a model's extra knob: WahLab's Contour, a fuzz's Tone): its name in
 // `nameWidth`, a lit track with a dot at its position (0..1) to drag, the position in percent.
