@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "Screen.h"
+#include "SettingsPanel.h"
 #include "Theme.h"
 
 namespace {
@@ -324,22 +325,9 @@ void FuzzLabEditor::showModelMenu() {
 }
 
 void FuzzLabEditor::showSettings() {
-    auto* quality = dynamic_cast<juce::AudioParameterChoice*>(proc.apvts.getParameter(params::id::quality));
-    if (quality == nullptr) return;
-    juce::PopupMenu menu;
-    menu.addSectionHeader("Quality");
-    for (int i = 0; i < quality->choices.size(); ++i)
-        menu.addItem(i + 1, quality->choices[i], true, quality->getIndex() == i);
-    menu.addSeparator();
-    constexpr int kDevItem = 100;
-    menu.addItem(kDevItem, "Guts...");
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&settings), [this, quality](int id) {
-        if (id == kDevItem) return showDev();
-        if (id <= 0) return;
-        quality->beginChangeGesture();
-        quality->setValueNotifyingHost(quality->convertTo0to1((float)(id - 1)));
-        quality->endChangeGesture();
-    });
+    auto panel = std::make_unique<ui::SettingsPanel>(proc);
+    panel->settings.onGuts = [this] { showDev(); };
+    juce::CallOutBox::launchAsynchronously(std::move(panel), settings.getBounds(), this);
 }
 
 void FuzzLabEditor::showDev() {

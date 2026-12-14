@@ -51,6 +51,7 @@ void FuzzLabProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     hostRate = sampleRate;
     maxBlock = samplesPerBlock;
     numChannels = juce::jmin(2, getTotalNumOutputChannels());
+    cpu.prepare(sampleRate, samplesPerBlock);
     configure();
 }
 
@@ -148,6 +149,7 @@ void FuzzLabProcessor::configure() {
 
 void FuzzLabProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
     juce::ScopedNoDenormals noDenormals;
+    const CpuMeter::Block timed(cpu, buffer.getNumSamples());
     std::unique_lock<std::mutex> lock(configLock, std::try_to_lock);
     if (!lock.owns_lock() || oversampling == nullptr) {
         buffer.clear();

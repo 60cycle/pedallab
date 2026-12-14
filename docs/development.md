@@ -18,8 +18,9 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/Parts.h           a part value the Guts panel may change (PartSpec)
   spice/transistors*.lib  transistor and diode models: full (Gummel-Poon) and the engine's own
   plugin/               JUCE code every plugin shares: the pedal art, its knobs and switches, the
-                        screen, the dry signal delayed to match the circuit's latency, and the
-                        Guts panels' value text (PartText.h)
+                        screen, the dry signal delayed to match the circuit's latency, the
+                        Guts panels' value text (PartText.h), and the settings' Quality, CPU
+                        load and Guts button (QualitySettings.*, CpuMeter.h)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools
   dsp/                  the wah engine, no framework dependencies
@@ -35,10 +36,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     AutoWah.h           the auto-wah: envelope follower and LFO
     DevTuning.*         the Guts panel's tweaks, background measurement and tuned model
     PluginEditor.*      the editor: rendered art, controls, display
-    Art.*               loading the art and its frames
-    Controls.*          the controls; the art underneath is their look
-    Overlays.*          the display and the gear, drawn over the art
-    Theme.h             the colours, shared by the editor and its panels
+    Overlays.*          the display, drawn over the art
     SettingsPanel.*     the gear's callout: expression pedal, quality, CPU
     DevPanel.*          the Guts window, for dialing a model in by ear
     art/                the editor's rendered art, release and preview (see Editor art)
@@ -46,7 +44,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   tools/
     wahtool.cpp         offline engine checks (responses, transients, CPU), used by compare.py
     plugintest.cpp      loads the built VST3 like a DAW and checks it end to end
-    editorshot.cpp      renders the editor to PNGs, one per model (layout checks)
+    editorshot.cpp      renders the editor to PNGs, one per model, and its panels (layout checks)
   reference/
     wahs.py             the models that have a SPICE reference (Python side of dsp/models/)
     spice/<id>.lib      each model's circuit as a SPICE subcircuit
@@ -184,8 +182,9 @@ plugins/fuzzlab/
   dsp/FuzzModel.h       what a fuzz model is: id, knobs (pot, taper), part values, netlist function
   dsp/Fuzz.*            runs any model: guitar (with its volume knob) or line -> model -> amp input
   dsp/models/           one file per fuzz model, and the list of all models (Models.cpp)
-  plugin/               JUCE plugin: processor, parameters, the pedal art editor, and the dev
-                        panel (DevTuning.*: its values and the bias; DevPanel.*: the window)
+  plugin/               JUCE plugin: processor, parameters, the pedal art editor, the gear's
+                        settings (SettingsPanel.h) and the Guts panel (DevTuning.*: its values
+                        and the bias; DevPanel.*: the window)
   tools/fuzztool.cpp    offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/fuzzplugintest)
   reference/fuzzes.py   the models that have a SPICE reference (Python side of dsp/models/)

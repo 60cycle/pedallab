@@ -36,6 +36,7 @@ if(PEDALLAB_BUILD_PLUGINS)
   target_sources(pedalplugin INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Art.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/QualitySettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp)
 endif()
 

@@ -9,6 +9,7 @@
 #include <mutex>
 
 #include "AutoWah.h"
+#include "CpuMeter.h"
 #include "DevTuning.h"
 #include "DryDelay.h"
 #include "Parameters.h"
@@ -77,10 +78,7 @@ public:
     PedalSetup& pedal() { return pedalSetup; }
     DevTuning& dev() { return devTuning; }
 
-    // CPU load for the settings panel: share of the real-time budget one block took, smoothed.
-    // Timed only while a panel holds it on, so a closed panel costs the audio thread nothing.
-    void holdCpuMeter(bool on) { cpuMeterHolds.fetch_add(on ? 1 : -1, std::memory_order_relaxed); }
-    double cpuLoad() const { return loadMeter.getLoadAsProportion(); }
+    CpuMeter& cpuMeter() { return cpu; }  // for the settings panel
 
 private:
     void parameterChanged(const juce::String& id, float value) override;
@@ -130,8 +128,7 @@ private:
 
     std::atomic<float> inPeak{0.0f}, outPeak{0.0f};
     std::atomic<float> effectivePedal{0.5f};
-    juce::AudioProcessLoadMeasurer loadMeter;
-    std::atomic<int> cpuMeterHolds{0};
+    CpuMeter cpu;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WahLabProcessor)
 };

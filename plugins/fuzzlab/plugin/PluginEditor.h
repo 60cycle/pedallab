@@ -78,7 +78,7 @@ private:
     std::unique_ptr<SliderAttachment> toneAttachment;
     std::unique_ptr<ui::ThreeWayToggle> source;
     std::unique_ptr<ui::Footswitch> fuzzSwitch;
-    std::unique_ptr<ui::DevWindow> devWindow;  // opened from the gear menu
+    std::unique_ptr<ui::DevWindow> devWindow;  // opened from the gear's settings
     ui::ClickArea display, settings;
     juce::TooltipWindow tooltips{this, 600};
 

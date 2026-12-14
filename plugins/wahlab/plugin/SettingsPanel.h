@@ -8,13 +8,13 @@
 #include <memory>
 
 #include "PluginProcessor.h"
+#include "QualitySettings.h"
 
 namespace ui {
 
 class SettingsPanel : public juce::Component, private juce::Timer {
 public:
     explicit SettingsPanel(WahLabProcessor& p);
-    ~SettingsPanel() override;
     std::function<void()> onDev;  // the Guts button
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -22,13 +22,11 @@ public:
 private:
     void timerCallback() override;
     WahLabProcessor& processor;
-    juce::Label title, rangeStatus, midiStatus, qualityLabel, cpuLabel;
-    juce::TextButton learnButton{"Learn"}, invertButton{"Invert"}, resetButton{"Reset"}, devButton{"Guts"};
-    juce::ComboBox quality;
+    juce::Label title, rangeStatus, midiStatus;
+    juce::TextButton learnButton{"Learn"}, invertButton{"Invert"}, resetButton{"Reset"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> invertAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qualityAtt;
+    QualitySettings qualitySettings;
     int learnFailedTicks = 0;
-    int cpuTicks = 0;
 };
 
 }  // namespace ui

@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <cstring>
-#include <optional>
 
 #include "PluginEditor.h"
 
@@ -54,7 +53,7 @@ void WahLabProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     hostRate = sampleRate;
     maxBlock = samplesPerBlock;
     numChannels = juce::jmin(2, getTotalNumOutputChannels());
-    loadMeter.reset(sampleRate, samplesPerBlock);
+    cpu.prepare(sampleRate, samplesPerBlock);
     configure();
 }
 
@@ -159,8 +158,7 @@ void WahLabProcessor::resetSmoothers(double circuitRate, double q, double range,
 
 void WahLabProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     juce::ScopedNoDenormals noDenormals;
-    std::optional<juce::AudioProcessLoadMeasurer::ScopedTimer> loadTimer;
-    if (cpuMeterHolds.load(std::memory_order_relaxed) > 0) loadTimer.emplace(loadMeter, buffer.getNumSamples());
+    const CpuMeter::Block timed(cpu, buffer.getNumSamples());
     std::unique_lock<std::mutex> lock(configLock, std::try_to_lock);
     if (!lock.owns_lock() || oversampling == nullptr) {
         buffer.clear();

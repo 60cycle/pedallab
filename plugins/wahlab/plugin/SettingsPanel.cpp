@@ -4,27 +4,22 @@
 
 namespace ui {
 
-SettingsPanel::SettingsPanel(WahLabProcessor& p) : processor(p) {
+SettingsPanel::SettingsPanel(WahLabProcessor& p)
+    : processor(p),
+      qualitySettings(p.apvts, params::id::quality, p.cpuMeter(),
+                      "For dialing a model in by ear: its pedal travel and part values, in a window of its own.") {
     title.setText("Expression pedal", juce::dontSendNotification);
     title.setFont(juce::FontOptions(14.0f, juce::Font::bold));
     title.setColour(juce::Label::textColourId, kText);
-    qualityLabel.setText("Quality", juce::dontSendNotification);
-    qualityLabel.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-    qualityLabel.setColour(juce::Label::textColourId, kText);
-    cpuLabel.setJustificationType(juce::Justification::centredRight);
-    cpuLabel.setTooltip("How much of the time the audio allows this instance takes to run (on one core). "
-                        "Quality is what changes it most.");
-    processor.holdCpuMeter(true);  // timed only while this panel is open
-    for (auto* l : {&rangeStatus, &midiStatus, &cpuLabel}) {
+    for (auto* l : {&rangeStatus, &midiStatus}) {
         l->setFont(juce::FontOptions(12.5f));
         l->setColour(juce::Label::textColourId, kDim);
         l->setMinimumHorizontalScale(0.75f);
     }
-    for (auto* c : std::initializer_list<juce::Component*>{&title, &qualityLabel, &rangeStatus, &midiStatus,
-                                                           &learnButton, &invertButton, &resetButton, &quality,
-                                                           &devButton, &cpuLabel})
+    for (auto* c : std::initializer_list<juce::Component*>{&title, &rangeStatus, &midiStatus, &learnButton,
+                                                           &invertButton, &resetButton, &qualitySettings})
         addAndMakeVisible(c);
-    for (auto* b : {&learnButton, &invertButton, &resetButton, &devButton}) styleButton(*b);
+    for (auto* b : {&learnButton, &invertButton, &resetButton}) styleButton(*b);
     learnButton.setTooltip("Usually not needed: any expression pedal is picked up and calibrated automatically. "
                            "Learn fixes it exactly: click, rock the pedal fully heel to toe a couple of times, "
                            "click Done.");
@@ -43,31 +38,13 @@ SettingsPanel::SettingsPanel(WahLabProcessor& p) : processor(p) {
         }
     };
     resetButton.onClick = [this] { processor.pedal().reset(); };
-    devButton.setTooltip("For dialing a model in by ear: its pedal travel and part values, in a window of its own.");
-    devButton.onClick = [this] {
-        // The callout is modal: left open, it blocks the dev window's close button (JUCE ignores
-        // a window manager close for a window blocked by a modal component). dismiss() is async.
-        if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+    qualitySettings.onGuts = [this] {
         if (onDev) onDev();
     };
-
-    quality.addItemList(processor.apvts.getParameter(params::id::quality)->getAllValueStrings(), 1);
-    quality.setColour(juce::ComboBox::backgroundColourId, kInk);
-    quality.setColour(juce::ComboBox::textColourId, kText);
-    quality.setColour(juce::ComboBox::arrowColourId, kAmber);
-    const juce::String qualityTip = "How fast the circuit runs inside the plugin. High is the most faithful, with the "
-                                    "least harshness when driven hard. Normal uses less CPU: pick it for many "
-                                    "instances or a busy machine.";
-    quality.setTooltip(qualityTip);
-    qualityLabel.setTooltip(qualityTip);
-    qualityAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.apvts,
-                                                                                         params::id::quality, quality);
     setSize(300, 236);
     startTimerHz(15);
     timerCallback();
 }
-
-SettingsPanel::~SettingsPanel() { processor.holdCpuMeter(false); }
 
 void SettingsPanel::paint(juce::Graphics& g) { g.fillAll(kPanel); }
 
@@ -83,19 +60,10 @@ void SettingsPanel::resized() {
     rangeStatus.setBounds(r.removeFromTop(20));
     midiStatus.setBounds(r.removeFromTop(20));
     r.removeFromTop(10);
-    auto qualityRow = r.removeFromTop(22);
-    cpuLabel.setBounds(qualityRow.removeFromRight(110));
-    qualityLabel.setBounds(qualityRow);
-    quality.setBounds(r.removeFromTop(26));
-    r.removeFromTop(14);
-    devButton.setBounds(r.removeFromTop(26).removeFromLeft(120));
+    qualitySettings.setBounds(r.removeFromTop(QualitySettings::kHeight));
 }
 
 void SettingsPanel::timerCallback() {
-    if (cpuTicks-- <= 0) {  // a few times a second: readable, not flickering
-        cpuTicks = 4;
-        cpuLabel.setText("CPU " + juce::String(processor.cpuLoad() * 100.0, 1) + " %", juce::dontSendNotification);
-    }
     const auto& pedal = processor.pedal();
     const bool learning = pedal.isLearning();
     learnButton.setButtonText(learning ? "Done" : "Learn");

@@ -1,6 +1,6 @@
 // Renders the plugin editor to PNG files, one per fuzz model, the same with the fuzz off
-// (<id>-off.png), and the Guts panel per model (dev-<id>.png), for checking the layout without
-// a host:
+// (<id>-off.png), the Guts panel per model (dev-<id>.png) and the gear's settings (settings.png),
+// for checking the layout without a host:
 //
 //   fuzzeditorshot <out-dir> [--native]
 //
@@ -12,6 +12,7 @@
 #include "../plugin/DevPanel.h"
 #include "../plugin/PluginEditor.h"
 #include "../plugin/PluginProcessor.h"
+#include "../plugin/SettingsPanel.h"
 
 namespace {
 void shoot(juce::Component& editor, const juce::File& file) {
@@ -54,6 +55,10 @@ int main(int argc, char** argv) {
         processor.setModel(*m);
         ui::DevPanel panel(processor);
         shoot(panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
+    }
+    {
+        ui::SettingsPanel panel(processor);
+        shoot(panel, dir.getChildFile("settings.png"));
     }
     editor.reset();
     return 0;

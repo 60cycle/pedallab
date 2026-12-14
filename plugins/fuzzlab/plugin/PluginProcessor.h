@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 
+#include "CpuMeter.h"
 #include "DevTuning.h"
 #include "DryDelay.h"
 #include "Fuzz.h"
@@ -54,6 +55,7 @@ public:
 
     // The Guts panel's part values for the current model. Message thread.
     DevTuning& dev() { return devTuning; }
+    CpuMeter& cpuMeter() { return cpu; }  // for the settings panel
 
     // Peak levels since the last call (linear, 1 = full scale), for the editor's meters.
     float takeInputPeak() { return inPeak.exchange(0.0f, std::memory_order_relaxed); }
@@ -97,6 +99,7 @@ private:
     fuzz::PartValues builtParts{};  // what the engines were built with
 
     std::atomic<float> inPeak{0.0f}, outPeak{0.0f};
+    CpuMeter cpu;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FuzzLabProcessor)
 };

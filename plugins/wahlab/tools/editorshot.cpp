@@ -1,5 +1,6 @@
-// Renders the plugin editor to PNG files, one per wah model, and the Guts panel for the
-// models with part values (dev-<id>.png), for checking the layout without a host:
+// Renders the plugin editor to PNG files, one per wah model, the Guts panel for the models with
+// part values (dev-<id>.png) and the gear's settings (settings.png), for checking the layout
+// without a host:
 //
 //   editorshot <out-dir> [--native]
 //
@@ -11,6 +12,7 @@
 #include "../plugin/DevPanel.h"
 #include "../plugin/PluginEditor.h"
 #include "../plugin/PluginProcessor.h"
+#include "../plugin/SettingsPanel.h"
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -46,6 +48,16 @@ int main(int argc, char** argv) {
         juce::MessageManager::getInstance()->runDispatchLoopUntil(1500);  // the background readout
         const auto image = panel.createComponentSnapshot(panel.getLocalBounds(), true, 1.0f);
         const auto file = dir.getChildFile("dev-" + juce::String(m->id) + ".png");
+        file.deleteFile();
+        juce::FileOutputStream out(file);
+        juce::PNGImageFormat().writeImageToStream(image, out);
+        std::printf("%s\n", file.getFullPathName().toRawUTF8());
+    }
+    {
+        ui::SettingsPanel panel(processor);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+        const auto image = panel.createComponentSnapshot(panel.getLocalBounds(), true, 1.0f);
+        const auto file = dir.getChildFile("settings.png");
         file.deleteFile();
         juce::FileOutputStream out(file);
         juce::PNGImageFormat().writeImageToStream(image, out);
