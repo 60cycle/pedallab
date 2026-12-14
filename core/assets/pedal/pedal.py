@@ -951,7 +951,7 @@ def build_controls(layout, M, deck_top):
     def three_way(name, text, x, y, names):
         """Vertical 3-way toggle with an LED for each position and a printed line to it; the
         group is centred on x (the toggle sits left of it, the LEDs and names right)."""
-        toggles.append((name, " / ".join(names)))
+        toggles.append((name, 3, " / ".join(names)))
         tx = x - 9 * mm
         toggle(tx, y, z, 0, M, name)
         for i, (t, dy) in enumerate(zip(names, (10.5 * mm, 0.0, -10.5 * mm))):
@@ -959,6 +959,18 @@ def build_controls(layout, M, deck_top):
             print_line(tx + 6.5 * mm, y + dy * 0.35, lx - 3.2 * mm, ly, z, 0.35 * mm, paint)
             indicator(f"led_{name}_{i}", lx, ly, z, M)
             label_left(t, lx + 4.5 * mm, ly, z, END + 0.4 * mm, paint)
+        set_lit(bpy.data.objects[f"led_{name}_1"], True)
+        title(text, x, y)
+
+    def two_way(name, text, x, y):
+        """Leave space to the right of both LEDs for model-dependent editor labels."""
+        toggles.append((name, 2, "up / down"))
+        tx = x - 13 * mm
+        toggle(tx, y, z, 1, M, name)
+        for i, dy in enumerate((7 * mm, -7 * mm)):
+            lx, ly = tx + 15.5 * mm, y + dy
+            print_line(tx + 6.5 * mm, y + dy * 0.35, lx - 3.2 * mm, ly, z, 0.35 * mm, paint)
+            indicator(f"led_{name}_{i}", lx, ly, z, M)
         set_lit(bpy.data.objects[f"led_{name}_1"], True)
         title(text, x, y)
 
@@ -985,7 +997,7 @@ def build_controls(layout, M, deck_top):
         label(text, x, y - 15 * mm, surface, TITLE, paint)
 
     layout.controls(SimpleNamespace(panel=panel, cont_knob=cont_knob, step_knob=step_knob,
-                                    three_way=three_way, switch=switch, paint=paint, surface=z))
+                                    three_way=three_way, two_way=two_way, switch=switch, paint=paint, surface=z))
     DISPLAY_X, DISPLAY_Y, DISPLAY_W, DISPLAY_H = layout.display
     # display window (JUCE draws on the glass)
     bez = rounded_box("display_bezel", DISPLAY_W, DISPLAY_H, 1.6 * mm, layout.panel_radius, 0.6 * mm)
@@ -1405,20 +1417,20 @@ def art(layout, quality):
         knob_layer(name, sweep_frames or KNOB_FRAMES, -KNOB_RANGE, KNOB_RANGE)
     for name, steps, rng in stepped:
         knob_layer(name, steps, -rng, rng)
-    # 3-way toggles: up / centre / down, with the matching LED lit
-    def toggle_layer(name, note):
+    # Toggles: up / optional centre / down, with the matching LED lit
+    def toggle_layer(name, positions, note):
         bat = bpy.data.objects[name]
-        leds = [bpy.data.objects[f"led_{name}_{i}"] for i in range(3)]
+        leds = [bpy.data.objects[f"led_{name}_{i}"] for i in range(positions)]
         x, y, z = bat.location
         r = 15 * mm
 
         def pose(i):
-            set_toggle(bat, i - 1)
+            set_toggle(bat, 2 * i / (positions - 1) - 1)
             for k, led in enumerate(leds):
                 set_lit(led, k == i)
 
         layers.append((name, pixel_rect([(x - r, y - r, z), (x + 19 * mm, y + r, z + 12 * mm)], 5 * px_per_mm),
-                       3, pose, {"note": note}))
+                       positions, pose, {"note": note}))
         return pose
 
     toggles = [toggle_layer(*spec) for spec in toggle_specs]
@@ -1442,7 +1454,7 @@ def art(layout, quality):
     built_angle = {l[0]: bpy.data.objects[l[0]].rotation_euler.copy()
                    for l in layers if l[0].startswith("knob_")}
 
-    def rest():   # the background pose: rocker at mid, knobs as built, toggles centred, switches off
+    def rest():   # the background pose: rocker at mid, knobs as built, toggles at index 1, switches off
         if pivot:
             layout.rocker.set_pedal(pivot, 0.5)
         for name, rot in built_angle.items():
