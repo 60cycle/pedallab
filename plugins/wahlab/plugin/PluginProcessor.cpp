@@ -232,7 +232,7 @@ void WahLabProcessor::runCircuit(juce::AudioBuffer<float>& buffer, int channels,
     auto up = oversampling->processSamplesUp(sub);
     const int n = (int)up.getNumSamples();
 
-    if (devTuning.takeTuned(curveModel)) curveStale = true;  // the dev panel moved the travel
+    if (devTuning.takeTuned(curveModel)) curveStale = true;  // the Guts panel moved the travel
     const auto resp = response();
     if (curveStale || !curve.matches(curveModel, resp)) {  // on change only
         curve.build(curveModel, resp);

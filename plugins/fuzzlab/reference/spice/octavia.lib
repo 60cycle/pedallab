@@ -1,0 +1,82 @@
+* Octavia: the Tycobrahe Octavia (1973-76), Tycobrahe's copy of a 1968-69 Roger Mayer
+* Octavia (silicon transistors, iron transformer). A full-wave rectifier after a fuzz stage:
+* the octave up.
+*
+* Sources: JT = Jeorge Tripps' trace of three original units ("Octavia / Tycobrahe
+* Engineering", 1995/2004, https://www.diystompboxes.com/pedals/schems/Octavia.pdf; his
+* designators, used here: his Q3 is the input transistor). TB = Tycobrahe's own drawing
+* (https://qsl.net/wc6w/wc6wvint/images/fr411c.gif), FC = Fuzz Central
+* (https://www.fuzzcentral.ssguitar.com/octavia.php), CI = the Chicago Iron reissue's parts
+* and voltages (https://www.diystompboxes.com/smfforum/index.php?topic=39466.0). All agree on
+* the passive values. TB draws D1, D2 as 1N270; the clones use 1N34A.
+*
+* Q3 is wired as in the originals (TB, JT, CI): its collector lead to R7, its emitter lead to
+* R5, so it runs inverted, at the MPSA18's reverse gain (Br about 5; CI's voltages show it).
+* Most clones (FC, GGG, madbean, Aion) turn it round: Q3 q3e b1 q3c MPSA18.
+*
+* T1: the original's part is unidentified. The reissue and most clones use a Xicon 42TM022:
+* 600 ohm CT : 1.5k CT, turns 1.725:1, DC resistance 45 and 65 ohm (Xicon XC-600134). Its
+* 600 ohm winding is driven (CT open), its 1.5k CT winding feeds the diodes (CT grounded).
+* Modelled as an ideal transformer (E and F sources, as the engine's DKCircuit::addTransformer)
+* with the magnetizing inductance LM across the driven winding and the windings' DC
+* resistances in series (the 65 ohm split evenly between the halves). Xicon publishes no
+* inductance. LM is what builders measured on the 42TM022's 600 ohm winding: 261 mH (Jack
+* Orman, http://www.muzique.com/lab/tips.htm), 252 mH (DIYstompboxes, topic 51510), 195 mH at
+* 1 kHz (https://www.electrokit.com/en/xicon-42tm022-audiotransformator-1500/600-ohm). Their
+* 1.5k winding reads 800-833 mH, so the coupling is close to 1. No leakage inductance.
+*
+* D1, D2: germanium diodes leak microamps backwards, as much as the rectifier passes forwards
+* into the Volume pot, so each has its leakage across it (RP; core/spice/transistors.lib).
+*
+* POSITIVE GROUND: vcc is the -9 V rail; node 0 is the battery's + terminal.
+* Vol and Boost are pot positions t (0..1: the wiper-to-end-B resistance as a fraction of the
+* track, as in core/dsp/Pot.h), so 1 is the knob fully clockwise.
+.subckt octavia in out vcc params: Vol=1 Boost=1
+.param LM=0.25 NT=1.725 RP=1.5Meg
+* input and bias
+C1  in  b1  0.1u      ; input coupling (no pull-down in the original)
+C2  b1  0   150p
+R3  b1  0   680k
+R1  b1  bd  820k
+R4  bd  vcc 180k
+C7  bd  0   33u       ; bias decoupling
+* input stage: MPSA18, inverted as in the originals
+Q3  q3c b1  q3e MPSA18
+R5  q3e 0   220k      ; its load (the electrical collector)
+R6  q3e n6  220
+C3  n6  0   1n
+R7  q3c fb  1k
+R8  fb  c2  47k       ; feedback from Q2's collector
+C4  fb  bst 100u      ; to the Boost pot (25u in R.G. Keen's trace, 125u in the Mayer unit)
+* Boost VR1, 1k linear (FC, madbean, GGG's schematic; TB's taper is illegible): end A (lug 3)
+* at C4, the wiper tied to end B (lug 1) at ground, so only A-to-wiper is in circuit
+Rba bst 0   {1k*(1-Boost)+1}
+* emitter follower and output stage, PNP
+Q1  vcc q3e e1  MPS6519 ; emitter follower, collector on the rail
+R9  e1  0   22k
+Q2  c2  e1  e2  MPS6519
+R2  e2  0   470
+C5  e2  0   220u      ; emitter bypass
+R10 c2  vcc 1.2k      ; collector load
+C6  c2  t6  33u       ; to T1
+* T1: the 600 ohm winding (pin 6 from C6, pin 4 to ground)
+Rtp t6  tp  45        ; its DC resistance
+Lm  tp  0   {LM}      ; magnetizing inductance, seen from this winding
+* each half of the 1.5k CT winding: NT/2 turns per turn, the two in antiphase
+Ea  ta  xa  tp 0 {NT/2}
+Va  xa  0   0
+Fa  tp  0   Va {-NT/2}
+Eb  0   xb  tp 0 {NT/2}
+Vb  xb  tb  0
+Fb  tp  0   Vb {-NT/2}
+Rta ta  t1  32.5      ; half the winding's DC resistance
+Rtb tb  t3  32.5
+* full-wave rectifier
+D1  t1  vt  D1N34A
+D2  t3  vt  D1N34A
+Rp1 t1  vt  {RP}      ; their reverse leakage
+Rp2 t3  vt  {RP}
+* Volume VR2, 500k audio: end A (lug 3) at the diodes, end B (lug 1) at ground, wiper = output
+Rva vt  out {500k*(1-Vol)+1}
+Rvb out 0   {500k*Vol+1}
+.ends octavia

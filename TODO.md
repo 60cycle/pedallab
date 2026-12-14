@@ -3,9 +3,9 @@
 ## Dial in the Boomerang and the Bad Horsie 2 by ear
 
 No measurement of either pedal was found (see "Real pedals measured" in `docs/models.md`), so their
-estimated values get dialed in by ear, with a dev panel in the plugin.
+estimated values get dialed in by ear, with the Guts panel in the plugin.
 
-- [x] Dev panel (Settings, "Dev panel"): for the current model
+- [x] Guts (Settings, "Guts"): for the current model
       - pedal travel, live: taper base, heel and toe rotation (every model)
       - part values, the circuit rebuilt when the slider stops (a small click):
         Boomerang L1 loss and R2 (4.7k on Maestro's schematic, 1.5k and 1k reported),
@@ -93,9 +93,8 @@ shared. No orange or brown (they fight the amber and the wood floor).
 - PhaseLab: deep violet `#3d2a6b`
 - Spares for a later lab: navy `#1c3157`, petrol teal `#1d4f55`, silver `#8a8c8e`, cream `#d8cfb8`,
   racing green `#1f4a2e` (lighter than the red so colour-blind users can tell them apart)
-- [ ] `build_pedal.py` takes the enclosure colour as a parameter, so every lab renders
-      from one Blender scene, and the shared textures (floor, base, scratches) move to
-      `core/assets/pedal/`: see `plugins/fuzzlab/assets/pedal/BRIEF.md`.
+- [x] `build_pedal.py` takes the enclosure colour as a parameter, so every lab renders
+      from one Blender scene (`core/assets/pedal/pedal.py`), with the shared textures.
 - [ ] The lab colour goes in the artwork and the plugin's README header only; the UI
       keeps amber as the shared accent, and the PedalLab logo stays neutral.
 - [ ] Before the first render: a swatch strip of every enclosure on the wood floor,
@@ -130,9 +129,9 @@ shared. No orange or brown (they fight the amber and the wood floor).
       aliasing at Normal against High.
 - [x] `plugins/fuzzlab/` (second `juce_add_plugin`): plain editor (Model, Volume, Fuzz, Tone,
       Guitar volume, Source, Drive, Output, Quality, Fuzz on), `fuzzplugintest`. In CI: built
-      and tested; not yet collected into the zip (waits for the art).
-- [ ] The pedal art, then the editor on it and FuzzLab in the release zip
-      (`plugins/fuzzlab/assets/pedal/BRIEF.md`).
+      and tested.
+- [x] The pedal art, the editor on it (a model's third knob, the Big Muff's Tone, is on the
+      display), and FuzzLab in the release zip.
 - [x] The core's namespace is `pedal::` now; the wah code reaches it through
       `using namespace pedal` in `WahModel.h`. Shared: `Pot.h`, the guitar (`addGuitar`),
       `DryDelay.h` (`core/plugin/`). Still per plugin: the JUCE settings in each
@@ -144,16 +143,25 @@ Germanium is where the simulation can beat every other plugin and where it can b
 the sound hangs on the transistors (gain, leakage, bias), and real units vary a lot. Matching
 SPICE proves the solver, not the model; the wahs only got right once fitted to measured pedals.
 
-- [ ] Germanium transistors: PNP (positive ground) and leakage, with values from measured
-      parts (published hFE and leakage of real sets), not datasheet typicals.
+- [x] Germanium transistors: PNP (positive ground), leakage and charge storage (the audio
+      types are slow, fT about 1 MHz). The OC44 is a measured card (Holmes et al.), the
+      NKT275 has the gain and leakage of a pair selected the way R.G. Keen describes, the OC75
+      is fitted to an original Tone Bender's voltages (`core/spice/transistors.lib`).
+- [ ] Guts (gear menu) per model: transistor gain, leakage and fT, and the select-on-test
+      resistors, with the bias they give. Dial each germanium model in by ear against
+      recordings of real units.
 - [ ] A real-pedal reference for every model: re-amped recordings or published captures of a
       known unit at known settings (Source on line, to match the re-amp box), compared like the
-      SPICE transients.
+      SPICE transients. The Rangemaster's response has the shape of Keen's measured original but
+      about 3x its gain (his test conditions are unknown).
 - [ ] Bias drift: played hard, the coupling caps shift the bias (the sputter, the gated decay);
       check it against a real germanium Face.
-- [ ] Models: Ge Fuzz Face, Rangemaster, Tone Bender MkII.
-- [ ] Two-terminal diodes (diodes in feedback loops), then the Big Muff.
-- [ ] Octavia last: its audio transformer is a new kind of part.
+- [x] Models: Ge Fuzz Face, Rangemaster, Tone Bender MkII.
+- [x] Two-terminal diodes (diodes in feedback loops), then the Big Muff.
+- [x] Octavia last: an ideal transformer in `DKCircuit` (`addTransformer`), at the inductance
+      builders measured on the Xicon 42TM022 the reissue uses (the original's is unknown).
+- [ ] The overall output level: every model is trimmed to the Si Face's loudness, which sits at
+      about -24 dBFS with the knobs at their start. Pick the reference level.
 
 ### 4. Mu-Tron III and PhaseLab
 

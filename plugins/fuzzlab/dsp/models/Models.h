@@ -9,6 +9,11 @@
 namespace fuzz::models {
 
 extern const FuzzModel fuzzfaceSi;
+extern const FuzzModel fuzzfaceGe;
+extern const FuzzModel rangemaster;
+extern const FuzzModel toneBenderMk2;
+extern const FuzzModel bigMuff;
+extern const FuzzModel octavia;
 
 // In menu order. The plugin saves a model by its id, so the order may change freely.
 std::span<const FuzzModel* const> all();

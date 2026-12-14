@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace pedal {
 
@@ -131,7 +132,27 @@ void DKCircuit::addVcvs(int outPos, int outNeg, int ctrlPos, int ctrlNeg, double
     vcvss.push_back({outPos, outNeg, ctrlPos, ctrlNeg, gain});
 }
 
-void DKCircuit::addNpn(int c, int b, int e, const NpnParams& p) { npns.push_back({c, b, e, p, vcrit(p.Vt, p.Is)}); }
+void DKCircuit::addTransformer(int p, int pn, int s, int sn, double turns) {
+    transformers.push_back({p, pn, s, sn, turns});
+}
+
+void DKCircuit::addBjt(int c, int b, int e, const NpnParams& p, double sign) {
+    Bjt q{.c = c, .b = b, .e = e, .p = p, .sign = sign, .vcrit = vcrit(p.Vt, p.Is)};
+    q.charged = p.Tf > 0.0 || p.Tr > 0.0 || p.Cje > 0.0 || p.Cjc > 0.0;
+    bjts.push_back(q);
+}
+
+void DKCircuit::addNpn(int c, int b, int e, const NpnParams& p) { addBjt(c, b, e, p, 1.0); }
+
+void DKCircuit::addPnp(int c, int b, int e, const NpnParams& p) { addBjt(c, b, e, p, -1.0); }
+
+void DKCircuit::addDiode(int anode, int cathode, const DiodeParams& p) {
+    diodes.push_back({anode, cathode, p, vcrit(p.N * p.Vt, p.Is)});
+}
+
+void DKCircuit::addDiodePair(int a, int b, const DiodeParams& p) {
+    diodes.push_back({a, b, p, vcrit(p.N * p.Vt, p.Is), true});
+}
 
 void DKCircuit::addClamp(int node, const ClampParams& p) { clamps.push_back({node, p, vcrit(p.Vt, p.Is)}); }
 
@@ -151,63 +172,121 @@ void DKCircuit::setInductor(int id, double henries) {
     resistors[r.delta].value = std::abs(d) < 1e-15 ? kOpen : 1.0 / d;
 }
 
-// Transistor currents. Ports per NPN: (vbe, vbc). Branch currents:
+// Transistor currents. Ports per transistor: (vbe, vbc). Branch currents:
 // b->e carries the emitter current, b->c carries minus the collector current.
 //   ic = (iF - iR)(1 - vbc/Vaf) - iR/Br
-//   ib = iF/Bf + Ise (exp(vbe/(Ne Vt)) - 1) + iR/Br
+//   ib = iF/Bf + Ise (exp(vbe/(Ne Vt)) - 1) + iR/Br + Isc (exp(vbc/(Nc Vt)) - 1)
+// A PNP runs the same equations on the reversed voltages and reverses the currents, so
+// its Jacobian is the NPN's at the reversed voltages.
+// Charges (when charging): qbe = Tf iF (1 - vbc/Vaf) for vbe > 0, else Tf iF, plus Cje vbe;
+// qbc = Tr iR + Cjc vbc. The junction capacitances are here rather than linear capacitors in
+// the network so they share the damped integration: on a low-resistance path they make modes
+// far faster than a sample.
+// Their currents add to the ports' (b->e, b->c), by BDF2 (Gear-2): i = fs (1.5 q[n] - 2 q[n-1]
+// + 0.5 q[n-2]). Second order like the trapezoidal rule of the linear capacitors, but damped: a
+// junction switching off leaves its charge with nothing else to settle it, and the trapezoidal
+// rule then rings at the sample rate (SPICE avoids that with smaller steps).
 // Clamp ports (node to ground): i = Is (exp((v - vHigh)/Vt) - 1) - Is (exp((vLow - v)/Vt) - 1).
-// jac is block diagonal (2x2 per NPN, 1x1 per clamp); only those entries are written.
+// Diode ports (anode to cathode): i = Is (exp(v/(N Vt)) - 1); a pair's: i = Is (exp(v/(N Vt)) - exp(-v/(N Vt))).
+// jac is block diagonal (2x2 per transistor, 1x1 per clamp and diode); only those entries
+// are written.
 void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
-    for (size_t n = 0; n < npns.size(); ++n) {
-        const NpnParams& q = npns[n].p;
-        const double vbe = vj[2 * n], vbc = vj[2 * n + 1];
+    for (size_t n = 0; n < bjts.size(); ++n) {
+        const NpnParams& q = bjts[n].p;
+        const double s = bjts[n].sign;
+        const double vbe = s * vj[2 * n], vbc = s * vj[2 * n + 1];
         const double ef = safeExp(vbe / q.Vt), er = safeExp(vbc / q.Vt), el = safeExp(vbe / (q.Ne * q.Vt));
         const double iF = q.Is * (ef - 1.0), iR = q.Is * (er - 1.0);
         const double gF = q.Is * ef / q.Vt, gR = q.Is * er / q.Vt, gL = q.Ise * el / (q.Ne * q.Vt);
         const double early = 1.0 - vbc / q.Vaf;
         const double ic = (iF - iR) * early - iR / q.Br;
-        const double ib = iF / q.Bf + q.Ise * (el - 1.0) + iR / q.Br;
+        double ib = iF / q.Bf + q.Ise * (el - 1.0) + iR / q.Br;
         const double dic_be = gF * early;
         const double dic_bc = -gR * early - (iF - iR) / q.Vaf - gR / q.Br;
         const double dib_be = gF / q.Bf + gL;
-        const double dib_bc = gR / q.Br;
+        double dib_bc = gR / q.Br;
+        if (q.Isc > 0.0) {
+            const double ec = safeExp(vbc / (q.Nc * q.Vt));
+            ib += q.Isc * (ec - 1.0);
+            dib_bc += q.Isc * ec / (q.Nc * q.Vt);
+        }
         const int r0 = (int)(2 * n), r1 = r0 + 1;
-        ij[r0] = ic + ib;
-        ij[r1] = -ic;
+        ij[r0] = s * (ic + ib);
+        ij[r1] = -s * ic;
         jac(r0, r0) = dic_be + dib_be;
         jac(r0, r1) = dic_bc + dib_bc;
         jac(r1, r0) = -dic_be;
         jac(r1, r1) = -dic_bc;
+        const Bjt& h = bjts[n];
+        if (charging && h.charged) {
+            const double k = 1.5 * fs;
+            h.qbeNow = q.Tf * iF;
+            h.dqbeBe = q.Tf * gF;
+            h.dqbeBc = 0.0;
+            if (vbe > 0.0) {
+                h.qbeNow *= early;
+                h.dqbeBe *= early;
+                h.dqbeBc = -q.Tf * iF / q.Vaf;
+            }
+            h.qbeNow += q.Cje * vbe;
+            h.dqbeBe += q.Cje;
+            h.qbcNow = q.Tr * iR + q.Cjc * vbc;
+            h.dqbcBc = q.Tr * gR + q.Cjc;
+            ij[r0] += s * fs * (1.5 * h.qbeNow - 2.0 * h.qbeLast + 0.5 * h.qbe2);
+            ij[r1] += s * fs * (1.5 * h.qbcNow - 2.0 * h.qbcLast + 0.5 * h.qbc2);
+            jac(r0, r0) += k * h.dqbeBe;
+            jac(r0, r1) += k * h.dqbeBc;
+            jac(r1, r1) += k * h.dqbcBc;
+        }
     }
     for (size_t n = 0; n < clamps.size(); ++n) {
         const ClampParams& q = clamps[n].p;
-        const int r = nNpnPorts() + (int)n;
+        const int r = nBjtPorts() + (int)n;
         const double eh = safeExp((vj[r] - q.vHigh) / q.Vt), el = safeExp((q.vLow - vj[r]) / q.Vt);
         ij[r] = q.Is * (eh - 1.0) - q.Is * (el - 1.0);
         jac(r, r) = q.Is * (eh + el) / q.Vt;
     }
+    for (size_t n = 0; n < diodes.size(); ++n) {
+        const DiodeParams& q = diodes[n].p;
+        const int r = firstDiodePort() + (int)n;
+        const double nvt = q.N * q.Vt, e = safeExp(vj[r] / nvt);
+        if (diodes[n].pair) {
+            const double en = safeExp(-vj[r] / nvt);
+            ij[r] = q.Is * (e - en);
+            jac(r, r) = q.Is * (e + en) / nvt;
+        } else {
+            ij[r] = q.Is * (e - 1.0);
+            jac(r, r) = q.Is * e / nvt;
+        }
+    }
 }
 
-// SPICE junction limiting for port k: per NPN junction, or for whichever clamp diode
-// the step heads towards.
+// SPICE junction limiting for port k: per transistor junction (a PNP's on its reversed
+// voltage), per diode, or for whichever clamp diode the step heads towards.
 double DKCircuit::limitPort(int k, double target, double old) const {
-    if (k < nNpnPorts()) {
-        const Npn& q = npns[(size_t)(k / 2)];
-        return pnjlim(target, old, q.p.Vt, q.vcrit);
+    if (k < nBjtPorts()) {
+        const Bjt& q = bjts[(size_t)(k / 2)];
+        return q.sign * pnjlim(q.sign * target, q.sign * old, q.p.Vt, q.vcrit);
     }
-    const Clamp& c = clamps[(size_t)(k - nNpnPorts())];
+    if (k >= firstDiodePort()) {
+        const Diode& d = diodes[(size_t)(k - firstDiodePort())];
+        if (d.pair && target < 0.0) return -pnjlim(-target, -old, d.p.N * d.p.Vt, d.vcrit);  // the reverse diode
+        return pnjlim(target, old, d.p.N * d.p.Vt, d.vcrit);
+    }
+    const Clamp& c = clamps[(size_t)(k - nBjtPorts())];
     if (target > 0.5 * (c.p.vHigh + c.p.vLow))
         return c.p.vHigh + pnjlim(target - c.p.vHigh, old - c.p.vHigh, c.p.Vt, c.vcrit);
     return c.p.vLow - pnjlim(c.p.vLow - target, c.p.vLow - old, c.p.Vt, c.vcrit);
 }
 
-// MNA system matrix [[G, Nu^T], [Nu, 0]], plus one row and column per VCVS.
+// MNA system matrix [[G, Nu^T], [Nu, 0]], plus one row and column per VCVS and per
+// transformer secondary.
 // Transient (size m): reactive elements as their trapezoidal conductances.
 // DC (size m + number of inductors): capacitors open, gmin on every node, and each
 // inductor an exact short with its own current unknown (row m, m+1, ... in reactive
 // order), as SPICE does. A tiny resistance instead would make the matrix too badly
 // conditioned next to the megohm bias resistors some circuits have.
-void DKCircuit::stampSystem(Mat& M, bool dc, bool withVariable) const {
+void DKCircuit::stampSystem(Mat& M, bool dc) const {
     int size = m;
     if (dc)
         for (const auto& r : reactives) size += r.inductor ? 1 : 0;
@@ -231,7 +310,7 @@ void DKCircuit::stampSystem(Mat& M, bool dc, bool withVariable) const {
         }
     };
     for (const auto& r : resistors)
-        if (withVariable || !r.variable) stampG(r.a, r.b, 1.0 / r.value);
+        stampG(r.a, r.b, 1.0 / r.value);
     int branch = m;
     for (const auto& r : reactives) {
         if (!dc) stampG(r.a, r.b, r.gxBase);
@@ -255,16 +334,29 @@ void DKCircuit::stampSystem(Mat& M, bool dc, bool withVariable) const {
         if (e.cp) M(row, e.cp - 1) += -e.gain;
         if (e.cn) M(row, e.cn - 1) += e.gain;
     }
+    // Transformer: its unknown is the current j into the secondary at s, so the primary takes
+    // -turns j at p (no power lost); its row is v(s) - v(sn) - turns (v(p) - v(pn)) = 0. The
+    // same incidence in both, so the stamp is symmetric.
+    for (size_t j = 0; j < transformers.size(); ++j) {
+        const Transformer& t = transformers[j];
+        const int row = numNodes + nu + (int)vcvss.size() + (int)j;
+        const std::pair<int, double> legs[] = {{t.s, 1.0}, {t.sn, -1.0}, {t.p, -t.turns}, {t.pn, t.turns}};
+        for (const auto& [node, w] : legs) {
+            if (!node) continue;
+            M(row, node - 1) += w;
+            M(node - 1, row) += w;
+        }
+    }
 }
 
 void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources) {
     fs = sampleRate;
     nx = (int)reactives.size();
     nu = (int)sources.size();
-    nv = 2 * (int)npns.size() + (int)clamps.size();
+    nv = 2 * (int)bjts.size() + (int)clamps.size() + (int)diodes.size();
     ny = (int)outputs.size();
     nr = (int)variableIds.size();
-    m = numNodes + nu + (int)vcvss.size();
+    m = numNodes + nu + (int)vcvss.size() + (int)transformers.size();
     rows = nx + nv + ny;
     cols = nx + nu + nv;
     if ((int)dcSources.size() != nu) throw std::invalid_argument("dcSources size");
@@ -279,6 +371,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     x.assign(nx, 0.0);
     p.assign(nv, 0.0);
     v.assign(nv, 0.0);
+    vPrev.assign(nv, 0.0);
     i.assign(nv, 0.0);
     g.assign(nv, 0.0);
     J.assign(nv, nv);
@@ -292,6 +385,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     Ey.assign(ny, nu);
     Fy.assign(ny, nv);
     potA.assign(nr, nr);
+    potDG.assign(nr, 0.0);
     LW.assign(rows, nr);
     newtonWork.assign(nv, nv);
     xNext.assign(nx, 0.0);
@@ -301,13 +395,16 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     solveDc(dcSources);
 }
 
-// Solves the system without the variable resistors for every excitation and
-// projects the solutions; also the factors for adding the variable resistors.
+// Solves the system, the variable resistors at their values now (their base values from
+// here on), for every excitation and projects the solutions; also the factors for moving
+// the variable resistors. Keeping them in the base system means a node reached only through
+// a pot (a collector whose load is the pot) still has a solvable base system.
 void DKCircuit::buildBase() {
     Mat S;
     std::vector<double> sol(m);
     std::vector<int> piv;
-    stampSystem(S, false, false);  // size m
+    for (int id : variableIds) resistors[id].base = resistors[id].value;
+    stampSystem(S, false);  // size m
     if (!luDecompose(S, piv)) throw std::runtime_error("singular circuit matrix");
 
     K0.assign(rows, cols);
@@ -352,8 +449,10 @@ void DKCircuit::buildBase() {
     }
 }
 
-// Woodbury: with the variable resistors as conductances diag(1/R) on incidences U,
-//   P (S0 + U diag(1/R) U^T)^-1 Q = K0 - L (diag(R) + U^T S0^-1 U)^-1 Pr.
+// Woodbury: with the variable resistors' change of conductance dG = diag(1/R - 1/base) on
+// incidences U,
+//   P (S0 + U dG U^T)^-1 Q = K0 - L dG (I + U^T S0^-1 U dG)^-1 Pr,
+// exact at dG = 0 (a resistor still at its base value).
 void DKCircuit::updateMatrices() {
     for (int l = 0; l < nx; ++l) {
         auto& re = reactives[l];
@@ -364,16 +463,20 @@ void DKCircuit::updateMatrices() {
         re.gx = gx;
     }
     if (nr) {
+        for (int k = 0; k < nr; ++k) {
+            const auto& rr = resistors[variableIds[k]];
+            potDG[k] = 1.0 / rr.value - 1.0 / rr.base;
+        }
         for (int r = 0; r < nr; ++r)
             for (int c = 0; c < nr; ++c) {
-                potA(r, c) = M0(r, c) + (r == c ? resistors[variableIds[r]].value : 0.0);
+                potA(r, c) = (r == c ? 1.0 : 0.0) + M0(r, c) * potDG[c];
                 W(r, c) = r == c ? 1.0 : 0.0;
             }
         if (!smallSolve(potA.data(), W.data(), nr, nr)) throw std::runtime_error("singular pot update");
         for (int r = 0; r < rows; ++r)
             for (int c = 0; c < nr; ++c) {
                 double acc = 0.0;
-                for (int k = 0; k < nr; ++k) acc += L(r, k) * W(k, c);
+                for (int k = 0; k < nr; ++k) acc += L(r, k) * potDG[k] * W(k, c);
                 LW(r, c) = acc;
             }
         for (int r = 0; r < rows; ++r)
@@ -411,9 +514,10 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     //   X = X0 + XF i,  with X0 = G^-1 [0; u; 0] and XF = -G^-1 Nn^T,
     // so the junction voltages obey v = p0 + Fdc i. Solve that small system with
     // the same limited Newton iteration as the per-sample solver.
+    charging = false;
     Mat G;
     std::vector<int> pv;
-    stampSystem(G, true, true);
+    stampSystem(G, true);
     const int md = G.rows();
     if (!luDecompose(G, pv)) throw std::runtime_error("singular DC matrix");
     std::vector<double> X0(md, 0.0), col(md), p0(nv);
@@ -463,6 +567,15 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
         x[l] = re.gx * vx + ix;
     }
     for (int k = 0; k < nv; ++k) v[k] = proj(X.data(), portA(k), portB(k));
+    vPrev = v;
+    // The transistors' charges at the operating point, carrying no current.
+    charging = true;
+    for (auto& q : bjts) q.qbeLast = q.qbcLast = q.qbe2 = q.qbc2 = 0.0;
+    currents(v.data(), i.data(), J);
+    for (auto& q : bjts) {
+        q.qbeLast = q.qbe2 = q.qbeNow;
+        q.qbcLast = q.qbc2 = q.qbcNow;
+    }
     currents(v.data(), i.data(), J);
 }
 
@@ -498,6 +611,14 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
                 const int b0 = blockStart(r), b1 = b0 + blockSize(r);
                 for (int c = b0; c < b1; ++c) i[r] += J(r, c) * g[c];
             }
+            if (charging)
+                for (size_t n = 0; n < bjts.size(); ++n) {
+                    const Bjt& q = bjts[n];
+                    if (!q.charged) continue;
+                    const double dbe = q.sign * g[2 * n], dbc = q.sign * g[2 * n + 1];
+                    q.qbeNow += q.dqbeBe * dbe + q.dqbeBc * dbc;
+                    q.qbcNow += q.dqbcBc * dbc;
+                }
             return true;
         }
     }
@@ -507,7 +628,21 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
 
 void DKCircuit::process(const double* u, double* y) {
     for (int r = 0; r < nv; ++r) p[r] = dotAdd(dotAdd(0.0, D.row(r), x.data(), nx), E.row(r), u, nu);
-    if (nv) newtonSolve(p.data(), F, 60);
+    if (nv) {
+        for (int k = 0; k < nv; ++k) {
+            const double now = v[k];
+            v[k] = limitPort(k, 2.0 * now - vPrev[k], now);
+            vPrev[k] = now;
+        }
+        newtonSolve(p.data(), F, 60);
+        for (auto& q : bjts) {  // the charges move on to this step
+            if (!q.charged) continue;
+            q.qbe2 = q.qbeLast;
+            q.qbc2 = q.qbcLast;
+            q.qbeLast = q.qbeNow;
+            q.qbcLast = q.qbcNow;
+        }
+    }
     for (int r = 0; r < ny; ++r)
         y[r] = dotAdd(dotAdd(dotAdd(0.0, Dy.row(r), x.data(), nx), Ey.row(r), u, nu), Fy.row(r), i.data(), nv);
     for (int r = 0; r < nx; ++r) {

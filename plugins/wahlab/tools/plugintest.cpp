@@ -478,7 +478,7 @@ int main(int argc, char** argv) {
               juce::String::formatted("Contour knob: badhorsie2contour changes up to %.1f dB, gcb95 %.3f dB",
                                       contour, other));
 
-        // Dev panel values, restored with a project: the plugin runs the circuit with those part
+        // Guts values, restored with a project: the plugin runs the circuit with those part
         // values and that pedal travel (the Bad Horsie's taper follows its LDR range).
         auto withDev = [&](const char* id, std::initializer_list<std::pair<const char*, double>> values) {
             withModel(id);
@@ -509,7 +509,7 @@ int main(int argc, char** argv) {
                 moved = std::max(moved, std::abs(got - stock));
                 detail << juce::String::formatted("  %4.0f Hz %+6.2f dB (engine %+6.2f, stock %+6.2f)", f, got, want, stock);
             }
-            check(ok && moved > 1.0, "dev values: boomerang L1 loss 300, heel 0.8" + detail);
+            check(ok && moved > 1.0, "Guts values: boomerang L1 loss 300, heel 0.8" + detail);
         }
         {
             const bool saved = withDev("badhorsie2", {{"part1", 500.0}, {"part2", 1e6}});  // LDR 22k at mid travel, stock 32k
@@ -527,7 +527,7 @@ int main(int argc, char** argv) {
                 moved = std::max(moved, std::abs(got - stock));
                 detail << juce::String::formatted("  %4.0f Hz %+6.2f dB (engine %+6.2f, stock %+6.2f)", f, got, want, stock);
             }
-            check(ok && moved > 1.0, "dev values: badhorsie2 LDR 500..1M" + detail);
+            check(ok && moved > 1.0, "Guts values: badhorsie2 LDR 500..1M" + detail);
         }
         if (auto xml = pluginStateXml(*plugin)) {  // back to the models' own values
             xml->deleteAllChildElementsWithTagName("dev");

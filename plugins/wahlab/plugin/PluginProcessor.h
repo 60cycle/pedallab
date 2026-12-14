@@ -70,10 +70,10 @@ public:
     // circuit, and an id survives models being added or reordered). Message thread only.
     const wah::WahModel& model() const { return *activeModel; }
     void setModel(const wah::WahModel& m);
-    // The model as it plays: with the dev panel's pedal travel (DevTuning::tuned).
+    // The model as it plays: with the Guts panel's pedal travel (DevTuning::tuned).
     const wah::WahModel& tunedModel() const { return devTuning.tuned(); }
 
-    // The expression pedal's setup (settings panel) and the dev panel's tuning. Message thread.
+    // The expression pedal's setup (settings panel) and the Guts panel's tuning. Message thread.
     PedalSetup& pedal() { return pedalSetup; }
     DevTuning& dev() { return devTuning; }
 

@@ -5,7 +5,12 @@
 add_library(fuzzdsp STATIC
   dsp/Fuzz.cpp
   dsp/models/Models.cpp
-  dsp/models/FuzzFaceSi.cpp)
+  dsp/models/FuzzFaceSi.cpp
+  dsp/models/FuzzFaceGe.cpp
+  dsp/models/Rangemaster.cpp
+  dsp/models/ToneBenderMk2.cpp
+  dsp/models/BigMuff.cpp
+  dsp/models/Octavia.cpp)
 target_include_directories(fuzzdsp PUBLIC dsp)
 target_link_libraries(fuzzdsp PUBLIC pedalcore)
 set_target_properties(fuzzdsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -32,10 +37,17 @@ if(PEDALLAB_BUILD_PLUGINS)
     VST3_CATEGORIES Fx Distortion
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-  target_sources(FuzzLab PRIVATE
+  include(../../core/assets/pedal/Art.cmake)
+  pedallab_add_art(FuzzLab)
+
+  # The plugin's own sources, also built into fuzzeditorshot.
+  set(FUZZLAB_PLUGIN_SOURCES
     plugin/PluginProcessor.cpp
     plugin/Parameters.cpp
-    plugin/PluginEditor.cpp)
+    plugin/PluginEditor.cpp
+    plugin/DevTuning.cpp
+    plugin/DevPanel.cpp)
+  target_sources(FuzzLab PRIVATE ${FUZZLAB_PLUGIN_SOURCES})
   target_compile_definitions(FuzzLab PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -47,7 +59,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
   target_link_libraries(FuzzLab
-    PRIVATE fuzzdsp pedalplugin juce::juce_audio_utils juce::juce_dsp
+    PRIVATE fuzzdsp pedalplugin FuzzLabUI juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
   # End-to-end test host: loads the built VST3 like a DAW and checks it.
@@ -58,4 +70,13 @@ if(PEDALLAB_BUILD_PLUGINS)
     PRIVATE fuzzdsp juce::juce_audio_processors juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags)
   set_target_properties(fuzzplugintest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
+  # Renders the editor to PNGs (one per model, fuzz on and off) for layout checks without a host.
+  juce_add_console_app(fuzzeditorshot PRODUCT_NAME "fuzzeditorshot")
+  target_sources(fuzzeditorshot PRIVATE tools/editorshot.cpp ${FUZZLAB_PLUGIN_SOURCES})
+  target_compile_definitions(fuzzeditorshot PRIVATE JucePlugin_Name="FuzzLab" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+  target_link_libraries(fuzzeditorshot
+    PRIVATE fuzzdsp pedalplugin FuzzLabUI juce::juce_audio_utils juce::juce_dsp
+    PUBLIC juce::juce_recommended_config_flags)
+  set_target_properties(fuzzeditorshot PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 endif()

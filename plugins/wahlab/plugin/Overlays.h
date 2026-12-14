@@ -1,15 +1,13 @@
-// What the editor draws over the rendered artwork with vectors, in layout units (the artwork's
-// original 2370-wide coordinates, whatever its render resolution): the amber display above the
-// rocker and the settings gear.
+// What WahLab's display above the rocker shows, drawn over the rendered artwork with vectors, in
+// layout units (Screen.h, which also draws the settings gear).
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "Screen.h"
 #include "WahModel.h"
 
 namespace ui {
-
-inline constexpr float kLayoutWidth = 2370.0f;
 
 // The display's rows; `extra` is empty unless the model has an extra knob.
 struct DisplayRows {
@@ -19,7 +17,7 @@ DisplayRows displayRows(juce::Rectangle<float> glass, bool withExtra);
 
 // What the display shows.
 struct DisplayState {
-    const wah::WahModel* model = nullptr;  // with the dev panel's travel
+    const wah::WahModel* model = nullptr;  // with the Guts panel's travel
     bool hover = false;                    // the mouse is over it (it opens the model menu)
     bool showingValue = false;             // a control is being turned: its name and value
     juce::String valueLabel, valueText;
@@ -37,8 +35,5 @@ struct DisplayState {
 //   bottom: input and output level meters
 //   and, for a model with an extra knob, a row with its slider.
 void paintDisplay(juce::Graphics& g, juce::Rectangle<float> glass, const DisplayState& state);
-
-juce::Rectangle<float> gearArea();  // on the floor, top right
-void paintGear(juce::Graphics& g, juce::Rectangle<float> disc, bool hover);
 
 }  // namespace ui

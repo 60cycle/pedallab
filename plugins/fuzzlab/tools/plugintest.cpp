@@ -11,6 +11,8 @@
 #include <complex>
 #include <cstdio>
 #include <numbers>
+#include <optional>
+#include <vector>
 
 #include "Fuzz.h"
 #include "models/Models.h"
@@ -32,6 +34,40 @@ juce::AudioProcessorParameter* param(juce::AudioPluginInstance& p, const juce::S
 
 void set(juce::AudioPluginInstance& p, const juce::String& name, float normalised) {
     if (auto* prm = param(p, name)) prm->setValueNotifyingHost(normalised);
+}
+
+// The plugin's own state XML inside a JUCE VST3 host's state (a "VST3PluginState" element
+// holding the plugin's component state, base64-encoded).
+std::unique_ptr<juce::XmlElement> pluginStateXml(juce::AudioPluginInstance& p) {
+    juce::MemoryBlock st;
+    p.getStateInformation(st);
+    auto head = juce::AudioProcessor::getXmlFromBinary(st.getData(), (int)st.getSize());
+    auto* comp = head ? head->getChildByName("IComponent") : nullptr;
+    if (comp == nullptr) return nullptr;
+    juce::MemoryBlock inner;
+    if (!inner.fromBase64Encoding(comp->getAllSubText())) return nullptr;
+    return juce::AudioProcessor::getXmlFromBinary(inner.getData(), (int)inner.getSize());
+}
+
+void setPluginStateXml(juce::AudioPluginInstance& p, const juce::XmlElement& xml) {
+    juce::MemoryBlock inner, outer;
+    juce::AudioProcessor::copyXmlToBinary(xml, inner);
+    juce::XmlElement head("VST3PluginState");
+    head.createNewChildElement("IComponent")->addTextElement(inner.toBase64Encoding());
+    juce::AudioProcessor::copyXmlToBinary(head, outer);
+    p.setStateInformation(outer.getData(), (int)outer.getSize());
+}
+
+// Chooses a model through the saved state, the way a host restores a project; returns the
+// model id the plugin then saves.
+juce::String withModel(juce::AudioPluginInstance& p, const char* id) {
+    auto xml = pluginStateXml(p);
+    if (xml == nullptr) return "(no state)";
+    xml->setAttribute("model", id);
+    setPluginStateXml(p, *xml);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    xml = pluginStateXml(p);
+    return xml ? xml->getStringAttribute("model") : juce::String("(no state)");
 }
 
 // Level (dB) of a sine at freq in a signal, over whole periods at the end of the buffer.
@@ -130,25 +166,71 @@ int main(int argc, char** argv) {
     set(*plugin, "Fuzz", 1.0f);
     set(*plugin, "Guitar volume", 1.0f);
 
-    // 2. The plugin plays the engine: a quiet tone with the guitar turned down, where the
-    // circuit is nearly linear, at the same level as the engine at the circuit's rate.
+    // 2. Every model, chosen through the saved state, plays its engine: a quiet tone with the
+    // guitar turned down, where the circuits are nearly linear, at the same level as the
+    // engine at the circuit's rate. An unknown id falls back to the first model.
+    std::printf("Every model through the plugin (state restore; single coil, guitar 0.3):\n");
     {
-        const auto& m = *fuzz::models::all()[0];
-        set(*plugin, "Guitar volume", 0.3f);
-        prepare(*plugin, 48000.0, 256);
+        const std::array<double, fuzz::kMaxKnobs> rot{0.7, 1.0, 0.5};
+        const std::array<const char*, fuzz::kMaxKnobs> names{"Volume", "Fuzz", "Tone"};
         const double amp = 0.003, f = 440.0;
-        const auto out = render(*plugin, 48000.0, 256, f, amp, 1.5);
-        const double got = toneLevelDb(out.getReadPointer(0), out.getNumSamples() - plugin->getLatencySamples(), f, 48000.0);
-        fuzz::Fuzz e;
-        std::array<double, fuzz::kMaxKnobs> rot{0.7, 1.0, 0.5};
-        e.setPositions(fuzz::positionsFor(m, rot, 0.3));
-        e.prepare(m, 192000.0, {.source = pedal::Source::SingleCoil});
-        const int n = (int)(1.5 * 192000.0);
-        std::vector<float> y((size_t)n);
-        for (int k = 0; k < n; ++k) y[(size_t)k] = (float)e.process(amp * std::sin(2.0 * kPi * f * k / 192000.0));
-        const double want = toneLevelDb(y.data(), n, f, 192000.0) + m.levelTrimDb;
-        check(std::abs(got - want) < 0.5, juce::String::formatted("matches the engine: %.2f dB, engine %.2f dB", got, want));
-        plugin->releaseResources();
+        auto pluginTone = [&] {
+            for (size_t i = 0; i < rot.size(); ++i) set(*plugin, names[i], (float)rot[i]);
+            set(*plugin, "Guitar volume", 0.3f);
+            prepare(*plugin, 48000.0, 256);
+            const auto out = render(*plugin, 48000.0, 256, f, amp, 1.5);
+            plugin->releaseResources();
+            return toneLevelDb(out.getReadPointer(0), out.getNumSamples() - plugin->getLatencySamples(), f, 48000.0);
+        };
+        auto engineTone = [&](const fuzz::FuzzModel& m, std::optional<fuzz::PartValues> parts = std::nullopt) {
+            fuzz::Fuzz e;
+            e.setPositions(fuzz::positionsFor(m, rot, 0.3));
+            e.prepare(m, 192000.0, {.source = pedal::Source::SingleCoil, .parts = parts});
+            const int n = (int)(1.5 * 192000.0);
+            std::vector<float> y((size_t)n);
+            for (int k = 0; k < n; ++k) y[(size_t)k] = (float)e.process(amp * std::sin(2.0 * kPi * f * k / 192000.0));
+            return toneLevelDb(y.data(), n, f, 192000.0) + m.levelTrimDb;
+        };
+        for (const fuzz::FuzzModel* m : fuzz::models::all()) {
+            const juce::String saved = withModel(*plugin, m->id);
+            const double got = pluginTone(), want = engineTone(*m);
+            check(saved == m->id && std::abs(got - want) < 0.5,
+                  juce::String(m->id).paddedRight(' ', 15) +
+                      juce::String::formatted("%.2f dB, engine %.2f dB", got, want));
+        }
+        withModel(*plugin, "no-such-model");
+        const double got = pluginTone(), want = engineTone(*fuzz::models::all()[0]);
+        check(std::abs(got - want) < 0.5,
+              juce::String::formatted("unknown model id falls back to the first model (%.2f dB)", got));
+
+        // The Guts panel's part values, restored with the project: the plugin plays the engine
+        // built with them, and they move the sound.
+        auto devCheck = [&](const fuzz::FuzzModel& m, const std::vector<std::pair<int, double>>& changes,
+                            const char* what) {
+            withModel(*plugin, m.id);
+            auto xml = pluginStateXml(*plugin);
+            if (xml == nullptr) return check(false, juce::String("Guts values: ") + what + " (no state)");
+            xml->deleteAllChildElementsWithTagName("dev");
+            auto* node = xml->createNewChildElement("dev")->createNewChildElement(m.id);
+            fuzz::PartValues parts = m.defaultParts();
+            for (const auto& [i, v] : changes) {
+                node->setAttribute("part" + juce::String(i), v);
+                parts[(size_t)i] = v;
+            }
+            setPluginStateXml(*plugin, *xml);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+            xml = pluginStateXml(*plugin);
+            const auto* back = xml ? xml->getChildByName("dev") : nullptr;
+            const bool kept = back != nullptr && back->getChildByName(m.id) != nullptr;
+            const double tuned = pluginTone(), want = engineTone(m, parts), stock = engineTone(m);
+            check(kept && std::abs(tuned - want) < 0.5 && std::abs(tuned - stock) > 1.0,
+                  juce::String::formatted("Guts values: %s  %.2f dB (engine %.2f, stock %.2f)", what, tuned, want, stock));
+            xml->deleteAllChildElementsWithTagName("dev");
+            setPluginStateXml(*plugin, *xml);
+        };
+        devCheck(fuzz::models::fuzzfaceGe, {{0, 150.0}, {3, 5.0}}, "fuzzface_ge Q1 gain 150, Q2 leakage 5 uA");
+        devCheck(fuzz::models::bigMuff, {{1, 15e3}}, "bigmuff collector loads 15k");
+        withModel(*plugin, fuzz::models::all()[0]->id);
         set(*plugin, "Guitar volume", 1.0f);
     }
 

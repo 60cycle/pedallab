@@ -14,9 +14,12 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/Dense.h           the solver's dense matrix type
   dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal)
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
-  dsp/Transistors.h     transistor parameters, the engine's side of spice/transistors_em.lib
-  spice/transistors*.lib  transistor models: full (Gummel-Poon) and the engine's own
-  plugin/DryDelay.h     JUCE code every plugin shares: the dry signal, delayed to match the circuit's latency
+  dsp/Transistors.h     transistor and diode parameters, the engine's side of spice/transistors_em.lib
+  dsp/Parts.h           a part value the Guts panel may change (PartSpec)
+  spice/transistors*.lib  transistor and diode models: full (Gummel-Poon) and the engine's own
+  plugin/               JUCE code every plugin shares: the pedal art, its knobs and switches, the
+                        screen, the dry signal delayed to match the circuit's latency, and the
+                        Guts panels' value text (PartText.h)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools
   dsp/                  the wah engine, no framework dependencies
@@ -30,14 +33,14 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     PedalInput.*        expression pedal input: MIDI CC, auto range, learn
     PedalSetup.*        the pedal's learn, reset and status text, and saving them
     AutoWah.h           the auto-wah: envelope follower and LFO
-    DevTuning.*         the dev panel's tweaks, background measurement and tuned model
+    DevTuning.*         the Guts panel's tweaks, background measurement and tuned model
     PluginEditor.*      the editor: rendered art, controls, display
     Art.*               loading the art and its frames
     Controls.*          the controls; the art underneath is their look
     Overlays.*          the display and the gear, drawn over the art
     Theme.h             the colours, shared by the editor and its panels
     SettingsPanel.*     the gear's callout: expression pedal, quality, CPU
-    DevPanel.*          the dev window, for dialing a model in by ear
+    DevPanel.*          the Guts window, for dialing a model in by ear
     art/                the editor's rendered art, release and preview (see Editor art)
   assets/pedal/         the Blender pedal the art is rendered from
   tools/
@@ -69,8 +72,9 @@ it, so results line up column for column.
 
 ## Editor art
 
-The editor is rendered artwork of the pedal, made in Blender by `assets/pedal/build_pedal.py`,
-in two qualities that each have folders of their own:
+Each lab defines its layout in `plugins/<lab>/assets/pedal/build_pedal.py`. The Blender scene,
+textures, frame exporter and CMake checks live in `core/assets/pedal/`. WahLab keeps the
+treadle in `rocker.py`. Each lab exports two qualities into separate folders.
 
 |              | preview                                   | release                                 |
 |--------------|-------------------------------------------|-----------------------------------------|
@@ -83,8 +87,14 @@ in two qualities that each have folders of their own:
 ```sh
 blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art release
+blender -b -P plugins/fuzzlab/assets/pedal/build_pedal.py -- art preview
+blender -b -P plugins/fuzzlab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
+
+FuzzLab's CMake option is `-DFUZZLAB_ART=preview`. Its pedal has VOLUME and FUZZ knobs; a
+model's third knob (the Big Muff's Tone) is a row on the display. The display rectangle covers
+the glass inside its bezel.
 
 `art` does nothing when that quality's art was already rendered from the current pedal (the
 manifest records the sha256 of each file it was made from), and `art release` picks up where an
@@ -113,7 +123,7 @@ What each control does to the circuit. The [README](../plugins/wahlab/README.md#
   match the oversampling) and BOOST.
 - The display opens the model menu, and shows the resonant peak, IN/OUT levels, and
   the value of the control being turned.
-- Settings (the gear): expression pedal setup, quality, and the **dev panel**, for
+- Settings (the gear): expression pedal setup, quality, and the **Guts**, for
   dialing a model in by ear (a window of its own). For the current model: pedal travel
   (taper base, heel and toe rotation; live) and the part values the model offers
   (`WahModel::parts`: the Boomerang's L1 loss and R2, the Bad Horsie 2's L1 loss and LDR
@@ -152,7 +162,7 @@ in the time domain at up to 2 V input, harmonics within about 0.5 dB.
 3. **C++.** Copy `dsp/models/GCB95.cpp` to `dsp/models/<Name>.cpp`: same netlist,
    `addPot` with end B where the SPICE `Pot` fraction goes, the taper and travel, and
    the `peakHz` table. Values that are estimates can go in `parts` (read by `build`
-   from its `parts` argument): the dev panel then offers them for dialing in. Declare it in `Models.h`, add it to the list in `Models.cpp`
+   from its `parts` argument): the Guts panel then offers them for dialing in. Declare it in `Models.h`, add it to the list in `Models.cpp`
    and to `wahdsp` in `CMakeLists.txt`.
 4. **Validate.** Build, then `uv run plugins/wahlab/reference/compare.py <id>`. Commit `reference/out/<id>/`.
    Run `build/tools/wahtool loudness` and set the model's `levelTrimDb` to the trim it prints.
@@ -170,10 +180,11 @@ JUCE plugin around it.
 
 ```
 plugins/fuzzlab/
-  dsp/FuzzModel.h       what a fuzz model is: id, knobs (pot, taper), netlist function
+  dsp/FuzzModel.h       what a fuzz model is: id, knobs (pot, taper), part values, netlist function
   dsp/Fuzz.*            runs any model: guitar (with its volume knob) or line -> model -> amp input
   dsp/models/           one file per fuzz model, and the list of all models (Models.cpp)
-  plugin/               JUCE plugin: processor, parameters, a plain editor until the pedal art
+  plugin/               JUCE plugin: processor, parameters, the pedal art editor, and the dev
+                        panel (DevTuning.*: its values and the bias; DevPanel.*: the window)
   tools/fuzztool.cpp    offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/fuzzplugintest)
   reference/fuzzes.py   the models that have a SPICE reference (Python side of dsp/models/)
@@ -196,11 +207,49 @@ build/tools/fuzztool render di.wav out.wav single 0.7,1 0.5  # a DI recording, k
 uv run --with numpy --with matplotlib plugins/fuzzlab/reference/compare.py [id ...]
 ```
 
-Status (`reference/out/<id>/validation.txt`, 96 kHz): the silicon Fuzz Face is within 1.6 %
-RMS of SPICE and its harmonics within 0.1 dB, from 3 mV to 1 V in, at every Fuzz setting and
-with the guitar volume at 10 and 5. Errors come from the clipping edges' timing.
+Status (`reference/out/<id>/validation.txt`, 96 kHz, from 3 mV to 1 V in, at each knob's
+range and with the guitar volume at 10 and 5):
+
+| Model | Worst RMS error | Notes |
+|---|---|---|
+| Si Face | 1.6 % | harmonics within 0.1 dB |
+| Ge Face | 13 % | edge timing: from a line source it squares up even at 3 mV, with very steep edges; H1 within 0.3 dB |
+| Range 66 | 0.4 % | |
+| Bender II | 5.7 % | edge timing; harmonics within 0.5 dB |
+| Muff 77 | 4.2 % | odd harmonics within 1 dB; the even ones, from small asymmetries 35 dB or more below the fundamental, differ by up to 8 dB |
+| Octavia | 1.9 % (1 V at 1 kHz; the rest within 1.4 %) | harmonics within 0.2 dB |
+
+Errors come from the clipping edges' timing: the overlaid waveforms
+(`dsp_vs_spice_transient.png`) differ only where an edge falls between two samples.
+
+The germanium transistors have no maker's SPICE models. The OC44 (Range 66) is measured
+(Holmes et al., DAFx-17). The NKT275 (Ge Face) is the OC44's curves with the gain and
+leakage of a pair selected the way R.G. Keen describes; the OC75 (Bender II) is fitted to an
+original unit's DC voltages. `core/spice/transistors.lib` says how each was made and what it
+was checked against.
+
+Germanium transistors are slow: an OC75's gain falls from about 1 MHz, well inside what a
+fuzz's clipping edges contain, and that softens the edges. The engine holds each transistor's
+stored charge (`NpnParams` Tf, Tr, Cje, Cjc: SPICE's Gummel-Poon charges with flat junction
+capacitance) and integrates it with BDF2, which damps where the trapezoidal rule would ring at
+Nyquist. The germanium cards set Tf from the part's fT and Cjc from its data sheet; the silicon
+ones leave both out (their fT is over 100 MHz).
+
+The Octavia's transformer is `DKCircuit::addTransformer`: an ideal transformer (a row per
+secondary winding in the system, no power lost), with the magnetizing inductance and the
+windings' resistances added as ordinary parts. `reference/spice/octavia.lib` builds the same
+from E and F sources. Neither has core saturation or leakage inductance. Its rectifier has
+no output capacitor, so the plugin takes DC off the circuit's output (5 Hz, as an amp's
+coupling capacitors would).
+
+Each model offers part values in the plugin's **Guts** (the gear, "Guts..."), for
+dialing it in by ear: transistor gain, leakage (Icbo) and fT, and the resistors builders
+select on test (`FuzzModel::parts`; the helpers `withGain`, `withLeakage`, `withFt` and
+`withKnee` are in `Transistors.h`). It shows the bias the values give (`FuzzCircuit::probes`,
+the voltages a builder measures), rebuilds the circuit when a slider stops, and saves the
+values with the project, per model. Copy puts them on the clipboard.
 
 Adding a fuzz model follows "Adding a wah model": `reference/spice/<id>.lib` with
 `.subckt <id> in out vcc params: <knobs>`, the model in `FUZZES` (`reference/fuzzes.py`)
-with its validation cases in `compare.py`, then `dsp/models/<Name>.cpp`, `Models.h`,
-`Models.cpp` and `fuzzdsp` in `CMakeLists.txt`.
+with its validation cases in `compare.py`, then `dsp/models/<Name>.cpp` (with its `parts`
+and bias `probes`), `Models.h`, `Models.cpp` and `fuzzdsp` in `CMakeLists.txt`.

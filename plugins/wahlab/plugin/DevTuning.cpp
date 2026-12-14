@@ -154,7 +154,7 @@ juce::String DevTuning::summary() const {
     const DevTweaks t = tweaks();
     const wah::PartValues p = parts();
     auto mark = [](double v) { return std::isnan(v) ? juce::String() : juce::String(" *"); };
-    juce::String s = juce::String::fromUTF8(base.name) + " (" + base.id + "), dev panel values (* = changed):\n";
+    juce::String s = juce::String::fromUTF8(base.name) + " (" + base.id + "), Guts values (* = changed):\n";
     s << "  taperBase " << num(m.taperBase) << mark(t.taper) << " (model " << num(base.taperBase) << ")\n";
     s << "  heelRotation " << juce::String(m.heelRotation, 3) << mark(t.heel) << " (model "
       << juce::String(base.heelRotation, 3) << ")\n";

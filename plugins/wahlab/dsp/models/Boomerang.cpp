@@ -10,7 +10,7 @@ namespace wah::models {
 
 namespace {
 
-// Part values the dev panel may change (WahModel::parts), in this order.
+// Part values the Guts panel may change (WahModel::parts), in this order.
 enum { kRL, kR2 };
 
 CoreCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {

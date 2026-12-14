@@ -1,0 +1,29 @@
+* Dallas Rangemaster treble booster (1966): one germanium PNP (OC44) on a positive-ground 9 V
+* battery. A small input cap makes it a treble booster.
+*
+* Sources: KR = R.G. Keen's article, traced from two original units
+* (http://www.geofex.com/Article_Folders/rangemaster/atboost.pdf), FCR = Fuzz Central
+* (https://fuzzcentral.ssguitar.com/rangemaster.php), ESR = ElectroSmash's analysis, H = Holmes
+* et al., DAFx-17 (a measured OC44 in this circuit). All agree on 470k, 68k, 47u, 10n and the
+* OC44. KR treats both bias resistors as select-on-test values and names 4.7k once for the
+* emitter, 3.9k elsewhere; FCR, ESR and H give 3.9k. Some originals had a 22k Boost pot.
+* There is no separate collector resistor: the Boost pot is the collector load and the
+* output comes from its wiper (KR, FCR, ESR). Left out: C4 (47u across the battery: vcc is
+* ideal). Designators: ElectroSmash's; VR1 is a label added here.
+*
+* vcc is the -9 V rail; node 0 is the battery's + terminal. Boost is the pot position t (0..1:
+* the wiper-to-end-B resistance as a fraction of the track, as in core/dsp/Pot.h), 10k audio.
+* End A is lug 3 (the collector), end B lug 1 (the rail), so 1 is fully clockwise: the wiper
+* at the collector, full boost.
+.subckt rangemaster in out vcc params: Boost=1
+C1  in  b1  5n            ; input coupling (KR "nominally 0.005uF"; 4.7n in H and kits)
+R1  vcc b1  470k          ; base bias to the rail
+R2  b1  0   68k           ; base bias to ground (select on test, 27k..82k, KR)
+Q1  c1  b1  e1  OC44
+R3  e1  0   3.9k          ; emitter (KR also names 4.7k)
+C3  e1  0   47u           ; emitter bypass
+* Boost VR1, 10k audio, the collector load: end A (lug 3) at the collector, end B (lug 1) at the rail
+Rba bw  c1  {10k*(1-Boost)+1}
+Rbb bw  vcc {10k*Boost+1}
+C2  bw  out 10n           ; output coupling, from the wiper
+.ends rangemaster

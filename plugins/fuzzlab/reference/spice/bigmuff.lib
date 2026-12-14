@@ -1,0 +1,76 @@
+* Big Muff Pi V3 (red/black, EH 3003 board, c. 1977-78): four NPN stages on +9 V.
+*
+* Values as ElectroSmash publishes them (schematic and parts list,
+* https://www.electrosmash.com/posts/big-muff-pi-analysis/), checked against Kit Rae's trace
+* of the most common V3, "V3 76#3"
+* (https://www.bigmuffpage.com/images/schematics/KR_1976_V3_No3_schematic.jpg). They agree on
+* 31 of the 35 fixed parts, the pots, the diodes and the topology. The differences, both real
+* V3 variants per Kit Rae: the collector loads R13, R18, R11 (ElectroSmash 10k, Kit Rae 15k)
+* and C1 (1u, 10u). This file follows ElectroSmash.
+* EHX numbers the stages from the output: Q4 is the input booster, Q1 the output stage.
+* Q1-Q4 were BC239; the 2N5088 card (a listed equivalent, transistors.lib) stands in. D1-D4
+* are 1N914. The supply filter (R27 100R, C14 ~430u, on the adaptor path only) is left out.
+*
+* Vol, Sustain and Tone are pot positions t (0..1: the wiper-to-end-B resistance as a fraction
+* of the track, as in core/dsp/Pot.h); all three are 100k linear. End A is lug 3, the
+* clockwise end (Kit Rae's lug numbers), so 1 is fully clockwise: more volume, more sustain,
+* more treble.
+.subckt bigmuff in out vcc params: Vol=1 Sustain=1 Tone=0.5
+* Q4: input booster
+R2   in  i1  39k         ; input series resistor
+C1   i1  b4  1u          ; input coupling (Kit Rae: 10u)
+R14  b4  0   47k         ; base to ground
+R9   c4  b4  470k        ; collector-base feedback
+C10  c4  b4  470p        ; collector-base (Miller) cap
+R13  vcc c4  10k         ; collector load (Kit Rae: 15k)
+Q4   c4  b4  e4  2N5088
+R22  e4  0   100
+* Sustain R24, 100k linear: end A (lug 3) at C4, end B (lug 1) at R23
+C4   c4  s3  1u
+Rsa  s3  sw  {100k*(1-Sustain)+1}
+Rsb  sw  s1  {100k*Sustain+1}
+R23  s1  0   1k          ; sustain floor
+* Q3: first clipping stage, the diodes across collector and base through C6
+C5   sw  i3  100n
+R19  i3  b3  10k
+R20  b3  0   100k
+R17  c3  b3  470k
+C12  c3  b3  470p
+C6   b3  d3  1u
+D3   d3  c3  1N914
+D4   c3  d3  1N914
+R18  vcc c3  10k         ; collector load (Kit Rae: 15k)
+Q3   c3  b3  e3  2N5088
+R21  e3  0   150
+* Q2: second clipping stage
+C13  c3  i2  100n
+R12  i2  b2  10k
+R16  b2  0   100k
+R15  c2  b2  470k
+C11  c2  b2  470p
+C7   b2  d1  1u
+D1   d1  c2  1N914
+D2   c2  d1  1N914
+R11  vcc c2  10k         ; collector load (Kit Rae: 15k)
+Q2   c2  b2  e2  2N5088
+R10  e2  0   150
+* Tone stack: low-pass R8/C8 to TL, high-pass C9/R5 to TH
+R8   c2  tl  39k
+C8   tl  0   10n
+C9   c2  th  4n
+R5   th  0   22k
+* Tone R25, 100k linear: end A (lug 3) at TH (treble), end B (lug 1) at TL (bass)
+Rta  th  tw  {100k*(1-Tone)+1}
+Rtb  tw  tl  {100k*Tone+1}
+* Q1: output recovery stage
+C3   tw  b1  100n
+R7   vcc b1  430k        ; bias divider
+R3   b1  0   100k
+R6   vcc c1  15k         ; collector load
+Q1   c1  b1  e1  2N5088
+R4   e1  0   3.3k        ; emitter, unbypassed
+C2   c1  v3  100n        ; output coupling
+* Volume R26, 100k linear: end A (lug 3) at C2, end B (lug 1) at ground; the wiper is the output
+Rva  v3  out {100k*(1-Vol)+1}
+Rvb  out 0   {100k*Vol+1}
+.ends bigmuff

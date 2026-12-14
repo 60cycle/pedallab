@@ -1,0 +1,31 @@
+* Fuzz Face, germanium (1966-69): two PNP transistors on a positive-ground 9 V battery.
+*
+* Sources agree on every value: R.G. Keen (http://www.geofex.com/Article_Folders/fuzzface/fftech.htm),
+* Fuzz Central (https://fuzzcentral.ssguitar.com/fuzzface.php, with a photo of an original
+* board), Silicon Chip (December 2024) and Dempwolf's 2012 dissertation (Table 8.2). Keen's text
+* names 0.1u for C3 where his schematic and the original board have 0.01u, and "330 or 470" for
+* R2: 470 is the germanium version's, 330 the silicon's (Fuzz Central).
+* The originals used NKT275s (and, Keen says, AC128s at first; Analog Man has never seen one in
+* an original). The NKT275 card (transistors.lib) is derived, not published. The output is
+* taken from the junction of R2 and R3, not Q2's collector. Designators: ElectroSmash's.
+*
+* vcc is the -9 V rail; node 0 is the battery's + terminal. Fuzz and Vol are pot positions t
+* (0..1: the wiper-to-end-B resistance as a fraction of the track, as in core/dsp/Pot.h). End
+* B is the ground lug of both pots, so 1 is the knob fully clockwise: fuzz and volume up.
+.subckt fuzzface_ge in out vcc params: Fuzz=1 Vol=1
+C1  in b1 2.2u        ; input coupling
+Q1  c1 b1 0 NKT275
+R1  vcc c1 33k        ; Q1 collector load
+Q2  c2 c1 e2 NKT275   ; base straight to Q1's collector
+R2  vcc n3 470        ; top of Q2's collector load
+R3  n3 c2 8.2k
+R4  e2 b1 100k        ; DC feedback, Q2 emitter to Q1 base
+* Fuzz, 1k linear: end A at Q2's emitter, end B at ground, the wiper bypassed by C2.
+Rfa e2 fw {1k*(1-Fuzz)+1}
+Rfb fw 0 {1k*Fuzz+1}
+C2  fw 0 20u
+C3  n3 vt 10n         ; output coupling, to the Volume pot's top
+* Volume, 500k audio: end A at C3, end B at ground, the wiper is the output.
+Rva vt out {500k*(1-Vol)+1}
+Rvb out 0 {500k*Vol+1}
+.ends fuzzface_ge

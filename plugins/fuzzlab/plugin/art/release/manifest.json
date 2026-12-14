@@ -1,0 +1,122 @@
+{
+  "size": [
+    3840,
+    2576
+  ],
+  "quality": "release",
+  "inputs": {
+    "build_pedal.py": "e6dd46351ed0860b53d42ea24ec5009317bf0938a1e2c9d67777a456a0ec82c1",
+    "../../../../core/assets/pedal/pedal.py": "7e7afb1d1efeef1b8844990e3e6844dffcdd87fc50f7a83225d7cac320a66448",
+    "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
+    "../../../../core/assets/pedal/tex_floor.jpg": "bbe09cd109f8ffdcbfada824c65eb240d3f3437d2e1ec97cb6e326668dd00413",
+    "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92"
+  },
+  "layers": {
+    "knob_input": {
+      "rect": [
+        1049,
+        1093,
+        465,
+        465
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_guitarvol": {
+      "rect": [
+        1049,
+        1615,
+        465,
+        464
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_volume": {
+      "rect": [
+        1687,
+        1093,
+        466,
+        465
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_fuzz": {
+      "rect": [
+        1687,
+        1615,
+        466,
+        464
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_output": {
+      "rect": [
+        2326,
+        1093,
+        465,
+        465
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_model": {
+      "rect": [
+        1687,
+        572,
+        466,
+        465
+      ],
+      "frames": 6,
+      "angle": [
+        -120,
+        120
+      ]
+    },
+    "toggle_source": {
+      "rect": [
+        1001,
+        602,
+        426,
+        393
+      ],
+      "frames": 3,
+      "note": "BUF / SC / HB"
+    },
+    "footswitch_fuzz": {
+      "rect": [
+        2403,
+        1673,
+        310,
+        394
+      ],
+      "frames": 10,
+      "note": "five travel steps, off / on at each step"
+    },
+    "display": {
+      "rect": [
+        2306,
+        475,
+        504,
+        378
+      ]
+    }
+  }
+}

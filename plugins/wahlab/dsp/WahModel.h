@@ -10,6 +10,7 @@
 #include <cmath>
 
 #include "DKCircuit.h"
+#include "Parts.h"
 #include "Pot.h"
 
 namespace wah {
@@ -17,13 +18,7 @@ namespace wah {
 // The circuit simulator and its parts (core/dsp), used throughout the wah code.
 using namespace pedal;
 
-// A part value that can be changed without editing the model (the plugin's dev panel, for
-// dialing a model in by ear): its name, the model's value, and the range it may take.
-struct PartSpec {
-    const char* name = nullptr;  // nullptr: unused slot
-    double value = 0.0, min = 0.0, max = 0.0;
-    const char* unit = "";
-};
+// Part values the Guts panel may change (pedal::PartSpec, core/dsp/Parts.h).
 inline constexpr int kMaxParts = 4;
 using PartValues = std::array<double, kMaxParts>;  // in WahModel::parts order
 
@@ -33,7 +28,7 @@ struct CoreCircuit {
     Pot pot;
     int tank = -1;         // the tank inductor, added variable (the Range control scales it); -1: none
     int qA = -1, qB = -1;  // the nodes across the tank, where the Q resistor is (or would be)
-    Pot knob;              // the rheostat of the model's extra knob (WahModel::knobName), if any
+    Pot knob{};            // the rheostat of the model's extra knob (WahModel::knobName), if any
     double potOhms = 0.0;  // the pot's resistance, if the part values change it; 0: WahModel::potOhms
 };
 

@@ -25,7 +25,7 @@ void Fuzz::prepare(const FuzzModel& model, double fs, const FuzzConfig& cfg) {
     dk.addVoltageSource(vcc, gnd);  // u[1]: supply
 
     const Guitar guitar = addGuitar(dk, src, cfg.source, true);
-    const FuzzCircuit core = model.build(dk, guitar.jack, vcc);
+    const FuzzCircuit core = model.build(dk, guitar.jack, vcc, cfg.parts.value_or(model.defaultParts()));
     dk.addResistor(core.out, gnd, kAmpLoad);
     dk.addOutput(core.out, gnd);
 
@@ -41,6 +41,9 @@ void Fuzz::prepare(const FuzzModel& model, double fs, const FuzzConfig& cfg) {
 
     dk.prepare(fs, {0.0, model.vcc});
     prepared = true;
+    bias_ = {};
+    for (size_t k = 0; k < bias_.size(); ++k)
+        if (const Probe& p = core.probes[k]; p.name != nullptr) bias_[k] = {p.name, dk.dcNodeVoltages()[(size_t)p.node]};
 
     useComp = cfg.source != Source::Line && cfg.diCompensation;
     if (useComp) comp.design(fs, pickup(cfg.source));

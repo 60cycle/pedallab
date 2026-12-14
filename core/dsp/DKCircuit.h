@@ -1,8 +1,8 @@
 // Generic nodal DK-method circuit simulator (Yeh / Holters & Zoelzer).
 //
 // The circuit is described as a netlist (resistors, capacitors, inductors,
-// voltage sources, voltage-controlled voltage sources, NPN transistors and diode
-// clamps). Reactive elements are discretised with the
+// voltage sources, voltage-controlled voltage sources, NPN and PNP transistors, diodes
+// and diode clamps). Reactive elements are discretised with the
 // trapezoidal rule; the result is a non-linear state-space system
 //
 //   p    = D x + E u
@@ -11,7 +11,8 @@
 //   x'   = A x + B u + C i
 //
 // where x holds one state per capacitor/inductor, u the source voltages,
-// v/i the voltages/currents of the non-linear ports (two per NPN, one per clamp)
+// v/i the voltages/currents of the non-linear ports (two per transistor, one per clamp
+// and per diode or antiparallel diode pair)
 // and y the probed outputs.
 //
 // States are physical (Gx*v + i of each reactive element), so variable
@@ -30,7 +31,10 @@
 namespace pedal {
 
 // Ebers-Moll transistor plus the Gummel-Poon terms that matter at audio
-// frequencies and these bias currents: forward Early effect and base-emitter leakage.
+// frequencies and these bias currents: forward Early effect, base-emitter leakage,
+// base-collector leakage (a germanium transistor's), and its speed: charge storage and
+// junction capacitance (a germanium audio transistor's gain falls from a few kHz). The same parameters describe a PNP
+// (addPnp), every voltage and current reversed.
 // Defaults: MPSA18. Models state their transistors explicitly (Transistors.h).
 struct NpnParams {
     double Is = 33.58e-15;  // saturation current (A)
@@ -39,7 +43,27 @@ struct NpnParams {
     double Vaf = 100.0;     // forward Early voltage (V)
     double Ise = 166.7e-15; // base-emitter leakage saturation current (A)
     double Ne = 1.579;      // base-emitter leakage emission coefficient
+    double Isc = 0.0;       // base-collector leakage saturation current (A); 0: none
+    double Nc = 2.0;        // base-collector leakage emission coefficient
     double Vt = 0.0258646;  // thermal voltage at 27 C, as in SPICE (V)
+    // Speed; all 0 is an instant transistor. Charge storage as in SPICE: the forward transit
+    // time Tf puts a diffusion charge Tf iF (1 - vbc/Vaf) on the B-E junction, the reverse
+    // transit time Tr a charge Tr iR on B-C, and the junction capacitances add Cje vbe and
+    // Cjc vbc: constants (SPICE's Cje and Cjc with Mje = Mjc = 0), as the data books give
+    // them at one bias only.
+    double Tf = 0.0;   // forward transit time (s): about 1 / (2 pi fT)
+    double Tr = 0.0;   // reverse transit time (s)
+    double Cje = 0.0;  // B-E junction capacitance (F)
+    double Cjc = 0.0;  // B-C junction capacitance (F)
+};
+
+// A junction diode, anode to cathode: i = Is (exp(v / (N Vt)) - 1). No series resistance
+// or breakdown: in these circuits they sit in series with kilohms and never break down.
+// Defaults: 1N914 / 1N4148 (National Semiconductor's card, Transistors.h).
+struct DiodeParams {
+    double Is = 0.1e-12;    // saturation current (A)
+    double N = 1.0;         // emission coefficient
+    double Vt = 0.0258646;  // thermal voltage at 27 C (V)
 };
 
 // Two ideal diodes (saturation current Is, emission coefficient 1) from a node to two
@@ -66,7 +90,16 @@ public:
     int addVoltageSource(int pos, int neg);           // returns input index into u
     // v(outPos) - v(outNeg) = gain * (v(ctrlPos) - v(ctrlNeg)); no current into the control pins.
     void addVcvs(int outPos, int outNeg, int ctrlPos, int ctrlNeg, double gain);
+    // An ideal transformer: v(s) - v(sn) = turns * (v(p) - v(pn)), and the power into one
+    // winding comes out of the other. No inductance and no resistance: add the magnetizing
+    // inductance across p-pn and the windings' resistances in series. Several secondaries on
+    // one primary (a centre-tapped winding is two) are one call each.
+    void addTransformer(int p, int pn, int s, int sn, double turns);
     void addNpn(int c, int b, int e, const NpnParams& p);
+    void addPnp(int c, int b, int e, const NpnParams& p);
+    void addDiode(int anode, int cathode, const DiodeParams& p);
+    // Two equal diodes antiparallel between a and b (a clipping pair), as one port.
+    void addDiodePair(int a, int b, const DiodeParams& p);
     void addClamp(int node, const ClampParams& p);    // the diodes' other ends are fixed voltages
     int addOutput(int pos, int neg);                  // returns output index into y
 
@@ -94,13 +127,24 @@ public:
     const std::vector<double>& dcNodeVoltages() const { return dcVoltages; }
 
 private:
-    struct Branch { int a, b; double value; bool variable; };
+    struct Branch { int a, b; double value; bool variable; double base = 0; };  // base: a variable one's value in K0
     // gx: trapezoidal conductance now; gxBase: the one stamped by buildBase (a variable inductor's
     // difference is its resistor `delta`); vLast: its voltage at the last step.
     struct Reactive { int a, b; double value; bool inductor; double gx = 0, gxBase = 0, vLast = 0; int delta = -1; };
-    struct Npn { int c, b, e; NpnParams p; double vcrit = 0; };
+    // sign: +1 NPN, -1 PNP. The charges (Tf, Tr) at the last two steps; the Now values and
+    // their slopes are currents()' scratch, for the step being solved.
+    struct Bjt {
+        int c, b, e;
+        NpnParams p;
+        double sign = 1.0, vcrit = 0;
+        bool charged = false;  // Tf, Tr, Cje or Cjc set
+        double qbeLast = 0, qbcLast = 0, qbe2 = 0, qbc2 = 0;  // q[n-1], q[n-2]
+        mutable double qbeNow = 0, qbcNow = 0, dqbeBe = 0, dqbeBc = 0, dqbcBc = 0;
+    };
     struct Vcvs { int op, on, cp, cn; double gain; };
+    struct Transformer { int p, pn, s, sn; double turns; };
     struct Clamp { int node; ClampParams p; double vcrit = 0; };
+    struct Diode { int a, b; DiodeParams p; double vcrit = 0; bool pair = false; };
 
     int numNodes = 0;
     std::vector<Branch> resistors;
@@ -108,45 +152,57 @@ private:
     std::vector<Reactive> reactives;
     std::vector<Branch> sources;
     std::vector<Vcvs> vcvss;
-    std::vector<Npn> npns;
+    std::vector<Transformer> transformers;
+    std::vector<Bjt> bjts;
     std::vector<Clamp> clamps;
+    std::vector<Diode> diodes;
     std::vector<Branch> outputs;
 
-    // Sizes: nx states, nu inputs, nv non-linear ports (2 per NPN, then 1 per clamp),
+    // Sizes: nx states, nu inputs, nv non-linear ports (2 per transistor, then 1 per clamp,
+    // then 1 per diode),
     // ny outputs, nr variable resistors, m MNA unknowns (nodes, sources, VCVSs).
     int nx = 0, nu = 0, nv = 0, ny = 0, nr = 0, m = 0;
     int rows = 0, cols = 0;  // rows: x, v, y projections; cols: x, u, i excitations
     double fs = 48000.0;
 
-    // Projected inverse of the system without the variable resistors (K0) and
-    // the low-rank factors that add them back: K = K0 - L W Pr.
+    // Projected inverse of the system with the variable resistors at their base values (K0),
+    // and the low-rank factors that move them to their values now: K = K0 - L dG W Pr.
     detail::Mat K0, K, L, Pr, M0, W;
 
     // State-space matrices, and the state, the ports' voltages, currents and Newton step.
     detail::Mat A, B, C, D, E, F, Dy, Ey, Fy;
-    std::vector<double> x, p, v, i, g;
+    std::vector<double> x, p, v, i, g, vPrev;
     detail::Mat J;  // the ports' current Jacobian: block diagonal, only the blocks are written
     // Scratch for updateMatrices() and process(), sized by prepare(): they run on the audio
     // thread (Wah::setControls, Wah::process) and must not allocate.
     detail::Mat potA, LW, newtonWork;
+    std::vector<double> potDG;  // per variable resistor: 1/R - 1/base
     std::vector<double> xNext;
     std::vector<double> dcVoltages;
     int iterations = 0;
+    bool charging = false;  // transistor charges in currents(): not while finding the DC point
 
     // Port k's incidence (current flows from A to B through the element) and its block:
     // the ports of one element, whose currents depend on each other's voltages.
-    int nNpnPorts() const { return 2 * (int)npns.size(); }
-    int portA(int k) const { return k < nNpnPorts() ? npns[(size_t)(k / 2)].b : clamps[(size_t)(k - nNpnPorts())].node; }
-    int portB(int k) const {
-        if (k >= nNpnPorts()) return ground;
-        return k % 2 == 0 ? npns[(size_t)(k / 2)].e : npns[(size_t)(k / 2)].c;
+    int nBjtPorts() const { return 2 * (int)bjts.size(); }
+    int firstDiodePort() const { return nBjtPorts() + (int)clamps.size(); }
+    int portA(int k) const {
+        if (k < nBjtPorts()) return bjts[(size_t)(k / 2)].b;
+        if (k < firstDiodePort()) return clamps[(size_t)(k - nBjtPorts())].node;
+        return diodes[(size_t)(k - firstDiodePort())].a;
     }
-    int blockStart(int k) const { return k < nNpnPorts() ? (k & ~1) : k; }
-    int blockSize(int k) const { return k < nNpnPorts() ? 2 : 1; }
+    int portB(int k) const {
+        if (k < nBjtPorts()) return k % 2 == 0 ? bjts[(size_t)(k / 2)].e : bjts[(size_t)(k / 2)].c;
+        if (k < firstDiodePort()) return ground;
+        return diodes[(size_t)(k - firstDiodePort())].b;
+    }
+    int blockStart(int k) const { return k < nBjtPorts() ? (k & ~1) : k; }
+    int blockSize(int k) const { return k < nBjtPorts() ? 2 : 1; }
     double limitPort(int k, double target, double old) const;
     // Size m, or m + the inductors for DC.
-    void stampSystem(detail::Mat& M, bool dc, bool withVariable) const;
+    void stampSystem(detail::Mat& M, bool dc) const;
     void currents(const double* vj, double* ij, detail::Mat& jac) const;
+    void addBjt(int c, int b, int e, const NpnParams& p, double sign);
     void buildBase();
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);

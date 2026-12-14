@@ -21,3 +21,32 @@ Qb c m e NPNGEN
 * 2N3904 reduced to the engine's model (Ebers-Moll + Early effect + B-E leakage).
 .param BF3904=416.4
 .model 2N3904 NPN(Is=6.734f Bf={BF3904} Br=.7371 Vaf=74.03 Ise=6.734f Ne=1.259)
+
+* Parts of the FuzzLab Big Muff (bigmuff.lib); see transistors.lib. 2N5088 reduced to the
+* engine's model; the 1N914 without its series resistance (16 ohm against the clipping
+* stages' kilohms), capacitance and breakdown.
+.model 2N5088 NPN(Is=5.911f Bf=1122 Br=1.271 Vaf=62.37 Ise=5.911f Ne=1.394)
+.model 1N914 D(Is=0.1p N=1)
+
+* Parts of the FuzzLab Tone Bender MkII (plugins/fuzzlab/reference/spice/tonebender_mk2.lib).
+* OC75: Mullard germanium PNP. No published card exists; this one is DERIVED, an Ebers-Moll fit
+* of Is and Br to the DC voltages of one original 1966 OC75 MkII (Q1, biased only by its own
+* leakage: "Stu" on the D*A*M forum, t=7185), with Bf the Mullard data book's typical 90 (real
+* sets measure 60..210). It predicts Icbo ~4.3 uA (Mullard: typ 4.5 uA) and the 200..600 uA
+* Iceo builders measure on OC75s, and Q2/Q3's measured currents to within 10 %, none of them
+* fitted. No Early effect, leakage terms or temperature; its speed (Tf, Cjc) is explained in
+* transistors.lib. The same card in both libraries.
+.model OC75 PNP(Is=10.6u Bf=90 Br=2.5 Tf=176.84n Cjc=40p Mjc=0)
+
+* Parts of the FuzzLab Rangemaster and germanium Fuzz Face; see transistors.lib. OC44 reduced
+* to the engine's model: no Nf/Nr (1.02, and they run at 27 C rather than the measurement's
+* 23 C, which nearly cancels), Var, Ikf/Ikr, Rb/Re/Rc or capacitances.
+.model OC44 PNP(Is=1.423u Bf=307.0 Br=20.27 Vaf=8.167 Ise=30.54n Ne=1.316 Isc=213.5n Nc=1.258
++ Tf=10.610n Cjc=10.5p Mjc=0)
+* NKT275: derived from the OC44 (transistors.lib says how); already in the engine's terms.
+.model NKT275 PNP(Is=1.423u Bf=75 Br=20.27 Vaf=8.167 Ise=30.54n Ne=1.316 Isc=1.0u Nc=1.258
++ Tf=212.21n Cjc=60p Mjc=0)
+
+* MPS6519 and 1N34A: see transistors.lib.
+.model MPS6519 PNP(Is=1.41f Bf=240.2 Br=4.977 Vaf=18.7)
+.model D1N34A D(Is=0.4u N=1.27)

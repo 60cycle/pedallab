@@ -1,4 +1,4 @@
-// Renders the plugin editor to PNG files, one per wah model, and the dev panel for the
+// Renders the plugin editor to PNG files, one per wah model, and the Guts panel for the
 // models with part values (dev-<id>.png), for checking the layout without a host:
 //
 //   editorshot <out-dir> [--native]

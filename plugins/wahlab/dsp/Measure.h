@@ -1,6 +1,6 @@
 // Small-signal measurements of a wah model from the engine's impulse response: an engine
 // excited by a tiny impulse minus one left at rest, so the output's operating point drops
-// out, and any slow settling with it. Used by the plugin's dev panel and by wahtool.
+// out, and any slow settling with it. Used by the plugin's Guts panel and by wahtool.
 #pragma once
 
 #include <functional>

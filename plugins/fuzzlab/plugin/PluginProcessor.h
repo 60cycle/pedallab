@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 
+#include "DevTuning.h"
 #include "DryDelay.h"
 #include "Fuzz.h"
 #include "Parameters.h"
@@ -50,8 +51,9 @@ public:
     // circuit, and an id survives models being added or reordered). Message thread only.
     const fuzz::FuzzModel& model() const { return *activeModel; }
     void setModel(const fuzz::FuzzModel& m);
-    // Called on the message thread after the model changed (the editor relabels its knobs).
-    std::function<void()> onModelChanged;
+
+    // The Guts panel's part values for the current model. Message thread.
+    DevTuning& dev() { return devTuning; }
 
     // Peak levels since the last call (linear, 1 = full scale), for the editor's meters.
     float takeInputPeak() { return inPeak.exchange(0.0f, std::memory_order_relaxed); }
@@ -62,12 +64,14 @@ private:
     void handleAsyncUpdate() override;
     void configure();  // rebuilds circuits and oversampling; never on the audio thread while it runs
     const fuzz::FuzzModel* modelFromState() const;
+    void setActive(const fuzz::FuzzModel& m);  // the model in use (and the Guts panel's)
     std::array<double, fuzz::kMaxKnobs> knobTargets() const;
 
     void runCircuit(juce::AudioBuffer<float>& buffer, int channels);
     void mixOutput(juce::AudioBuffer<float>& buffer, int channels, int numSamples);
 
     params::Values values;  // after apvts
+    DevTuning devTuning;    // after apvts: its tweaks live in the state
 
     static constexpr const char* kModelProperty = "model";
     const fuzz::FuzzModel* activeModel = fuzz::models::all()[0];  // message thread
@@ -86,6 +90,11 @@ private:
     std::array<juce::SmoothedValue<double>, fuzz::kMaxKnobs> knobSmooth;
     juce::SmoothedValue<double> guitarSmooth, inScale;
     double modelTrim = 1.0;  // FuzzModel::levelTrimDb as a gain
+    // The circuit's output through a DC blocker, as through an amp's coupling capacitor: the
+    // Octavia's rectifier has none of its own. y = x - x1 + pole y1, per channel.
+    double dcPole = 0.0;
+    std::array<double, 2> dcX{}, dcY{};
+    fuzz::PartValues builtParts{};  // what the engines were built with
 
     std::atomic<float> inPeak{0.0f}, outPeak{0.0f};
 

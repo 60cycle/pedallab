@@ -29,9 +29,14 @@ if(PEDALLAB_BUILD_PLUGINS)
     GIT_TAG 9.0.7
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(juce)
-  # Plugin code every plugin shares (JUCE, header-only).
+  # Plugin code every plugin shares (JUCE). Its sources compile into each plugin, against that
+  # plugin's own BinaryData (its art), so only targets with art link it.
   add_library(pedalplugin INTERFACE)
   target_include_directories(pedalplugin INTERFACE core/plugin)
+  target_sources(pedalplugin INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Art.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp)
 endif()
 
 # One folder per plugin, built into build/<plugin>/. All share the project's version.

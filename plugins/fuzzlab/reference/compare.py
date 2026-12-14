@@ -52,7 +52,13 @@ def spice_tran(fz: Fuzz, pots: list[float], gvol: float | None, freq: float, amp
     with tempfile.TemporaryDirectory() as tmp:
         data, cir = Path(tmp) / "t.txt", Path(tmp) / "t.cir"
         for tol in (".options reltol=1e-6 abstol=1e-14 vntol=1e-9 method=trap\n",
-                    ".options reltol=1e-5 abstol=1e-13 vntol=1e-8 method=trap\n"):
+                    ".options reltol=1e-5 abstol=1e-13 vntol=1e-8 method=trap\n",
+                    # the Big Muff's 39k-1u input behind the pickup: a timestep collapse at
+                    # the start unless the absolute tolerances are looser still
+                    ".options reltol=1e-5 abstol=1e-12 vntol=1e-7 method=trap\n",
+                    # the Octavia's coupling cap in series with the transformer's inductance:
+                    # the step size collapses at the start unless abstol is looser still
+                    ".options reltol=1e-5 abstol=1e-11 vntol=1e-7 method=trap\n"):
             cir.write_text(f"""* {fz.name}
 .include {CORE_SPICE / 'transistors_em.lib'}
 .include {SPICE / fz.lib}
@@ -111,6 +117,68 @@ CASES = {
         ("guitar vol 5", [1.0, 1.0], 0.1, 220, 0.03),
         ("guitar vol 5, hot", [1.0, 1.0], 0.1, 220, 0.3),
         ("guitar, fuzz 0.5", [1.0, 0.5], 0.1, 220, 0.1),
+    ],
+    "fuzzface_ge": [
+        ("fuzz 0, quiet", [1.0, 0.0], None, 220, 0.01),
+        ("fuzz 0, loud", [1.0, 0.0], None, 220, 0.3),
+        ("fuzz 0.5", [1.0, 0.5], None, 220, 0.1),
+        ("fuzz 1, quiet", [1.0, 1.0], None, 220, 0.003),
+        ("fuzz 1", [1.0, 1.0], None, 220, 0.1),
+        ("fuzz 1, hot", [1.0, 1.0], None, 1000, 1.0),
+        # single coil; guitar volume 5 is pot position 0.1 (audio taper)
+        ("guitar vol 10", [1.0, 1.0], 1.0, 220, 0.1),
+        ("guitar vol 5", [1.0, 1.0], 0.1, 220, 0.03),
+        ("guitar vol 5, hot", [1.0, 1.0], 0.1, 220, 0.3),
+        ("guitar, fuzz 0.5", [1.0, 0.5], 0.1, 220, 0.1),
+    ],
+    "octavia": [
+        ("boost 1, quiet", [1.0, 1.0], None, 220, 0.003),
+        ("boost 1", [1.0, 1.0], None, 220, 0.1),
+        ("boost 1, 1 kHz", [1.0, 1.0], None, 1000, 0.1),
+        ("boost 1, hot", [1.0, 1.0], None, 1000, 1.0),
+        ("boost 0.5", [1.0, 0.5], None, 220, 0.1),
+        ("boost 0", [1.0, 0.0], None, 220, 0.1),
+        ("volume 0.3", [0.3, 1.0], None, 220, 0.1),
+        ("guitar vol 10", [1.0, 1.0], 1.0, 220, 0.1),
+        ("guitar vol 5", [1.0, 1.0], 0.1, 220, 0.03),
+        ("guitar vol 5, hot", [1.0, 1.0], 0.1, 220, 0.3),
+    ],
+    "rangemaster": [
+        ("boost 1, quiet", [1.0], None, 1000, 0.003),
+        ("boost 1, 220 Hz", [1.0], None, 220, 0.1),
+        ("boost 1, 1 kHz", [1.0], None, 1000, 0.1),
+        ("boost 1, 3 kHz", [1.0], None, 3000, 0.1),
+        ("boost 1, hot", [1.0], None, 1000, 0.5),
+        ("boost 0.5", [0.5], None, 1000, 0.1),
+        ("boost 0.1", [0.1], None, 1000, 0.1),
+        ("guitar vol 10", [1.0], 1.0, 1000, 0.1),
+        ("guitar vol 5", [1.0], 0.1, 1000, 0.1),
+    ],
+    "tonebender_mk2": [
+        ("attack 0, quiet", [1.0, 0.0], None, 220, 0.003),
+        ("attack 0", [1.0, 0.0], None, 220, 0.1),
+        ("attack 0.5", [1.0, 0.5], None, 220, 0.1),
+        ("attack 1, quiet", [1.0, 1.0], None, 220, 0.003),
+        ("attack 1", [1.0, 1.0], None, 220, 0.1),
+        ("attack 1, 1 kHz", [1.0, 1.0], None, 1000, 0.1),
+        ("attack 1, hot", [1.0, 1.0], None, 1000, 1.0),
+        ("guitar vol 10", [1.0, 1.0], 1.0, 220, 0.1),
+        ("guitar vol 5", [1.0, 1.0], 0.1, 220, 0.03),
+        ("guitar vol 5, hot", [1.0, 1.0], 0.1, 220, 0.3),
+        ("level 0.3", [0.3, 1.0], None, 220, 0.1),
+    ],
+    "bigmuff": [
+        ("sustain 0, quiet", [1.0, 0.0, 0.5], None, 220, 0.01),
+        ("sustain 0, loud", [1.0, 0.0, 0.5], None, 220, 0.3),
+        ("sustain 0.5", [1.0, 0.5, 0.5], None, 220, 0.1),
+        ("sustain 1, quiet", [1.0, 1.0, 0.5], None, 220, 0.003),
+        ("sustain 1", [1.0, 1.0, 0.5], None, 1000, 0.1),  # ElectroSmash's test: 1 kHz, 200 mVpp
+        ("sustain 1, hot", [1.0, 1.0, 0.5], None, 1000, 1.0),
+        ("tone bass", [1.0, 1.0, 0.0], None, 220, 0.1),
+        ("tone treble", [1.0, 1.0, 1.0], None, 220, 0.1),
+        ("guitar vol 10", [1.0, 1.0, 0.5], 1.0, 220, 0.1),
+        ("guitar vol 5", [1.0, 1.0, 0.5], 0.1, 220, 0.03),
+        ("volume 0.3", [0.3, 1.0, 0.5], None, 220, 0.1),
     ],
 }
 

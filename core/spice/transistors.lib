@@ -39,3 +39,82 @@ Qb c m e NPNGEN
 * 2N5484 JFET of the wah/bypass switch. Not used by badhorsie2.lib, which reduces the
 * switch to F1's on-resistance; kept as the source of that value.
 .model 2N5484 NJF(Vto=-1.5 Beta=1.3m Lambda=2.25m Rd=1 Rs=1 Cgs=4p Cgd=4p Is=33.57f)
+
+* Parts of the FuzzLab Big Muff (plugins/fuzzlab/reference/spice/bigmuff.lib).
+* 2N5088: high-gain NPN, a listed equivalent of the V3's BC239 (no vendor BC239 card found).
+* National Semiconductor's card (pid=07 case=TO92, 88-09-07, "valid for 2N5089"), from
+* https://techlib.com/misc/spice.htm; the same parameters are printed in the Fairchild/onsemi
+* 2N5088 datasheet (https://www.onsemi.com/pdf/datasheet/2n5088-d.pdf). With its B-E leakage
+* the current gain is ~510..580 at the Muff's 0.2..0.5 mA (BC239C: 380..800, typ 500).
+.model 2N5088 NPN(Is=5.911f Xti=3 Eg=1.11 Vaf=62.37 Bf=1.122K Ne=1.394
++ Ise=5.911f Ikf=14.92m Xtb=1.5 Br=1.271 Nc=2 Isc=0 Ikr=0 Rc=1.61
++ Cjc=4.017p Mjc=.3174 Vjc=.75 Fc=.5 Cje=4.973p Mje=.4146 Vje=.75
++ Tr=4.673n Tf=821.7p Itf=.35 Vtf=4 Xtf=7 Rb=10)
+* 1N914 (the same card as 1N4148): National Semiconductor's, same page. N = 1 gives a
+* sharper knee than recent vendor fits (N ~ 1.8); Vf ~ 0.48 V at 10 uA, 0.61 V at 1 mA.
+.model 1N914 D(Is=0.1p Rs=16 CJO=2p Tt=12n Bv=100 Ibv=0.1p)
+
+* Parts of the FuzzLab Tone Bender MkII (plugins/fuzzlab/reference/spice/tonebender_mk2.lib).
+* OC75: Mullard germanium PNP. No published card exists; this one is DERIVED, an Ebers-Moll fit
+* of Is and Br to the DC voltages of one original 1966 OC75 MkII (Q1, biased only by its own
+* leakage: "Stu" on the D*A*M forum, t=7185), with Bf the Mullard data book's typical 90 (real
+* sets measure 60..210). It predicts Icbo ~4.3 uA (Mullard: typ 4.5 uA) and the 200..600 uA
+* Iceo builders measure on OC75s, and Q2/Q3's measured currents to within 10 %, none of them
+* fitted. No Early effect, leakage terms or temperature. Speed: Tf from Mullard's alpha cut-off,
+* 900 kHz at -6 V, 1 mA (Tf = 1/(2 pi f); its common-emitter cut-off is 8 kHz, so the gain falls
+* inside the audio band); Cjc 40 pF is the OC71's (Mullard), the same construction with less
+* gain: no OC75 figure was found. Mjc = 0: a constant, as the engine has it. The same card in
+* both libraries.
+.model OC75 PNP(Is=10.6u Bf=90 Br=2.5 Tf=176.84n Cjc=40p Mjc=0)
+
+* Parts of the FuzzLab Rangemaster and germanium Fuzz Face (rangemaster.lib, fuzzface_ge.lib).
+* OC44: Mullard germanium PNP. MEASURED: Holmes, Holters and van Walstijn, "Power Amplifier
+* Modelling" / germanium BJT measurements, DAFx-17
+* (https://www.dafx17.eca.ed.ac.uk/papers/DAFx17_paper_28.pdf, Table 1, Gummel-Poon column;
+* the same card at https://grwhitehead.github.io/germaniumbjts). Fitted to Gummel and
+* common-emitter curves of a vintage OC44 at Ib 3..50 uA (the Rangemaster's range), at about
+* 23 C (VT 25.5 mV); here it runs at SPICE's 27 C like every other card. It reproduces the
+* Mullard sheet: Icbo ~0.3 uA (typ 0.5), base-open Iceo ~44 uA (typ 25, max 75).
+* Speed from the Mullard sheet (the paper used its capacitances too): alpha cut-off 15 MHz typ
+* (7.5..30), so Tf = 1/(2 pi f) = 10.6 ns, which is its 410 pF B-E capacitance at 1 mA;
+* C_b'c 10.5 pF typ (7..14), as a constant (Mjc = 0).
+.model OC44 PNP(Is=1.423u Bf=307.0 Br=20.27 Nf=1.022 Nr=1.025 Vaf=8.167 Var=14.84
++ Ikf=43.82m Ikr=611.7m Ise=30.54n Isc=213.5n Ne=1.316 Nc=1.258 Rb=32.83 Re=968.7m
++ Rc=989.9u Tf=10.610n Cjc=10.5p Mjc=0)
+* NKT275: Newmarket germanium PNP of the 1966-69 Fuzz Faces. No datasheet or card is published;
+* this one is DERIVED to stand for a pair selected the way R.G. Keen describes
+* (http://www.geofex.com/Article_Folders/fuzzface/fftech.htm): the measured OC44's curve shapes
+* (above), with Bf and Isc set so his tester (base open, 9 V across 2472 ohm; +4.05 uA of base
+* current) reads a gain of ~100 (his sweet spot 80..110) and ~100 uA of leakage ("100uA is
+* common"). Not fitted, and in the builders' windows: the Fuzz Face then biases Q1's collector
+* at -0.62 V (Keen: about half a volt; ElectroSmash: -0.5..-0.7) and Q2's at -4.86 V (Fuzz
+* Central: -4.5..-5). Speed: an audio type (alloy junction, "AF amplifier / driver",
+* radiomuseum.org), not the RF OC44's. One parts list gives fT 0.5 MHz and also >= 1.0 MHz at
+* 4.5 V, and Cc 60 pF (https://www.littlediode.com/components/NKT275.html; no maker's sheet was
+* found): fT 0.75 MHz (Tf 212 ns, in line with the OC71's 0.6 and the OC75's 0.9 MHz) and
+* Cjc 60 pF, as a constant.
+.model NKT275 PNP(Is=1.423u Bf=75 Br=20.27 Vaf=8.167 Ise=30.54n Ne=1.316 Isc=1.0u Nc=1.258
++ Tf=212.21n Cjc=60p Mjc=0)
+
+* MPS6519 (Central Semiconductor; the Octavia's PNPs): a general-purpose 25 V PNP, hFE
+* 250..500 at 2 mA, 10 V (Central's MPS6512 series datasheet,
+* https://static.chipdip.ru/lib/803/DOC030803381.pdf). Central's own SPICE model can't be
+* redistributed, and its Is (49 nA) is not a silicon junction's. So this is Fairchild's 2N3906
+* card (2N3906 datasheet Rev A, 2001,
+* https://sy-dep-epc-lpc.web.cern.ch/components/datasheets/epc-lpc%20(converters)/2N3906%20Transistor%20(FAIRCHILD).pdf)
+* with Bf 180.7 -> 240.2: hFE 354 at 2 mA, 10 V, the middle of the MPS6519's range. Its Vbe is
+* about 35 mV above typical.
+.model MPS6519 PNP(Is=1.41f Xti=3 Eg=1.11 Vaf=18.7 Bf=240.2 Ne=1.5 Ise=0 Ikf=80m Xtb=1.5 Br=4.977 Nc=2
++ Isc=0 Ikr=0 Rc=2.5 Cjc=9.728p Mjc=.5776 Vjc=.75 Fc=.5 Cje=8.063p Mje=.3677 Vje=.75
++ Tr=33.42n Tf=179.3p Itf=.4 Vtf=4 Xtf=6 Rb=10)
+
+* 1N34A germanium point-contact diode (the Octavia's rectifier). Fitted from 1 to 100 uA, where
+* the Octavia runs it, to Ben Tongue's measurements of 1N34As (Article 16,
+* https://njarc.org/archived_sites/bentongue.com/www.bentongue.com/xtalset/16MeaDio/16MeaDio.html):
+* N 1.27 fits each unit within 2 mV rms; Is is the geometric mean of six units' (they differ by
+* 4x, about +/-30 mV). Vf: 106 mV at 10 uA, 180 mV at 100 uA. Series resistance (about 6.5 ohm)
+* matters only above a milliamp. Published cards (Microcode's 1N34: 0.61 V at 10 uA; Is=2.6u
+* N=1.6: a fit at 320 uA) are far off at these currents.
+* Reverse leakage is not in the card: the circuit puts a resistor across each diode (1.5M: 5.3 uA
+* at 8.5 V, the median of 1N34As measured on https://forum.pedalpcb.com/threads/whats-all-this-stuff-about-germanium-diode-leakage.7185/).
+.model D1N34A D(Is=0.4u N=1.27)

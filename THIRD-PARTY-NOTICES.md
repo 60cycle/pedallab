@@ -1,8 +1,9 @@
 # Third-party components
 
-WahLab's own code is licensed under the GNU General Public License, version 3 or later (`LICENSE`).
-A built plugin also contains the components below, so a binary is distributed as a whole under the
-GNU Affero General Public License, version 3 (`LICENSE-AGPL-3.0`).
+PedalLab's own code (WahLab, FuzzLab and the shared core) is licensed under the GNU General Public
+License, version 3 or later (`LICENSE`). A built plugin also contains the components below, so a
+binary is distributed as a whole under the GNU Affero General Public License, version 3
+(`LICENSE-AGPL-3.0`).
 
 Every binary download carries a `licenses/` folder with the full licence text of each component.
 `tools/collect-licenses.sh` fills that folder from the JUCE checkout CMake fetched.
@@ -23,7 +24,7 @@ Every binary download carries a `licenses/` folder with the full licence text of
 
 This software is based in part on the work of the Independent JPEG Group.
 
-JUCE's FLAC, Ogg Vorbis, Opus and WebP codecs are turned off (`plugins/wahlab/CMakeLists.txt`) and are not in the binaries.
+JUCE's FLAC, Ogg Vorbis, Opus and WebP codecs are turned off (each plugin's `CMakeLists.txt`) and are not in the binaries.
 
 ## Used at run time, not included
 
@@ -33,9 +34,12 @@ JUCE's FLAC, Ogg Vorbis, Opus and WebP codecs are turned off (`plugins/wahlab/CM
 
 The wah models are built from published schematics; `plugins/wahlab/reference/collected/README.md` and the header
 of each `plugins/wahlab/reference/spice/*.lib` name the source. The guitarix schematics are GPL-2.0-or-later.
+The fuzz models are built from published schematics and traces of original units, named in the header of
+each `plugins/fuzzlab/reference/spice/*.lib`. Each transistor and diode model in `core/spice/transistors.lib`
+names its source.
 
 ## Trademarks
 
 VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of Apple Inc.
-Pedal names are trademarks of their respective owners, who are not associated or affiliated with WahLab
+Pedal names are trademarks of their respective owners, who are not associated or affiliated with PedalLab
 and do not endorse it.

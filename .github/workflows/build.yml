@@ -64,15 +64,16 @@ jobs:
             "$exe" build/${t#*:}_artefacts/Release/VST3/${t##*/}.vst3
           done
 
-      # Every plugin into one folder: one download with all of them. FuzzLab is built and
-      # tested but not shipped yet: it waits for its pedal art (TODO.md).
+      # Every plugin into one folder: one download with all of them.
       - name: Collect
         shell: bash
         run: |
           mkdir -p out
-          a=build/wahlab/WahLab_artefacts/Release
-          cp -R $a/VST3/WahLab.vst3 out/
-          if [ "$RUNNER_OS" = "macOS" ]; then cp -R $a/AU/WahLab.component out/; fi
+          for p in wahlab/WahLab fuzzlab/FuzzLab; do
+            a=build/${p}_artefacts/Release
+            cp -R $a/VST3/${p#*/}.vst3 out/
+            if [ "$RUNNER_OS" = "macOS" ]; then cp -R $a/AU/${p#*/}.component out/; fi
+          done
           # a binary must never travel without its licences and the pointer to its source
           cp README.md out/
           tools/collect-licenses.sh out/licenses build
@@ -81,15 +82,18 @@ jobs:
       - name: Check what the binaries need
         shell: bash
         run: |
+          plugins="WahLab FuzzLab"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            f=out/WahLab.vst3/Contents/x86_64-linux/WahLab.so
-            glibc=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -V -u | tail -1)
-            echo "$f needs $glibc"
-            if [ "$(printf '%s\n' GLIBC_2.35 "$glibc" | sort -V | tail -1)" != "GLIBC_2.35" ]; then
-              echo "::error::$f needs $glibc, more than glibc 2.35"; exit 1
-            fi
+            for p in $plugins; do
+              f=out/$p.vst3/Contents/x86_64-linux/$p.so
+              glibc=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -V -u | tail -1)
+              echo "$f needs $glibc"
+              if [ "$(printf '%s\n' GLIBC_2.35 "$glibc" | sort -V | tail -1)" != "GLIBC_2.35" ]; then
+                echo "::error::$f needs $glibc, more than glibc 2.35"; exit 1
+              fi
+            done
           elif [ "$RUNNER_OS" = "macOS" ]; then
-            for f in out/WahLab.vst3/Contents/MacOS/WahLab out/WahLab.component/Contents/MacOS/WahLab; do
+            for f in $(for p in $plugins; do echo out/$p.vst3/Contents/MacOS/$p out/$p.component/Contents/MacOS/$p; done); do
               archs=$(lipo -archs "$f")
               echo "$f: $archs"
               for a in arm64 x86_64; do
@@ -106,24 +110,28 @@ jobs:
           else
             vs="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)"
             dumpbin="$(find "$(cygpath -u "$vs")/VC/Tools/MSVC" -path '*Hostx64/x64/dumpbin.exe' | sort | tail -1)"
-            f=out/WahLab.vst3/Contents/x86_64-win/WahLab.vst3
-            dlls=$("$dumpbin" -dependents "$f" | grep -i '\.dll' | tr -d ' \r' | sort | tr '\n' ' ')
-            echo "$f: $dlls"
-            if echo "$dlls" | grep -i -E 'msvcp|vcruntime|ucrtbase|api-ms-win-crt'; then
-              echo "::error::$f needs the Visual C++ runtime"; exit 1
-            fi
+            for p in $plugins; do
+              f=out/$p.vst3/Contents/x86_64-win/$p.vst3
+              dlls=$("$dumpbin" -dependents "$f" | grep -i '\.dll' | tr -d ' \r' | sort | tr '\n' ' ')
+              echo "$f: $dlls"
+              if echo "$dlls" | grep -i -E 'msvcp|vcruntime|ucrtbase|api-ms-win-crt'; then
+                echo "::error::$f needs the Visual C++ runtime"; exit 1
+              fi
+            done
           fi
 
       # What Logic and GarageBand do before they offer an Audio Unit: one that fails here does not show up there.
-      # aumf (music effect: it takes MIDI for the expression pedal); PLUGIN_CODE and PLUGIN_MANUFACTURER_CODE in plugins/wahlab/CMakeLists.txt
-      - name: Validate the Audio Unit
+      # Type, PLUGIN_CODE and PLUGIN_MANUFACTURER_CODE from each plugin's CMakeLists.txt: WahLab is
+      # aumf (music effect: it takes MIDI for the expression pedal), FuzzLab aufx (effect).
+      - name: Validate the Audio Units
         if: runner.os == 'macOS'
         timeout-minutes: 10
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R out/WahLab.component ~/Library/Audio/Plug-Ins/Components/
-          killall -9 AudioComponentRegistrar 2>/dev/null || true    # so that the new component is seen
+          cp -R out/WahLab.component out/FuzzLab.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true    # so that the new components are seen
           auval -v aumf Gcb9 Crwh
+          auval -v aufx Fzlb Crwh
 
       # One archive per platform with every plugin. An artifact drops the executable bits; a zip made here keeps them.
       - name: Package

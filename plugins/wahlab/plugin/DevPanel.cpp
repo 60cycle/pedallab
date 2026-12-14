@@ -2,32 +2,13 @@
 
 #include <cmath>
 
+#include "PartText.h"
 #include "Theme.h"
 
 namespace ui {
 
 namespace {
 constexpr int kRowHeight = 30, kWidth = 560;
-
-juce::String num(double v) {
-    if (v >= 1e6) return juce::String(v / 1e6, 2) + "M";
-    if (v >= 1e4) return juce::String(v / 1e3, 1) + "k";
-    return juce::String(v, v >= 100.0 ? 0 : v >= 10.0 ? 1 : 3);
-}
-
-double parse(const juce::String& text) {  // "4.7k", "1M", "95"
-    const auto t = text.trim();
-    const double v = t.getDoubleValue();
-    if (t.endsWithIgnoreCase("k")) return v * 1e3;
-    if (t.endsWithChar('M') || t.endsWithIgnoreCase("meg")) return v * 1e6;
-    return v;
-}
-
-juce::NormalisableRange<double> logRange(double lo, double hi) {
-    return {lo, hi, [](double a, double b, double p) { return a * std::pow(b / a, p); },
-            [](double a, double b, double v) { return std::log(v / a) / std::log(b / a); },
-            [](double a, double b, double v) { return juce::jlimit(a, b, v); }};
-}
 
 juce::String peakText(const wah::PeakInfo& p) {
     if (!p.stable) return "OSCILLATES";
@@ -67,7 +48,7 @@ void DevPanel::rebuild() {
     const auto& m = processor.model();
     shownModel = &m;
     rows.clear();  // a component leaves its parent when deleted
-    title.setText("Dev: " + juce::String::fromUTF8(m.name) + "  (" + m.id + ")", juce::dontSendNotification);
+    title.setText("Guts: " + juce::String::fromUTF8(m.name) + "  (" + m.id + ")", juce::dontSendNotification);
 
     auto addRow = [this](const juce::String& name, juce::NormalisableRange<double> range, double modelValue,
                          const juce::String& tip) {
@@ -77,10 +58,10 @@ void DevPanel::rebuild() {
         r->name.setFont(juce::FontOptions(13.5f));
         r->name.setTooltip(tip);
         r->modelValue = modelValue;
+        r->slider.textFromValueFunction = [](double v) { return partText(v); };  // before the range shows a value
+        r->slider.valueFromTextFunction = [](const juce::String& t) { return parsePart(t); };
         r->slider.setNormalisableRange(range);
         r->slider.setTextBoxStyle(juce::Slider::TextBoxRight, false, 80, 22);
-        r->slider.textFromValueFunction = [](double v) { return num(v); };
-        r->slider.valueFromTextFunction = [](const juce::String& t) { return parse(t); };
         r->slider.setColour(juce::Slider::thumbColourId, kAmber);
         r->slider.setColour(juce::Slider::trackColourId, kAmber.withAlpha(0.4f));
         r->slider.setColour(juce::Slider::textBoxTextColourId, kText);
@@ -88,7 +69,7 @@ void DevPanel::rebuild() {
         r->slider.setTooltip(tip);
         r->slider.setValue(shownValue(index), juce::dontSendNotification);
         r->slider.onValueChange = [this, index] { userChanged(index, rows[(size_t)index]->slider.getValue()); };
-        r->reset.setTooltip("Back to the model's value (" + num(modelValue) + ")");
+        r->reset.setTooltip("Back to the model's value (" + partText(modelValue) + ")");
         r->reset.setColour(juce::TextButton::buttonColourId, kInk);
         r->reset.setColour(juce::TextButton::textColourOffId, kDim);
         r->reset.onClick = [this, index] { userChanged(index, NAN); };
@@ -106,8 +87,8 @@ void DevPanel::rebuild() {
     for (int i = 0; i < m.numParts(); ++i) {
         const auto& spec = m.parts[(size_t)i];
         addRow(juce::String(spec.name) + " (" + spec.unit + ")", logRange(spec.min, spec.max), spec.value,
-               juce::String(spec.name) + ": " + num(spec.min) + " .. " + num(spec.max) + " " + spec.unit +
-                   ", the model's value " + num(spec.value) + ".");
+               juce::String(spec.name) + ": " + partText(spec.min) + " .. " + partText(spec.max) + " " + spec.unit +
+                   ", the model's value " + partText(spec.value) + ".");
     }
     setSize(kWidth, 70 + kRowHeight * (int)rows.size() + 130);
     resized();
@@ -178,7 +159,7 @@ void DevPanel::resized() {
     hint.setBounds(r);
 }
 
-DevWindow::DevWindow(WahLabProcessor& p) : juce::DocumentWindow("WahLab dev", kPanel, juce::DocumentWindow::closeButton) {
+DevWindow::DevWindow(WahLabProcessor& p) : juce::DocumentWindow("WahLab Guts", kPanel, juce::DocumentWindow::closeButton) {
     setUsingNativeTitleBar(true);
     setContentOwned(new DevPanel(p), true);
     setResizable(false, false);

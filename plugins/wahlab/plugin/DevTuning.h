@@ -1,4 +1,4 @@
-// The dev panel's engine side, for dialing a model in by ear (see DevPanel): the current
+// The Guts panel's engine side, for dialing a model in by ear (see DevPanel): the current
 // model with its pedal travel and part values changed. Keeps the changes in the plugin state
 // (per model, saved with the project), measures what they give in the background, and hands
 // the audio thread the tuned model to build its pedal curve from. No extra CPU while playing.
@@ -15,7 +15,7 @@
 #include "Measure.h"
 #include "WahModel.h"
 
-// What the dev panel changed, per value: NaN where the model's own value holds.
+// What the Guts panel changed, per value: NaN where the model's own value holds.
 struct DevTweaks {
     static constexpr double kModel = NAN;  // not changed: the model's own value
     double taper = kModel, heel = kModel, toe = kModel;

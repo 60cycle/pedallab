@@ -24,6 +24,11 @@ class Fuzz:
 
 FUZZES = {f.id: f for f in [
     Fuzz("fuzzface_si", "Fuzz Face (silicon)", "fuzzface_si.lib", ("Vol", "Fuzz")),
+    Fuzz("fuzzface_ge", "Fuzz Face (germanium)", "fuzzface_ge.lib", ("Vol", "Fuzz"), vcc=-9.0),
+    Fuzz("rangemaster", "Rangemaster", "rangemaster.lib", ("Boost",), vcc=-9.0),
+    Fuzz("tonebender_mk2", "Tone Bender MkII", "tonebender_mk2.lib", ("Level", "Attack"), vcc=-9.0),
+    Fuzz("bigmuff", "Big Muff Pi V3", "bigmuff.lib", ("Vol", "Sustain", "Tone")),
+    Fuzz("octavia", "Octavia", "octavia.lib", ("Vol", "Boost"), vcc=-9.0),
 ]}
 
 # Typical passive single-coil pickup (core/dsp/Source.cpp, Source::SingleCoil): the pickup,

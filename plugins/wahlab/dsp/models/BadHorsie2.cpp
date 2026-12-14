@@ -16,7 +16,7 @@ namespace {
 constexpr double kVcc = 9.0;
 // LDR2 range: an ASSUMPTION (the print gives no value), as LdrMin/LdrMax in the SPICE file.
 constexpr double kLdrMin = 1e3, kLdrMax = 1e6;
-// Part values the dev panel may change (WahModel::parts), in this order.
+// Part values the Guts panel may change (WahModel::parts), in this order.
 enum { kRL, kLdrLo, kLdrHi };
 constexpr std::array<PartSpec, kMaxParts> kParts{{
     {.name = "L1 loss", .value = 67.0, .min = 12.0, .max = 400.0, .unit = "ohm"},  // 12 ohm copper + core
