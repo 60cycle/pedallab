@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace wah {
+namespace pedal {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
@@ -12,10 +12,28 @@ constexpr double kDiLoad = 1e6;  // audio interface instrument input
 
 PickupModel pickup(Source s) {
     switch (s) {
-        case Source::SingleCoil: return {6e3, 2.5, 400e-12};
-        case Source::Humbucker: return {8e3, 4.0, 500e-12};
+        case Source::SingleCoil: return {6e3, 2.5, 400e-12, 250e3};
+        case Source::Humbucker: return {8e3, 4.0, 500e-12, 500e3};
         default: return {};
     }
+}
+
+Guitar addGuitar(DKCircuit& dk, int src, Source s, bool volumePot) {
+    if (s == Source::Line) return {src, {}};
+    const PickupModel pu = pickup(s);
+    const int p1 = dk.addNode();
+    int coil = dk.addNode();
+    Guitar g;
+    g.jack = coil;
+    dk.addResistor(src, p1, pu.r);
+    dk.addInductor(p1, coil, pu.l);
+    if (volumePot) {
+        // all of the capacitance at the jack: most of it is the cable's
+        g.jack = dk.addNode();
+        g.volume = addPot(dk, coil, g.jack, DKCircuit::ground, pu.volumeOhms);
+    }
+    dk.addCapacitor(g.jack, DKCircuit::ground, pu.c);
+    return g;
 }
 
 // Inverse of the pickup's response into the DI load:
@@ -37,4 +55,4 @@ void DiCompensation::design(double fs, const PickupModel& pu) {
     reset();
 }
 
-}  // namespace wah
+}  // namespace pedal

@@ -1,0 +1,61 @@
+// What a fuzz model is: its circuit and its knobs.
+//
+// A model is plain data plus a function that adds its circuit to a DKCircuit. It does not
+// deal with the guitar, the amp or the sample rate: fuzz::Fuzz does that the same way for
+// every model.
+#pragma once
+
+#include <array>
+
+#include "DKCircuit.h"
+#include "Pot.h"
+
+namespace fuzz {
+
+// The circuit simulator and its parts (core/dsp), used throughout the fuzz code.
+using namespace pedal;
+
+inline constexpr int kMaxKnobs = 3;
+
+// A knob on the pedal: a pot in the circuit (FuzzCircuit::knobs, added with addPot or
+// addRheostat) whose position is taper(rotation, taper) (core/dsp/Pot.h), so rotation 1,
+// fully clockwise, puts the wiper at end B.
+struct KnobSpec {
+    const char* name = nullptr;  // nullptr: unused slot
+    double ohms = 0.0;
+    double taper = kLinear;
+    double rotation = 0.5;  // where the knob starts
+};
+
+// What a model's build function returns.
+struct FuzzCircuit {
+    int out = -1;  // output node (before the amp's input load, which the engine adds)
+    std::array<Pot, kMaxKnobs> knobs{};  // in FuzzModel::knobs order
+};
+
+struct FuzzModel {
+    // Stable key, saved in projects and used on the command line. Never change or reuse one.
+    const char* id;
+    // Shown to the user.
+    const char* name;
+
+    double vcc = 9.0;  // supply voltage
+    std::array<KnobSpec, kMaxKnobs> knobs{};
+
+    // Gain after the circuit, so every model plays about as loud as the first. Applied by the
+    // plugin, not by Fuzz (which stays the circuit that SPICE validates).
+    double levelTrimDb = 0.0;
+
+    // Adds the circuit. `in`: the input jack (after the guitar), `vcc`: the supply node.
+    FuzzCircuit (*build)(DKCircuit& dk, int in, int vcc);
+
+    int numKnobs() const {
+        int n = 0;
+        while (n < kMaxKnobs && knobs[(size_t)n].name != nullptr) ++n;
+        return n;
+    }
+    // Knob i's pot position at this rotation.
+    double knobToPot(int i, double rotation) const { return taper(rotation, knobs[(size_t)i].taper); }
+};
+
+}  // namespace fuzz

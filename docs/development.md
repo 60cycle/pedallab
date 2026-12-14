@@ -1,7 +1,8 @@
-# Developing WahLab
+# Developing PedalLab
 
-Everything needed to work on the plugin: the source layout, the editor art, what each
-control does inside the circuit, and how a model is checked and added. The research behind
+Everything needed to work on the plugins: the source layout, the editor art, what each
+control does inside the circuit, and how a model is checked and added. WahLab comes first;
+FuzzLab, which works the same way, is at the end. The research behind
 the models themselves is in [models.md](models.md); building from source is in the
 [README](../README.md#build-from-source).
 
@@ -11,9 +12,11 @@ the models themselves is in [models.md](models.md); building from source is in t
 core/                   shared by every plugin, no framework dependencies (library pedalcore)
   dsp/DKCircuit.*       generic solver: netlist in, samples out
   dsp/Dense.h           the solver's dense matrix type
-  dsp/Source.*          guitar pickup models and DI compensation (same for every pedal)
+  dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal)
+  dsp/Pot.h             potentiometers in a netlist, and knob tapers
   dsp/Transistors.h     transistor parameters, the engine's side of spice/transistors_em.lib
   spice/transistors*.lib  transistor models: full (Gummel-Poon) and the engine's own
+  plugin/DryDelay.h     JUCE code every plugin shares: the dry signal, delayed to match the circuit's latency
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools
   dsp/                  the wah engine, no framework dependencies
@@ -27,7 +30,6 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     PedalInput.*        expression pedal input: MIDI CC, auto range, learn
     PedalSetup.*        the pedal's learn, reset and status text, and saving them
     AutoWah.h           the auto-wah: envelope follower and LFO
-    DryDelay.h          the dry signal, delayed to match the circuit's latency
     DevTuning.*         the dev panel's tweaks, background measurement and tuned model
     PluginEditor.*      the editor: rendered art, controls, display
     Art.*               loading the art and its frames
@@ -50,6 +52,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     fit_gcb95.py        GCB-95 inductor losses and pedal taper from published measurements
     out/<id>/           reference curves, metrics, plots, validation report (tracked)
     collected/          third-party wah schematics, unmodified (see its README)
+plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
 tools/
   get-ngspice.sh        fetches ngspice into .tools/ (no root needed)
   collect-licenses.sh   the licence texts that go with every binary
@@ -159,3 +162,45 @@ in the time domain at up to 2 V input, harmonics within about 0.5 dB.
 
 The `id` is permanent: it is stored in users' projects. Never rename or reuse one.
 
+## FuzzLab
+
+FuzzLab (`plugins/fuzzlab/`) is built like WahLab: a fuzz engine with no framework
+dependencies (library `fuzzdsp`), one file per model, a SPICE subcircuit for each, and a
+JUCE plugin around it.
+
+```
+plugins/fuzzlab/
+  dsp/FuzzModel.h       what a fuzz model is: id, knobs (pot, taper), netlist function
+  dsp/Fuzz.*            runs any model: guitar (with its volume knob) or line -> model -> amp input
+  dsp/models/           one file per fuzz model, and the list of all models (Models.cpp)
+  plugin/               JUCE plugin: processor, parameters, a plain editor until the pedal art
+  tools/fuzztool.cpp    offline engine checks and renders, used by compare.py
+  tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/fuzzplugintest)
+  reference/fuzzes.py   the models that have a SPICE reference (Python side of dsp/models/)
+  reference/spice/      each model's circuit as a SPICE subcircuit
+  reference/compare.py  engine vs SPICE, time domain -> out/<id>/validation.txt
+```
+
+A model's knobs are in a fixed order by role, so the plugin's parameters keep their meaning
+across models: the output level (Volume, Level), the gain (Fuzz, Attack, Sustain), the tone.
+Each is a pot with a taper (`core/dsp/Pot.h`, `kLinear` or `kAudio`); its SPICE subcircuit
+takes the pots' positions t as parameters, in the same order. The guitar's volume knob is
+part of the source: a 250k (single coil) or 500k (humbucker) audio pot between the pickup
+and the cable. A fuzz's low input impedance against that pot is what cleans the sound up
+when the guitar is turned down.
+
+```sh
+build/tools/fuzztool models                                  # ids and knobs
+build/tools/fuzztool tran single 96000 1,1,0.1 220 0.1 0.3 out.csv    # Volume, Fuzz, guitar volume as pot positions
+build/tools/fuzztool render di.wav out.wav single 0.7,1 0.5  # a DI recording, knobs as rotations, guitar volume 5
+uv run --with numpy --with matplotlib plugins/fuzzlab/reference/compare.py [id ...]
+```
+
+Status (`reference/out/<id>/validation.txt`, 96 kHz): the silicon Fuzz Face is within 1.6 %
+RMS of SPICE and its harmonics within 0.1 dB, from 3 mV to 1 V in, at every Fuzz setting and
+with the guitar volume at 10 and 5. Errors come from the clipping edges' timing.
+
+Adding a fuzz model follows "Adding a wah model": `reference/spice/<id>.lib` with
+`.subckt <id> in out vcc params: <knobs>`, the model in `FUZZES` (`reference/fuzzes.py`)
+with its validation cases in `compare.py`, then `dsp/models/<Name>.cpp`, `Models.h`,
+`Models.cpp` and `fuzzdsp` in `CMakeLists.txt`.

@@ -53,16 +53,19 @@ jobs:
       # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit), and
       # each plugin's end-to-end test host
       - name: Build
-        run: cmake --build build --config Release --target WahLab_All plugintest --parallel
+        run: cmake --build build --config Release --target WahLab_All plugintest FuzzLab_All fuzzplugintest --parallel
 
       - name: Test each VST3 like a host
         shell: bash
         run: |
-          exe=build/tools/plugintest
-          if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/plugintest.exe; fi
-          "$exe" build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3
+          for t in plugintest:wahlab/WahLab fuzzplugintest:fuzzlab/FuzzLab; do
+            exe=build/tools/${t%%:*}
+            if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/${t%%:*}.exe; fi
+            "$exe" build/${t#*:}_artefacts/Release/VST3/${t##*/}.vst3
+          done
 
-      # Every plugin into one folder: one download with all of them
+      # Every plugin into one folder: one download with all of them. FuzzLab is built and
+      # tested but not shipped yet: it waits for its pedal art (TODO.md).
       - name: Collect
         shell: bash
         run: |

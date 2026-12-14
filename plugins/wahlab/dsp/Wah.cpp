@@ -21,16 +21,9 @@ void Wah::prepare(const WahModel& model, double fs, const WahConfig& cfg) {
     dk.addVoltageSource(src, gnd);  // u[0]: signal
     dk.addVoltageSource(vcc, gnd);  // u[1]: supply
 
-    int in = src;
     const PickupModel pu = pickup(cfg.source);
     const bool hasPickup = cfg.source != Source::Line;
-    if (hasPickup) {
-        const int p1 = dk.addNode();
-        in = dk.addNode();
-        dk.addResistor(src, p1, pu.r);
-        dk.addInductor(p1, in, pu.l);
-        dk.addCapacitor(in, gnd, pu.c);
-    }
+    const int in = addGuitar(dk, src, cfg.source).jack;
 
     const CoreCircuit core = model.build(dk, in, vcc, cfg.parts ? *cfg.parts : model.defaultParts());
     pot = core.pot;
@@ -116,10 +109,7 @@ void Wah::applyVoicing(double q, double range) {
 
 void Wah::applyPot(double t) {
     potT = t;
-    // +1 ohm keeps both halves non-zero at the end stops (as in the SPICE references).
-    const double ohms = potOhms, toB = ohms * t;
-    if (pot.wiperToA >= 0) dk.setResistor(pot.wiperToA, ohms - toB + 1.0);
-    dk.setResistor(pot.wiperToB, toB + 1.0);
+    pedal::setPot(dk, pot, potOhms, t);
 }
 
 double Wah::process(double vin) {

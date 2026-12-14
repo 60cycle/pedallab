@@ -76,7 +76,7 @@ struct Values {
 inline bool isOn(const std::atomic<float>* value) { return value->load() > 0.5f; }
 
 // The Source parameter's choice as the engine's source.
-wah::Source toSource(int choice);
+pedal::Source toSource(int choice);
 
 // Sets a parameter as one gesture, telling the host (message thread).
 void set(juce::AudioProcessorValueTreeState& apvts, const char* id, float value);

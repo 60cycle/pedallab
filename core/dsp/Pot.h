@@ -1,0 +1,48 @@
+// Potentiometers in a DKCircuit netlist, and the tapers that turn a knob into a pot position.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+
+#include "DKCircuit.h"
+
+namespace pedal {
+
+// A potentiometer: two variable resistors meeting at the wiper. Its position t (0..1) is the
+// resistance between the wiper and end B, as a fraction of the whole track: end B gets
+// t * ohms, end A the rest.
+struct Pot {
+    int wiperToA = -1, wiperToB = -1;  // resistor ids in the DKCircuit; wiperToA -1: rheostat
+};
+
+inline Pot addPot(DKCircuit& dk, int endA, int wiper, int endB, double ohms) {
+    Pot p;
+    p.wiperToA = dk.addResistor(wiper, endA, ohms / 2, true);
+    p.wiperToB = dk.addResistor(wiper, endB, ohms / 2, true);
+    return p;
+}
+
+// Only the wiper-to-end-B half: a variable resistor of t * ohms (an LDR, for example).
+inline Pot addRheostat(DKCircuit& dk, int wiper, int endB, double ohms) {
+    Pot p;
+    p.wiperToB = dk.addResistor(wiper, endB, ohms / 2, true);
+    return p;
+}
+
+// Moves a pot to position t; the matrices follow at the next DKCircuit::updateMatrices().
+// +1 ohm keeps both halves non-zero at the end stops (as in the SPICE references).
+inline void setPot(DKCircuit& dk, const Pot& p, double ohms, double t) {
+    const double toB = ohms * std::clamp(t, 0.0, 1.0);
+    if (p.wiperToA >= 0) dk.setResistor(p.wiperToA, ohms - toB + 1.0);
+    if (p.wiperToB >= 0) dk.setResistor(p.wiperToB, toB + 1.0);
+}
+
+// Knob rotation r (0..1) to pot position: (base^r - 1) / (base - 1), linear for base <= 1.
+// An audio ("A", log) pot is base 81: 10 % of the track at mid rotation.
+inline constexpr double kLinear = 1.0, kAudio = 81.0;
+inline double taper(double r, double base) {
+    r = std::clamp(r, 0.0, 1.0);
+    return base <= 1.0 ? r : (std::pow(base, r) - 1.0) / (base - 1.0);
+}
+
+}  // namespace pedal

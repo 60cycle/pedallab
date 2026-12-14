@@ -24,7 +24,7 @@ measurements of real pedals where they were published.
 | Plugin | What's in it | Status |
 |---|---|---|
 | [**WahLab**](plugins/wahlab/README.md) | Six classic wahs: Cry Baby, Vox, Colorsound, Maestro Boomerang, Morley Bad Horsie 2 | Available |
-| **FuzzLab** | Fuzz Face (silicon and germanium), Rangemaster, Tone Bender, Big Muff, Octavia | Next |
+| [**FuzzLab**](plugins/fuzzlab/README.md) | Fuzz Face (silicon and germanium), Rangemaster, Tone Bender, Big Muff, Octavia | In development |
 | **PhaseLab** | Phase 90, Uni-Vibe, Small Stone, optical tremolo | Planned |
 
 <a href="plugins/wahlab/README.md"><img src="docs/images/wahlab.jpg" alt="The WahLab plugin" width="560"></a>

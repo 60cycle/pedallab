@@ -10,29 +10,12 @@
 #include <cmath>
 
 #include "DKCircuit.h"
+#include "Pot.h"
 
 namespace wah {
 
-// A potentiometer in the netlist: two variable resistors meeting at the wiper.
-// Its position t (0..1) is the resistance between the wiper and end B, as a
-// fraction of the whole track: end B gets t * ohms, end A the rest.
-struct Pot {
-    int wiperToA = -1, wiperToB = -1;  // resistor ids in the DKCircuit; wiperToA -1: rheostat
-};
-
-inline Pot addPot(DKCircuit& dk, int endA, int wiper, int endB, double ohms) {
-    Pot p;
-    p.wiperToA = dk.addResistor(wiper, endA, ohms / 2, true);
-    p.wiperToB = dk.addResistor(wiper, endB, ohms / 2, true);
-    return p;
-}
-
-// Only the wiper-to-end-B half: a variable resistor of t * ohms (an LDR, for example).
-inline Pot addRheostat(DKCircuit& dk, int wiper, int endB, double ohms) {
-    Pot p;
-    p.wiperToB = dk.addResistor(wiper, endB, ohms / 2, true);
-    return p;
-}
+// The circuit simulator and its parts (core/dsp), used throughout the wah code.
+using namespace pedal;
 
 // A part value that can be changed without editing the model (the plugin's dev panel, for
 // dialing a model in by ear): its name, the model's value, and the range it may take.

@@ -27,7 +27,7 @@ public:
 
     // Pedal position: 0 = heel down, 1 = toe down. Applies the model's taper and travel.
     void setPedal(double pedal) { setPot(model_->pedalToPot(pedal)); }
-    // Pot position t, 0..1 (see wah::Pot).
+    // Pot position t, 0..1 (see pedal::Pot).
     void setPot(double t);
 
     // Voicing, on top of the circuit as built (0, 0 = the stock pedal):

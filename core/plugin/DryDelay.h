@@ -1,5 +1,5 @@
-// The dry signal for the wah on/off crossfade, delayed by the oversampling's latency so it
-// lines up with the wah.
+// The dry signal for an effect's on/off crossfade, delayed by the oversampling's latency so it
+// lines up with the effect.
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>

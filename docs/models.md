@@ -1,6 +1,6 @@
 # How the models were made
 
-The research behind each of WahLab's wah models: where each circuit comes from, what was
+The research behind each of WahLab's wah models, and FuzzLab's fuzzes at the end: where each circuit comes from, what was
 changed to match real pedals, and what is still an estimate. The [README](../plugins/wahlab/README.md#how-the-models-were-made)
 has the short version; [development.md](development.md) has the tools these numbers come from.
 
@@ -146,3 +146,26 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
 - CCRMA's heel peak is ~22 dB above its toe peak; the circuit gives about the same
   height at both. The figures' levels may not be comparable, so only shapes are fitted.
 
+
+## FuzzLab: Fuzz Face, silicon
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `fuzzface_si` | Si Face | Fuzz Face, silicon | Fuzz Central's schematic | BC109C (BC108C, BC109, BC183L, BC209C in the pedals) |
+
+- Circuit: Fuzz Central's "Fuzz Face NPN Silicon" schematic
+  (https://fuzzcentral.ssguitar.com/fuzzface.php): the germanium original with NPN
+  transistors on +9 V, the electrolytics reversed and the 470 ohm at the top of Q2's collector
+  load made 330 ohm. The output is taken from between that resistor and the 8.2k, not from
+  Q2's collector, so the pedal's output is low (about 0.25 V peak with Volume up).
+- Transistor gain: the BC109C card (hFE 677) stands for the BC108C-class parts the silicon
+  pedals used. With the stock resistors, the bias needs that much gain: Q2's collector sits at
+  3.4 V. Fuzz Central gives 70 and 120 as gains to select for Q1 and Q2, but with this
+  circuit's values those saturate Q2 (1.1 V on its collector) and the pedal sputters. Builders
+  who select low-gain parts change the resistors (or add a trimmer) to match.
+- Cleanup: with a passive guitar, turning its volume down cleans the sound up (10 mV in at
+  guitar volume 1/4: no measurable distortion), because the pedal's input impedance is low
+  against the guitar's volume pot. With a buffer or a line source in front, it stays a square
+  wave at any level, as the real pedal does.
+- Validation (`plugins/fuzzlab/reference/out/fuzzface_si/validation.txt`): the engine is within 1.6 % RMS of
+  SPICE in the time domain (same transistor model), harmonics within 0.1 dB.

@@ -1,0 +1,29 @@
+* Fuzz Face, silicon (NPN, negative ground: the supply is +9 V).
+*
+* Circuit: Fuzz Central's "Fuzz Face NPN Silicon" schematic
+* (https://fuzzcentral.ssguitar.com/fuzzface/fuzzfacenpnschematic.gif), the germanium
+* original's circuit with NPN transistors, the supply and the electrolytics reversed, and
+* the 470 ohm resistor at the top of Q2's collector load made 330 ohm.
+* Q1 and Q2 were BC108C, BC109, BC109C, BC183L or BC209C; the BC109C card (transistors.lib)
+* stands for them. The output is taken from the junction of R2 and R3, not Q2's collector.
+*
+* Fuzz and Vol are pot positions t (0..1: the wiper-to-end-B resistance as a fraction of
+* the track, as in core/dsp/Pot.h). End B is the ground lug of both pots, so 1 is the knob
+* fully clockwise: fuzz and volume up.
+.subckt fuzzface_si in out vcc params: Fuzz=1 Vol=1
+C1  in b1 2.2u        ; input coupling
+Q1  c1 b1 0 BC109C
+R1  vcc c1 33k        ; Q1 collector load
+Q2  c2 c1 e2 BC109C   ; base straight to Q1's collector
+R2  vcc n3 330        ; top of Q2's collector load (470 in the germanium version)
+R3  n3 c2 8.2k
+R4  e2 b1 100k        ; DC feedback, Q2 emitter to Q1 base
+* Fuzz, 1k linear: end A at Q2's emitter, end B at ground, the wiper bypassed by C2.
+Rfa e2 fw {1k*(1-Fuzz)+1}
+Rfb fw 0 {1k*Fuzz+1}
+C2  fw 0 20u
+C3  n3 vt 10n         ; output coupling, to the Volume pot's top
+* Volume, 500k audio: end A at C3, end B at ground, the wiper is the output.
+Rva vt out {500k*(1-Vol)+1}
+Rvb out 0 {500k*Vol+1}
+.ends fuzzface_si

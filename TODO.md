@@ -94,7 +94,8 @@ shared. No orange or brown (they fight the amber and the wood floor).
 - Spares for a later lab: navy `#1c3157`, petrol teal `#1d4f55`, silver `#8a8c8e`, cream `#d8cfb8`,
   racing green `#1f4a2e` (lighter than the red so colour-blind users can tell them apart)
 - [ ] `build_pedal.py` takes the enclosure colour as a parameter, so every lab renders
-      from one Blender scene; it moves to `core/` or `tools/` when FuzzLab needs it.
+      from one Blender scene, and the shared textures (floor, base, scratches) move to
+      `core/assets/pedal/`: see `plugins/fuzzlab/assets/pedal/BRIEF.md`.
 - [ ] The lab colour goes in the artwork and the plugin's README header only; the UI
       keeps amber as the shared accent, and the PedalLab logo stays neutral.
 - [ ] Before the first render: a swatch strip of every enclosure on the wood floor,
@@ -111,21 +112,31 @@ shared. No orange or brown (they fight the amber and the wood floor).
 
 ### 2. FuzzLab: silicon Fuzz Face (no simulator changes: two BC109C NPNs)
 
-- [ ] SPICE netlist (`plugins/fuzzlab/reference/spice/`) and transient references: a sine
-      at several input levels, Fuzz and Volume positions, guitar volume at 10 and 5 (pickup via `Source`).
-- [ ] Time-domain comparison tool (waveform and harmonics against the SPICE transients):
-      WahLab's `compare.py` already does this for the wahs (sine in, rms error, H1..H5);
-      move it to `core/` and make it pedal-agnostic. Every fuzz and drive model reuses it.
-- [ ] A model interface for non-wah pedals (knob list, level trim) next to `WahModel`.
-- [ ] C++ model on `DKCircuit`, validated, level-matched.
-- [ ] CLI tool: a DI recording through the model to a WAV, at a few settings. Checkpoint:
-      does it clean up with the guitar volume like the real pedal?
-- [ ] Oversampling for clipping: check how ≥ 88.2 kHz sounds, expect 4× or more.
-- [ ] `plugins/fuzzlab/` (second `juce_add_plugin`): greybox art, Fuzz, Volume, SOURCE.
-      In CI: build it, its plugintest, and collect it into the same zip.
-- [ ] The core's namespace is still `wah::`: rename it (`pedal::`) once FuzzLab uses it.
-      Shared plugin code (JUCE settings in `plugins/wahlab/CMakeLists.txt`, pickup source
-      parameter) moves to `core/` then too.
+- [x] SPICE netlist (`plugins/fuzzlab/reference/spice/fuzzface_si.lib`, after Fuzz Central's
+      schematic) and transient references: a sine at 3 mV..1 V, Fuzz 0/0.5/1, line source
+      and a single coil with the guitar volume at 10 and 5.
+- [x] Time-domain comparison (`plugins/fuzzlab/reference/compare.py`: waveform and H1..H5
+      against SPICE): within 1.6 % RMS, harmonics within 0.1 dB. Its own script for now;
+      WahLab's `compare.py` and it could share a module when PhaseLab adds a third.
+- [x] A model interface for fuzzes (`FuzzModel`: knobs by role, pot and taper, level trim)
+      and the engine (`Fuzz`), with the guitar's volume pot in the source (`core/dsp/Source.h`).
+- [x] C++ model on `DKCircuit`, validated. Level trim: 0 (the only model so far).
+- [x] CLI tool: `fuzztool render`, a DI recording through the model at 4x. The guitar
+      volume cleans it up (10 mV in at volume 1/4: no distortion; with a buffer in front, none).
+      Transistor gain: kept at the BC109C's (hFE 677), which biases Q2 at 3.4 V. Selected
+      low-gain pairs (70/120, Fuzz Central's figures) saturate Q2 with the stock resistors.
+- [ ] Listen to the renders at several settings, against recordings of a real silicon Face.
+- [ ] Oversampling for clipping: the plugin runs it at 4x (88.2..192 kHz, Quality); listen for
+      aliasing at Normal against High.
+- [x] `plugins/fuzzlab/` (second `juce_add_plugin`): plain editor (Model, Volume, Fuzz, Tone,
+      Guitar volume, Source, Drive, Output, Quality, Fuzz on), `fuzzplugintest`. In CI: built
+      and tested; not yet collected into the zip (waits for the art).
+- [ ] The pedal art, then the editor on it and FuzzLab in the release zip
+      (`plugins/fuzzlab/assets/pedal/BRIEF.md`).
+- [x] The core's namespace is `pedal::` now; the wah code reaches it through
+      `using namespace pedal` in `WahModel.h`. Shared: `Pot.h`, the guitar (`addGuitar`),
+      `DryDelay.h` (`core/plugin/`). Still per plugin: the JUCE settings in each
+      `CMakeLists.txt` and the Source parameter's choices.
 
 ### 3. The rest of FuzzLab: germanium first, checked against real pedals
 

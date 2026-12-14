@@ -142,11 +142,11 @@ Values::Values(juce::AudioProcessorValueTreeState& apvts)
       midiChannel(apvts.getRawParameterValue(id::midiChannel)),
       midiCc(apvts.getRawParameterValue(id::midiCc)) {}
 
-wah::Source toSource(int choice) {
+pedal::Source toSource(int choice) {
     switch (choice) {
-        case 0: return wah::Source::Line;
-        case 2: return wah::Source::Humbucker;
-        default: return wah::Source::SingleCoil;
+        case 0: return pedal::Source::Line;
+        case 2: return pedal::Source::Humbucker;
+        default: return pedal::Source::SingleCoil;
     }
 }
 

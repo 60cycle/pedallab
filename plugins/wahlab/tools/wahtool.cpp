@@ -30,7 +30,7 @@
 //       DC operating point.
 //
 // Pot position t: the resistance from the wiper to the pot's end B, as a fraction
-// (see wah::Pot). The SPICE scripts sweep the same positions.
+// (see pedal::Pot). The SPICE scripts sweep the same positions.
 #include <chrono>
 #include <cmath>
 #include <complex>

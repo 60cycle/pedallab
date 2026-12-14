@@ -4,7 +4,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace wah {
+namespace pedal {
 
 using detail::Mat;
 
@@ -520,4 +520,4 @@ void DKCircuit::process(const double* u, double* y) {
     std::copy(xNext.begin(), xNext.end(), x.begin());
 }
 
-}  // namespace wah
+}  // namespace pedal

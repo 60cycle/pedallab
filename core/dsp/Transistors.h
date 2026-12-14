@@ -7,7 +7,7 @@
 
 #include "DKCircuit.h"
 
-namespace wah::models::npn {
+namespace pedal::npn {
 
 inline constexpr double kNoEarly = std::numeric_limits<double>::infinity();
 
@@ -21,4 +21,4 @@ inline constexpr NpnParams BC368{.Is = 14.06e-15, .Bf = 187.6, .Br = 4.541, .Vaf
 // The Morley Bad Horsie 2's transistor: the terms of the 2N3904 card in transistors.lib.
 inline constexpr NpnParams N2N3904{.Is = 6.734e-15, .Bf = 416.4, .Br = 0.7371, .Vaf = 74.03, .Ise = 6.734e-15, .Ne = 1.259};
 
-}  // namespace wah::models::npn
+}  // namespace pedal::npn

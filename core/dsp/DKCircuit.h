@@ -27,7 +27,7 @@
 
 #include "Dense.h"
 
-namespace wah {
+namespace pedal {
 
 // Ebers-Moll transistor plus the Gummel-Poon terms that matter at audio
 // frequencies and these bias currents: forward Early effect and base-emitter leakage.
@@ -152,4 +152,4 @@ private:
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
 };
 
-}  // namespace wah
+}  // namespace pedal

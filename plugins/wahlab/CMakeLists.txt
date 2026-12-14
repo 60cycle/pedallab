@@ -106,7 +106,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
   target_link_libraries(WahLab
-    PRIVATE wahdsp WahLabUI juce::juce_audio_utils juce::juce_dsp
+    PRIVATE wahdsp pedalplugin WahLabUI juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
   # Link-time optimisation makes every link take minutes and gains nothing measurable
   # here (the DSP hot loop lives in wahdsp). Opt in for release builds only.
@@ -130,7 +130,7 @@ if(PEDALLAB_BUILD_PLUGINS)
   target_sources(editorshot PRIVATE tools/editorshot.cpp ${WAHLAB_PLUGIN_SOURCES})
   target_compile_definitions(editorshot PRIVATE JucePlugin_Name="WahLab" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
   target_link_libraries(editorshot
-    PRIVATE wahdsp WahLabUI juce::juce_audio_utils juce::juce_dsp
+    PRIVATE wahdsp pedalplugin WahLabUI juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags)
   set_target_properties(editorshot PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 endif()

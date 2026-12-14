@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace wah::detail {
+namespace pedal::detail {
 
 // Row-major matrix. assign() is the only call that allocates; copying one onto another of the
 // same size does not (the plugin copies a whole engine on the audio thread).
@@ -29,4 +29,4 @@ private:
     int r = 0, c = 0;
 };
 
-}  // namespace wah::detail
+}  // namespace pedal::detail

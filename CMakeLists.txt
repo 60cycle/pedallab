@@ -29,7 +29,11 @@ if(PEDALLAB_BUILD_PLUGINS)
     GIT_TAG 9.0.7
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(juce)
+  # Plugin code every plugin shares (JUCE, header-only).
+  add_library(pedalplugin INTERFACE)
+  target_include_directories(pedalplugin INTERFACE core/plugin)
 endif()
 
 # One folder per plugin, built into build/<plugin>/. All share the project's version.
 add_subdirectory(plugins/wahlab wahlab)
+add_subdirectory(plugins/fuzzlab fuzzlab)
