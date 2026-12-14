@@ -18,12 +18,29 @@ pedals whose circuits were studied.
 ```
 dsp/                    circuit simulation, no framework dependencies (library wahdsp)
   DKCircuit.*           generic solver: netlist in, samples out
+  Dense.h               the solver's dense matrix type
   WahModel.h            what a wah model is: id, pot, taper, peak table, netlist function
   Wah.*                 runs any model: guitar/line source -> model -> amp input
   Source.*              guitar pickup models and DI compensation (same for every model)
+  Measure.*             a model's impulse response, resonant peak and stability (plugin and wahtool)
   models/               one file per wah model, the list of all models (Models.cpp),
                         and the shared transistor parameters (Transistors.h)
-plugin/                 JUCE plugin: processor, editor, expression pedal input (PedalInput)
+plugin/                 JUCE plugin
+  PluginProcessor.*     the processor: configuration, the oversampled circuit, the mix
+  Parameters.*          the parameter layout and IDs (hosts and saved projects depend on them)
+  PedalInput.*          expression pedal input: MIDI CC, auto range, learn
+  PedalSetup.*          the pedal's learn, reset and status text, and saving them
+  AutoWah.h             the auto-wah: envelope follower and LFO
+  DryDelay.h            the dry signal, delayed to match the circuit's latency
+  DevTuning.*           the dev panel's tweaks, background measurement and tuned model
+  PluginEditor.*        the editor: rendered art, controls, display
+  Art.*                 loading the art and its frames
+  Controls.*            the controls; the art underneath is their look
+  Overlays.*            the display and the gear, drawn over the art
+  Theme.h               the colours, shared by the editor and its panels
+  SettingsPanel.*       the gear's callout: expression pedal, quality, CPU
+  DevPanel.*            the dev window, for dialing a model in by ear
+  ui/                   the rendered art and its manifest (assets/pedal/export_ui.py)
 tools/
   wahtool.cpp           offline engine checks (responses, transients, CPU), used by compare.py
   plugintest.cpp        loads the built VST3 like a DAW and checks it end to end
