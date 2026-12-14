@@ -350,8 +350,14 @@ miss the Phase 90's operating point near pinch-off: compare.py rejects a run tha
 its pseudo-transient start, which can stop at another point.
 
 CPU at 96 kHz, per channel (a mono source on a stereo track runs one engine): the Phase 90
-about 20 % of one core, two Newton iterations a sample over 15 nonlinear ports (four JFETs,
-the mixer transistor and the five op-amps' output clamps); the Phase 45 about 7 %.
+about 15 % of one core, two Newton iterations a sample over 15 nonlinear ports (four JFETs,
+the mixer transistor and the five op-amps' output clamps); the Phase 45 about 5.5 %. The
+solver leaves a port out of a Newton step's elimination while its current does not move with
+its voltage (`DKCircuit::newtonSolve`): an op-amp's clamp between its rails, a junction biased
+off. Its step then follows from the others', and the residual still has every current, so
+the solution is the same. A clamp is between its rails nearly always: that took a third off
+the Phase 90 and a quarter off the Bad Horsie 2, and the SPICE reports did not change. Where a
+port drops out the renders differ in a float's last bit (the Octavia's rectifier diodes).
 
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
 the split between the two circuits would lose: its LFO circuit carries a copy of them, their

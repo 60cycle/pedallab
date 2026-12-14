@@ -296,6 +296,13 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
     for (size_t n = 0; n < clamps.size(); ++n) {
         const ClampParams& q = clamps[n].p;
         const int r = nTwoPorts() + (int)n;
+        // Between its rails, 40 Vt from both (about 1 V), a clamp carries under Is e^-40
+        // (1e-31 A from the op-amps' 1e-14): none, and the Newton step leaves it out.
+        if (vj[r] < q.vHigh - 40.0 * q.Vt && vj[r] > q.vLow + 40.0 * q.Vt) {
+            ij[r] = 0.0;
+            jac(r, r) = 0.0;
+            continue;
+        }
         const double eh = safeExp((vj[r] - q.vHigh) / q.Vt), el = safeExp((q.vLow - vj[r]) / q.Vt);
         ij[r] = q.Is * (eh - 1.0) - q.Is * (el - 1.0);
         jac(r, r) = q.Is * (eh + el) / q.Vt;
@@ -447,6 +454,9 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     potDG.assign(nr, 0.0);
     LW.assign(rows, nr);
     newtonWork.assign(nv, nv);
+    livePorts.assign(nv, 0);
+    portLive.assign(nv, 1);
+    step.assign(nv, 0.0);
     xNext.assign(nx, 0.0);
 
     buildBase();
@@ -643,17 +653,46 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
     for (iterations = 1; iterations <= maxIterations; ++iterations) {
         currents(v.data(), i.data(), J);
         // Residual g = pp + FF i - v; Jacobian FF * J - I (J is block diagonal).
-        for (int r = 0; r < nv; ++r) {
+        for (int r = 0; r < nv; ++r) g[r] = -dotAdd(pp[r] - v[r], FF.row(r), i.data(), nv);
+        // The ports whose current moves with their voltage. A block with a negligible slope (an
+        // op-amp clamp between its rails, a junction biased off) has the column -1 on its own
+        // row: its step follows from the others', so the elimination is over the rest. The
+        // residual has every current: the solution is the same, only the steps to it differ,
+        // by the slopes left out (below 1e-18 S, against ports of at most megohms).
+        int na = 0;
+        for (int k = 0; k < nv; k += blockSize(k)) {
+            const int b1 = k + blockSize(k);
+            bool live = false;
+            for (int r = k; r < b1 && !live; ++r)
+                for (int c = k; c < b1; ++c) live |= std::abs(J(r, c)) > 1e-18;
+            for (int r = k; r < b1; ++r) portLive[(size_t)r] = live;
+            if (live)
+                for (int r = k; r < b1; ++r) livePorts[(size_t)na++] = r;
+        }
+        // The step's matrix, FF J - I, over the live columns: the live rows (na x na), then the
+        // left-out ports' rows, for their steps after the solve.
+        double* work = newtonWork.data();
+        for (int r = 0, a = 0, d = 0; r < nv; ++r) {
             const double* fr = FF.row(r);
-            g[r] = -dotAdd(pp[r] - v[r], fr, i.data(), nv);
-            for (int c = 0; c < nv; ++c) {
+            double* out = portLive[(size_t)r] ? work + (a++) * na : work + (na + d++) * na;
+            for (int b = 0; b < na; ++b) {
+                const int c = livePorts[(size_t)b];
                 const int b0 = blockStart(c), b1 = b0 + blockSize(c);
                 double w = r == c ? -1.0 : 0.0;
                 for (int q = b0; q < b1; ++q) w += fr[q] * J(q, c);
-                newtonWork(r, c) = w;
+                out[b] = w;
             }
+            if (portLive[(size_t)r]) step[(size_t)(a - 1)] = g[r];
         }
-        if (!smallSolve(newtonWork.data(), g.data(), nv)) return false;
+        if (!smallSolve(work, step.data(), na)) return false;
+        for (int r = 0, d = 0; r < nv; ++r) {  // a left-out port's row: -step(r) + the others' = g(r)
+            if (portLive[(size_t)r]) continue;
+            const double* row = work + (na + d++) * na;
+            double w = -g[r];
+            for (int b = 0; b < na; ++b) w += row[b] * step[(size_t)b];
+            g[r] = w;
+        }
+        for (int a = 0; a < na; ++a) g[livePorts[(size_t)a]] = step[(size_t)a];
         bool limited = false;
         double maxStep = 0.0;
         for (int k = 0; k < nv; ++k) {

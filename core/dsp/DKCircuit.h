@@ -198,6 +198,9 @@ private:
     // Scratch for updateMatrices() and process(), sized by prepare(): they run on the audio
     // thread (Wah::setControls, Wah::process) and must not allocate.
     detail::Mat potA, LW, newtonWork;
+    std::vector<int> livePorts;  // newtonSolve(): the ports in the elimination, and per port
+    std::vector<char> portLive;  // whether it is one
+    std::vector<double> step;
     std::vector<double> potDG;  // per variable resistor: 1/R - 1/base
     std::vector<double> xNext;
     std::vector<double> dcVoltages;

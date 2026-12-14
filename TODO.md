@@ -34,9 +34,6 @@ No new wah models for now: the open work is on the ones WahLab has. Circuits are
       - Rev B (said to differ in part values only) not found yet.
       - Which way Morley's knobs turn is not on the print: clockwise = higher Contour
         peak is a guess.
-      - CPU: 10 % of one core at 96 kHz (GCB-95: 3 %). The four op-amps' clamps are
-        half the Newton ports; a cheaper clamp or skipping them below the clip level
-        would help.
 - [ ] Check licenses before publishing: several collected files state none.
 
 ## FuzzLab
@@ -75,8 +72,6 @@ Uni-Vibe's Speed and Intensity) and the lag of a lamp or LED and its LDRs.
            data sheet's middle, the trimmer set by hand) and the LFO's shape, which rises
            over 52-60 % of its cycle where Eichas et al. (DAFx-14) measured the falling edge
            as the longer one.
-         - CPU: 20 % of one core at 96 kHz. The five op-amps' clamps are a third of the
-           Newton ports (as on the Bad Horsie 2).
       2. [x] Phase 45: the Phase 90's two-stage sibling, its JFETs linearized. Validated against
          SPICE (docs/models.md). Open: a real unit's sweep range, as for the Phase 90.
       3. Uni-Vibe: the lamp and LDR model. Mode = Chorus / Vibrato, Depth = Intensity, its

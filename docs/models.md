@@ -64,7 +64,7 @@ macro as the SPICE file. Caveats:
   below 8 kHz at 96 kHz (0.14 dB at 192 kHz), against 0.3 dB with the knob lower.
 - The optical on/off switch is left out (the wah is always engaged), and the JFET
   switch is reduced to F1's on-resistance, from a guessed 2N5484 card.
-- About three times the GCB-95's CPU (10 % of one core at 96 kHz in `wahtool bench`).
+- About twice the GCB-95's CPU (8 % of one core at 96 kHz in `wahtool bench`).
 
 ## GCB-95 findings
 
