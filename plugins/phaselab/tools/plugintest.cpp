@@ -176,6 +176,7 @@ int main(int argc, char** argv) {
         };
         devCheck(phase::models::phase90, {{0, 160e3}}, "phase90 trim 160k");
         devCheck(phase::models::phase45, {{0, 120e3}, {4, 4.4}}, "phase45 trim 120k, bias line 4.4 V");
+        devCheck(phase::models::univibe, {{4, 20e3}}, "univibe LDR1 20k in full light");
         withModel(*plugin, phase::models::all()[0]->id);
     }
 

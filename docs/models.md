@@ -244,3 +244,68 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
 - Validation (`plugins/phaselab/reference/out/phase45/validation.txt`): the engine is within
   0.2 % RMS of SPICE in the time domain, harmonics within 0.1 dB, the notch within 2 % (the
   step of the frequency grids it is read from) and the gain within 0.5 dB, the LFO's rate and swing exact.
+
+## PhaseLab: Uni-Vibe
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `univibe` | Uni-Vibe | Shin-ei Uni-Vibe (1968, sold by Univox) | R.G. Keen's NeoVibe, fitted to Darabundit et al.'s measurements (DAFx-19) | 2N5088 and 2N3904s (the original's 2SC539 and 2SC828) |
+
+- Circuit: R.G. Keen's NeoVibe (geofex.com, with his "The Technology of the Univibe"), a copy
+  of the original "as manufactured by Unicord"; only its values and designators are used here.
+  Checked against the drawing of an original in Darabundit, Wedelich and Bischoff, "Digital
+  grey box model of the Uni-Vibe effects pedal" (DAFx-19, CC BY 3.0). A preamp (Q1 to Q3, a
+  gain of 2.5, Q3 giving the signal in both phases), four phase stages and Q10 buffering them
+  into the mixer. Each stage is a Darlington whose collector and emitter drive the next input,
+  through a capacitor and through an LDR and 4.7k: an all-pass whose frequency the LDR sets.
+  The capacitors differ (15n, 220n, 470p, 4.7n), so the notches sit apart and move unevenly.
+  VIBRATO takes the shifted signal alone, CHORUS mixes it with the preamp's: the notches.
+- Supplies as DAFx-19 gives them for the original: 17 V for the audio path, 21 V for the LFO
+  and the lamp (ideal sources here; the original's are half-wave rectified and filtered).
+  Volume is at full, its 100k track the load.
+- The lamp and LDRs (`core/dsp/Optics.h`): the filament heats with its power and cools by
+  radiation (T^4), its resistance as T^1.2; its light at 550 nm, a CdS cell's peak, by Wien's
+  law. Each LDR's resistance goes as light^-gamma, behind a 47 ms rise (conductance up) and a
+  5 ms fall. The lamp is the original's 28 V 40 mA bulb (Keen), its thermal time constant
+  20 ms. All are Guts rows: lamps and LDRs differ from unit to unit, which is why builders
+  select them.
+- Where Keen and the originals differ: Keen's speed legs R42 and R43 are 4.7k, which tops the
+  LFO out at 4.3 Hz; originals have 4.7k or 1.8k to 2.2k (the Forum-Vibe board's notes: 1k8,
+  "can use 1k5 to 2k"), and DAFx-19's unit reached 7.6 Hz. The model has 2.2k.
+- R50, Q13's base to ground, is select-on-test: Keen lists 47k, 100k to 330k, or none, chosen
+  until the trimmer TR1 gives the right glow. The model leaves it out and sets TR1 to 0: the
+  brightest idle this driver gives the lamp, 21.7 mA (1550 K). With R50 at 47k and TR1 at 82
+  ohm the idle is 15.2 mA, and no fit to DAFx-19's LDRs holds (it needs LDRs with no lag and a
+  gamma of 0.35).
+- The fit: DAFx-19's Table 1 gives each LDR's range and mean on their unit, over its knobs;
+  their Figure 8 gives LDR1's swing at 4 Hz. The lamp is the circuit's; the LDRs' sensitivity
+  and gamma, and the shared rise and fall, are fitted to these (Nelder-Mead over the lamp's
+  current from the engine, Speed 0 to 10 and Intensity 1 to 10):
+
+  | LDR | DAFx-19 min / max / mean | Model |
+  |---|---|---|
+  | 1 | 12.7k / 2.79M / 405k | 16.1k / 4.22M / 248k |
+  | 2 | 6.86k / 2.59M / 233k | 7.53k / 3.04M / 146k |
+  | 3 | 7.69k / 3.32M / 290k | 8.41k / 3.92M / 182k |
+  | 4 | 6.22k / 4.16M / 240k | 6.52k / 4.59M / 185k |
+
+  LDR1 at 4 Hz and full Intensity: 26k to 974k (Figure 8: about 30k to 1.25M). Not fitted, and
+  so a check: at their Figure 9's setting (1.9 Hz, Intensity 7) the notches sweep from about
+  250 Hz to 6 kHz, as in their noise spectrogram. A 12 V 25 mA bulb fits about as well, but its
+  notches stop at 4.4 kHz.
+- LFO: a phase-shift oscillator around the Darlington Q11/Q12, SPEED (100k dual, reverse audio)
+  in two of its legs. From 0.86 Hz with Speed at 0 to 7.9 Hz at 10 (1.3, 2.3 and 4.3 Hz at
+  2.5, 5 and 7.5), with Intensity at 10; the rate moves a little with Intensity (7.3 Hz at
+  Speed 10 with Intensity 1). Its swing grows with the rate, which Keen notes as an oddity of
+  this oscillator, perhaps meant to make up for the lamp's lag: at Speed 0 the lamp swings only
+  16 to 26 mA, and the swing takes about 15 s to build up from the start. INTENSITY (50k
+  linear) takes part of the swing to the lamp driver Q13.
+- Level: 1.5 dB quieter than the Phase 90 (`phasetool loudness`); the plugin trims it up.
+- The engine splits the audio path in two circuits (development.md, PhaseLab).
+- Validation (`plugins/phaselab/reference/out/univibe/validation.txt`): the engine is within
+  0.11 % RMS of SPICE in the time domain, harmonics within 0.3 dB; the response within 0.11 dB
+  but on the slope of a 7.8 kHz notch, which needs every LDR at 10k, brighter than the lamp
+  makes them (1 dB, the trapezoidal rule's warping); the LFO's rate exact, the lamp's current
+  within 0.01 mA and the LDRs' extremes within 0.02 %.
+- Not yet checked against a real unit's sound. The LDR fit stands on one unit's measurements,
+  and DAFx-19 expect units to differ.

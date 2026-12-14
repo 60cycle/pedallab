@@ -13,12 +13,22 @@ namespace pedal {
 // t * ohms, end A the rest.
 struct Pot {
     int wiperToA = -1, wiperToB = -1;  // resistor ids in the DKCircuit; wiperToA -1: rheostat
+    int gangToA = -1;                  // a dual rheostat's second track (addDualRheostat)
 };
 
 inline Pot addPot(DKCircuit& dk, int endA, int wiper, int endB, double ohms) {
     Pot p;
     p.wiperToA = dk.addResistor(wiper, endA, ohms / 2, true);
     p.wiperToB = dk.addResistor(wiper, endB, ohms / 2, true);
+    return p;
+}
+
+// A dual pot wired as two rheostats, each track's wiper tied to its end B: two variable
+// resistors of (1 - t) * ohms, from end A to the wiper (the Uni-Vibe's SPEED).
+inline Pot addDualRheostat(DKCircuit& dk, int endA, int wiper, int endA2, int wiper2, double ohms) {
+    Pot p;
+    p.wiperToA = dk.addResistor(wiper, endA, ohms / 2, true);
+    p.gangToA = dk.addResistor(wiper2, endA2, ohms / 2, true);
     return p;
 }
 
@@ -35,6 +45,7 @@ inline void setPot(DKCircuit& dk, const Pot& p, double ohms, double t) {
     const double toB = ohms * std::clamp(t, 0.0, 1.0);
     if (p.wiperToA >= 0) dk.setResistor(p.wiperToA, ohms - toB + 1.0);
     if (p.wiperToB >= 0) dk.setResistor(p.wiperToB, toB + 1.0);
+    if (p.gangToA >= 0) dk.setResistor(p.gangToA, ohms - toB + 1.0);
 }
 
 // Knob rotation r (0..1) to pot position: (base^r - 1) / (base - 1), linear for base 1.

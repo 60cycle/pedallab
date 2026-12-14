@@ -9,7 +9,7 @@ MXR Phase 45: engine vs SPICE (same transistor and JFET models), at 96 kHz
     mode 0, control 1.80 V: max error 0.175 dB; notches Hz DSP/SPICE  2122/2098
     mode 0, control 2.00 V: max error 0.474 dB; notches Hz DSP/SPICE  3417/3390
   transient, sine from the DC operating point, 300 ms, compared over the last 50 ms
-    case             mode  ctl V    Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE   (Newton)
+    case             mode   held    Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE   (Newton)
     quiet               0   1.60   220   0.010    0.012    0.00%    -38.4/ -38.4 -116.7/-116.7 -151.5/-151.5 -170.3/-170.4 -174.7/-174.6   (mean 2.00, max 2)
     mid                 0   1.60   220   0.300    0.361    0.00%     -8.9/  -8.9  -57.4/ -57.4  -71.7/ -71.7 -106.0/-106.0 -116.5/-116.5   (mean 2.00, max 2)
     mid, 1 kHz          0   1.60  1000   0.300    0.075    0.19%    -22.8/ -22.8  -51.2/ -51.2  -56.5/ -56.5  -72.9/ -72.8  -67.4/ -67.3   (mean 2.00, max 3)
@@ -18,7 +18,7 @@ MXR Phase 45: engine vs SPICE (same transistor and JFET models), at 96 kHz
     top                 0   1.90   220   0.300    0.412    0.00%     -7.7/  -7.7 -100.1/-100.1 -112.5/-112.5 -140.1/-140.1 -135.9/-135.9   (mean 2.00, max 2)
     top, hot 1 kHz      0   1.90  1000   1.500    1.628    0.03%      4.2/   4.2  -56.5/ -56.5  -63.7/ -63.7 -111.3/-111.2  -88.6/ -88.5   (mean 2.00, max 3)
     single coil         0   1.60   220   0.300    0.356    0.00%     -9.0/  -9.0  -57.6/ -57.6  -72.1/ -72.1 -106.5/-106.5 -116.9/-116.9   (mean 2.00, max 2)
-  lfo: rate and control range from its start (SPEED rotation; DSP / SPICE)
+  lfo: rate and control range from its start, over its second half (SPEED rotation; DSP / SPICE)
     speed 0.25: 0.430 / 0.430 Hz (0.00%), control 1.4788 .. 1.9127 / 1.4788 .. 1.9127 V
     speed 0.50: 1.235 / 1.235 Hz (0.00%), control 1.4988 .. 1.8927 / 1.4988 .. 1.8927 V
     speed 1.00: 7.926 / 7.927 Hz (0.01%), control 1.6179 .. 1.7730 / 1.6179 .. 1.7730 V

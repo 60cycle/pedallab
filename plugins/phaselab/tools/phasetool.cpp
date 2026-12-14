@@ -11,15 +11,16 @@
 //       DC operating points of both circuits (line source, knobs at their starting rotations).
 //   lfo <fs> <speed[,depth]> <seconds> <out.csv>
 //       The LFO alone from its start, knobs as rotations 0..1 (depth default 0.5): writes time
-//       and what the display follows (Phaser::sweepSignal), the lamp's current (mA) and the
-//       photocells' resistances; prints the rate and the ranges over the last full cycles.
+//       and what the display follows (Phaser::sweepSignal), the lamp's current (mA) and
+//       filament temperature (K), the photocells' resistances; prints the rate and the ranges
+//       over the last full cycles.
 //   tran <line|single|humbucker> <fs> <mode> <held> <freq> <amp> <seconds> <out.csv> [nocomp]
 //       Sine input from the DC operating point, the LFO's work held (<held>, below), <mode> 0
 //       or 1 (the switch up or down); writes time, vin, vout.
 //   response <fs> <mode> <held> <out.csv>
 //       Small-signal frequency response (line source) with the LFO's work held: an impulse of
-//       1 mV for one sample after 0.5 s, its spectrum over 1 s; writes frequency (Hz), gain
-//       (dB) and phase (degrees); prints the notches.
+//       1 mV for one sample after 0.5 s, less the same run without it, its spectrum over 1 s;
+//       writes frequency (Hz), gain (dB) and phase (degrees); prints the notches.
 //
 // <held>: the control voltages (the JFET gates) or the photocells' resistances (ohms), comma-
 // separated; one value for all.
@@ -127,7 +128,7 @@ int lfo(double fs, const std::string& knobs, double secs, const char* path) {
     std::vector<double> c((size_t)n), amps((size_t)n);
     std::vector<std::vector<double>> ohms((size_t)cells, std::vector<double>((size_t)n));
     FILE* fh = std::fopen(path, "w");
-    std::fprintf(fh, "t,control,lamp_mA");
+    std::fprintf(fh, "t,control,lamp_mA,lamp_K");
     for (int j = 0; j < cells; ++j) std::fprintf(fh, ",ldr%d", j + 1);
     std::fprintf(fh, "\n");
     for (int k = 0; k < n; ++k) {
@@ -136,7 +137,7 @@ int lfo(double fs, const std::string& knobs, double secs, const char* path) {
         amps[(size_t)k] = p.lampAmps();
         for (int j = 0; j < cells; ++j) ohms[(size_t)j][(size_t)k] = p.cellOhms(j);
         if (k % 16 == 0) {
-            std::fprintf(fh, "%.6f,%.6f,%.6f", k / fs, c[(size_t)k], 1e3 * amps[(size_t)k]);
+            std::fprintf(fh, "%.6f,%.6f,%.6f,%.3f", k / fs, c[(size_t)k], 1e3 * amps[(size_t)k], p.lampKelvin());
             for (int j = 0; j < cells; ++j) std::fprintf(fh, ",%.6g", ohms[(size_t)j][(size_t)k]);
             std::fprintf(fh, "\n");
         }
@@ -156,15 +157,17 @@ int lfo(double fs, const std::string& knobs, double secs, const char* path) {
     std::vector<double> ups;
     for (int k = 1; k < n; ++k)
         if (c[(size_t)k - 1] < mid && c[(size_t)k] >= mid) ups.push_back(k / fs);
+    char range[64] = "";  // the control's, in volts; with photocells, their ranges are above
+    if (!cells) std::snprintf(range, sizeof range, ", control %.4f .. %.4f V", *lo, *hi);
     if (ups.size() < 4) {
-        std::printf("fewer than 4 cycles in %.1f s: control %.4f .. %.4f V\n", secs, *lo, *hi);
+        std::printf("fewer than 4 cycles in %.1f s%s\n", secs, range);
         return 0;
     }
     const double period = (ups.back() - ups[2]) / (double)(ups.size() - 3);
-    double rise = 0.0;  // the time the control spends rising, over the last cycle
+    double rise = 0.0;  // the time the control (or LDR1's conductance) spends rising, over the last cycle
     for (int k = (int)(ups[ups.size() - 2] * fs); k < (int)(ups.back() * fs); ++k) rise += c[(size_t)k] > c[(size_t)k - 1];
-    std::printf("rate %.3f Hz (period %.3f s), control %.4f .. %.4f V, rising %.0f%% of the cycle\n", 1.0 / period,
-                period, *lo, *hi, 100.0 * rise / fs / period);
+    std::printf("rate %.3f Hz (period %.3f s)%s, rising %.0f%% of the cycle\n", 1.0 / period, period, range,
+                100.0 * rise / fs / period);
     return 0;
 }
 
@@ -192,15 +195,19 @@ int tran(const std::string& source, double fs, int mode, const std::string& held
 }
 
 int response(double fs, int mode, const std::string& held, const char* path) {
-    Phaser p;
-    p.setMode(mode);
-    p.hold(parseHeld(held));
-    p.prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
-    for (int k = 0; k < (int)(0.5 * fs); ++k) p.process(0.0);
-    const double rest = p.process(0.0), amp = 1e-3;
+    // the impulse's run less the same run without it: what the circuit still settles from its
+    // operating point (microvolts, for seconds) is not in the response
+    Phaser p, rest;
+    for (Phaser* q : {&p, &rest}) {
+        q->setMode(mode);
+        q->hold(parseHeld(held));
+        q->prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
+        for (int k = 0; k < (int)(0.5 * fs); ++k) q->process(0.0);
+    }
+    const double amp = 1e-3;
     const int n = (int)fs;
     std::vector<double> h((size_t)n);
-    for (int k = 0; k < n; ++k) h[(size_t)k] = (p.process(k == 0 ? amp : 0.0) - rest) / amp;
+    for (int k = 0; k < n; ++k) h[(size_t)k] = (p.process(k == 0 ? amp : 0.0) - rest.process(0.0)) / amp;
     FILE* fh = std::fopen(path, "w");
     std::fprintf(fh, "f,db,deg\n");
     std::vector<double> f, db;

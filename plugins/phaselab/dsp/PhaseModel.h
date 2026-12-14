@@ -71,6 +71,12 @@ public:
     virtual int split(int node) = 0;
     // `node` of an earlier circuit, on a source in this one (its node returned).
     virtual int carry(int stage, int node) = 0;
+    // A node of a later circuit, on a source in this one (its node returned): its voltage a
+    // sample before, extrapolated (2 v[n-1] - v[n-2]). Only for a weak coupling back along the
+    // path: a load here whose current depends on a later circuit's voltage. `key` names it until
+    // the later circuit gives the node with returnFrom().
+    virtual int later(int key) = 0;
+    virtual void returnFrom(int key, int node) = 0;
 
     virtual void setOutput(int node) = 0;  // in the last circuit (Phaser adds the amp)
     // A control node: a source holding it at the LFO's output k, k the order of these calls.
@@ -80,7 +86,8 @@ public:
     // A knob's pot (addPot or addRheostat), by role.
     virtual void setKnob(int role, const Pot& pot) = 0;
     // A contact of the Mode switch: a variable resistor (DKCircuit id) and its resistance with
-    // the switch up and down (DKCircuit::kOpen: open). Two at most (a changeover).
+    // the switch up and down (DKCircuit::kOpen: open). Four at most (a changeover, and a copy
+    // of it in an earlier circuit).
     virtual void addMode(int resistor, double up, double down) = 0;
     virtual void addProbe(const char* name, int node) = 0;
 

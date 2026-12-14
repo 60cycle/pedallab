@@ -46,6 +46,22 @@ public:
         feed(dk().addVoltageSource(n, gnd), {Feed::kLink, from, out, node});
         return n;
     }
+    int later(int key) override {
+        const int n = dk().addNode();
+        feed(dk().addVoltageSource(n, gnd), {Feed::kReturn, key, -1, 0});
+        return n;
+    }
+    void returnFrom(int key, int node) override {
+        for (int s = 0; s < current; ++s)
+            for (int i = 0; i < ph.stages[(size_t)s].numInputs; ++i) {
+                Feed& f = ph.stages[(size_t)s].feeds[(size_t)i];
+                if (f.kind != Feed::kReturn || f.b >= 0 || f.a != key) continue;
+                f = {Feed::kReturn, current, dk().addOutput(node, gnd), node};
+                if (f.b >= kMaxOutputs) throw std::logic_error("too many outputs from one circuit");
+                return;
+            }
+        throw std::logic_error("returnFrom: no earlier circuit asked for this key");
+    }
     void setOutput(int node) override {
         ph.outStage = current;
         ph.outNode = node;
@@ -126,6 +142,10 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
         model.build(path, guitar.jack, parts);
     }
     if (numControls_ != numLfoOutputs) throw std::logic_error("the audio path's controls are not the LFO's outputs");
+    for (int s = 0; s < numStages_; ++s)
+        for (int i = 0; i < stages[(size_t)s].numInputs; ++i)
+            if (const Feed& f = stages[(size_t)s].feeds[(size_t)i]; f.kind == Feed::kReturn && f.b < 0)
+                throw std::logic_error("a later() node without returnFrom()");
     if (outNode < 0 || outStage != numStages_ - 1) throw std::logic_error("the output is in the last circuit");
     DKCircuit& last = stages[(size_t)outStage].dk;
     last.addResistor(outNode, gnd, kAmpLoad);
@@ -150,22 +170,7 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
         stages[(size_t)c.stage].dk.setConductance(c.id, held ? 1.0 / held->cellOhms[(size_t)k] : c.cell.conductance());
     }
 
-    // The audio path's circuits in order: each one's carried nodes at the earlier ones' DC.
-    for (int s = 0; s < numStages_; ++s) {
-        Stage& st = stages[(size_t)s];
-        std::vector<double> dc((size_t)st.numInputs, 0.0);
-        for (int i = 0; i < st.numInputs; ++i) {
-            const Feed& f = st.feeds[(size_t)i];
-            switch (f.kind) {
-            case Feed::kSignal: break;
-            case Feed::kSupply: dc[(size_t)i] = model.vcc; break;
-            case Feed::kLink: dc[(size_t)i] = stages[(size_t)f.a].dk.dcNodeVoltages()[(size_t)f.node]; break;
-            case Feed::kControl: dc[(size_t)i] = controlVolts[(size_t)f.a]; break;
-            }
-            st.u[(size_t)i] = dc[(size_t)i];
-        }
-        st.dk.prepare(fs, dc);
-    }
+    prepareStages(fs, model.vcc);
     if (sweep.kick >= 0) lfoU[(size_t)sweep.kick] = kKickVolts;
     prepared = true;
 
@@ -179,6 +184,41 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
 
     useComp = cfg.source != Source::Line && cfg.diCompensation;
     if (useComp) comp.design(fs, pickup(cfg.source));
+}
+
+// The audio path's circuits in order, each one's carried nodes at the earlier ones' DC. A node
+// returned from a later circuit starts at 0 V; while that circuit's DC differs, again (a few
+// rounds: the coupling is weak).
+void Phaser::prepareStages(double fs, double vcc) {
+    for (int round = 0; round < 20; ++round) {
+        bool settled = true;
+        for (int s = 0; s < numStages_; ++s) {
+            Stage& st = stages[(size_t)s];
+            std::vector<double> dc((size_t)st.numInputs, 0.0);
+            for (int i = 0; i < st.numInputs; ++i) {
+                const Feed& f = st.feeds[(size_t)i];
+                switch (f.kind) {
+                case Feed::kSignal: break;
+                case Feed::kSupply: dc[(size_t)i] = vcc; break;
+                case Feed::kLink: dc[(size_t)i] = stages[(size_t)f.a].dk.dcNodeVoltages()[(size_t)f.node]; break;
+                case Feed::kControl: dc[(size_t)i] = controlVolts[(size_t)f.a]; break;
+                case Feed::kReturn: dc[(size_t)i] = round == 0 ? 0.0 : stages[(size_t)f.a].dk.dcNodeVoltages()[(size_t)f.node]; break;
+                }
+                st.u[(size_t)i] = st.before[(size_t)i] = dc[(size_t)i];
+            }
+            st.dk.prepare(fs, dc);
+        }
+        for (int s = 0; s < numStages_; ++s)
+            for (int i = 0; i < stages[(size_t)s].numInputs; ++i)
+                if (const Feed& f = stages[(size_t)s].feeds[(size_t)i]; f.kind == Feed::kReturn)
+                    settled &= std::abs(stages[(size_t)f.a].dk.dcNodeVoltages()[(size_t)f.node] - stages[(size_t)s].u[(size_t)i]) < 1e-9;
+        if (settled) break;
+    }
+    // the later circuits' outputs, as the first sample's returns read them
+    for (int s = 0; s < numStages_; ++s)
+        for (int i = 0; i < stages[(size_t)s].numInputs; ++i)
+            if (const Feed& f = stages[(size_t)s].feeds[(size_t)i]; f.kind == Feed::kReturn)
+                stages[(size_t)f.a].y[(size_t)f.b] = stages[(size_t)s].u[(size_t)i];
 }
 
 // The lamp's temperature at the LFO's operating point: what its power there keeps it at, the
@@ -289,6 +329,12 @@ void Phaser::fillInputs(Stage& st, double vin) {
         case Feed::kSupply: break;
         case Feed::kLink: st.u[(size_t)i] = stages[(size_t)f.a].y[(size_t)f.b]; break;
         case Feed::kControl: st.u[(size_t)i] = controlVolts[(size_t)f.a]; break;
+        case Feed::kReturn: {  // the later circuit has not run yet: its outputs are a sample old
+            const double last = stages[(size_t)f.a].y[(size_t)f.b];
+            st.u[(size_t)i] = 2.0 * last - st.before[(size_t)i];
+            st.before[(size_t)i] = last;
+            break;
+        }
         }
     }
 }

@@ -2,12 +2,14 @@
 
 Three checks, engine vs SPICE with the same transistor and JFET models:
 
-- response: the small-signal frequency response with the controls held at DC voltages (the
-  sweep stopped at several points), per Mode position: the notches and the gain around them.
-- transient: sine bursts from the DC operating point at several levels, controls and modes,
-  compared sample by sample and by harmonics (the JFETs' and Q5's distortion, the op-amps'
-  clipping).
-- lfo: the LFO alone, at several SPEED settings: its rate and the control's range.
+- response: the small-signal frequency response with the sweep stopped at several points (the
+  controls held at DC voltages, or the photocells at resistances), per Mode position: the
+  notches and the gain around them.
+- transient: sine bursts from the DC operating point at several levels, sweep points and
+  modes, compared sample by sample and by harmonics (the JFETs' and transistors' distortion,
+  the op-amps' clipping).
+- lfo: the LFO alone, at several SPEED (and DEPTH) settings: its rate and the control's range,
+  or the lamp's current and the photocells' ranges.
 
 Writes reference/out/<id>/validation.txt, dsp_vs_spice_response.png and
 dsp_vs_spice_transient.png.
@@ -66,37 +68,54 @@ def run_spice(body: str, data: Path, what: str) -> np.ndarray:
     raise RuntimeError(f"ngspice failed: {what}")
 
 
-def header(p: Phaser) -> str:
+def header(p: Phaser, lfo: bool = False) -> str:
     return (f"* {p.name}\n.include {CORE_SPICE / 'transistors_em.lib'}\n.include {CORE_SPICE / 'opamps.lib'}\n"
-            f".include {SPICE / p.lib}\nVcc vcc 0 DC {p.vcc}\n")
+            f".include {SPICE / p.lib}\nVcc vcc 0 DC {p.lfo_supply if lfo else p.vcc}\n")
 
 
-def controls(p: Phaser, volts: float) -> str:
-    return "\n".join(f"V{c} {c} 0 DC {volts}" for c in p.controls)
+# Where the sweep is held: the controls' volts, or the photocells' ohms (one for all, or a tuple).
+Held = float | tuple[float, ...]
+
+
+def held_arg(held: Held) -> str:
+    """As phasetool takes it."""
+    return ",".join(f"{v:g}" for v in held) if isinstance(held, tuple) else f"{held:g}"
+
+
+def held_label(p: Phaser, held: Held) -> str:
+    return f"LDRs {held_arg(held)} ohm" if p.cells else f"control {held:.2f} V"
+
+
+def audio(p: Phaser, mode: int, held: Held) -> str:
+    """The audio path, X1 from in to out, its sweep held."""
+    if p.cells:
+        ohms = held if isinstance(held, tuple) else (held,) * p.cells
+        return f"X1 in out vcc {p.id} params: Mode={mode} " + " ".join(f"L{k + 1}={r:g}" for k, r in enumerate(ohms))
+    sources = "\n".join(f"V{c} {c} 0 DC {held}" for c in p.controls)
+    return f"{sources}\nX1 in out vcc {' '.join(p.controls)} {p.id} params: Mode={mode}"
 
 
 # ---- response
 
-def spice_response(p: Phaser, mode: int, volts: float) -> tuple[np.ndarray, np.ndarray]:
+def spice_response(p: Phaser, mode: int, held: Held) -> tuple[np.ndarray, np.ndarray]:
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "r.txt"
         d = run_spice(header(p) + f"""Vsig in 0 DC 0 AC 1
-{controls(p, volts)}
-X1 in out vcc {' '.join(p.controls)} {p.id} params: Mode={mode}
+{audio(p, mode, held)}
 Rload out 0 1Meg
 {{tol}}.control
 ac dec 96 20 20k
 wrdata {data} vdb(out)
 .endc
 .end
-""", data, f"{p.id} ac {mode} {volts}")
+""", data, f"{p.id} ac {mode} {held_arg(held)}")
     return d[:, 0], d[:, 1]
 
 
-def dsp_response(p: Phaser, mode: int, volts: float) -> tuple[np.ndarray, np.ndarray]:
+def dsp_response(p: Phaser, mode: int, held: Held) -> tuple[np.ndarray, np.ndarray]:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "r.csv"
-        subprocess.run([str(TOOL), "--model", p.id, "response", str(FS), str(mode), str(volts), str(path)],
+        subprocess.run([str(TOOL), "--model", p.id, "response", str(FS), str(mode), held_arg(held), str(path)],
                        check=True, capture_output=True)
         d = np.loadtxt(path, delimiter=",", skiprows=1)
     return d[:, 0], d[:, 1]
@@ -107,10 +126,12 @@ def notches(f: np.ndarray, db: np.ndarray) -> list[float]:
     return [float(f[i]) for i in k]
 
 
-# The controls for the response checks: the bottom of the sweep (pinch-off), its middle, its
+# Where the response checks hold the sweep: the bottom of the sweep (pinch-off), its middle, its
 # top, and past it (the models' default trims sweep the gates over about 2.5 .. 2.8 V on the
-# Phase 90, 1.5 .. 1.9 V on the Phase 45).
-RESPONSE = {"phase90": [2.45, 2.55, 2.65, 2.8, 3.0], "phase45": [1.45, 1.55, 1.65, 1.8, 2.0]}
+# Phase 90, 1.5 .. 1.9 V on the Phase 45); the Uni-Vibe's LDRs over their range, all alike and
+# once as the lamp leaves them (LDR1 the least sensitive).
+RESPONSE = {"phase90": [2.45, 2.55, 2.65, 2.8, 3.0], "phase45": [1.45, 1.55, 1.65, 1.8, 2.0],
+            "univibe": [10e3, (30e3, 15e3, 16e3, 12e3), 100e3, 300e3, 1e6, 3e6]}
 
 
 def check_responses(p: Phaser) -> tuple[list[str], float]:
@@ -121,19 +142,19 @@ def check_responses(p: Phaser) -> tuple[list[str], float]:
     fig, axes = plt.subplots(1, p.modes, figsize=(7 * p.modes, 5), squeeze=False)
     worst = 0.0
     for ax, mode in zip(axes.flat, range(p.modes)):
-        for i, volts in enumerate(RESPONSE[p.id]):
-            fs_, ds = spice_response(p, mode, volts)
-            fd, dd = dsp_response(p, mode, volts)
+        for i, held in enumerate(RESPONSE[p.id]):
+            fs_, ds = spice_response(p, mode, held)
+            fd, dd = dsp_response(p, mode, held)
             di = np.interp(fs_, fd, dd)
             band = (fs_ >= 30) & (fs_ <= 10e3) & (ds > -20)
             err = float(np.max(np.abs(di[band] - ds[band])))
             worst = max(worst, err)
             ns, nd = notches(fs_, ds), notches(fd, dd)
             pairs = "  ".join(f"{a:.0f}/{b:.0f}" for a, b in zip(nd, ns))
-            lines.append(f"    mode {mode}, control {volts:.2f} V: max error {err:.3f} dB; notches Hz DSP/SPICE  {pairs}")
+            lines.append(f"    mode {mode}, {held_label(p, held)}: max error {err:.3f} dB; notches Hz DSP/SPICE  {pairs}")
             ax.semilogx(fs_, ds, color="0.6", lw=3, label="SPICE" if i == 0 else None)
-            ax.semilogx(fd, dd, color=f"C{i}", lw=1, label=f"DSP, {volts} V")
-        ax.set_title(f"{p.name}{f', mode {mode}' if p.modes > 1 else ''}: response at held controls")
+            ax.semilogx(fd, dd, color=f"C{i}", lw=1, label=f"DSP, {held_label(p, held)}")
+        ax.set_title(f"{p.name}{f', mode {mode}' if p.modes > 1 else ''}: response, sweep held")
         ax.set_xlabel("Hz")
         ax.set_ylabel("dB")
         ax.set_ylim(-45, 15)
@@ -147,29 +168,28 @@ def check_responses(p: Phaser) -> tuple[list[str], float]:
 
 # ---- transient
 
-def spice_tran(p: Phaser, mode: int, volts: float, single: bool, freq: float, amp: float):
+def spice_tran(p: Phaser, mode: int, held: Held, single: bool, freq: float, amp: float):
     step = 1.0 / FS / 4
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "t.txt"
         d = run_spice(header(p) + f"""Vsig src 0 DC 0 SIN(0 {amp} {freq})
 {GUITAR if single else LINE}
-{controls(p, volts)}
-X1 in out vcc {' '.join(p.controls)} {p.id} params: Mode={mode}
+{audio(p, mode, held)}
 Rload out 0 1Meg
 {{tol}}.control
 tran {step} {SECS} 0 {step}
 wrdata {data} v(out)
 .endc
 .end
-""", data, f"{p.id} tran {mode} {volts} {freq} {amp}")
+""", data, f"{p.id} tran {mode} {held_arg(held)} {freq} {amp}")
     return d[:, 0], d[:, 1]
 
 
-def dsp_tran(p: Phaser, mode: int, volts: float, single: bool, freq: float, amp: float):
+def dsp_tran(p: Phaser, mode: int, held: Held, single: bool, freq: float, amp: float):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "t.csv"
         r = subprocess.run([str(TOOL), "--model", p.id, "tran", "single" if single else "line", str(FS), str(mode),
-                            str(volts), str(freq), str(amp), str(SECS), str(path), "nocomp"],
+                            held_arg(held), str(freq), str(amp), str(SECS), str(path), "nocomp"],
                            check=True, capture_output=True, text=True)
         d = np.loadtxt(path, delimiter=",", skiprows=1)
     return d[:, 0], d[:, 2], r.stdout.strip()
@@ -186,7 +206,7 @@ def harmonics(y: np.ndarray, freq: float, n: int = 5) -> np.ndarray:
     return 20 * np.log10(np.array([spec[b - 2:b + 3].max() for b in bins]) + 1e-15)
 
 
-# (label, mode, control V, single coil, Hz, input V peak)
+# (label, mode, the sweep held (control V, or LDR ohms), single coil, Hz, input V peak)
 TRANSIENT = {
     "phase90": [
         ("script, quiet", 0, 2.6, False, 220, 0.01),
@@ -210,21 +230,32 @@ TRANSIENT = {
         ("top, hot 1 kHz", 0, 1.9, False, 1000, 1.5),
         ("single coil", 0, 1.6, True, 220, 0.3),
     ],
+    "univibe": [
+        ("chorus, quiet", 0, 100e3, False, 220, 0.01),
+        ("chorus", 0, 100e3, False, 220, 0.3),
+        ("chorus, 1 kHz", 0, 30e3, False, 1000, 0.3),
+        ("chorus, hot", 0, 100e3, False, 220, 1.5),
+        ("chorus, bright", 0, (20e3, 9e3, 10e3, 7e3), False, 220, 0.3),
+        ("vibrato", 1, 100e3, False, 220, 0.3),
+        ("vibrato, dark", 1, 2e6, False, 220, 0.3),
+        ("vibrato, hot", 1, 30e3, False, 1000, 1.5),
+        ("single coil", 0, 100e3, True, 220, 0.3),
+    ],
 }
 
 
 def check_transients(p: Phaser) -> tuple[list[str], float]:
     lines = [f"  transient, sine from the DC operating point, {SECS * 1e3:.0f} ms, compared over the last "
              f"{WINDOW * 1e3:.0f} ms",
-             f"    {'case':<16} {'mode':>4} {'ctl V':>6} {'Hz':>5} {'in Vpk':>7} {'out Vpk':>8} {'rms err':>8}   "
+             f"    {'case':<16} {'mode':>4} {'held':>6} {'Hz':>5} {'in Vpk':>7} {'out Vpk':>8} {'rms err':>8}   "
              "harmonics H1..H5 dBV: DSP / SPICE   (Newton)"]
     cases = TRANSIENT[p.id]
     cols = (len(cases) + 1) // 2
     fig, axes = plt.subplots(2, cols, figsize=(4.5 * cols, 7.5))
     worst = 0.0
-    for ax, (label, mode, volts, single, freq, amp) in zip(axes.flat, cases):
-        td, yd, newton = dsp_tran(p, mode, volts, single, freq, amp)
-        ts, ys = spice_tran(p, mode, volts, single, freq, amp)
+    for ax, (label, mode, held, single, freq, amp) in zip(axes.flat, cases):
+        td, yd, newton = dsp_tran(p, mode, held, single, freq, amp)
+        ts, ys = spice_tran(p, mode, held, single, freq, amp)
         ysi = np.interp(td, ts, ys)
         win = td > SECS - WINDOW
         ac = ysi[win] - ysi[win].mean()
@@ -232,7 +263,8 @@ def check_transients(p: Phaser) -> tuple[list[str], float]:
         worst = max(worst, err)
         hd, hs = harmonics(yd[win], freq), harmonics(ysi[win], freq)
         hstr = " ".join(f"{a:6.1f}/{b:6.1f}" for a, b in zip(hd, hs))
-        lines.append(f"    {label:<16} {mode:>4} {volts:>6.2f} {freq:>5.0f} {amp:>7.3f} {np.max(np.abs(ysi[win])):>8.3f} "
+        shown = f"{held:>6.2f}" if not p.cells else f"{(held[0] if isinstance(held, tuple) else held) / 1e3:>5.0f}k"
+        lines.append(f"    {label:<16} {mode:>4} {shown} {freq:>5.0f} {amp:>7.3f} {np.max(np.abs(ysi[win])):>8.3f} "
                      f"{100 * err:>7.2f}%   {hstr}   ({newton.split(': ')[-1]})")
         show = td > SECS - 3.0 / freq
         ax.plot(td[show] * 1e3, ysi[show], color="0.6", lw=3, label="SPICE")
@@ -260,52 +292,88 @@ def lfo_stats(t: np.ndarray, c: np.ndarray) -> tuple[float, float, float]:
     return rate, lo, hi
 
 
-def spice_lfo(p: Phaser, speed: float, secs: float):
+# The LFO's output over time: t, the control (or log of LDR1's conductance, what the sweep
+# follows), then for a lamp-lit model the lamp's current (mA) and each LDR's resistance.
+def spice_lfo(p: Phaser, speed: float, depth: float, secs: float) -> tuple[np.ndarray, np.ndarray]:
     step = 1.0 / FS
+    if p.cells:
+        gs = [f"g{k + 1}" for k in range(p.cells)]
+        x = f"""X1 vcc kick lampk {p.id}_lfo params: Speed={speed} Depth={depth}
+X2 lampk {' '.join(gs)} {p.id}_ldrs"""
+        vectors = f"v(g1) i(v.x1.vlamp) {' '.join(f'v({g})' for g in gs)}"
+    else:
+        x = f"X1 {' '.join(p.controls)} vcc kick {p.id}_lfo params: Speed={speed}"
+        vectors = f"v({p.controls[0]})"
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "l.txt"
-        d = run_spice(header(p) + f"""Vkick kick 0 PWL(0 0 1u 1 10u 1 11u 0)
-X1 {' '.join(p.controls)} vcc kick {p.id}_lfo params: Speed={speed}
+        d = run_spice(header(p, lfo=True) + f"""Vkick kick 0 PWL(0 0 1u 1 10u 1 11u 0)
+{x}
 {{tol}}.control
 tran {step * 4} {secs} 0 {step}
-wrdata {data} v({p.controls[0]})
+wrdata {data} {vectors}
 .endc
 .end
-""", data, f"{p.id} lfo {speed}")
-    return d[:, 0], d[:, 1]
+""", data, f"{p.id} lfo {speed} {depth}")
+    t, v = d[:, 0], d[:, 1::2]
+    if p.cells:  # conductances in microsiemens
+        v = np.column_stack([np.log(v[:, 0] * 1e-6), 1e3 * v[:, 1], 1e6 / v[:, 2:]])
+    return t, v
 
 
-def dsp_lfo(p: Phaser, rotation: float, secs: float):
+def dsp_lfo(p: Phaser, rotation: float, depth: float, secs: float) -> tuple[np.ndarray, np.ndarray]:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "l.csv"
-        subprocess.run([str(TOOL), "--model", p.id, "lfo", str(FS), str(rotation), str(secs), str(path)],
+        subprocess.run([str(TOOL), "--model", p.id, "lfo", str(FS), f"{rotation},{depth}", str(secs), str(path)],
                        check=True, capture_output=True)
         d = np.loadtxt(path, delimiter=",", skiprows=1)
-    return d[:, 0], d[:, 1]
+    cols = [1, 2] + [4 + k for k in range(p.cells)] if p.cells else [1]
+    return d[:, 0], d[:, cols]
 
 
-def check_lfo(p: Phaser) -> tuple[list[str], float]:
-    lines = ["  lfo: rate and control range from its start (SPEED rotation; DSP / SPICE)"]
-    worst = 0.0
-    for rotation, secs in ((0.25, 16.0), (0.5, 6.0), (1.0, 1.5)):
-        speed = taper(rotation, p.speed_taper)
-        rd, lod, hid = lfo_stats(*dsp_lfo(p, rotation, secs))
-        rs, los, his = lfo_stats(*spice_lfo(p, speed, secs))
+# (SPEED rotation, DEPTH rotation, seconds from the start); DEPTH only where there is one
+LFO = {"phase90": [(0.25, 0.5, 16.0), (0.5, 0.5, 6.0), (1.0, 0.5, 1.5)],
+       "phase45": [(0.25, 0.5, 16.0), (0.5, 0.5, 6.0), (1.0, 0.5, 1.5)],
+       "univibe": [(0.2, 1.0, 16.0), (0.5, 0.7, 8.0), (1.0, 0.4, 6.0)]}
+
+
+def check_lfo(p: Phaser) -> tuple[list[str], float, float]:
+    """Lines, the worst rate error and (lamp-lit) the worst error of the LDRs' extremes."""
+    what = "lamp current and LDR ranges" if p.cells else "control range"
+    lines = [f"  lfo: rate and {what} from its start, over its second half (SPEED"
+             f"{', DEPTH' if p.cells else ''} rotation; DSP / SPICE)"]
+    worst, worst_ldr = 0.0, 0.0
+    for rotation, depth, secs in LFO[p.id]:
+        td, vd = dsp_lfo(p, rotation, depth, secs)
+        ts, vs = spice_lfo(p, taper(rotation, p.speed_taper), taper(depth, p.depth_taper), secs)
+        rd, lod, hid = lfo_stats(td, vd[:, 0])
+        rs, los, his = lfo_stats(ts, vs[:, 0])
         err = abs(rd / rs - 1)
         worst = max(worst, err)
-        lines.append(f"    speed {rotation:.2f}: {rd:.3f} / {rs:.3f} Hz ({100 * err:.2f}%), "
-                     f"control {lod:.4f} .. {hid:.4f} / {los:.4f} .. {his:.4f} V")
-    return lines, worst
+        if not p.cells:
+            lines.append(f"    speed {rotation:.2f}: {rd:.3f} / {rs:.3f} Hz ({100 * err:.2f}%), "
+                         f"control {lod:.4f} .. {hid:.4f} / {los:.4f} .. {his:.4f} V")
+            continue
+        hd, hs = td > td[-1] / 2, ts > ts[-1] / 2
+        lamp = (f"lamp {vd[hd, 1].min():.2f} .. {vd[hd, 1].max():.2f} / "
+                f"{vs[hs, 1].min():.2f} .. {vs[hs, 1].max():.2f} mA")
+        ldrs = []
+        for k in range(p.cells):
+            a, b = vd[hd, 2 + k], vs[hs, 2 + k]
+            worst_ldr = max(worst_ldr, abs(a.min() / b.min() - 1), abs(a.max() / b.max() - 1))
+            ldrs.append(f"LDR{k + 1} {a.min() / 1e3:.1f}k .. {a.max() / 1e3:.0f}k / {b.min() / 1e3:.1f}k .. {b.max() / 1e3:.0f}k")
+        lines.append(f"    speed {rotation:.2f}, depth {depth:.2f}: {rd:.3f} / {rs:.3f} Hz ({100 * err:.2f}%), {lamp}")
+        lines.append(f"      {'; '.join(ldrs)}")
+    return lines, worst, worst_ldr
 
 
 def validate(p: Phaser) -> str:
     lines = [f"{p.name}: engine vs SPICE (same transistor and JFET models), at {FS / 1e3:.0f} kHz"]
     r, rw = check_responses(p)
     t, tw = check_transients(p)
-    l, lw = check_lfo(p)
+    l, lw, ldrw = check_lfo(p)
     lines += r + t + l
     lines.append(f"  worst: response {rw:.3f} dB, transient {100 * tw:.2f}% of the SPICE output's AC rms, "
-                 f"LFO rate {100 * lw:.2f}%")
+                 f"LFO rate {100 * lw:.2f}%" + (f", LDR extremes {100 * ldrw:.2f}%" if p.cells else ""))
     return "\n".join(lines)
 
 

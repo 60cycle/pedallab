@@ -29,7 +29,7 @@ struct PhaserConfig {
     std::optional<PartValues> parts;
 };
 
-// A probe's DC voltage at the operating point (AudioCircuit::probes, then LfoCircuit::probes).
+// A probe's DC voltage at the operating point (AudioPath::addProbe, then LfoCircuit::probes).
 struct BiasPoint {
     const char* name = nullptr;  // nullptr: unused slot
     double volts = 0.0;
@@ -98,9 +98,10 @@ private:
     class Builder;  // the AudioPath a model builds
     static constexpr int kMaxInputs = 8, kMaxOutputs = 8;
     // What a circuit's input source holds: the signal, its supply, a node of an earlier circuit
-    // (its output b, node `node` there) or control a.
+    // (circuit a's output b, node `node` there), control a, or a node of a later circuit as it
+    // was (kReturn, the same fields; key a until returnFrom() names the node: b -1).
     struct Feed {
-        enum Kind : unsigned char { kSignal, kSupply, kLink, kControl } kind = kSupply;
+        enum Kind : unsigned char { kSignal, kSupply, kLink, kControl, kReturn } kind = kSupply;
         int a = 0, b = 0, node = 0;
     };
     struct Stage {
@@ -108,6 +109,7 @@ private:
         int vcc = 0, numInputs = 0;
         std::array<Feed, kMaxInputs> feeds{};
         std::array<double, kMaxInputs> u{};
+        std::array<double, kMaxInputs> before{};  // a kReturn feed's value two samples back
         std::array<double, kMaxOutputs> y{};
     };
     struct Cell {
@@ -126,6 +128,7 @@ private:
 
     void applyPots();
     void settleLamp();
+    void prepareStages(double fs, double vcc);
     void fillInputs(Stage& s, double vin);
 
     const PhaseModel* model_ = nullptr;
@@ -134,7 +137,7 @@ private:
     std::array<Stage, kMaxStages> stages;
     int numStages_ = 0, outStage = 0, outIndex = 0, outNode = -1;
     std::array<Knob, kMaxKnobs> knobs{};
-    std::array<Contact, 2> contacts{};
+    std::array<Contact, 4> contacts{};
     int numContacts = 0;
     std::array<Probe, kMaxProbes> probes{};
     int numProbes = 0;

@@ -14,7 +14,7 @@ MXR Phase 90: engine vs SPICE (same transistor and JFET models), at 96 kHz
     mode 1, control 2.80 V: max error 0.267 dB; notches Hz DSP/SPICE  959/951  4244/4309
     mode 1, control 3.00 V: max error 0.650 dB; notches Hz DSP/SPICE  1544/1536  6834/6961
   transient, sine from the DC operating point, 300 ms, compared over the last 50 ms
-    case             mode  ctl V    Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE   (Newton)
+    case             mode   held    Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE   (Newton)
     script, quiet       0   2.60   220   0.010    0.008    0.00%    -41.6/ -41.6 -103.8/-103.8 -124.6/-124.6 -169.6/-169.7 -173.4/-173.3   (mean 2.00, max 2)
     script              0   2.60   220   0.300    0.128    0.01%    -18.3/ -18.3  -39.4/ -39.4  -32.0/ -32.0  -52.9/ -52.9  -46.6/ -46.6   (mean 2.00, max 3)
     script, 1 kHz       0   2.60  1000   0.300    0.189    0.22%    -15.4/ -15.4  -32.0/ -32.0  -45.0/ -45.0  -52.9/ -52.9  -64.9/ -64.8   (mean 2.20, max 3)
@@ -25,7 +25,7 @@ MXR Phase 90: engine vs SPICE (same transistor and JFET models), at 96 kHz
     block, 1 kHz        1   2.60  1000   0.300    0.203    0.53%    -22.8/ -22.8  -20.0/ -20.0  -30.6/ -30.5  -41.6/ -41.5  -47.8/ -47.7   (mean 2.22, max 3)
     block, hot          1   2.70  1000   1.500    1.308    0.57%     -3.0/  -3.0   -4.2/  -4.2  -12.5/ -12.5  -19.5/ -19.3  -24.3/ -24.1   (mean 2.91, max 7)
     single coil         0   2.60   220   0.300    0.130    0.01%    -18.2/ -18.2  -39.4/ -39.4  -32.2/ -32.2  -52.9/ -52.9  -46.9/ -46.9   (mean 2.00, max 2)
-  lfo: rate and control range from its start (SPEED rotation; DSP / SPICE)
+  lfo: rate and control range from its start, over its second half (SPEED rotation; DSP / SPICE)
     speed 0.25: 0.398 / 0.398 Hz (0.00%), control 2.4993 .. 2.8261 / 2.4993 .. 2.8261 V
     speed 0.50: 1.169 / 1.169 Hz (0.00%), control 2.5063 .. 2.8203 / 2.5063 .. 2.8203 V
     speed 1.00: 10.015 / 10.015 Hz (0.00%), control 2.5920 .. 2.7357 / 2.5920 .. 2.7357 V
