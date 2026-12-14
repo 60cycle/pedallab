@@ -69,6 +69,10 @@ if(WAHLAB_BUILD_PLUGIN)
     plugin/PedalSetup.cpp
     plugin/DevTuning.cpp
     plugin/PluginEditor.cpp
+    plugin/Art.cpp
+    plugin/Controls.cpp
+    plugin/Overlays.cpp
+    plugin/SettingsPanel.cpp
     plugin/DevPanel.cpp)
   target_sources(WahLab PRIVATE ${WAHLAB_PLUGIN_SOURCES})
   target_compile_definitions(WahLab PUBLIC

@@ -1,0 +1,76 @@
+// The editor's controls. They draw nothing: the rendered art underneath is what they look like
+// (see Art.h), and the editor picks its frames from their values.
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <functional>
+
+namespace ui {
+
+// A slider with no look of its own.
+class HiddenSlider : public juce::Slider {
+public:
+    using juce::Slider::Slider;
+    void paint(juce::Graphics&) override {}
+    std::function<void()> onClick;  // click without dragging
+    void mouseUp(const juce::MouseEvent& e) override;
+};
+
+// A 3-way toggle (Source: BUF / SC / HB, Auto: OFF / ENV / LFO). Drag up or down to flip it a
+// position at a time, scroll the wheel, or click the top / middle / bottom of it.
+class ThreeWayToggle : public juce::Component, public juce::SettableTooltipClient {
+public:
+    explicit ThreeWayToggle(juce::RangedAudioParameter& param);
+    int index() const { return current; }
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseDrag(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+    std::function<void(bool byUser)> onMoved;
+
+private:
+    void moveTo(int target);
+    juce::ParameterAttachment attachment;
+    int current = 1;
+    int dragStart = 1;  // position when the drag began
+    bool userMove = false;
+    float wheelAccum = 0.0f;  // smooth (trackpad) scrolling adds up to one step
+};
+
+// A latching footswitch on a bool parameter: click to toggle.
+class Footswitch : public juce::Component, public juce::SettableTooltipClient {
+public:
+    explicit Footswitch(juce::RangedAudioParameter& param);
+    bool isOn() const { return on; }
+    // The frame to show next: the switch travels down while pressed (a whole press even for a
+    // short tap) and back up, the LED lit or not.
+    int advanceFrame();
+    void mouseDown(const juce::MouseEvent& e) override;
+    void mouseUp(const juce::MouseEvent& e) override;
+    std::function<void(bool byUser)> onChanged;
+
+private:
+    juce::ParameterAttachment attachment;
+    bool on = false, userMove = false;
+    bool held = false, descending = false;
+    int depth = 0;
+};
+
+// Transparent hit area for artwork painted by the editor.
+class ClickArea : public juce::Component, public juce::SettableTooltipClient {
+public:
+    ClickArea() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    void mouseEnter(const juce::MouseEvent&) override {
+        if (onHover) onHover();
+    }
+    void mouseExit(const juce::MouseEvent&) override {
+        if (onHover) onHover();
+    }
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (e.mouseWasClicked() && onClick) onClick();
+    }
+    std::function<void()> onClick, onHover;
+};
+
+}  // namespace ui

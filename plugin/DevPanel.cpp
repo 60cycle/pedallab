@@ -2,10 +2,11 @@
 
 #include <cmath>
 
+#include "Theme.h"
+
 namespace ui {
 
 namespace {
-const juce::Colour kAmber(0xffeaa03c), kText(0xffe9e4d8), kDim(0xff8f8f94), kPanel(0xff222224), kInk(0xff141415);
 constexpr int kRowHeight = 30, kWidth = 560;
 
 juce::String num(double v) {
@@ -30,9 +31,7 @@ juce::NormalisableRange<double> logRange(double lo, double hi) {
 
 juce::String peakText(const wah::PeakInfo& p) {
     if (!p.stable) return "OSCILLATES";
-    const double hz = p.hz;
-    return (hz >= 1000.0 ? juce::String(hz / 1000.0, 2) + " kHz" : juce::String(juce::roundToInt(hz)) + " Hz") +
-           "  Q " + juce::String(p.q, 1);
+    return hzText(p.hz) + "  Q " + juce::String(p.q, 1);
 }
 }  // namespace
 
