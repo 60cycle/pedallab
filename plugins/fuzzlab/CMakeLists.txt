@@ -19,6 +19,7 @@ endif()
 
 add_executable(fuzztool tools/fuzztool.cpp)
 target_link_libraries(fuzztool PRIVATE fuzzdsp)
+target_include_directories(fuzztool PRIVATE ${PROJECT_SOURCE_DIR}/core/tools)
 set_target_properties(fuzztool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
 if(PEDALLAB_BUILD_PLUGINS)
@@ -41,6 +42,5 @@ if(PEDALLAB_BUILD_PLUGINS)
     plugin/PluginProcessor.cpp
     plugin/Parameters.cpp
     plugin/PluginEditor.cpp
-    plugin/DevTuning.cpp
-    plugin/DevPanel.cpp)
+    plugin/DevTuning.cpp)
 endif()

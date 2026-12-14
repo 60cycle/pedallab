@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
         const auto out = render(*plugin, 48000.0, 256, 440.0, 0.25, 0.5);
         const int lat = plugin->getLatencySamples();
         double maxErr = 0.0;
-        for (int k = 24000; k < out.getNumSamples(); ++k)
+        for (int k = out.getNumSamples() / 2; k < out.getNumSamples(); ++k)  // the second half
             maxErr = std::max(maxErr, std::abs(out.getSample(0, k) - 0.25 * std::sin(2.0 * kPi * 440.0 * (k - lat) / 48000.0)));
         check(maxErr < 1e-4, juce::String::formatted("fuzz off passes the dry signal (max error %.1e)", maxErr));
         set(*plugin, "Fuzz on", 1.0f);

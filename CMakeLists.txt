@@ -38,6 +38,8 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/GutsPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/LabProcessor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartsPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartTweaks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/QualitySettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp)

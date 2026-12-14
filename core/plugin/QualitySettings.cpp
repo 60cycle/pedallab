@@ -55,6 +55,8 @@ void QualitySettings::resized() {
     gutsButton.setBounds(r.removeFromTop(26).removeFromLeft(120));
 }
 
+void SettingsCallout::paint(juce::Graphics& g) { g.fillAll(kPanel); }
+
 void QualitySettings::timerCallback() {
     cpuLabel.setText("CPU " + juce::String(cpu.load() * 100.0, 1) + " %", juce::dontSendNotification);
 }

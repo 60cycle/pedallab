@@ -1,0 +1,61 @@
+// The Guts panel's part values, for labs whose models offer them (pedal::PartSpec): what the
+// panel changed for the current model, kept in the plugin state per model id and saved with the
+// project (a "dev" child, a node per model, a "part<i>" property per changed part). The lab
+// rebuilds its circuit once the values stop changing for a moment (onSettled).
+#pragma once
+
+#include <juce_data_structures/juce_data_structures.h>
+#include <juce_events/juce_events.h>
+
+#include <array>
+#include <cmath>
+#include <functional>
+#include <span>
+
+#include "PartText.h"
+#include "Parts.h"
+
+class PartTweaks : private juce::Timer {
+public:
+    explicit PartTweaks(juce::ValueTree& s) : state(s) {}
+    ~PartTweaks() override { stopTimer(); }
+
+    std::function<void()> onSettled;       // the values stopped changing: rebuild the circuit
+    std::function<void()> onStateChanged;  // the values in the plugin state changed
+
+    // All on the message thread.
+
+    // The model the values are for: its id (saved), its name (shown) and its parts, in order.
+    void setModel(const char* id, const char* name, std::span<const pedal::PartSpec> parts);
+    const char* modelId() const { return id; }
+    const char* modelName() const { return name; }
+    int numParts() const { return (int)specs.size(); }
+    const pedal::PartSpec& spec(int part) const { return specs[(size_t)part]; }
+
+    bool changed(int part) const { return !std::isnan(tweak(part)); }
+    double value(int part) const;           // in effect: the changed value, or the model's
+    void setValue(int part, double value);  // NaN: back to the model's; applies once settled
+    void resetAll();
+
+    // The values in effect, in a model's part order (the model's own past numParts()).
+    template <size_t N>
+    std::array<double, N> values() const {
+        std::array<double, N> v{};
+        for (int i = 0; i < (int)N && i < numParts(); ++i) v[(size_t)i] = value(i);
+        return v;
+    }
+
+    // The values as text to paste back into the model: `heading`, then a line per part.
+    juce::String summary(const juce::String& heading) const;
+
+private:
+    void timerCallback() override;
+    double tweak(int part) const;  // NaN if not changed
+    juce::ValueTree modelNode() const;
+    void changedState();
+
+    juce::ValueTree& state;
+    const char* id = "";
+    const char* name = "";
+    std::span<const pedal::PartSpec> specs;
+};

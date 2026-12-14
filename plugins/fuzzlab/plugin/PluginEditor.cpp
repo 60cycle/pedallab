@@ -2,9 +2,9 @@
 
 #include <algorithm>
 
-#include "DevPanel.h"
+#include "PartsPanel.h"
+#include "QualitySettings.h"
 #include "Screen.h"
-#include "SettingsPanel.h"
 #include "Theme.h"
 
 namespace {
@@ -76,12 +76,39 @@ void FuzzLabEditor::chooseModel(int index) {
 }
 
 std::unique_ptr<juce::Component> FuzzLabEditor::createSettings() {
-    auto panel = std::make_unique<ui::SettingsPanel>(proc);
+    auto panel = createSettingsCallout(proc);
     panel->settings.onGuts = [this] { openGuts(); };
     return panel;
 }
 
-std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() { return std::make_unique<ui::DevPanel>(proc); }
+std::unique_ptr<ui::SettingsCallout> FuzzLabEditor::createSettingsCallout(FuzzLabProcessor& p) {
+    return std::make_unique<ui::SettingsCallout>(
+        p.apvts, params::id::quality, p.cpuMeter(),
+        "For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
+}
+
+std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() { return createGutsPanel(proc); }
+
+// The Guts panel: the current model's part values, and the DC bias they give, what a builder
+// measures to set a pedal up.
+std::unique_ptr<juce::Component> FuzzLabEditor::createGutsPanel(FuzzLabProcessor& p) {
+    auto& dev = p.dev();
+    return std::make_unique<ui::PartsPanel>(
+        dev.tweaks, "FuzzLab Guts",
+        "Part values rebuild the circuit when the slider stops (a short click). Leakage is Icbo, the "
+        "collector-base leakage with the emitter open; a base-open tester reads about (gain + 1) times "
+        "that. Bias: the DC voltages at the operating point. Copy, and paste the values back to have "
+        "them put in the model.",
+        [&dev] { return dev.biasText(); },
+        [&dev] {
+            juce::String s;
+            if (!dev.biasValid()) return s;
+            s << "  bias:";
+            for (const auto& b : dev.bias())
+                if (b.name != nullptr) s << "  " << b.name << " " << juce::String(b.volts, 2) << " V";
+            return s + "\n";
+        });
+}
 
 // The pedal's own knobs by the model's names; the source by short names.
 void FuzzLabEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {

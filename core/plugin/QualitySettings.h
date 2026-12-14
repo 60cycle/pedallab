@@ -30,4 +30,19 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qualityAtt;
 };
 
+// The gear's callout for a lab whose settings are QualitySettings alone (WahLab's also has its
+// expression pedal there).
+class SettingsCallout : public juce::Component {
+public:
+    SettingsCallout(juce::AudioProcessorValueTreeState& apvts, const juce::String& quality, CpuMeter& cpu,
+                    const juce::String& gutsTip)
+        : settings(apvts, quality, cpu, gutsTip) {
+        addAndMakeVisible(settings);
+        setSize(300, QualitySettings::kHeight + 20);
+    }
+    QualitySettings settings;  // settings.onGuts: the Guts button
+    void paint(juce::Graphics& g) override;
+    void resized() override { settings.setBounds(getLocalBounds().reduced(14, 10)); }
+};
+
 }  // namespace ui

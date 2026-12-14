@@ -5,9 +5,8 @@
 //   fuzzeditorshot <out-dir> [--native]
 #include <cstdio>
 
-#include "../plugin/DevPanel.h"
+#include "../plugin/PluginEditor.h"
 #include "../plugin/PluginProcessor.h"
-#include "../plugin/SettingsPanel.h"
 #include "EditorShot.h"
 
 int main(int argc, char** argv) {
@@ -32,12 +31,12 @@ int main(int argc, char** argv) {
     on->setValueNotifyingHost(1.0f);
     for (const fuzz::FuzzModel* m : fuzz::models::all()) {
         processor.setModel(*m);
-        ui::DevPanel panel(processor);
-        editorshot::shoot(panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
+        auto panel = FuzzLabEditor::createGutsPanel(processor);
+        editorshot::shoot(*panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
     }
     {
-        ui::SettingsPanel panel(processor);
-        editorshot::shoot(panel, dir.getChildFile("settings.png"));
+        auto panel = FuzzLabEditor::createSettingsCallout(processor);
+        editorshot::shoot(*panel, dir.getChildFile("settings.png"));
     }
     editor.reset();
     return 0;

@@ -15,7 +15,7 @@ FuzzLabProcessor::FuzzLabProcessor()
     devTuning.onPartsSettled = [this] {
         if (devTuning.parts() != builtParts && hostRate > 0.0) configure();
     };
-    devTuning.onStateChanged = [this] { stateChanged(); };
+    devTuning.tweaks.onStateChanged = [this] { stateChanged(); };
     apvts.addParameterListener(params::id::source, this);
     apvts.addParameterListener(params::id::quality, this);
 }

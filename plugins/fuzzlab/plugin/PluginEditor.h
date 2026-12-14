@@ -8,11 +8,15 @@
 #include <memory>
 
 #include "PedalEditor.h"
+#include "QualitySettings.h"
 #include "PluginProcessor.h"
 
 class FuzzLabEditor : public ui::PedalEditor {
 public:
     explicit FuzzLabEditor(FuzzLabProcessor&);
+    // The gear's callout (its Guts button not connected) and the Guts panel, also for editorshot.
+    static std::unique_ptr<ui::SettingsCallout> createSettingsCallout(FuzzLabProcessor& p);
+    static std::unique_ptr<juce::Component> createGutsPanel(FuzzLabProcessor& p);
 
 private:
     // The display's rows, in layout units: the model (or a control being turned), the model's

@@ -7,6 +7,7 @@
 //
 // SPICE reference: reference/spice/badhorsie2.lib (same designators, same op-amp macros).
 #include "Models.h"
+#include "OpAmp.h"
 #include "Transistors.h"
 
 namespace wah::models {
@@ -27,28 +28,6 @@ constexpr std::array<PartSpec, kMaxParts> kParts{{
 double ldrTaper(const PartValues& v) { return std::max(1.0001, v[kLdrHi] / v[kLdrLo]); }
 // TL074 output clamp: diodes to vcc - 2 V and to 2 V (V- is ground).
 constexpr ClampParams kClamp{.vHigh = kVcc - 2.0, .vLow = 2.0, .Is = 1e-14};
-
-// TL074 unity-gain follower (SPICE tl07xbuf): input copied to the clamp through 1k.
-void addFollower(DKCircuit& dk, int inp, int out) {
-    const int gnd = DKCircuit::ground;
-    const int a = dk.addNode(), b = dk.addNode(), o = dk.addNode();
-    dk.addVcvs(a, gnd, inp, gnd, 1.0);  // E1
-    dk.addResistor(a, b, 1e3);          // R1
-    dk.addClamp(b, kClamp);             // Dhi, Dlo
-    dk.addVcvs(o, gnd, b, gnd, 1.0);    // E2
-    dk.addResistor(o, out, 50);         // Rout
-}
-
-// TL074 section with its own feedback (SPICE tl07x): gain 10k into the clamp through 10k.
-void addOpAmp(DKCircuit& dk, int inp, int inn, int out) {
-    const int gnd = DKCircuit::ground;
-    const int a = dk.addNode(), b = dk.addNode(), o = dk.addNode();
-    dk.addVcvs(a, gnd, inp, inn, 10e3);   // E1
-    dk.addResistor(a, b, 10e3);           // R1
-    dk.addClamp(b, kClamp);               // Dhi, Dlo
-    dk.addVcvs(o, gnd, b, gnd, 1.0);      // E2
-    dk.addResistor(o, out, 50);           // Rout
-}
 
 constexpr double kContourOhms = 50e3;  // P1 B50K CONTOUR
 
@@ -72,7 +51,7 @@ CoreCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts, bool 
     dk.addCapacitor(in, n5, 10e-9);     // C5
     dk.addResistor(n5, inb, 1e3);       // R10
     dk.addResistor(inb, v2, 1e6);       // R11 bias
-    addFollower(dk, inb, buf);          // U2C
+    addFollower(dk, inb, buf, kClamp);  // U2C
     // wah core
     dk.addResistor(buf, n12, 68e3);     // R12 input resistor
     dk.addCapacitor(n12, b3, 10e-9);    // C7  input coupling
@@ -108,7 +87,7 @@ CoreCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts, bool 
     dk.addResistor(vcc, inp, 1e6);      // R37
     dk.addResistor(inp, gnd, 1.2e6);    // R38
     dk.addCapacitor(inp, gnd, 1e-6);    // C21
-    addOpAmp(dk, inp, inn, cout);       // U2B
+    addOpAmp(dk, inp, inn, cout, kClamp);  // U2B
     dk.addCapacitor(inn, n22, 5e-12);   // C22 (drawn in series with R39)
     dk.addResistor(n22, cout, 1.2e6);   // R39
     dk.addResistor(inn, cout, 470e3);   // R40
@@ -130,7 +109,7 @@ CoreCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts, bool 
     dk.addCapacitor(sw, n14, 10e-9);    // C14
     dk.addResistor(n14, ina, 1e3);      // R27
     dk.addResistor(ina, v2, 1e6);       // R28 bias
-    addFollower(dk, ina, bufa);         // U2A
+    addFollower(dk, ina, bufa, kClamp);  // U2A
     dk.addCapacitor(bufa, wet, 30e-9);  // C15
     dk.addResistor(wet, v2, 470e3);     // R29
     dk.addResistor(wet, mix, 219);      // F1 on-resistance (F2 off)
@@ -139,7 +118,7 @@ CoreCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts, bool 
     dk.addCapacitor(mix, nac, 47e-9);   // C16
     dk.addResistor(nac, v2, 470e3);     // R31
     dk.addResistor(nac, ind, 1e3);      // R33
-    addFollower(dk, ind, bufd);         // U2D
+    addFollower(dk, ind, bufd, kClamp);  // U2D
     dk.addCapacitor(bufd, n17, 100e-9); // C17
     dk.addResistor(n17, out, 10e3);     // R34
     CoreCircuit core{out, pot, tank, na, nb};
