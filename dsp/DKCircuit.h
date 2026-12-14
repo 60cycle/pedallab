@@ -25,6 +25,8 @@
 #include <utility>
 #include <vector>
 
+#include "Dense.h"
+
 namespace wah {
 
 // Ebers-Moll transistor plus the Gummel-Poon terms that matter at audio
@@ -118,11 +120,16 @@ private:
 
     // Projected inverse of the system without the variable resistors (K0) and
     // the low-rank factors that add them back: K = K0 - L W Pr.
-    std::vector<double> K0, K, L, Pr, M0, W;
+    detail::Mat K0, K, L, Pr, M0, W;
 
-    // Row-major state-space matrices.
-    std::vector<double> A, B, C, D, E, F, Dy, Ey, Fy;
-    std::vector<double> x, p, v, i, J, g;
+    // State-space matrices, and the state, the ports' voltages, currents and Newton step.
+    detail::Mat A, B, C, D, E, F, Dy, Ey, Fy;
+    std::vector<double> x, p, v, i, g;
+    detail::Mat J;  // the ports' current Jacobian: block diagonal, only the blocks are written
+    // Scratch for updateMatrices() and process(), sized by prepare(): they run on the audio
+    // thread (Wah::setControls, Wah::process) and must not allocate.
+    detail::Mat potA, LW, newtonWork;
+    std::vector<double> xNext;
     std::vector<double> dcVoltages;
     int iterations = 0;
 
@@ -137,12 +144,12 @@ private:
     int blockStart(int k) const { return k < nNpnPorts() ? (k & ~1) : k; }
     int blockSize(int k) const { return k < nNpnPorts() ? 2 : 1; }
     double limitPort(int k, double target, double old) const;
-    // Returns the matrix size: m, or m + inductors for DC.
-    int stampSystem(std::vector<double>& M, bool dc, bool withVariable) const;
-    void currents(const double* vj, double* ij, double* jac) const;
+    // Size m, or m + the inductors for DC.
+    void stampSystem(detail::Mat& M, bool dc, bool withVariable) const;
+    void currents(const double* vj, double* ij, detail::Mat& jac) const;
     void buildBase();
     void solveDc(const std::vector<double>& dcSources);
-    bool newtonSolve(const double* pp, const double* FF, int maxIterations);
+    bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
 };
 
 }  // namespace wah
