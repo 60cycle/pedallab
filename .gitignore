@@ -12,8 +12,9 @@ dist/
 __pycache__/
 *.pyc
 
-# Editors / OS
-.vscode/
+# Editors / OS (the shared VS Code tasks are committed)
+.vscode/*
+!.vscode/tasks.json
 .idea/
 *.swp
 .DS_Store
@@ -22,11 +23,10 @@ __pycache__/
 gmon.out
 perf.data*
 
-# Pedal renders (regenerate with plugins/wahlab/assets/pedal/build_pedal.py) and third-party reference photos.
+# Pedal renders (regenerate with plugins/<lab>/assets/pedal/build_pedal.py) and third-party reference photos.
 # The preview art is quick to render again; the release art is committed.
 plugins/*/assets/pedal/out/
 plugins/*/plugin/art/preview/
-plugins/*/plugin/art/*/preview/
 plugins/wahlab/assets/pedal/ref_*
 
 # Collected circuits with no stated license: local reference only (see plugins/wahlab/reference/collected/README.md)
