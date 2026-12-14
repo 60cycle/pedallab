@@ -625,53 +625,22 @@ def knob(name, x, y, z, r, angle, M):
     body.data.materials.append(black)
     body.data.materials.append(M["paint"])
     body.parent = root
-    metal = mat_plain("Spun aluminium", (0.62, 0.60, 0.55), 0.32, 0.52)
-    n = metal.node_tree
-
-    def node(t):
-        return n.nodes.new("ShaderNode" + t)
-
-    def link(a, b, i=0):
-        n.links.new(a.outputs[1 if getattr(a, "operation", "") == "DOT_PRODUCT" else 0], b.inputs[i])
-
-    tc = node("TexCoord")
-    sep = node("SeparateXYZ")
-    n.links.new(tc.outputs["Object"], sep.inputs[0])
-    comb = node("CombineXYZ")
-    link(sep, comb)
-    n.links.new(sep.outputs[1], comb.inputs[1])
-    norm = node("VectorMath")
-    norm.operation = "NORMALIZE"
-    link(comb, norm)
-    dot = node("VectorMath")
-    dot.operation = "DOT_PRODUCT"
-    link(norm, dot)
-    dot.inputs[1].default_value = (0.94, 0.34, 0)
-
-    def op(t, a, b):
-        o = node("Math")
-        o.operation = t
-        link(a, o)
-        if isinstance(b, float):
-            o.inputs[1].default_value = b
-        else:
-            link(b, o, 1)
-        return o
-
-    length = node("VectorMath")
-    length.operation = "LENGTH"
-    link(comb, length)
-    freq = node("Math")
-    freq.operation = "MULTIPLY"
-    freq.inputs[1].default_value = 30000
-    n.links.new(length.outputs[1], freq.inputs[0])
-    val = op(
-        "ADD",
-        op("ADD", op("MULTIPLY", op("COSINE", op("MULTIPLY", dot, 6.28), 0.0), 0.34), 0.62),
-        op("MULTIPLY", op("SINE", freq, 0.0), 0.055),
-    )
-    shader = n.nodes["Principled BSDF"]
-    n.links.new(val.outputs[0], shader.inputs["Base Color"])
+    metal = mat_plain("Turned aluminium", (0.78, 0.77, 0.75), 0.34, 1.0)
+    n = Nodes(metal)
+    # Concentric tool marks around the spindle axis. The studio lights determine
+    # the highlight, even as the mesh turns under them.
+    tangent = n.new("ShaderNodeTangent")
+    tangent.direction_type = "RADIAL"
+    tangent.axis = "Z"
+    next(i for i in n.bsdf.inputs if i.name in ("Anisotropic", "Anisotropic IOR Level")).default_value = 0.8
+    n.link(tangent.outputs["Tangent"], n.bsdf.inputs["Tangent"])
+    rings = n.new("ShaderNodeTexWave", Scale=1500)
+    rings.wave_type = "RINGS"
+    rings.rings_direction = "Z"
+    n.link(n.new("ShaderNodeTexCoord").outputs["Object"], rings.inputs["Vector"])
+    bump = n.new("ShaderNodeBump", Strength=0.25, Distance=0.004 * mm)
+    n.link(rings.outputs["Fac"], bump.inputs["Height"])
+    n.link(bump.outputs["Normal"], n.bsdf.inputs["Normal"])
     cap = cylinder(name + "cap", r * 0.514, r * 0.032, (0, 0, 1.112 * r), verts=128)
     for f in cap.data.polygons:
         f.use_smooth = False

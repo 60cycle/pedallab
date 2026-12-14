@@ -20,6 +20,7 @@
         465
       ],
       "frames": 64,
+      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -33,6 +34,7 @@
         464
       ],
       "frames": 64,
+      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -46,6 +48,7 @@
         465
       ],
       "frames": 64,
+      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -59,6 +62,7 @@
         464
       ],
       "frames": 64,
+      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -72,6 +76,7 @@
         465
       ],
       "frames": 64,
+      "fixedCapRadius": 0.125,
       "angle": [
         -135,
         135
@@ -85,6 +90,7 @@
         465
       ],
       "frames": 6,
+      "fixedCapRadius": 0.125,
       "angle": [
         -120,
         120

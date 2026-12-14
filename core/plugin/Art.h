@@ -22,7 +22,7 @@ int frameFor(float proportion, int frames);           // the frame for a control
 class Layer {
 public:
     Layer() = default;
-    Layer(const juce::String& name, juce::Rectangle<int> rect, int frames, int featherPixels);
+    Layer(const juce::String& name, const juce::var& layer, int featherPixels);
     juce::Rectangle<int> rect;
     int frames = 0;
     const juce::Image& frame(int index);  // clamped; edges feathered so patches blend in
@@ -30,6 +30,8 @@ public:
 private:
     juce::String name;
     int feather = 1;
+    float fixedCapRadius = 0.0f;  // fraction of patch width, for art with baked-in rotating highlights
+    juce::Image capReference;
     std::map<int, juce::Image> cache;  // a few recently used frames
     std::vector<int> recent;
 };

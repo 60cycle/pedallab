@@ -158,7 +158,7 @@ WahLabEditor::~WahLabEditor() = default;
 
 ui::Layer WahLabEditor::layer(const char* id) const {
     const auto l = layers[id];
-    return ui::Layer(id, ui::rectOf(l), (int)l["frames"], juce::roundToInt(10.0f * artScale));
+    return ui::Layer(id, l, juce::roundToInt(10.0f * artScale));
 }
 
 void WahLabEditor::addKnob(const char* layerId, const char* param, const char* label, int sensitivity,
