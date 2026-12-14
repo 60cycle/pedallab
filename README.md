@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-30363d?style=flat-square" alt="GPL-3.0 license">
 </p>
 
-[The pedals](#the-pedals) · [How it works](#how-it-works) · [Download](#download) · [For developers](#for-developers) · [License](#license)
+[The pedals](#the-pedals) · [Download](#download) · [How it works](#how-it-works) · [For developers](#for-developers) · [License](#license)
 
 </div>
 
@@ -43,30 +43,6 @@
       <a href="plugins/phaselab/README.md"><img src="docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal" width="100%"></a>
       <h3><a href="plugins/phaselab/README.md">PhaseLab</a></h3>
       <p><i>In development.</i> The Phase 90, Script and Block. The Phase 45, Uni-Vibe, Small Stone and Demeter Tremulator come next.</p>
-    </td>
-  </tr>
-</table>
-
-## How it works
-
-Most pedal plugins copy the *sound* of a pedal with generic filters and clippers. PedalLab
-plugins simulate the *circuit*, so each pedal reacts to your playing the way the real one does.
-
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h4>The whole circuit</h4>
-      Every part of the original schematic, transistors included, worked out sample by sample.
-    </td>
-    <td width="33%" valign="top">
-      <h4>Checked against SPICE</h4>
-      Every model is compared with SPICE, the simulator electronics engineers use, and with
-      measurements of real pedals where they were published.
-    </td>
-    <td width="33%" valign="top">
-      <h4>Your guitar is part of it</h4>
-      Source sets what plays into the pedal: a single coil, a humbucker or a buffer. Roll back
-      the guitar's volume and a Fuzz Face cleans up, as the real one does.
     </td>
   </tr>
 </table>
@@ -100,6 +76,30 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/WahLab.vst3 ~/Libra
 
 Then restart your DAW.
 </details>
+
+## How it works
+
+Most pedal plugins copy the *sound* of a pedal with generic filters and clippers. PedalLab
+plugins simulate the *circuit*, so each pedal reacts to your playing the way the real one does.
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h4>The whole circuit</h4>
+      Every part of the original schematic, transistors included, worked out sample by sample.
+    </td>
+    <td width="33%" valign="top">
+      <h4>Checked against SPICE</h4>
+      Every model is compared with SPICE, the simulator electronics engineers use, and with
+      measurements of real pedals where they were published.
+    </td>
+    <td width="33%" valign="top">
+      <h4>Your guitar is part of it</h4>
+      Source sets what plays into the pedal: a single coil, a humbucker or a buffer. Roll back
+      the guitar's volume and a Fuzz Face cleans up, as the real one does.
+    </td>
+  </tr>
+</table>
 
 ## For developers
 
