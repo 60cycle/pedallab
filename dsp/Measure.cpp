@@ -10,6 +10,53 @@ namespace wah {
 
 namespace {
 
+constexpr double kFs = 96000.0;    // measurePeak, isStable
+constexpr double kImpulse = 1e-4;  // volts: small enough to stay linear
+constexpr int kLength = 1 << 15;   // samples of impulse response looked at
+constexpr int kSettle = 4000;      // samples at rest after the controls move
+
+// Two engines with the same setup: one gets the impulse, the other stays at rest.
+class ImpulseProbe {
+public:
+    ImpulseProbe(const WahModel& model, double fs, const WahConfig& cfg, double pot, double q, double range,
+                 int settle) {
+        a.prepare(model, fs, cfg);
+        b.prepare(model, fs, cfg);
+        a.setControls(pot, q, range);
+        b.setControls(pot, q, range);
+        for (int n = 0; n < settle; ++n) {
+            a.process(0.0);
+            b.process(0.0);
+        }
+    }
+    // The next sample of the impulse response.
+    double next() { return (a.process(n++ == 0 ? kImpulse : 0.0) - b.process(0.0)) / kImpulse; }
+
+private:
+    Wah a, b;
+    int n = 0;
+};
+
+// Stability from the impulse response's envelope: it still dies away at the end (a sharp, low
+// peak rings longer than the window), or is down at the solver's noise floor.
+class StabilityWindow {
+public:
+    explicit StabilityWindow(int length) : len(length) {}
+    void add(int n, double v) {
+        const double m = std::abs(v);
+        if (n < len / 8) head = std::max(head, m);
+        else if (n >= len * 5 / 8 && n < len * 6 / 8) mid = std::max(mid, m);
+        else if (n >= len - len / 8) tail = std::max(tail, m);
+    }
+    bool stable() const { return tail < 1e-4 * head || tail < 0.95 * mid; }
+
+private:
+    int len;
+    double head = 0.0, mid = 0.0, tail = 0.0;
+};
+
+WahConfig measureConfig(const MeasureOptions& o) { return {.source = Source::Line, .parts = o.parts}; }
+
 // In place, radix 2, n a power of two.
 void fft(std::vector<std::complex<double>>& a) {
     const size_t n = a.size();
@@ -35,38 +82,48 @@ void fft(std::vector<std::complex<double>>& a) {
 
 }  // namespace
 
-PeakInfo measurePeak(const WahModel& model, const PartValues& parts, double pot,
-                     const std::function<bool()>& cancelled) {
-    constexpr double fs = 96000.0, amp = 1e-4;
-    constexpr int N = 1 << 15, padded = 1 << 17, settle = 4000;
-    // the response to an impulse: an excited engine minus one left at rest (the output's
-    // operating point drops out, and any slow settling with it)
-    Wah a, b;
-    const WahConfig cfg{.source = Source::Line, .parts = parts};
-    a.prepare(model, fs, cfg);
-    b.prepare(model, fs, cfg);
-    a.setControls(pot, 0.0, 0.0);
-    b.setControls(pot, 0.0, 0.0);
-    for (int n = 0; n < settle; ++n) { a.process(0.0); b.process(0.0); }
-    std::vector<std::complex<double>> h((size_t)padded, 0.0);
-    double head = 0, mid = 0, tail = 0;
-    PeakInfo pk;
-    for (int n = 0; n < N; ++n) {
-        if ((n & 4095) == 0 && cancelled && cancelled()) return pk;
-        const double v = (a.process(n == 0 ? amp : 0.0) - b.process(0.0)) / amp;
-        if (!std::isfinite(v)) { pk.stable = false; return pk; }
-        h[(size_t)n] = v;
-        const double m = std::abs(v);
-        if (n < N / 8) head = std::max(head, m);
-        else if (n >= N * 5 / 8 && n < N * 6 / 8) mid = std::max(mid, m);
-        else if (n >= N - N / 8) tail = std::max(tail, m);
+std::vector<double> impulseResponse(const WahModel& model, double fs, const WahConfig& cfg, double pot, int length) {
+    ImpulseProbe probe(model, fs, cfg, pot, 0.0, 0.0, 0);
+    std::vector<double> h((size_t)length);
+    for (double& v : h) v = probe.next();
+    return h;
+}
+
+bool isStable(const WahModel& model, double pot, const MeasureOptions& o) {
+    ImpulseProbe probe(model, kFs, measureConfig(o), pot, o.q, o.range, kSettle);
+    StabilityWindow window(kLength);
+    for (int n = 0; n < kLength; ++n) {
+        if ((n & 4095) == 0 && o.cancelled && o.cancelled()) return false;
+        const double v = probe.next();
+        if (!std::isfinite(v)) return false;
+        window.add(n, v);
     }
-    pk.stable = tail < 1e-4 * head || tail < 0.95 * mid;
+    return window.stable();
+}
+
+PeakInfo measurePeak(const WahModel& model, double pot, const MeasureOptions& o) {
+    constexpr int padded = 1 << 17;
+    ImpulseProbe probe(model, kFs, measureConfig(o), pot, o.q, o.range, kSettle);
+    StabilityWindow window(kLength);
+    std::vector<std::complex<double>> h((size_t)padded, 0.0);
+    PeakInfo pk;
+    for (int n = 0; n < kLength; ++n) {
+        if ((n & 4095) == 0 && o.cancelled && o.cancelled()) return pk;
+        const double v = probe.next();
+        if (!std::isfinite(v)) {
+            pk.stable = false;
+            return pk;
+        }
+        h[(size_t)n] = v;
+        window.add(n, v);
+    }
+    pk.stable = window.stable();
     fft(h);
-    const double binHz = fs / padded;
+    const double binHz = kFs / padded;
     const size_t lo = (size_t)(60.0 / binHz), hi = (size_t)(12e3 / binHz);
     size_t k = lo;
-    for (size_t i = lo; i <= hi; ++i) if (std::abs(h[i]) > std::abs(h[k])) k = i;
+    for (size_t i = lo; i <= hi; ++i)
+        if (std::abs(h[i]) > std::abs(h[k])) k = i;
     const double peak = std::abs(h[k]), half = peak / std::sqrt(2.0);
     // -3 dB points, interpolated between bins
     size_t l = k, r = k;

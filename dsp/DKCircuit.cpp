@@ -72,8 +72,6 @@ bool smallSolve(double* a, double* b, int n, int nrhs = 1) {
 
 double safeExp(double x) { return std::exp(std::min(x, 80.0)); }
 
-constexpr double kOpen = 1e30;  // ohms: a variable inductor's difference resistor when there is none
-
 // SPICE junction voltage limiting: keeps Newton from overshooting on the exponential.
 double pnjlim(double vnew, double vold, double vt, double vcrit) {
     if (vnew > vcrit && std::abs(vnew - vold) > 2.0 * vt) {

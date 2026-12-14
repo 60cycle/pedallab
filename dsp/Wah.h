@@ -39,9 +39,9 @@ public:
     // across prepare(), like the voicing; the model's knobDefault until set.
     void setKnob(double k);
     // Pot, voicing and extra knob together, with one matrix update (the audio thread's call).
-    // The three-argument form leaves the knob where it is.
+    // The three-argument form leaves the knob where it is. Both need prepare() first.
     void setControls(double t, double q, double range, double knob);
-    void setControls(double t, double q, double range) { setControls(t, q, range, knob_ < 0.0 ? 0.5 : knob_); }
+    void setControls(double t, double q, double range) { setControls(t, q, range, knob_); }
 
     double process(double vin);
 

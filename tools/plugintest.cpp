@@ -12,12 +12,13 @@
 #include <optional>
 #include <cstdio>
 #include <cstdlib>
+#include <numbers>
 
 #include "Wah.h"
 #include "models/Models.h"
 
 namespace {
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
 int failures = 0;
 
 void check(bool ok, const juce::String& what) {

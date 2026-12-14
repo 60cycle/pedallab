@@ -628,14 +628,15 @@ void WahLabProcessor::startDevMeasure() {
     }
     devPool.addJob([this, gen, base, resonance, parts, table, pots] {
         const auto cancelled = [this, gen] { return devGen.load() != gen; };
+        const wah::MeasureOptions opt{.parts = parts, .cancelled = cancelled};
         DevReadout r;
-        r.heel = wah::measurePeak(*resonance, parts, pots[0], cancelled);
-        r.mid = wah::measurePeak(*resonance, parts, pots[1], cancelled);
-        r.toe = wah::measurePeak(*resonance, parts, pots[2], cancelled);
+        r.heel = wah::measurePeak(*resonance, pots[0], opt);
+        r.mid = wah::measurePeak(*resonance, pots[1], opt);
+        r.toe = wah::measurePeak(*resonance, pots[2], opt);
         std::array<double, 16> peaks{};
         if (table)  // at the pot positions of WahModel::peakHz
             for (int k = 0; k < 16 && !cancelled(); ++k)
-                peaks[(size_t)k] = wah::measurePeak(*resonance, parts, std::pow(10.0, -3.0 + k / 5.0), cancelled).hz;
+                peaks[(size_t)k] = wah::measurePeak(*resonance, std::pow(10.0, -3.0 + k / 5.0), opt).hz;
         if (cancelled()) return;
         r.valid = true;
         {

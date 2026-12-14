@@ -52,6 +52,8 @@ struct ClampParams {
 class DKCircuit {
 public:
     static constexpr int ground = 0;
+    // Ohms that stand for an open circuit: a variable resistor that is, for now, not there.
+    static constexpr double kOpen = 1e30;
 
     int addNode();
     // Returns the resistor id. Only variable resistors may change after prepare().

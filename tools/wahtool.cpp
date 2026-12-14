@@ -36,9 +36,11 @@
 #include <complex>
 #include <cstdio>
 #include <cstring>
+#include <numbers>
 #include <string>
 #include <vector>
 
+#include "Measure.h"
 #include "Response.h"
 #include "Wah.h"
 #include "models/Models.h"
@@ -46,7 +48,7 @@
 using namespace wah;
 
 namespace {
-constexpr double kPi = 3.14159265358979323846;
+constexpr double kPi = std::numbers::pi;
 
 const WahModel* gModel = nullptr;
 
@@ -67,19 +69,14 @@ Wah make(double fs, const std::string& source, bool comp) {
 int response(const std::string& source, double fs, const char* path, bool comp) {
     const int nR = 16;
     const int N = 1 << 17;
-    const double amp = 1e-4;
     std::vector<double> freqs;
     for (double lf = std::log10(20.0); lf <= std::log10(20e3) + 1e-9; lf += 1.0 / 200) freqs.push_back(std::pow(10.0, lf));
     std::vector<std::vector<double>> db(nR, std::vector<double>(freqs.size()));
     std::vector<double> pots(nR);
     for (int k = 0; k < nR; ++k) {
         pots[k] = std::pow(10.0, -3.0 + k / 5.0);
-        // b runs without the impulse; the difference is the small-signal response.
-        Wah a = make(fs, source, comp), b = make(fs, source, comp);
-        a.setPot(pots[k]);
-        b.setPot(pots[k]);
-        std::vector<double> h(N);
-        for (int n = 0; n < N; ++n) h[n] = (a.process(n == 0 ? amp : 0.0) - b.process(0.0)) / amp;
+        const std::vector<double> h =
+            impulseResponse(*gModel, fs, {.source = parseSource(source), .diCompensation = comp}, pots[k], N);
         for (size_t f = 0; f < freqs.size(); ++f) {
             const double w = 2.0 * kPi * freqs[f] / fs;
             std::complex<double> acc = 0, rot = std::polar(1.0, -w), ph = 1.0;
@@ -123,51 +120,6 @@ int tran(const std::string& source, double fs, double pot, double freq, double a
     return 0;
 }
 
-// Peak frequency and its Q (peak / -3 dB bandwidth) of the small-signal response.
-struct Peak { double hz = 0, q = 0; bool stable = true; };
-
-Peak measurePeak(const WahModel& m, double pot, double qv, double range) {
-    const double fs = 96000, amp = 1e-4;
-    const int N = 1 << 15;
-    Wah a, b;
-    a.prepare(m, fs, {.source = Source::Line});
-    b.prepare(m, fs, {.source = Source::Line});
-    a.setControls(pot, qv, range);
-    b.setControls(pot, qv, range);
-    for (int n = 0; n < 4000; ++n) { a.process(0.0); b.process(0.0); }  // settle after the change
-    std::vector<double> h(N);
-    for (int n = 0; n < N; ++n) h[n] = (a.process(n == 0 ? amp : 0.0) - b.process(0.0)) / amp;
-    Peak pk;
-    // stable: the impulse response is still dying away at the end (a sharp low peak rings
-    // longer than this window), or is down at the solver's noise floor
-    double head = 0, mid = 0, tail = 0;
-    for (int n = 0; n < N / 8; ++n) head = std::max(head, std::abs(h[n]));
-    for (int n = N * 5 / 8; n < N * 6 / 8; ++n) mid = std::max(mid, std::abs(h[n]));
-    for (int n = N - N / 8; n < N; ++n) tail = std::max(tail, std::abs(h[n]));
-    pk.stable = std::isfinite(tail) && (tail < 1e-4 * head || tail < 0.95 * mid);
-    std::vector<double> f, mag;
-    for (double lf = std::log10(60.0); lf <= std::log10(12e3); lf += 1.0 / 600) {
-        const double w = 2.0 * kPi * std::pow(10.0, lf) / fs;
-        std::complex<double> acc = 0, rot = std::polar(1.0, -w), ph = 1.0;
-        for (int n = 0; n < N; ++n) {
-            acc += h[n] * ph;
-            ph *= rot;
-            if ((n & 1023) == 1023) ph /= std::abs(ph);
-        }
-        f.push_back(std::pow(10.0, lf));
-        mag.push_back(std::abs(acc));
-    }
-    size_t k = 0;
-    for (size_t i = 1; i < mag.size(); ++i) if (mag[i] > mag[k]) k = i;
-    const double half = mag[k] / std::sqrt(2.0);
-    size_t lo = k, hi = k;
-    while (lo > 0 && mag[lo] > half) --lo;
-    while (hi + 1 < mag.size() && mag[hi] > half) ++hi;
-    pk.hz = f[k];
-    pk.q = f[hi] > f[lo] ? f[k] / (f[hi] - f[lo]) : 0.0;
-    return pk;
-}
-
 int voicing() {
     struct Setting { const char* name; double q, range; };
     const Setting settings[] = {{"stock", 0, 0}, {"Q -1", -1, 0}, {"Q +1", 1, 0}, {"Q +0.5", 0.5, 0},
@@ -178,7 +130,7 @@ int voicing() {
         for (const auto& st : settings) {
             std::printf("  %-10s", st.name);
             for (const double pedal : {0.0, 0.5, 1.0}) {
-                const Peak pk = measurePeak(*m, m->pedalToPot(pedal), st.q, st.range);
+                const PeakInfo pk = measurePeak(*m, m->pedalToPot(pedal), {.q = st.q, .range = st.range});
                 std::printf("  %6.0f Hz Q %5.1f%s", pk.hz, pk.q, pk.stable ? "" : " UNSTABLE");
                 bad += !pk.stable;
             }
@@ -206,27 +158,6 @@ int voicing() {
     return bad ? 1 : 0;
 }
 
-// The impulse response still dies away (small-signal stable), Q and Range not limited.
-bool stableAt(const WahModel& m, double pot, double qv, double range) {
-    const double fs = 96000, amp = 1e-4;
-    const int N = 1 << 15;
-    Wah a, b;
-    a.prepare(m, fs, {.source = Source::Line});
-    b.prepare(m, fs, {.source = Source::Line});
-    a.setControls(pot, qv, range);
-    b.setControls(pot, qv, range);
-    for (int n = 0; n < 4000; ++n) { a.process(0.0); b.process(0.0); }
-    double head = 0, mid = 0, tail = 0;
-    for (int n = 0; n < N; ++n) {
-        const double h = std::abs(a.process(n == 0 ? amp : 0.0) - b.process(0.0)) / amp;
-        if (!std::isfinite(h)) return false;
-        if (n < N / 8) head = std::max(head, h);
-        else if (n >= N * 5 / 8 && n < N * 6 / 8) mid = std::max(mid, h);
-        else if (n >= N - N / 8) tail = std::max(tail, h);
-    }
-    return tail < 1e-4 * head || tail < 0.95 * mid;
-}
-
 int stability(bool all) {
     for (const WahModel* m0 : models::all()) {
         if (!all && m0 != gModel) continue;
@@ -243,7 +174,7 @@ int stability(bool all) {
             std::printf("%+5.2f ", qv);
             for (int r = -12; r <= 12; ++r) {
                 bool ok = true;
-                for (int i = 0; i <= 10 && ok; ++i) ok = stableAt(m, m.pedalToPot(i / 10.0), qv, r);
+                for (int i = 0; i <= 10 && ok; ++i) ok = isStable(m, m.pedalToPot(i / 10.0), {.q = qv, .range = (double)r});
                 std::printf("%c", ok ? '.' : 'X');
                 if (qi == 0 && !ok) lowestStableRange = r + 1;
             }

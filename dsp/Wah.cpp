@@ -7,7 +7,6 @@ namespace wah {
 
 namespace {
 constexpr double kAmpLoad = 1e6;  // amp input impedance at the output jack
-constexpr double kOpen = 1e30;     // ohms: a variable resistor that is not there
 constexpr double kQSpan = 4.0;     // the Q resistor's scale at the ends of the Q control
 constexpr double kQReference = 33e3;  // Q resistor to scale for circuits that have none
 constexpr double kQNegativeScale = 0.25;  // ... and how much of its negative half they get
@@ -43,7 +42,7 @@ void Wah::prepare(const WahModel& model, double fs, const WahConfig& cfg) {
     tank = core.tank;
     tankHenries = tank >= 0 ? dk.inductance(tank) : 0.0;
     qOhms = model.qOhms > 0.0 ? model.qOhms : kQReference;
-    qResistor = core.qA >= 0 ? dk.addResistor(core.qA, core.qB, kOpen, true) : -1;
+    qResistor = core.qA >= 0 ? dk.addResistor(core.qA, core.qB, DKCircuit::kOpen, true) : -1;
     dk.addResistor(core.out, gnd, kAmpLoad);
     dk.addOutput(core.out, gnd);
 
@@ -110,7 +109,7 @@ void Wah::applyVoicing(double q, double range) {
         // (the Boomerang) are close to oscillating already
         double g = (std::pow(kQSpan, -q) - 1.0) / qOhms;
         if (g < 0.0 && model_->qOhms <= 0.0) g *= kQNegativeScale;
-        dk.setResistor(qResistor, std::abs(g) < 1e-15 ? kOpen : 1.0 / g);
+        dk.setResistor(qResistor, std::abs(g) < 1e-15 ? DKCircuit::kOpen : 1.0 / g);
     }
     if (tank >= 0 && prepared) dk.setInductor(tank, tankHenries * std::pow(2.0, -range / 6.0));
 }
