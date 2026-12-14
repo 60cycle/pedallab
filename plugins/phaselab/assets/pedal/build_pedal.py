@@ -91,10 +91,12 @@ def layout():
         ui.cont_knob("knob_output", "LEVEL", side, middle, "-36", "+24", angle=27)
         ui.switch("phase", "PHASE ON/OFF", side, 60.5 * mm, mount=switch_plate)
 
+    # Deep violet #3d2a6b on screen: the studio light pushes violet towards blue (red stays
+    # true), so the paint is redder and less green than that.
     return Layout(__file__, controls,
                   top=(-span - MARGIN, span + MARGIN, bottom - MARGIN, top + MARGIN),
                   jack_y=175 * mm, display=(side, 189.5 * mm, 58 * mm, 45 * mm),
-                  colour="#3d2a6b", corner_radius=CORNER, panel_radius=CORNER - MARGIN,
+                  colour="#401f60", corner_radius=CORNER, panel_radius=CORNER - MARGIN,
                   camera_distance=1.48)
 
 
