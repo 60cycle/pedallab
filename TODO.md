@@ -66,3 +66,45 @@ Steps per model: "Adding a wah model" in `docs/development.md`.
         half the Newton ports; a cheaper clamp or skipping them below the clip level
         would help.
 - [ ] Check licenses before publishing: several collected files state none.
+
+## PedalLab: more pedal plugins, one repo, one download
+
+Plan: one plugin per pedal family, each with several models like WahLab, all from the same
+circuit simulator. Order: FuzzLab, DriveLab, PhaseLab.
+
+- FuzzLab: Fuzz Face Si, Fuzz Face Ge, Tone Bender MkII, Big Muff, Fuzz Factory, Octavia
+- DriveLab: Rangemaster, Tube Screamer, Klon, Bluesbreaker, Distortion+, RAT
+- PhaseLab: Phase 90, Uni-Vibe, Small Stone, optical tremolo
+- WahLab gets the Mu-Tron III (envelope filter)
+- Left out: compressors (Dyna Comp, Ross), BBD chorus and delay (CE-2, Memory Man)
+
+### 1. Monorepo first, with WahLab as its only plugin
+
+- [ ] `git mv` into `core/` (dsp, reference tools, shared plugin code) and `plugins/wahlab/`.
+      Keep it small: only move what is clearly shared, the rest stays with WahLab until
+      FuzzLab needs it.
+- [ ] Rename the repo to pedallab (GitHub redirects the old URLs). Check the name is free first.
+- [ ] One download per platform with every plugin: `PedalLab-<platform>.zip`, one version
+      for all, one release. The README and the Releases page link that one zip.
+- [ ] CI builds and tests every plugin (plugintest per plugin), then packages the one zip.
+
+### 2. FuzzLab: silicon Fuzz Face (no simulator changes: two BC109C NPNs)
+
+- [ ] SPICE netlist (`reference/spice/`) and transient references: a sine at several input
+      levels, Fuzz and Volume positions, guitar volume at 10 and 5 (pickup via `Source`).
+- [ ] Time-domain comparison tool (waveform and harmonics against the SPICE transients):
+      `compare.py` only compares frequency sweeps. Every fuzz and drive model reuses it.
+- [ ] A model interface for non-wah pedals (knob list, level trim) next to `WahModel`.
+- [ ] C++ model on `DKCircuit`, validated, level-matched.
+- [ ] CLI tool: a DI recording through the model to a WAV, at a few settings. Checkpoint:
+      does it clean up with the guitar volume like the real pedal?
+- [ ] Oversampling for clipping: check how ≥ 88.2 kHz sounds, expect 4× or more.
+- [ ] `plugins/fuzzlab/` (second `juce_add_plugin`): greybox art, Fuzz, Volume, SOURCE.
+      Goes into the same zip.
+
+### 3. Then
+
+- [ ] Germanium Fuzz Face: PNP (positive ground) and germanium parameters (leakage).
+- [ ] Two-terminal diodes (diodes in feedback loops: Big Muff, Tube Screamer).
+- [ ] The rest of FuzzLab, then DriveLab (op-amp macro model with gain-bandwidth for the RAT),
+      then PhaseLab (JFETs, LDR lag, OTAs).
