@@ -2,7 +2,7 @@
 
 ## Dial in the Boomerang and the Bad Horsie 2 by ear
 
-No measurement of either pedal was found (see "Real pedals measured" in `README.md`), so their
+No measurement of either pedal was found (see "Real pedals measured" in `docs/models.md`), so their
 estimated values get dialed in by ear, with a dev panel in the plugin.
 
 - [x] Dev panel (Settings, "Dev panel"): for the current model
@@ -23,14 +23,14 @@ estimated values get dialed in by ear, with a dev panel in the plugin.
       4. Check with a guitar at several Drive settings and both footswitches; watch that
          the Boomerang stays clear of oscillating (`wahtool stability`).
       5. Copy the values, put them in `dsp/models/*.cpp` and the SPICE netlist, regenerate
-         the sweep (`run_sweep.py`), peakHz, `compare.py`, and note in `README.md` that the
+         the sweep (`run_sweep.py`), peakHz, `compare.py`, and note in `docs/models.md` that the
          values were dialed in by ear (and against which reference).
 
 ## More wah models (later, after the GCB-95 is done)
 
 Circuits are collected in `reference/collected/` (see its README for the list).
 
-Steps per model: "Adding a wah model" in `README.md`.
+Steps per model: "Adding a wah model" in `docs/development.md`.
 
 - [x] Guitarix circuits (V847, Colorsound, Maestro Boomerang): SPICE subcircuits, reference sweeps, C++ models, validated
       (`compare.py`), model menu in the editor.
@@ -41,9 +41,9 @@ Steps per model: "Adding a wah model" in `README.md`.
       hFE 250..1200).
 - [x] Inductor losses and pedal taper for the GCB-95, fitted to published measurements
       (`reference/fit_gcb95.py`); the other models since (next item). Level-dependent core loss
-      was tried and dropped (see "Open points" in `README.md`).
+      was tried and dropped (see "Open points" in `docs/models.md`).
 - [x] GCB-95 netlist cross-checked against LiveSPICE, camilotejeiro and guitarix
-      (see "GCB-95 findings" in `README.md`): no differences in the wah core. The supply is 9 V (zener
+      (see "GCB-95 findings" in `docs/models.md`): no differences in the wah core. The supply is 9 V (zener
       across it, no series diode), not guitarix's 8.15 V.
 - [x] V847 and Colorsound fixed to measurements of real pedals (`reference/measured.py`).
       Boomerang and Bad Horsie 2: typical core loss added (estimate); no measurement found

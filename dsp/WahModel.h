@@ -2,7 +2,7 @@
 //
 // A model is plain data plus a function that adds its circuit to a DKCircuit.
 // It does not deal with the guitar, the amp or the sample rate: wah::Wah does that
-// the same way for every model. Adding a model: see "Adding a wah model" in README.md.
+// the same way for every model. Adding a model: see "Adding a wah model" in docs/development.md.
 #pragma once
 
 #include <algorithm>

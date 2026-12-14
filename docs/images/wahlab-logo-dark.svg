@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 355 52" fill="#1c1c1c">
+  <title>WahLab</title>
+  <path d="M5 18h42l-1 4H5zm-5 8h45l-1 4H0zm9 8h34l-1 4H9z
+           M315 18h35v4h-36zm-2 8h42v4h-43zm-2 8h35v4h-36z"/>
+  <g transform="translate(61 3) skewX(-12)" fill-rule="evenodd">
+    <path d="M0 0h10l4 32L24 0h10l5 32L48 0h10L43 46H32l-5-29-9 29H7z"/>
+    <path id="a" d="M81 12h9v34h-9v-4c-3 3-6 5-11 5-10 0-17-8-17-18s7-18 17-18c5 0 8 2 11 5z
+                     M81 29a9.5 9.5 0 1 0-19 0 9.5 9.5 0 1 0 19 0"/>
+    <path d="M96 0h9v16q4-5 11-5c9 0 14 6 14 15v20h-9V27q0-8-7-8-9 0-9 10v17h-9z
+             M137 0h10v37h20v9h-30z"/>
+    <use href="#a" x="116"/>
+    <path d="M212 0h9v16c3-3 6-5 11-5 10 0 17 8 17 18s-7 18-17 18c-5 0-8-2-11-5v4h-9z
+             M221 29a9.5 9.5 0 1 0 19 0 9.5 9.5 0 1 0-19 0"/>
+  </g>
+</svg>

@@ -28,7 +28,7 @@ DK simulator, with transistor parameters and the inductor's DC resistance on eac
 part. Their pot attribute (`value=100k,var=Wah,a=5`) gives the taper. They use
 only stock gEDA symbols, so `lepton-netlist -g spice-sdb` (or gnetlist) should
 turn them into SPICE netlists. The DCR values are a lead for the open point in
-the main README about inductor losses.
+`docs/models.md` ("Open points") about inductor losses.
 
 Files with no stated license (the LTspice GCB-95, the ildus V847 and the fuzz-wah) are
 not in the repository: `.gitignore` keeps them out. `SOURCES.tsv` gives the repository,
