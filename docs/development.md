@@ -93,8 +93,9 @@ cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; releas
 ```
 
 FuzzLab's CMake option is `-DFUZZLAB_ART=preview`. Its pedal has VOLUME and FUZZ knobs; a
-model's third knob (the Big Muff's Tone) is a row on the display. The display rectangle covers
-the glass inside its bezel.
+model's third knob (the Big Muff's Tone) is a slider on the display, like WahLab's Contour. The
+manifest's `display` gives the glass inside its bezel: its rectangle and its corner radius, so
+that the editor draws the same shape over it.
 
 `art` does nothing when that quality's art was already rendered from the current pedal (the
 manifest records the sha256 of each file it was made from), and `art release` picks up where an

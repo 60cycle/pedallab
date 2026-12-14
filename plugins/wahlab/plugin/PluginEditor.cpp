@@ -81,6 +81,7 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : AudioProcessorEditor(&p), proce
     printWordmark(background, artScale);
     layers = man["layers"];
     displayArt = ui::rectOf(layers["display"]);
+    glassCorner = ui::radiusOf(layers["display"]) / artScale;
 
     pedalArt.layer = layer("pedal");
     pedalArt.frameNow = [this] { return ui::frameFor(processor.getEffectivePedal(), pedalArt.layer.frames); };
@@ -126,12 +127,7 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : AudioProcessorEditor(&p), proce
     addSwitch("footswitch_boost", params::id::boost, "BOOST", "Boost on / off: adds the BOOST knob's gain after the wah.");
 
     // a model's extra knob: a row on the display, there only for that model
-    extraKnob.setSliderStyle(juce::Slider::LinearHorizontal);
-    extraKnob.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    extraKnob.setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
-    extraKnob.setScrollWheelEnabled(true);
-    extraKnob.setVelocityBasedMode(false);
-    extraKnob.setSliderSnapsToMousePosition(false);
+    ui::setUpDisplaySlider(extraKnob);
     extraKnob.setTooltip("Contour: the peak of the Contour mode, clockwise higher (about 470 Hz to "
                          "3.3 kHz). Drag, or scroll. Double-click to reset.");
     extraKnobAtt = std::make_unique<SliderAttachment>(processor.apvts, params::id::contour, extraKnob);
@@ -325,7 +321,7 @@ void WahLabEditor::paint(juce::Graphics& g) {
 
     // Vector overlays use the original layout units, independent of the render resolution.
     g.addTransform(juce::AffineTransform::scale(artScale));
-    if (!displayArt.isEmpty()) ui::paintDisplay(g, glass(), displayState());
+    if (!displayArt.isEmpty()) ui::paintDisplay(g, glass(), glassCorner, displayState());
     ui::paintGear(g, ui::gearArea(), settings.isMouseOver());
 }
 

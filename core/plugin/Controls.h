@@ -17,6 +17,10 @@ public:
     void mouseUp(const juce::MouseEvent& e) override;
 };
 
+// Sets up a slider over a row of the display (Screen.h paintSlider): dragged left and right from
+// where it is, or scrolled.
+void setUpDisplaySlider(juce::Slider& s);
+
 // A 3-way toggle (Source: BUF / SC / HB, Auto: OFF / ENV / LFO). Drag up or down to flip it a
 // position at a time, scroll the wheel, or click the top / middle / bottom of it.
 class ThreeWayToggle : public juce::Component, public juce::SettableTooltipClient {

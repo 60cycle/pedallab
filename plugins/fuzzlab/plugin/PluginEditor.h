@@ -68,6 +68,7 @@ private:
     juce::Point<int> artSize;
     float artScale = 1.0f;  // art pixels per layout unit
     juce::Rectangle<int> displayArt;
+    float glassCorner = 0.0f;  // the glass's corner radius, in layout units
     std::vector<std::unique_ptr<Knob>> knobs;
     Animated modelArt, sourceArt, switchArt;
     std::vector<Animated*> animated;  // every patch, in drawing order

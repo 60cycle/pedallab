@@ -34,6 +34,7 @@ struct DisplayState {
 //   middle: the resonant peak on a log scale over the model's heel-to-toe sweep, with its frequency
 //   bottom: input and output level meters
 //   and, for a model with an extra knob, a row with its slider.
-void paintDisplay(juce::Graphics& g, juce::Rectangle<float> glass, const DisplayState& state);
+// `corner`: the rendered glass's corner radius, in layout units.
+void paintDisplay(juce::Graphics& g, juce::Rectangle<float> glass, float corner, const DisplayState& state);
 
 }  // namespace ui

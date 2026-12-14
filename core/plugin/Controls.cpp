@@ -9,6 +9,15 @@ void HiddenSlider::mouseUp(const juce::MouseEvent& e) {
     if (onClick && e.mouseWasClicked() && !e.mods.isPopupMenu()) onClick();
 }
 
+void setUpDisplaySlider(juce::Slider& s) {
+    s.setSliderStyle(juce::Slider::LinearHorizontal);
+    s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    s.setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+    s.setScrollWheelEnabled(true);
+    s.setVelocityBasedMode(false);
+    s.setSliderSnapsToMousePosition(false);
+}
+
 ThreeWayToggle::ThreeWayToggle(juce::RangedAudioParameter& param)
     : attachment(param, [this](float v) {
           current = juce::jlimit(0, 2, juce::roundToInt(v));

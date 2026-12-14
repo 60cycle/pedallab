@@ -15,6 +15,7 @@ namespace ui {
 juce::Image loadImage(const juce::String& file);  // from BinaryData; invalid if missing
 juce::var loadManifest(const juce::String& file = "manifest.json");
 juce::Rectangle<int> rectOf(const juce::var& layer);  // a manifest layer's rect, in art pixels
+float radiusOf(const juce::var& layer);  // its corner radius (the display glass's), in art pixels; 0 if none
 int frameFor(float proportion, int frames);           // the frame for a control at 0..1
 
 // One animated patch: `frames` JPEGs of `rect` (art pixels), decoded on demand.

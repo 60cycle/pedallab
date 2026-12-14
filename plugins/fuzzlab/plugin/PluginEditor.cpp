@@ -58,6 +58,7 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
     artScale = (float)artSize.x / ui::kLayoutWidth;
     background = ui::loadImage("background.jpg");
     displayArt = ui::rectOf(layers["display"]);
+    glassCorner = ui::radiusOf(layers["display"]) / artScale;
 
     for (const auto& spec : kKnobs) addKnob(spec.layer, spec.param, spec.label, spec.role, spec.tooltip);
 
@@ -111,14 +112,12 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
     display.onHover = [this] { repaint(toScreen(displayArt)); };
     addAndMakeVisible(display);
 
-    tone.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    tone.setMouseDragSensitivity(kKnobDrag);
-    tone.setTooltip("The pedal's tone. Drag or scroll; double-click to reset.");
+    ui::setUpDisplaySlider(tone);
+    tone.setTooltip("The pedal's tone. Drag, or scroll. Double-click to reset.");
     toneAttachment = std::make_unique<SliderAttachment>(proc.apvts, params::id::tone, tone);
     auto* toneParam = proc.apvts.getParameter(params::id::tone);
     tone.setDoubleClickReturnValue(true, toneParam->convertFrom0to1(toneParam->getDefaultValue()));
     tone.onDragStart = tone.onDragEnd = [this] { repaint(toScreen(displayArt)); };
-    prepareHidden(tone);
     addChildComponent(tone);  // over the display; shown for models with a Tone
 
     settings.setTooltip("Quality, and the Guts: the circuit's parts");
@@ -266,7 +265,7 @@ void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
     const auto amber = ui::kAmber.brighter(0.15f);
     const auto dim = amber.withAlpha(0.8f);
     const bool hover = display.isMouseOver(true) && !tone.isMouseOverOrDragging();
-    ui::paintGlass(g, glassArea, amber, display.isMouseOver(true));
+    ui::paintGlass(g, glassArea, glassCorner, amber, display.isMouseOver(true));
 
     const auto rows = displayRows();
     auto top = rows.top;
@@ -289,13 +288,12 @@ void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
     }
     if (hasTone()) {
         const auto& m = proc.model();
-        ui::paintSetting(g, rows.tone, juce::String(m.knobs[2].name).toUpperCase(),
-                         (float)tone.valueToProportionOfLength(tone.getValue()), tone.getTextFromValue(tone.getValue()),
-                         amber, tone.isMouseOverOrDragging() ? amber : dim);
+        ui::paintSlider(g, rows.tone, 70.0f, juce::String(m.knobs[2].name).toUpperCase(),
+                        (float)tone.valueToProportionOfLength(tone.getValue()), tone.isMouseOverOrDragging(), amber, dim);
     }
     ui::paintMeter(g, rows.in, "IN", meterIn, amber, dim);
     ui::paintMeter(g, rows.out, "OUT", meterOut, amber, dim);
-    ui::paintReflection(g, glassArea);
+    ui::paintReflection(g, glassArea, glassCorner);
 }
 
 void FuzzLabEditor::paint(juce::Graphics& g) {

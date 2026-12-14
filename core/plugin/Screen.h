@@ -14,20 +14,22 @@ void glowText(juce::Graphics& g, const juce::String& text, juce::Rectangle<float
               juce::Justification just, juce::Colour colour);
 
 // The display's dark glass: near-black, a faint warm backlight rising from the bottom, inner
-// shadow at the top, and its lit edge (amber while the mouse is over it).
-void paintGlass(juce::Graphics& g, juce::Rectangle<float> glass, juce::Colour amber, bool hover);
+// shadow at the top, and its lit edge (amber while the mouse is over it). `corner`: the rendered
+// glass's corner radius (Art.h radiusOf), in layout units.
+void paintGlass(juce::Graphics& g, juce::Rectangle<float> glass, float corner, juce::Colour amber, bool hover);
 
 // A faint reflection across the top half of the glass: drawn last, over what the display shows.
-void paintReflection(juce::Graphics& g, juce::Rectangle<float> glass);
+void paintReflection(juce::Graphics& g, juce::Rectangle<float> glass, float corner);
 
 // A level meter, -60 .. 0 dBFS, segmented like an LED bar: its name, the bar, the level in dB.
 void paintMeter(juce::Graphics& g, juce::Rectangle<float> box, const char* name, float db, juce::Colour amber,
                 juce::Colour dim);
 
-// A control on the display, drawn like a meter: its name, a bar lit to its position (0..1),
-// its value. `nameColour`: brighter while the mouse is on it.
-void paintSetting(juce::Graphics& g, juce::Rectangle<float> box, const juce::String& name, float position,
-                  const juce::String& value, juce::Colour amber, juce::Colour nameColour);
+// A knob on the display (a model's extra knob: WahLab's Contour, a fuzz's Tone): its name in
+// `nameWidth`, a lit track with a dot at its position (0..1) to drag, the position in percent.
+// `active`: under the mouse or dragged (the name lights up, the dot brightens).
+void paintSlider(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth, const juce::String& name,
+                 float position, bool active, juce::Colour amber, juce::Colour dim);
 
 juce::Rectangle<float> gearArea();  // on the floor, top right
 void paintGear(juce::Graphics& g, juce::Rectangle<float> disc, bool hover);

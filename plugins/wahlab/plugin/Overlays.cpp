@@ -67,26 +67,6 @@ void paintSweep(juce::Graphics& g, juce::Rectangle<float> mid, const DisplayStat
         g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({x, axis}));
     }
 }
-
-// The model's extra knob: its name, a lit track with a dot to drag, its value.
-void paintExtraKnob(juce::Graphics& g, juce::Rectangle<float> row, const DisplayState& s, juce::Colour amber,
-                    juce::Colour dim) {
-    glowText(g, juce::String::fromUTF8(s.model->knobName), row.removeFromLeft(124.0f), 21.0f, true,
-             juce::Justification::centredLeft, s.extraKnobActive ? amber : dim);
-    const float v = s.extraKnob;
-    glowText(g, juce::String(juce::roundToInt(v * 100.0f)) + " %", row.removeFromRight(64.0f), 21.0f, false,
-             juce::Justification::centredRight, amber);
-    const auto track = row.reduced(8.0f, 0.0f);
-    const float y = track.getCentreY(), x = track.getX() + track.getWidth() * v;
-    g.setColour(amber.withAlpha(0.3f));
-    g.fillRoundedRectangle(track.getX(), y - 1.5f, track.getWidth(), 3.0f, 1.5f);
-    g.setColour(amber.withAlpha(0.7f));
-    g.fillRoundedRectangle(track.getX(), y - 1.5f, x - track.getX(), 3.0f, 1.5f);
-    g.setGradientFill(juce::ColourGradient(amber.withAlpha(0.45f), x, y, amber.withAlpha(0.0f), x + 14.0f, y, true));
-    g.fillEllipse(juce::Rectangle<float>(28.0f, 28.0f).withCentre({x, y}));
-    g.setColour(amber.brighter(s.extraKnobActive ? 0.6f : 0.4f));
-    g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({x, y}));
-}
 }  // namespace
 
 DisplayRows displayRows(juce::Rectangle<float> glass, bool withExtra) {
@@ -110,10 +90,10 @@ DisplayRows displayRows(juce::Rectangle<float> glass, bool withExtra) {
     return rows;
 }
 
-void paintDisplay(juce::Graphics& g, juce::Rectangle<float> glass, const DisplayState& s) {
+void paintDisplay(juce::Graphics& g, juce::Rectangle<float> glass, float corner, const DisplayState& s) {
     const auto amber = kAmber.brighter(0.15f);
     const auto dim = amber.withAlpha(0.8f);
-    paintGlass(g, glass, amber, s.hover);
+    paintGlass(g, glass, corner, amber, s.hover);
 
     const bool withExtra = s.model->knobName != nullptr;
     const auto rows = displayRows(glass, withExtra);
@@ -123,9 +103,11 @@ void paintDisplay(juce::Graphics& g, juce::Rectangle<float> glass, const Display
     paintMeter(g, meters.removeFromLeft(meters.getWidth() * 0.5f).withTrimmedRight(8.0f), "IN", s.meterInDb, amber,
                dim);
     paintMeter(g, meters.withTrimmedLeft(8.0f), "OUT", s.meterOutDb, amber, dim);
-    if (withExtra) paintExtraKnob(g, rows.extra, s, amber, dim);
+    if (withExtra)
+        paintSlider(g, rows.extra, 124.0f, juce::String::fromUTF8(s.model->knobName), s.extraKnob, s.extraKnobActive,
+                    amber, dim);
 
-    paintReflection(g, glass);
+    paintReflection(g, glass, corner);
 }
 
 }  // namespace ui

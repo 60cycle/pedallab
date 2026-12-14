@@ -43,6 +43,11 @@ class Layout:
     panel_radius: float = 4 * mm
 
     @property
+    def glass_radius(self):
+        """Corner radius of the display glass, which the editor draws over."""
+        return max(2.5 * mm, self.panel_radius - 3 * mm)
+
+    @property
     def target(self):
         left, right, bottom, top = self.top
         return Vector(((left + right) / 2, (bottom + top) / 2, 0.03))
@@ -1020,7 +1025,7 @@ def build_controls(layout, M, deck_top):
     inner = rounded_box("display_inner", DISPLAY_W - 3 * mm, DISPLAY_H - 3 * mm, 1.7 * mm, max(3 * mm, layout.panel_radius - 1.5 * mm), 0.3 * mm)
     inner.location = (DISPLAY_X, DISPLAY_Y, z)   # thin black lip between the chrome and the glass
     assign(inner, M["knob"])
-    glass = rounded_box("display_glass", DISPLAY_W - 6 * mm, DISPLAY_H - 6 * mm, 1.8 * mm, max(2.5 * mm, layout.panel_radius - 3 * mm), 0.3 * mm)
+    glass = rounded_box("display_glass", DISPLAY_W - 6 * mm, DISPLAY_H - 6 * mm, 1.8 * mm, layout.glass_radius, 0.3 * mm)
     glass.location = (DISPLAY_X, DISPLAY_Y, z)
     assign(glass, M["glass"])
     return continuous, stepped, toggles, switches
@@ -1534,11 +1539,12 @@ def art(layout, quality):
                     renders.mark(f"{name}/{i:03d}.png")
 
     _, _, DISPLAY_W, DISPLAY_H = layout.display
-    # display glass bounds, for the editor to draw on
+    # display glass bounds and corner radius, for the editor to draw on
     for name, obj, half in (("display", "display_glass", ((DISPLAY_W - 6 * mm) / 2, (DISPLAY_H - 6 * mm) / 2)),):
         o = bpy.data.objects[obj]
         x, y, z = o.location
-        man["layers"][name] = {"rect": pixel_rect([(x - half[0], y - half[1], z), (x + half[0], y + half[1], z)], 0)}
+        rect = pixel_rect([(x - half[0], y - half[1], z), (x + half[0], y + half[1], z)], 0)
+        man["layers"][name] = {"rect": rect, "radius": round(rect[2] * layout.glass_radius / (2 * half[0]), 1)}
 
     with open(renders.path("manifest.json"), "w") as f:
         json.dump(man, f, indent=2)

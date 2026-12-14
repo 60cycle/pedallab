@@ -66,6 +66,7 @@ private:
     float artScale = 1.0f;  // art pixels per layout unit
     juce::var layers;       // from the manifest
     juce::Rectangle<int> displayArt;
+    float glassCorner = 0.0f;  // the glass's corner radius, in layout units
     Animated pedalArt, modelArt;
     std::vector<Animated*> animated;  // every patch, in drawing order
 

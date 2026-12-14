@@ -32,6 +32,8 @@ juce::Rectangle<int> rectOf(const juce::var& layer) {
                                         : juce::Rectangle<int>();
 }
 
+float radiusOf(const juce::var& layer) { return (float)layer.getProperty("radius", 0.0); }
+
 int frameFor(float proportion, int frames) {
     return juce::jlimit(0, juce::jmax(0, frames - 1), juce::roundToInt(proportion * (float)(frames - 1)));
 }
