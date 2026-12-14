@@ -70,13 +70,34 @@ Steps per model: "Adding a wah model" in `docs/development.md`.
 ## PedalLab: more pedal plugins, one repo, one download
 
 Plan: one plugin per pedal family, each with several models like WahLab, all from the same
-circuit simulator. Order: FuzzLab, DriveLab, PhaseLab.
+circuit simulator. Only families where simulating the circuit beats other plugins (captures,
+generic DSP): where the sound depends on more than the input at one setting, that is on the
+guitar in front (pickup loading, its volume pot), on settings that move while playing
+(sweeps, envelopes, LFOs) or on the circuit's own state (bias drift, gating, oscillation).
+Order: FuzzLab, then PhaseLab. Overdrives are out (a DriveLab was planned): the Tube Screamer,
+Klon, RAT and the like have high-impedance inputs and little that moves, and captures of
+real units already do them very well.
 
-- FuzzLab: Fuzz Face Si, Fuzz Face Ge, Tone Bender MkII, Big Muff, Fuzz Factory, Octavia
-- DriveLab: Rangemaster, Tube Screamer, Klon, Bluesbreaker, Distortion+, RAT
-- PhaseLab: Phase 90, Uni-Vibe, Small Stone, optical tremolo
-- WahLab gets the Mu-Tron III (envelope filter)
+- FuzzLab: Fuzz Face Si, Fuzz Face Ge, Rangemaster, Tone Bender MkII, Fuzz Factory, Big Muff, Octavia
+- PhaseLab: Phase 90, Small Stone, Uni-Vibe, optical tremolo
+- WahLab gets the Mu-Tron III (envelope filter), built with PhaseLab: both need the LDR's lag
 - Left out: compressors (Dyna Comp, Ross), BBD chorus and delay (CE-2, Memory Man)
+
+Colours: each lab is the same enclosure in its own colour. Only the enclosure changes;
+the finish, the dark inset panels, cream lettering, knobs, amber LEDs and wood floor are
+shared. No orange or brown (they fight the amber and the wood floor).
+
+- WahLab: black `#1a1a1b` (done)
+- FuzzLab: oxblood red `#6b1e1a`
+- PhaseLab: deep violet `#3d2a6b`
+- Spares for a later lab: navy `#1c3157`, petrol teal `#1d4f55`, silver `#8a8c8e`, cream `#d8cfb8`,
+  racing green `#1f4a2e` (lighter than the red so colour-blind users can tell them apart)
+- [ ] `build_pedal.py` takes the enclosure colour as a parameter, so every lab renders
+      from one Blender scene; it moves to `core/` or `tools/` when FuzzLab needs it.
+- [ ] The lab colour goes in the artwork and the plugin's README header only; the UI
+      keeps amber as the shared accent, and the PedalLab logo stays neutral.
+- [ ] Before the first render: a swatch strip of every enclosure on the wood floor,
+      run through a deuteranopia/protanopia simulation (red and green are the pair at risk).
 
 ### 1. Monorepo first, with WahLab as its only plugin
 
@@ -105,9 +126,33 @@ circuit simulator. Order: FuzzLab, DriveLab, PhaseLab.
       Shared plugin code (JUCE settings in `plugins/wahlab/CMakeLists.txt`, pickup source
       parameter) moves to `core/` then too.
 
-### 3. Then
+### 3. The rest of FuzzLab: germanium first, checked against real pedals
 
-- [ ] Germanium Fuzz Face: PNP (positive ground) and germanium parameters (leakage).
-- [ ] Two-terminal diodes (diodes in feedback loops: Big Muff, Tube Screamer).
-- [ ] The rest of FuzzLab, then DriveLab (op-amp macro model with gain-bandwidth for the RAT),
-      then PhaseLab (JFETs, LDR lag, OTAs).
+Germanium is where the simulation can beat every other plugin and where it can be most wrong:
+the sound hangs on the transistors (gain, leakage, bias), and real units vary a lot. Matching
+SPICE proves the solver, not the model; the wahs only got right once fitted to measured pedals.
+
+- [ ] Germanium transistors: PNP (positive ground) and leakage, with values from measured
+      parts (published hFE and leakage of real sets), not datasheet typicals.
+- [ ] A real-pedal reference for every model: re-amped recordings or published captures of a
+      known unit at known settings (Source on line, to match the re-amp box), compared like the
+      SPICE transients.
+- [ ] Bias drift: played hard, the coupling caps shift the bias (the sputter, the gated decay);
+      check it against a real germanium Face.
+- [ ] Models: Ge Fuzz Face, Rangemaster, Tone Bender MkII, then the Fuzz Factory (it
+      oscillates: map its stable range, like `wahtool stability`).
+- [ ] Two-terminal diodes (diodes in feedback loops), then the Big Muff.
+- [ ] Octavia last: its audio transformer is a new kind of part.
+
+### 4. Mu-Tron III and PhaseLab
+
+- [ ] LDR lag (fast to light, slow to dark; for the Uni-Vibe also the lamp's thermal lag): one
+      model for the Mu-Tron III, the Uni-Vibe and the optical tremolo.
+- [ ] Mu-Tron III in WahLab: an envelope follower drives the LED, its LDRs tune a
+      state-variable filter.
+- [ ] JFETs (Phase 90) and OTAs (Small Stone), then PhaseLab.
+
+### Later
+
+- [ ] Pedals in a chain, in one simulation: wah into Fuzz Face is the classic bad pairing (the
+      fuzz loads the wah), which no two separate plugins can reproduce.
