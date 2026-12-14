@@ -110,7 +110,7 @@ Narrow sweep (408 Hz – 1.34 kHz), a very resonant heel (Q 18, +35 dB): it talk
 | Cab | A: 1×12 or 2×12 open back. B: 4×12 or 8×10-style, plus a bit of room mic |
 | Time effects | A: spring reverb. B: none, or a long dark reverb on the last chord |
 
-### Bad Pony 2 (`badhorsie2`): smooth high-gain lead
+### Wild Horso (`badhorsie2`): smooth high-gain lead
 
 Low Q (2.5–4.5): a wide, smooth, unquacky sweep that does not get harsh with gain.
 
@@ -126,15 +126,15 @@ Low Q (2.5–4.5): a wide, smooth, unquacky sweep that does not get harsh with g
 | Cab | 4×12 V30 |
 | Time effects | Stereo delay (≈420 ms dotted 8th, low mix) and a big plate reverb |
 
-### Bad Pony 2 Contour (`badhorsie2contour`): the moving second peak
+### Wild Horso Contour (`badhorsie2contour`): the moving second peak
 
 The same pedal through its second resonant filter (470 Hz – 3.3 kHz, the CONTOUR knob).
 
 | | |
 |---|---|
-| Style | The same lead chain and the same phrase as Bad Pony 2, played three times: CONTOUR low, centre, high |
+| Style | The same lead chain and the same phrase as Wild Horso, played three times: CONTOUR low, centre, high |
 | References | Also "Bad Horsie" (Morley pitches Contour mode as getting closer to that track's tone) |
-| Chain | Identical to Bad Pony 2, so the only change is the mode and the knob |
+| Chain | Identical to Wild Horso, so the only change is the mode and the knob |
 | Show | Hold the pedal still and turn CONTOUR slowly: the second formant moving on its own is the hook of this model |
 
 ## Controls section shot list
@@ -143,6 +143,6 @@ The same pedal through its second resonant filter (470 Hz – 3.3 kHz, the CONTO
 - **RANGE:** Boomer, the same riff at RANGE −4 st, centre, +6 st (stay clear of oscillation).
 - **RESPONSE:** Classic 95, one slow heel→toe pass each on Original, Even sweep, Fast heel, Fast toe,
   with the display's peak readout in frame.
-- **BOOST:** stomp it mid-solo on Bad Pony 2.
+- **BOOST:** stomp it mid-solo on Wild Horso.
 - **AUTO:** Envelope on the funk part (SENS so that picking hard opens it), then LFO on a slow
   clean chord (RATE slow, DEPTH about 70 %).
