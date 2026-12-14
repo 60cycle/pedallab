@@ -36,8 +36,9 @@ int addBiasLine(DKCircuit& dk, int vcc, const PartValues& parts) {
     return vb;
 }
 
-AudioCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
-    const int gnd = DKCircuit::ground;
+void build(AudioPath& path, int in, const PartValues& parts) {
+    DKCircuit& dk = path.dk();
+    const int gnd = DKCircuit::ground, vcc = path.vcc();
     auto node = [&dk] { return dk.addNode(); };
     const int vb = addBiasLine(dk, vcc, parts), g = node();
 
@@ -80,7 +81,9 @@ AudioCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     dk.addResistor(x1, mix, 10e3);       // R10 dry
     dk.addCapacitor(mix, out, 47e-9);    // C4
     dk.addResistor(out, gnd, 150e3);     // R11
-    return {.out = out, .controls = {g}, .probes = {{{"Bias line", vb}}}};
+    path.setOutput(out);
+    path.addControl(g);
+    path.addProbe("Bias line", vb);
 }
 
 // IC2b: a Schmitt trigger around half the supply (R21, R23, R22 from its output) that charges

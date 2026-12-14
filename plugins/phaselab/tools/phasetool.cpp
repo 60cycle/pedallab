@@ -9,16 +9,20 @@
 //       Lists the model ids, their knobs and their Mode switch's positions.
 //   op
 //       DC operating points of both circuits (line source, knobs at their starting rotations).
-//   lfo <fs> <speed> <seconds> <out.csv>
-//       The LFO alone from its start, SPEED a rotation 0..1: writes time and the control
-//       voltages; prints the rate and the control's range over the last full cycles.
-//   tran <line|single|humbucker> <fs> <mode> <control> <freq> <amp> <seconds> <out.csv> [nocomp]
-//       Sine input from the DC operating point, the controls held at <control> volts (the
-//       JFET gates), <mode> 0 or 1 (the switch up or down); writes time, vin, vout.
-//   response <fs> <mode> <control> <out.csv>
-//       Small-signal frequency response (line source) with the controls held at <control>
-//       volts: an impulse of 1 mV for one sample after 0.5 s, its spectrum over 1 s; writes
-//       frequency (Hz), gain (dB) and phase (degrees); prints the notches.
+//   lfo <fs> <speed[,depth]> <seconds> <out.csv>
+//       The LFO alone from its start, knobs as rotations 0..1 (depth default 0.5): writes time
+//       and what the display follows (Phaser::sweepSignal), the lamp's current (mA) and the
+//       photocells' resistances; prints the rate and the ranges over the last full cycles.
+//   tran <line|single|humbucker> <fs> <mode> <held> <freq> <amp> <seconds> <out.csv> [nocomp]
+//       Sine input from the DC operating point, the LFO's work held (<held>, below), <mode> 0
+//       or 1 (the switch up or down); writes time, vin, vout.
+//   response <fs> <mode> <held> <out.csv>
+//       Small-signal frequency response (line source) with the LFO's work held: an impulse of
+//       1 mV for one sample after 0.5 s, its spectrum over 1 s; writes frequency (Hz), gain
+//       (dB) and phase (degrees); prints the notches.
+//
+// <held>: the control voltages (the JFET gates) or the photocells' resistances (ohms), comma-
+// separated; one value for all.
 //   render <in.wav> <out.wav> <line|single|humbucker> <speed,depth> <mode> [volts] [oversampling]
 //       A DI recording through the model. Knobs as rotations 0..1 (a model's missing knob is
 //       ignored). [volts]: input volts at digital full scale (default 1, a hot single coil).
@@ -87,13 +91,26 @@ int listModels() {
     return 0;
 }
 
+// <held> as Phaser::hold takes it: every control and every photocell from the list.
+Held parseHeld(const std::string& s) {
+    const std::vector<double> v = parseList(s);
+    Held h;
+    for (size_t k = 0; k < h.volts.size(); ++k) h.volts[k] = v[std::min(k, v.size() - 1)];
+    for (size_t k = 0; k < h.cellOhms.size(); ++k) h.cellOhms[k] = v[std::min(k, v.size() - 1)];
+    return h;
+}
+
 int op() {
     Phaser p;
     p.prepare(*gModel, 96000, {.source = Source::Line, .parts = parts()});
-    const auto& v = p.circuit().dcNodeVoltages();
-    for (size_t k = 1; k < v.size(); ++k) std::printf("audio node %zu: %.4f V\n", k, v[k]);
+    for (int s = 0; s < p.numStages(); ++s) {
+        const auto& v = p.stage(s).dcNodeVoltages();
+        for (size_t k = 1; k < v.size(); ++k) std::printf("audio %d node %zu: %.4f V\n", s, k, v[k]);
+    }
     const auto& l = p.lfoCircuit().dcNodeVoltages();
     for (size_t k = 1; k < l.size(); ++k) std::printf("lfo node %zu: %.4f V\n", k, l[k]);
+    if (p.hasLamp()) std::printf("lamp: %.3f mA, %.0f K\n", 1e3 * p.lampAmps(), p.lampKelvin());
+    for (int k = 0; k < p.numCells(); ++k) std::printf("photocell %d: %.4g ohm\n", k + 1, p.cellOhms(k));
     for (const auto& b : p.bias())
         if (b.name != nullptr) std::printf("%s: %.4f V\n", b.name, b.volts);
     return 0;
@@ -101,20 +118,39 @@ int op() {
 
 // The rate from the control's upward crossings of the middle of its range, after the first
 // two (the start), and the range over the same cycles.
-int lfo(double fs, double speed, double secs, const char* path) {
+int lfo(double fs, const std::string& knobs, double secs, const char* path) {
+    const std::vector<double> rot = parseList(knobs);
     Phaser p;
     p.prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
-    p.setControls({speed, 0.5});
-    const int n = (int)(secs * fs);
-    std::vector<double> c((size_t)n);
+    p.setControls({rot[0], rot.size() > 1 ? rot[1] : 0.5});
+    const int n = (int)(secs * fs), cells = p.numCells();
+    std::vector<double> c((size_t)n), amps((size_t)n);
+    std::vector<std::vector<double>> ohms((size_t)cells, std::vector<double>((size_t)n));
     FILE* fh = std::fopen(path, "w");
-    std::fprintf(fh, "t,control\n");
+    std::fprintf(fh, "t,control,lamp_mA");
+    for (int j = 0; j < cells; ++j) std::fprintf(fh, ",ldr%d", j + 1);
+    std::fprintf(fh, "\n");
     for (int k = 0; k < n; ++k) {
         p.process(0.0);
-        c[(size_t)k] = p.lfoOutput(0);
-        if (k % 16 == 0) std::fprintf(fh, "%.6f,%.6f\n", k / fs, c[(size_t)k]);
+        c[(size_t)k] = p.sweepSignal();
+        amps[(size_t)k] = p.lampAmps();
+        for (int j = 0; j < cells; ++j) ohms[(size_t)j][(size_t)k] = p.cellOhms(j);
+        if (k % 16 == 0) {
+            std::fprintf(fh, "%.6f,%.6f,%.6f", k / fs, c[(size_t)k], 1e3 * amps[(size_t)k]);
+            for (int j = 0; j < cells; ++j) std::fprintf(fh, ",%.6g", ohms[(size_t)j][(size_t)k]);
+            std::fprintf(fh, "\n");
+        }
     }
     std::fclose(fh);
+    if (p.hasLamp()) {
+        const auto [a, b] = std::minmax_element(amps.begin() + n / 2, amps.end());
+        std::printf("lamp %.2f .. %.2f mA;", 1e3 * *a, 1e3 * *b);
+        for (int j = 0; j < cells; ++j) {
+            const auto [r0, r1] = std::minmax_element(ohms[(size_t)j].begin() + n / 2, ohms[(size_t)j].end());
+            std::printf(" LDR%d %.3g .. %.3g;", j + 1, *r0, *r1);
+        }
+        std::printf("\n");
+    }
     const auto [lo, hi] = std::minmax_element(c.begin() + n / 2, c.end());
     const double mid = 0.5 * (*lo + *hi);
     std::vector<double> ups;
@@ -132,11 +168,11 @@ int lfo(double fs, double speed, double secs, const char* path) {
     return 0;
 }
 
-int tran(const std::string& source, double fs, int mode, double control, double freq, double amp, double secs,
-         const char* path, bool comp) {
+int tran(const std::string& source, double fs, int mode, const std::string& held, double freq, double amp,
+         double secs, const char* path, bool comp) {
     Phaser p;
     p.setMode(mode);
-    p.holdControls(std::array<double, kMaxControls>{control});
+    p.hold(parseHeld(held));
     p.prepare(*gModel, fs, {.source = parseSource(source), .diCompensation = comp, .parts = parts()});
     FILE* fh = std::fopen(path, "w");
     std::fprintf(fh, "t,vin,vout\n");
@@ -147,18 +183,18 @@ int tran(const std::string& source, double fs, int mode, double control, double 
         const double t = k / fs;
         const double vin = amp * std::sin(2.0 * kPi * freq * t);
         std::fprintf(fh, "%.9f,%.9f,%.9f\n", t, vin, p.process(vin));
-        maxIt = std::max(maxIt, p.circuit().lastIterations());
-        sumIt += p.circuit().lastIterations();
+        maxIt = std::max(maxIt, p.lastIterations());
+        sumIt += p.lastIterations();
     }
     std::fclose(fh);
     std::printf("Newton iterations per sample: mean %.2f, max %d\n", (double)sumIt / n, maxIt);
     return 0;
 }
 
-int response(double fs, int mode, double control, const char* path) {
+int response(double fs, int mode, const std::string& held, const char* path) {
     Phaser p;
     p.setMode(mode);
-    p.holdControls(std::array<double, kMaxControls>{control});
+    p.hold(parseHeld(held));
     p.prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
     for (int k = 0; k < (int)(0.5 * fs); ++k) p.process(0.0);
     const double rest = p.process(0.0), amp = 1e-3;
@@ -216,12 +252,12 @@ int bench(double fs) {
     const auto t0 = std::chrono::steady_clock::now();
     for (int k = 0; k < n; ++k) {
         sink += p.process(0.5 * std::sin(2.0 * kPi * 196.0 * k / fs));
-        iters += p.circuit().lastIterations();
+        iters += p.lastIterations();
     }
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("10 s of audio at %.0f Hz (0.5 V input): %.3f s CPU = %.1f%% of one core, "
-                "%.2f Newton iterations/sample (%g)\n",
-                fs, secs, 100.0 * secs / 10.0, (double)iters / n, sink * 0);
+                "%.2f Newton iterations/sample over %d circuit(s) (%g)\n",
+                fs, secs, 100.0 * secs / 10.0, (double)iters / n, p.numStages(), sink * 0);
     return 0;
 }
 int loudness(double peakVolts) {
@@ -279,12 +315,12 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     if (cmd == "models") return listModels();
     if (cmd == "op") return op();
-    if (cmd == "lfo" && argc >= 6) return lfo(std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), argv[5]);
+    if (cmd == "lfo" && argc >= 6) return lfo(std::atof(argv[2]), argv[3], std::atof(argv[4]), argv[5]);
     const bool nocomp = std::strcmp(argv[argc - 1], "nocomp") == 0;
     if (cmd == "tran" && argc >= 10)
-        return tran(argv[2], std::atof(argv[3]), std::atoi(argv[4]), std::atof(argv[5]), std::atof(argv[6]),
-                    std::atof(argv[7]), std::atof(argv[8]), argv[9], !nocomp);
-    if (cmd == "response" && argc >= 6) return response(std::atof(argv[2]), std::atoi(argv[3]), std::atof(argv[4]), argv[5]);
+        return tran(argv[2], std::atof(argv[3]), std::atoi(argv[4]), argv[5], std::atof(argv[6]), std::atof(argv[7]),
+                    std::atof(argv[8]), argv[9], !nocomp);
+    if (cmd == "response" && argc >= 6) return response(std::atof(argv[2]), std::atoi(argv[3]), argv[4], argv[5]);
     if (cmd == "render" && argc >= 7)
         return render(argv[2], argv[3], argv[4], argv[5], std::atoi(argv[6]), argc >= 8 ? std::atof(argv[7]) : 1.0,
                       argc >= 9 ? std::atoi(argv[8]) : 2);

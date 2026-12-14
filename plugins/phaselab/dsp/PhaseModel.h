@@ -1,16 +1,19 @@
-// What a phaser model is: its two circuits, its knobs, its Mode switch and the part values
-// the Guts panel may change.
+// What a phaser model is: its circuits, its knobs, its Mode switch and the part values the
+// Guts panel may change.
 //
-// A model is plain data plus two functions that add its circuits to DKCircuits: the audio
-// path, and the LFO that sweeps it. They meet at control voltages (the Phase 90's JFET
-// gates): phase::Phaser holds each of the audio circuit's control nodes at an LFO output's
-// voltage, every sample. Nothing flows back: the LFO drives gates, which draw no current. The
-// guitar, the amp and the sample rate are Phaser's, the same for every model.
+// A model is plain data plus two functions that build its circuits: the audio path, and the
+// LFO that sweeps it. They meet in one of two ways, every sample:
+//  - control voltages (the Phase 90's JFET gates): phase::Phaser holds each control node of
+//    the audio path at an LFO output's voltage. Nothing flows back: gates draw no current.
+//  - light: a lamp in the LFO circuit lights photocells (LDRs) in the audio path (the
+//    Uni-Vibe). Phaser steps the lamp's filament and the cells (core/dsp/Optics.h).
+// The guitar, the amp and the sample rate are Phaser's, the same for every model.
 #pragma once
 
 #include <array>
 
 #include "DKCircuit.h"
+#include "Optics.h"
 #include "Parts.h"
 #include "Pot.h"
 #include "Transistors.h"
@@ -35,32 +38,54 @@ struct KnobSpec {
     double rotation = 0.5;  // where the knob starts
 };
 
-inline constexpr int kMaxControls = 1;  // voltages from the LFO into the audio circuit
+inline constexpr int kMaxControls = 1;  // voltages from the LFO into the audio path
+inline constexpr int kMaxCells = 4;     // photocells the LFO's lamp lights
+inline constexpr int kMaxStages = 6;    // circuits in an audio path
 
 // Part values the Guts panel may change (pedal::PartSpec, core/dsp/Parts.h).
 inline constexpr int kMaxParts = 6;
 using PartValues = std::array<double, kMaxParts>;  // in PhaseModel::parts order
 
 // A node whose DC voltage the Guts panel shows, at the circuit's operating point (for the LFO:
-// the middle of its swing, where it starts).
+// the middle of its swing, where it starts). For the audio path: in its circuit `stage`.
 struct Probe {
     const char* name = nullptr;  // nullptr: unused slot
     int node = -1;
+    int stage = 0;
 };
-inline constexpr int kMaxProbes = 2;  // per circuit
+inline constexpr int kMaxProbes = 2;  // per side: audio path, LFO
 
-// What the audio circuit's build function returns.
-struct AudioCircuit {
-    int out = -1;  // output node (before the amp's input load, which Phaser adds)
-    // The nodes the LFO's outputs hold, in LfoCircuit::outputs order: Phaser puts a voltage
-    // source from ground on each.
-    std::array<int, kMaxControls> controls{};
-    std::array<Pot, kMaxKnobs> knobs{};  // the knobs in this circuit, by role; others unset
-    // The Mode switch: a variable resistor (DKCircuit id, -1: none) and its resistance with the
-    // switch up and down (DKCircuit::kOpen: open).
-    int mode = -1;
-    std::array<double, 2> modeOhms{};
-    std::array<Probe, kMaxProbes> probes{};
+// The audio path, as a model's build function makes it: one circuit, or a chain of them, split
+// where the signal enters a high input impedance (a big circuit costs more than the sum of its
+// parts: the Newton solve grows with the cube of its junctions). Phaser runs the circuits in
+// order every sample; a voltage carried from one into a later one is a source there.
+class AudioPath {
+public:
+    virtual DKCircuit& dk() = 0;     // the circuit being built
+    virtual int vcc() const = 0;     // its supply node
+    virtual int stage() const = 0;   // its index, from 0
+
+    // Ends this circuit at `node` and starts the next with it: a source there holds the
+    // node's voltage (its node returned). The rest of the path then draws nothing from the
+    // node: give this circuit a copy of what it would draw.
+    virtual int split(int node) = 0;
+    // `node` of an earlier circuit, on a source in this one (its node returned).
+    virtual int carry(int stage, int node) = 0;
+
+    virtual void setOutput(int node) = 0;  // in the last circuit (Phaser adds the amp)
+    // A control node: a source holding it at the LFO's output k, k the order of these calls.
+    virtual void addControl(int node) = 0;
+    // Photocell k (in the order of these calls) between a and b, lit by the LFO's lamp.
+    virtual void addCell(int a, int b, const PhotocellParams& cell) = 0;
+    // A knob's pot (addPot or addRheostat), by role.
+    virtual void setKnob(int role, const Pot& pot) = 0;
+    // A contact of the Mode switch: a variable resistor (DKCircuit id) and its resistance with
+    // the switch up and down (DKCircuit::kOpen: open). Two at most (a changeover).
+    virtual void addMode(int resistor, double up, double down) = 0;
+    virtual void addProbe(const char* name, int node) = 0;
+
+protected:
+    ~AudioPath() = default;
 };
 
 // What the LFO circuit's build function returns.
@@ -71,6 +96,9 @@ struct LfoCircuit {
     // input (DKCircuit::addVoltageSource) of a source the model puts in its loop, which
     // Phaser sets to 1 V for the first sample and 0 V after, to start it.
     int kick = -1;
+    // The lamp (a DKCircuit conductance, -1: none): its filament, which Phaser heats.
+    int lamp = -1;
+    LampParams lampParams{};
     std::array<Probe, kMaxProbes> probes{};
 };
 
@@ -84,16 +112,19 @@ struct PhaseModel {
     std::array<KnobSpec, kMaxKnobs> knobs{};
 
     // The Mode switch's two positions, up and down, as the model names them (the editor draws
-    // them; AudioCircuit::mode is the switch). No names: the model has no switch.
+    // them; AudioPath::addMode adds the switch). No names: the model has no switch.
     std::array<const char*, 2> modes{};
 
     // Gain after the circuit, so every model plays about as loud as the first. Applied by the
     // plugin, not by Phaser (which stays the circuit that SPICE validates).
     double levelTrimDb = 0.0;
 
-    // Add the circuits. `in`: the input jack (after the guitar), `vcc`: the supply node (each
-    // circuit has its own), `parts`: the values of `parts` below (the model's own, or changed).
-    AudioCircuit (*build)(DKCircuit& dk, int in, int vcc, const PartValues& parts);
+    double lfoVcc = 0.0;  // the LFO circuit's supply, if not vcc
+
+    // Build the circuits. `in`: the input jack (after the guitar), in the path's first circuit;
+    // `vcc`: the LFO's supply node; `parts`: the values of `parts` below (the model's own, or
+    // changed).
+    void (*build)(AudioPath& path, int in, const PartValues& parts);
     LfoCircuit (*buildLfo)(DKCircuit& dk, int vcc, const PartValues& parts);
 
     // Part values that may be changed, read by the build functions from `parts`.
@@ -111,6 +142,7 @@ struct PhaseModel {
     }
     bool hasKnob(int role) const { return knobs[(size_t)role].name != nullptr; }
     bool hasModes() const { return modes[0] != nullptr; }
+    double lfoSupply() const { return lfoVcc > 0.0 ? lfoVcc : vcc; }
     // Knob i's pot position at this rotation.
     double knobToPot(int i, double rotation) const { return taper(rotation, knobs[(size_t)i].taper); }
 };

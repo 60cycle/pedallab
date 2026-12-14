@@ -12,7 +12,7 @@
 //
 // where x holds one state per capacitor/inductor, u the source voltages,
 // v/i the voltages/currents of the non-linear ports (two per transistor and per JFET, one
-// per clamp and per diode or antiparallel diode pair)
+// per clamp, per diode or antiparallel diode pair and per variable conductance)
 // and y the probed outputs.
 //
 // States are physical (Gx*v + i of each reactive element), so variable
@@ -120,9 +120,18 @@ public:
     // Two equal diodes antiparallel between a and b (a clipping pair), as one port.
     void addDiodePair(int a, int b, const DiodeParams& p);
     void addClamp(int node, const ClampParams& p);    // the diodes' other ends are fixed voltages
+    // A resistor whose value may change every sample (an LDR, a lamp's filament), at no
+    // matrix update: `siemens` is a fixed resistor in the circuit, and a port of the Newton
+    // solve carries the difference to the value now (linear, and none while it is the same).
+    // Returns its id.
+    int addConductance(int a, int b, double siemens);
     int addOutput(int pos, int neg);                  // returns output index into y
 
     void setResistor(int id, double ohms);
+    void setConductance(int id, double siemens) { conductances[(size_t)id].g = siemens; }
+    double conductance(int id) const { return conductances[(size_t)id].g; }
+    // The voltage across a conductance (a - b) at the last step, or at the operating point.
+    double conductanceVolts(int id) const { return v[(size_t)(firstConductancePort() + id)]; }
     void setInductor(int id, double henries);
     double inductance(int id) const { return reactives[(size_t)id].value; }
     // The nodes an inductor connects (a, b).
@@ -134,6 +143,9 @@ public:
 
     // Applies the current values of the variable resistors. Keeps the states.
     void updateMatrices();
+    // Finds the DC operating point again, with the conductances as they are now (a lamp's
+    // filament at the temperature its current keeps it), and starts from it.
+    void solveOperatingPoint(const std::vector<double>& dcSources) { solveDc(dcSources); }
 
     // One time step. u: source voltages (size numInputs), y: outputs (size numOutputs).
     void process(const double* u, double* y);
@@ -166,6 +178,7 @@ private:
     struct Transformer { int p, pn, s, sn; double turns; };
     struct Clamp { int node; ClampParams p; double vcrit = 0; };
     struct Diode { int a, b; DiodeParams p; double vcrit = 0; bool pair = false; };
+    struct Conductance { int a, b; double g0, g; };  // g0: the fixed resistor's
 
     int numNodes = 0;
     std::vector<Branch> resistors;
@@ -178,6 +191,7 @@ private:
     std::vector<Jfet> jfets;
     std::vector<Clamp> clamps;
     std::vector<Diode> diodes;
+    std::vector<Conductance> conductances;
     std::vector<Branch> outputs;
 
     // Sizes: nx states, nu inputs, nv non-linear ports (2 per transistor, then 2 per JFET,
@@ -213,18 +227,21 @@ private:
     int nBjtPorts() const { return 2 * (int)bjts.size(); }
     int nTwoPorts() const { return nBjtPorts() + 2 * (int)jfets.size(); }  // transistors and JFETs
     int firstDiodePort() const { return nTwoPorts() + (int)clamps.size(); }
+    int firstConductancePort() const { return firstDiodePort() + (int)diodes.size(); }
     const Jfet& jfetOf(int k) const { return jfets[(size_t)((k - nBjtPorts()) / 2)]; }
     int portA(int k) const {
         if (k < nBjtPorts()) return bjts[(size_t)(k / 2)].b;
         if (k < nTwoPorts()) return jfetOf(k).g;
         if (k < firstDiodePort()) return clamps[(size_t)(k - nTwoPorts())].node;
-        return diodes[(size_t)(k - firstDiodePort())].a;
+        if (k < firstConductancePort()) return diodes[(size_t)(k - firstDiodePort())].a;
+        return conductances[(size_t)(k - firstConductancePort())].a;
     }
     int portB(int k) const {
         if (k < nBjtPorts()) return k % 2 == 0 ? bjts[(size_t)(k / 2)].e : bjts[(size_t)(k / 2)].c;
         if (k < nTwoPorts()) return k % 2 == 0 ? jfetOf(k).s : jfetOf(k).d;
         if (k < firstDiodePort()) return ground;
-        return diodes[(size_t)(k - firstDiodePort())].b;
+        if (k < firstConductancePort()) return diodes[(size_t)(k - firstDiodePort())].b;
+        return conductances[(size_t)(k - firstConductancePort())].b;
     }
     int blockStart(int k) const { return k < nTwoPorts() ? (k & ~1) : k; }
     int blockSize(int k) const { return k < nTwoPorts() ? 2 : 1; }

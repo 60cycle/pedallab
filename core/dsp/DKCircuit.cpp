@@ -164,6 +164,12 @@ void DKCircuit::addDiodePair(int a, int b, const DiodeParams& p) {
 
 void DKCircuit::addClamp(int node, const ClampParams& p) { clamps.push_back({node, p, vcrit(p.Vt, p.Is)}); }
 
+int DKCircuit::addConductance(int a, int b, double siemens) {
+    addResistor(a, b, 1.0 / siemens);
+    conductances.push_back({a, b, siemens, siemens});
+    return (int)conductances.size() - 1;
+}
+
 int DKCircuit::addOutput(int pos, int neg) {
     outputs.push_back({pos, neg, 0.0, false});
     return (int)outputs.size() - 1;
@@ -320,6 +326,12 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
             jac(r, r) = q.Is * e / nvt;
         }
     }
+    for (size_t n = 0; n < conductances.size(); ++n) {
+        const int r = firstConductancePort() + (int)n;
+        const double dg = conductances[n].g - conductances[n].g0;
+        ij[r] = dg * vj[r];
+        jac(r, r) = dg;
+    }
 }
 
 // SPICE junction limiting for port k: per transistor or JFET gate junction (a PNP's or
@@ -334,6 +346,7 @@ double DKCircuit::limitPort(int k, double target, double old) const {
         const Jfet& j = jfetOf(k);
         return j.sign * pnjlim(j.sign * target, j.sign * old, j.p.N * j.p.Vt, j.vcrit);
     }
+    if (k >= firstConductancePort()) return target;  // linear: no limit
     if (k >= firstDiodePort()) {
         const Diode& d = diodes[(size_t)(k - firstDiodePort())];
         if (d.pair && target < 0.0) return -pnjlim(-target, -old, d.p.N * d.p.Vt, d.vcrit);  // the reverse diode
@@ -419,7 +432,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     fs = sampleRate;
     nx = (int)reactives.size();
     nu = (int)sources.size();
-    nv = 2 * (int)(bjts.size() + jfets.size()) + (int)clamps.size() + (int)diodes.size();
+    nv = 2 * (int)(bjts.size() + jfets.size()) + (int)(clamps.size() + diodes.size() + conductances.size());
     ny = (int)outputs.size();
     nr = (int)variableIds.size();
     m = numNodes + nu + (int)vcvss.size() + (int)transformers.size();

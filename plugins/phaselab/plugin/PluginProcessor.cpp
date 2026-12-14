@@ -236,7 +236,7 @@ void PhaseLabProcessor::runCircuit(juce::AudioBuffer<float>& buffer, int channel
             if (!std::isfinite(y)) y = 0.0;
             up.setSample(c, s, (float)juce::jlimit(-8.0, 8.0, y));
         }
-        sweepMeter.feed(circuit[0].control(0));
+        sweepMeter.feed(circuit[0].sweepSignal());
     }
     sweepMeter.publish();
     circuit.down(buffer, channels);

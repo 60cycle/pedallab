@@ -32,8 +32,9 @@ int addBiasLine(DKCircuit& dk, int vcc) {
     return vb;
 }
 
-AudioCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
-    const int gnd = DKCircuit::ground;
+void build(AudioPath& path, int in, const PartValues& parts) {
+    DKCircuit& dk = path.dk();
+    const int gnd = DKCircuit::ground, vcc = path.vcc();
     auto node = [&dk] { return dk.addNode(); };
     const int vb = addBiasLine(dk, vcc), gate = node();
 
@@ -79,11 +80,10 @@ AudioCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     dk.addCapacitor(c5, o1, 47e-9);      // C9 output coupling
     dk.addResistor(o1, gnd, 150e3);      // R29
     dk.addResistor(o1, out, 10e3);       // R30
-    return {.out = out,
-            .controls = {gate},
-            .mode = r15,
-            .modeOhms = {DKCircuit::kOpen, parts[kR15]},
-            .probes = {{{"Q5 C", c5}}}};
+    path.setOutput(out);
+    path.addControl(gate);
+    path.addMode(r15, DKCircuit::kOpen, parts[kR15]);
+    path.addProbe("Q5 C", c5);
 }
 
 // IC6: a Schmitt trigger around the bias line (R23, R25) whose output charges C7 through R20

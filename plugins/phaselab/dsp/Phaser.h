@@ -1,10 +1,11 @@
-// Runs any phaser model: guitar (or line) source -> the model's audio circuit -> amp input,
+// Runs any phaser model: guitar (or line) source -> the model's audio path -> amp input,
 // swept by the model's LFO circuit.
 //
-// The two circuits run at the same rate, the LFO's first: each sample the audio circuit's
-// control nodes are held at the LFO's output voltages. The LFO is small, so running it at the
-// audio rate costs little, and its op-amp's fast feedback (the Phase 90's C8) settles in a
-// few samples there, where a lower rate would leave it ringing.
+// Every sample: the LFO circuit first, then its lamp and the photocells it lights (if the model
+// has them), then the audio path's circuits in order, each control node held at an LFO
+// output's voltage and each carried node at its earlier circuit's. The LFO is small, so running
+// it at the audio rate costs little, and its op-amp's fast feedback (the Phase 90's C8)
+// settles in a few samples there, where a lower rate would leave it ringing.
 //
 // Units: process() takes and returns volts. Copyable (the plugin copies one channel's state
 // into the other). Not thread-safe: one instance per audio channel.
@@ -42,12 +43,19 @@ using Positions = std::array<double, kMaxKnobs>;
 // tapers).
 Positions positionsFor(const PhaseModel& model, const std::array<double, kMaxKnobs>& rotations);
 
+// What the static checks hold instead of the LFO's sweep: the control voltages, and the
+// photocells' resistances.
+struct Held {
+    std::array<double, kMaxControls> volts{};
+    std::array<double, kMaxCells> cellOhms{};
+};
+
 class Phaser {
 public:
-    // Starts at the circuits' DC operating points (the LFO at the middle of its swing) with
-    // the pots and the switch where setPositions() and setMode() put them (before the first
-    // prepare, or for the same model), or else at the model's starting rotations and the
-    // switch up.
+    // Starts at the circuits' DC operating points (the LFO at the middle of its swing, the
+    // lamp and the photocells settled there) with the pots and the switch where setPositions()
+    // and setMode() put them (before the first prepare, or for the same model), or else at the
+    // model's starting rotations and the switch up.
     void prepare(const PhaseModel& model, double sampleRate, const PhaserConfig& config = {});
 
     // positionsFor() these. Needs prepare().
@@ -58,35 +66,85 @@ public:
     void setMode(int position);  // the Mode switch: 0 up, 1 down
     int mode() const { return mode_; }
 
-    // Holds the controls at these voltages, the LFO's own ignored: the static responses the
-    // SPICE reference checks. nullopt: the LFO drives them again.
-    void holdControls(std::optional<std::array<double, kMaxControls>> volts) { held = volts; }
+    // Holds the controls and the photocells at these values, the LFO's own ignored: the static
+    // responses the SPICE reference checks. nullopt: the LFO drives them again.
+    void hold(std::optional<Held> values);
 
     double process(double vin);
 
+    int numControls() const { return numControls_; }
+    int numCells() const { return numCells_; }
     // The control voltages of the last sample (the JFET gates), and the LFO's alone.
-    double control(int k) const { return u[(size_t)(2 + k)]; }
+    double control(int k) const { return controlVolts[(size_t)k]; }
     double lfoOutput(int k) const { return lfoY[(size_t)k]; }
+    double cellOhms(int k) const;  // photocell k's resistance now
+    bool hasLamp() const { return sweep.lamp >= 0; }
+    double lampAmps() const;
+    double lampKelvin() const { return lamp.kelvin(); }
+    // What the display's SWEEP row follows: the first control voltage, or else the log of the
+    // first photocell's conductance (where the notches are).
+    double sweepSignal() const;
 
     const PhaseModel& model() const { return *model_; }
-    const DKCircuit& circuit() const { return audio; }
+    int numStages() const { return numStages_; }
+    const DKCircuit& stage(int s) const { return stages[(size_t)s].dk; }
     const DKCircuit& lfoCircuit() const { return lfo; }
+    // The audio path's Newton iterations in the last sample, summed over its circuits.
+    int lastIterations() const;
     // The models' probes at the DC operating points prepare() found.
     const Bias& bias() const { return bias_; }
 
 private:
+    class Builder;  // the AudioPath a model builds
+    static constexpr int kMaxInputs = 8, kMaxOutputs = 8;
+    // What a circuit's input source holds: the signal, its supply, a node of an earlier circuit
+    // (its output b, node `node` there) or control a.
+    struct Feed {
+        enum Kind : unsigned char { kSignal, kSupply, kLink, kControl } kind = kSupply;
+        int a = 0, b = 0, node = 0;
+    };
+    struct Stage {
+        DKCircuit dk;
+        int vcc = 0, numInputs = 0;
+        std::array<Feed, kMaxInputs> feeds{};
+        std::array<double, kMaxInputs> u{};
+        std::array<double, kMaxOutputs> y{};
+    };
+    struct Cell {
+        int stage = 0, id = -1;
+        PhotocellParams params;
+        Photocell cell;
+    };
+    struct Knob {
+        int stage = -1;  // -1: not in the audio path
+        Pot pot;
+    };
+    struct Contact {
+        int stage = 0, id = -1;
+        std::array<double, 2> ohms{};
+    };
+
     void applyPots();
+    void settleLamp();
+    void fillInputs(Stage& s, double vin);
 
     const PhaseModel* model_ = nullptr;
-    DKCircuit audio, lfo;
-    AudioCircuit core;
+    DKCircuit lfo;
     LfoCircuit sweep;
-    int numControls = 0;
-    // Audio inputs: signal, supply, then the controls. LFO inputs: supply, then its kick.
-    std::array<double, 2 + kMaxControls> u{};
+    std::array<Stage, kMaxStages> stages;
+    int numStages_ = 0, outStage = 0, outIndex = 0, outNode = -1;
+    std::array<Knob, kMaxKnobs> knobs{};
+    std::array<Contact, 2> contacts{};
+    int numContacts = 0;
+    std::array<Probe, kMaxProbes> probes{};
+    int numProbes = 0;
+    std::array<Cell, kMaxCells> cells{};
+    int numCells_ = 0, numControls_ = 0, numLfoOutputs = 0;
+    Lamp lamp;
+    // LFO inputs: supply, then its kick.
     std::array<double, 2> lfoU{};
-    std::array<double, kMaxControls> lfoY{};
-    std::optional<std::array<double, kMaxControls>> held;
+    std::array<double, kMaxControls> lfoY{}, controlVolts{};
+    std::optional<Held> held;
     Positions pos{};
     int mode_ = 0;
     bool positionsSet = false, prepared = false;

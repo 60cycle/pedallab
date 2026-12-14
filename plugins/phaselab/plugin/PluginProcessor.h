@@ -20,7 +20,7 @@
 class SweepMeter {
 public:
     void prepare(double sampleRate);
-    void feed(double volts);  // a sample of the control voltage
+    void feed(double v);  // a sample of what the sweep follows (Phaser::sweepSignal)
     void publish();           // once a block: position() and hz() for the editor
 
     float position() const { return shownPosition.load(); }  // 0..1, the bottom of the swing to its top
