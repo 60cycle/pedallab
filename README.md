@@ -1,8 +1,17 @@
-# PedalLab
+<div align="center">
+
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/pedallab-logo-light.svg">
+    <img src="docs/images/pedallab-logo-dark.svg" alt="PedalLab" width="480">
+  </picture>
+</h1>
 
 **Classic guitar pedals as free plugins, each one rebuilt from its real circuit.**
 
 VST3 for Windows, macOS and Linux · Audio Unit for macOS · Free and open source
+
+</div>
 
 Most pedal plugins copy the *sound* of a pedal with generic filters and clippers. PedalLab
 plugins simulate the *circuit*: every part of the original schematic, transistors included,
