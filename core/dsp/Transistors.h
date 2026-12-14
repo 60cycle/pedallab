@@ -58,6 +58,10 @@ inline constexpr NpnParams N2N3906{.Is = 1.41e-15, .Bf = 180.7, .Br = 4.977, .Va
 // MPS6519 (the Octavia): Fairchild's 2N3906 card with the MPS6519's gain (transistors.lib).
 inline constexpr NpnParams MPS6519{.Is = 1.41e-15, .Bf = 240.2, .Br = 4.977, .Vaf = 18.7, .Ise = 0.0};
 
+// 2N5087, the Small Stone's: Fairchild's card (transistors.lib), with its charges as constants.
+inline constexpr NpnParams N2N5087{.Is = 6.734e-15, .Bf = 254.1, .Br = 2.683, .Vaf = 45.7, .Ise = 6.734e-15,
+                                   .Ne = 1.741, .Tf = 467.8e-12, .Tr = 10.1e-9, .Cje = 7.5e-12, .Cjc = 6.2e-12};
+
 }  // namespace pedal::pnp
 
 namespace pedal::diode {
@@ -79,6 +83,16 @@ namespace pedal::jfet {
 inline constexpr JfetParams N2N5952{.Vto = -2.5, .Beta = 6e-3 / (2.5 * 2.5), .Lambda = 4e-3, .Is = 1e-14};
 
 }  // namespace pedal::jfet
+
+namespace pedal::ota {
+
+// The OTA of RCA's CA3094 (a CA3080's), the Small Stone's, as Intersil's data sheet (FN598)
+// gives it at its 100 uA: the bias pin at 0.68 V (Is = 100 uA / exp(0.68 V / Vt)), the
+// transconductance 2.2 mS typical (1.65 .. 2.75), 1.14 times an ideal pair's 100 uA / 2 Vt.
+inline constexpr double kCA3094Gm = 2.2e-3;
+inline constexpr OtaParams CA3094{.Is = 0.382e-15, .gain = kCA3094Gm / (100e-6 / (2.0 * 0.0258646))};
+
+}  // namespace pedal::ota
 
 namespace pedal {
 

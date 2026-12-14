@@ -2,11 +2,14 @@
 // Guts panel may change.
 //
 // A model is plain data plus two functions that build its circuits: the audio path, and the
-// LFO that sweeps it. They meet in one of two ways, every sample:
+// LFO that sweeps it. They meet in one of three ways, every sample:
 //  - control voltages (the Phase 90's JFET gates): phase::Phaser holds each control node of
 //    the audio path at an LFO output's voltage. Nothing flows back: gates draw no current.
 //  - light: a lamp in the LFO circuit lights photocells (LDRs) in the audio path (the
 //    Uni-Vibe). Phaser steps the lamp's filament and the cells (core/dsp/Optics.h).
+//  - a bias current (the Small Stone): the LFO drives a current into the bias pins of the
+//    audio path's transconductance amplifiers (OTAs), tied together, and each takes an equal
+//    share. Phaser sets their bias; the pins are diodes the LFO circuit holds (in its model).
 // The guitar, the amp and the sample rate are Phaser's, the same for every model.
 #pragma once
 
@@ -40,6 +43,7 @@ struct KnobSpec {
 
 inline constexpr int kMaxControls = 1;  // voltages from the LFO into the audio path
 inline constexpr int kMaxCells = 4;     // photocells the LFO's lamp lights
+inline constexpr int kMaxOtas = 4;      // OTAs the LFO's bias current biases
 inline constexpr int kMaxStages = 6;    // circuits in an audio path
 
 // Part values the Guts panel may change (pedal::PartSpec, core/dsp/Parts.h).
@@ -83,6 +87,9 @@ public:
     virtual void addControl(int node) = 0;
     // Photocell k (in the order of these calls) between a and b, lit by the LFO's lamp.
     virtual void addCell(int a, int b, const PhotocellParams& cell) = 0;
+    // An OTA (DKCircuit::addOta) whose bias is an equal share of the LFO's bias current
+    // (LfoCircuit::bias). Returns its id in this circuit.
+    virtual int addOta(int inPos, int inNeg, int out, const OtaParams& p) = 0;
     // A knob's pot (addPot or addRheostat), by role.
     virtual void setKnob(int role, const Pot& pot) = 0;
     // A contact of the Mode switch: a variable resistor (DKCircuit id) and its resistance with
@@ -106,6 +113,20 @@ struct LfoCircuit {
     // The lamp (a DKCircuit conductance, -1: none): its filament, which Phaser heats.
     int lamp = -1;
     LampParams lampParams{};
+    // The bias current of the audio path's OTAs (AudioPath::addOta): the current through a
+    // resistor of `ohms` from node a to node b, whose far side the circuit ends at the OTAs'
+    // bias pins (their diodes, all of them, to ground). a -1: none.
+    struct Bias {
+        int a = -1, b = -1;
+        double ohms = 0.0;
+    } bias{};
+    // Contacts of the Mode switch in this circuit, as AudioPath::addMode (the Small Stone's
+    // COLOR has a pole here): a variable resistor and its resistance up and down. id -1: none.
+    struct Contact {
+        int id = -1;
+        double up = 0.0, down = 0.0;
+    };
+    std::array<Contact, 2> contacts{};
     std::array<Probe, kMaxProbes> probes{};
 };
 

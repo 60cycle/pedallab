@@ -9,11 +9,11 @@
 //       Lists the model ids, their knobs and their Mode switch's positions.
 //   op
 //       DC operating points of both circuits (line source, knobs at their starting rotations).
-//   lfo <fs> <speed[,depth]> <seconds> <out.csv>
-//       The LFO alone from its start, knobs as rotations 0..1 (depth default 0.5): writes time
-//       and what the display follows (Phaser::sweepSignal), the lamp's current (mA) and
-//       filament temperature (K), the photocells' resistances; prints the rate and the ranges
-//       over the last full cycles.
+//   lfo <fs> <speed[,depth]> <seconds> <out.csv> [mode]
+//       The LFO alone from its start, knobs as rotations 0..1 (depth default 0.5), the Mode
+//       switch at [mode] (default 0, up): writes time and what the display follows
+//       (Phaser::sweepSignal), the lamp's current (mA) and filament temperature (K), the
+//       photocells' resistances; prints the rate and the ranges over the last full cycles.
 //   tran <line|single|humbucker> <fs> <mode> <held> <freq> <amp> <seconds> <out.csv> [nocomp]
 //       Sine input from the DC operating point, the LFO's work held (<held>, below), <mode> 0
 //       or 1 (the switch up or down); writes time, vin, vout.
@@ -22,8 +22,8 @@
 //       1 mV for one sample after 0.5 s, less the same run without it, its spectrum over 1 s;
 //       writes frequency (Hz), gain (dB) and phase (degrees); prints the notches.
 //
-// <held>: the control voltages (the JFET gates) or the photocells' resistances (ohms), comma-
-// separated; one value for all.
+// <held>: the control voltages (the JFET gates), the photocells' resistances (ohms) or the OTAs'
+// bias current (amps, all of them), comma-separated; one value for all.
 //   render <in.wav> <out.wav> <line|single|humbucker> <speed,depth> <mode> [volts] [oversampling]
 //       A DI recording through the model. Knobs as rotations 0..1 (a model's missing knob is
 //       ignored). [volts]: input volts at digital full scale (default 1, a hot single coil).
@@ -98,6 +98,7 @@ Held parseHeld(const std::string& s) {
     Held h;
     for (size_t k = 0; k < h.volts.size(); ++k) h.volts[k] = v[std::min(k, v.size() - 1)];
     for (size_t k = 0; k < h.cellOhms.size(); ++k) h.cellOhms[k] = v[std::min(k, v.size() - 1)];
+    h.biasAmps = v[0];
     return h;
 }
 
@@ -111,6 +112,7 @@ int op() {
     const auto& l = p.lfoCircuit().dcNodeVoltages();
     for (size_t k = 1; k < l.size(); ++k) std::printf("lfo node %zu: %.4f V\n", k, l[k]);
     if (p.hasLamp()) std::printf("lamp: %.3f mA, %.0f K\n", 1e3 * p.lampAmps(), p.lampKelvin());
+    if (p.numOtas() > 0) std::printf("OTA bias: %.3f uA in all\n", 1e6 * p.biasAmps());
     for (int k = 0; k < p.numCells(); ++k) std::printf("photocell %d: %.4g ohm\n", k + 1, p.cellOhms(k));
     for (const auto& b : p.bias())
         if (b.name != nullptr) std::printf("%s: %.4f V\n", b.name, b.volts);
@@ -119,9 +121,10 @@ int op() {
 
 // The rate from the control's upward crossings of the middle of its range, after the first
 // two (the start), and the range over the same cycles.
-int lfo(double fs, const std::string& knobs, double secs, const char* path) {
+int lfo(double fs, const std::string& knobs, double secs, const char* path, int mode) {
     const std::vector<double> rot = parseList(knobs);
     Phaser p;
+    p.setMode(mode);
     p.prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
     p.setControls({rot[0], rot.size() > 1 ? rot[1] : 0.5});
     const int n = (int)(secs * fs), cells = p.numCells();
@@ -157,8 +160,9 @@ int lfo(double fs, const std::string& knobs, double secs, const char* path) {
     std::vector<double> ups;
     for (int k = 1; k < n; ++k)
         if (c[(size_t)k - 1] < mid && c[(size_t)k] >= mid) ups.push_back(k / fs);
-    char range[64] = "";  // the control's, in volts; with photocells, their ranges are above
-    if (!cells) std::snprintf(range, sizeof range, ", control %.4f .. %.4f V", *lo, *hi);
+    char range[64] = "";  // the control's, in volts, or the OTAs' bias; photocells' are above
+    if (p.numOtas() > 0) std::snprintf(range, sizeof range, ", bias %.2f .. %.2f uA", 1e6 * std::exp(*lo), 1e6 * std::exp(*hi));
+    else if (!cells) std::snprintf(range, sizeof range, ", control %.4f .. %.4f V", *lo, *hi);
     if (ups.size() < 4) {
         std::printf("fewer than 4 cycles in %.1f s%s\n", secs, range);
         return 0;
@@ -322,7 +326,8 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     if (cmd == "models") return listModels();
     if (cmd == "op") return op();
-    if (cmd == "lfo" && argc >= 6) return lfo(std::atof(argv[2]), argv[3], std::atof(argv[4]), argv[5]);
+    if (cmd == "lfo" && argc >= 6)
+        return lfo(std::atof(argv[2]), argv[3], std::atof(argv[4]), argv[5], argc >= 7 ? std::atoi(argv[6]) : 0);
     const bool nocomp = std::strcmp(argv[argc - 1], "nocomp") == 0;
     if (cmd == "tran" && argc >= 10)
         return tran(argv[2], std::atof(argv[3]), std::atoi(argv[4]), argv[5], std::atof(argv[6]), std::atof(argv[7]),

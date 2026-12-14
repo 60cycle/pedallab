@@ -2,7 +2,7 @@
 //
 // The circuit is described as a netlist (resistors, capacitors, inductors,
 // voltage sources, voltage-controlled voltage sources, NPN and PNP transistors, JFETs,
-// diodes and diode clamps). Reactive elements are discretised with the
+// diodes, diode clamps and transconductance amplifiers). Reactive elements are discretised with the
 // trapezoidal rule; the result is a non-linear state-space system
 //
 //   p    = D x + E u
@@ -12,8 +12,9 @@
 //
 // where x holds one state per capacitor/inductor, u the source voltages,
 // v/i the voltages/currents of the non-linear ports (two per transistor and per JFET, one
-// per clamp, per diode or antiparallel diode pair and per variable conductance)
-// and y the probed outputs.
+// per clamp, per diode or antiparallel diode pair and per variable conductance, one or two
+// per OTA) and y the probed outputs. A port's current flows between the nodes whose voltage
+// it is, except an OTA's: it senses its inputs and drives its output.
 //
 // States are physical (Gx*v + i of each reactive element), so variable
 // resistors (a potentiometer) can change at any time without a discontinuity.
@@ -92,6 +93,19 @@ struct ClampParams {
     double Vt = 0.0258646;           // thermal voltage at 27 C (V)
 };
 
+// An operational transconductance amplifier (RCA's CA3080, and the one in a CA3094): a
+// differential pair whose tail current, mirrored from its bias pin, is mirrored to its output:
+//   i = gain Iabc tanh((v(in+) - v(in-)) / (2 Vt))
+// from ground into the output node, Iabc the current into the bias pin: the mirror's input, a
+// diode to ground (V-). Its output resistance, input currents and the output's voltage limits
+// are left out.
+struct OtaParams {
+    double Is = 0.382e-15;  // the bias pin's diode: saturation current (A)
+    double N = 1.0;         // its emission coefficient
+    double gain = 1.0;      // the tail current per ampere into the bias pin
+    double Vt = 0.0258646;  // thermal voltage at 27 C (V)
+};
+
 class DKCircuit {
 public:
     static constexpr int ground = 0;
@@ -120,6 +134,9 @@ public:
     // Two equal diodes antiparallel between a and b (a clipping pair), as one port.
     void addDiodePair(int a, int b, const DiodeParams& p);
     void addClamp(int node, const ClampParams& p);    // the diodes' other ends are fixed voltages
+    // An OTA (OtaParams) driving `out`, biased by the current into its pin `abc`; abc -1: no
+    // pin, its bias set by setOtaBias() (one shared from another circuit). Returns its id.
+    int addOta(int inPos, int inNeg, int out, int abc, const OtaParams& p);
     // A resistor whose value may change every sample (an LDR, a lamp's filament), at no
     // matrix update: `siemens` is a fixed resistor in the circuit, and a port of the Newton
     // solve carries the difference to the value now (linear, and none while it is the same).
@@ -129,6 +146,7 @@ public:
 
     void setResistor(int id, double ohms);
     void setConductance(int id, double siemens) { conductances[(size_t)id].g = siemens; }
+    void setOtaBias(int id, double amps) { otas[(size_t)id].bias = amps > 0.0 ? amps : 0.0; }
     double conductance(int id) const { return conductances[(size_t)id].g; }
     // The voltage across a conductance (a - b) at the last step, or at the operating point.
     double conductanceVolts(int id) const { return v[(size_t)(firstConductancePort() + id)]; }
@@ -179,6 +197,9 @@ private:
     struct Clamp { int node; ClampParams p; double vcrit = 0; };
     struct Diode { int a, b; DiodeParams p; double vcrit = 0; bool pair = false; };
     struct Conductance { int a, b; double g0, g; };  // g0: the fixed resistor's
+    // port: its first port, from firstOtaPort(); bias: Iabc without a pin (setOtaBias).
+    struct Ota { int inP, inN, out, abc; OtaParams p; int port = 0; double bias = 0, vcrit = 0; };
+    struct OtaPort { int ota; bool pin; };  // an OTA's port: its bias pin's diode, or its inputs
 
     int numNodes = 0;
     std::vector<Branch> resistors;
@@ -192,10 +213,12 @@ private:
     std::vector<Clamp> clamps;
     std::vector<Diode> diodes;
     std::vector<Conductance> conductances;
+    std::vector<Ota> otas;
+    std::vector<OtaPort> otaPorts;
     std::vector<Branch> outputs;
 
     // Sizes: nx states, nu inputs, nv non-linear ports (2 per transistor, then 2 per JFET,
-    // then 1 per clamp, then 1 per diode),
+    // then 1 per clamp, 1 per diode, 1 per conductance, then per OTA its pin's and its inputs'),
     // ny outputs, nr variable resistors, m MNA unknowns (nodes, sources, VCVSs).
     int nx = 0, nu = 0, nv = 0, ny = 0, nr = 0, m = 0;
     int rows = 0, cols = 0;  // rows: x, v, y projections; cols: x, u, i excitations
@@ -220,31 +243,48 @@ private:
     std::vector<double> dcVoltages;
     int iterations = 0;
     bool charging = false;  // transistor charges in currents(): not while finding the DC point
+    double shunt = 0.0;     // a conductance across every junction port (solveShunted)
 
-    // Port k's incidence (current flows from A to B through the element) and its block:
-    // the ports of one element, whose currents depend on each other's voltages. A transistor's
-    // are b->e, b->c; a JFET's g->s, g->d.
+    // Port k's incidence: the nodes whose voltage it is (A - B), and those its current flows
+    // between (from A to B through the element): the same nodes, but for an OTA's inputs, whose
+    // current flows from ground into its output. Its block: the ports of one element, whose
+    // currents depend on each other's voltages. A transistor's are b->e, b->c; a JFET's g->s,
+    // g->d; an OTA's its bias pin's (if it has the pin) and its inputs'.
     int nBjtPorts() const { return 2 * (int)bjts.size(); }
     int nTwoPorts() const { return nBjtPorts() + 2 * (int)jfets.size(); }  // transistors and JFETs
     int firstDiodePort() const { return nTwoPorts() + (int)clamps.size(); }
     int firstConductancePort() const { return firstDiodePort() + (int)diodes.size(); }
+    int firstOtaPort() const { return firstConductancePort() + (int)conductances.size(); }
     const Jfet& jfetOf(int k) const { return jfets[(size_t)((k - nBjtPorts()) / 2)]; }
+    const OtaPort& otaPortOf(int k) const { return otaPorts[(size_t)(k - firstOtaPort())]; }
+    const Ota& otaOf(int k) const { return otas[(size_t)otaPortOf(k).ota]; }
     int portA(int k) const {
         if (k < nBjtPorts()) return bjts[(size_t)(k / 2)].b;
         if (k < nTwoPorts()) return jfetOf(k).g;
         if (k < firstDiodePort()) return clamps[(size_t)(k - nTwoPorts())].node;
         if (k < firstConductancePort()) return diodes[(size_t)(k - firstDiodePort())].a;
-        return conductances[(size_t)(k - firstConductancePort())].a;
+        if (k < firstOtaPort()) return conductances[(size_t)(k - firstConductancePort())].a;
+        return otaPortOf(k).pin ? otaOf(k).abc : otaOf(k).inP;
     }
     int portB(int k) const {
         if (k < nBjtPorts()) return k % 2 == 0 ? bjts[(size_t)(k / 2)].e : bjts[(size_t)(k / 2)].c;
         if (k < nTwoPorts()) return k % 2 == 0 ? jfetOf(k).s : jfetOf(k).d;
         if (k < firstDiodePort()) return ground;
         if (k < firstConductancePort()) return diodes[(size_t)(k - firstDiodePort())].b;
-        return conductances[(size_t)(k - firstConductancePort())].b;
+        if (k < firstOtaPort()) return conductances[(size_t)(k - firstConductancePort())].b;
+        return otaPortOf(k).pin ? ground : otaOf(k).inN;
     }
-    int blockStart(int k) const { return k < nTwoPorts() ? (k & ~1) : k; }
-    int blockSize(int k) const { return k < nTwoPorts() ? 2 : 1; }
+    bool otaInputs(int k) const { return k >= firstOtaPort() && !otaPortOf(k).pin; }
+    int currentA(int k) const { return otaInputs(k) ? ground : portA(k); }
+    int currentB(int k) const { return otaInputs(k) ? otaOf(k).out : portB(k); }
+    int blockStart(int k) const {
+        if (k < nTwoPorts()) return k & ~1;
+        return k < firstOtaPort() ? k : firstOtaPort() + otaOf(k).port;
+    }
+    int blockSize(int k) const {
+        if (k < nTwoPorts()) return 2;
+        return k < firstOtaPort() || otaOf(k).abc < 0 ? 1 : 2;
+    }
     double limitPort(int k, double target, double old) const;
     // Size m, or m + the inductors for DC.
     void stampSystem(detail::Mat& M, bool dc) const;
@@ -254,6 +294,7 @@ private:
     void buildBase();
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
+    bool solveShunted(const double* pp, const detail::Mat& FF, int maxIterations);
 };
 
 }  // namespace pedal

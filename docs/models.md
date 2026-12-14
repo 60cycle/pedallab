@@ -309,3 +309,58 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   within 0.01 mA and the LDRs' extremes within 0.02 %.
 - Not yet checked against a real unit's sound. The LDR fit stands on one unit's measurements,
   and DAFx-19 expect units to differ.
+
+## PhaseLab: Small Stone
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `smallstone` | Small Stone | Electro-Harmonix Small Stone, Issue J | General Guitar Gadgets' drawing of an Issue J (JD Sleep, 2007) and their project notes | CA3094s (an OTA and a Darlington on one chip; EHX's are house-marked EH1048), 2N5088, 2N5087s |
+
+- Circuit: General Guitar Gadgets' drawing, with the Issue J values from their notes; only
+  its values and designators are used here. A preamp (Q1 and Q2, a gain of 2), four phase
+  stages and a mixer that adds the preamp's output (R8, 30k) to the last stage's (R13, 27k).
+  Each stage is a CA3094: its OTA drives its Darlington's base and a 6.8n capacitor from the
+  stage's input, and takes its inverting input from the input and from the Darlington's output
+  through 27k each, against 1k to Vbias. That is an all-pass whose corner is the OTA's
+  transconductance over 28 C, and so its bias current. The four are alike, so the two notches
+  move together, 5.8 to 1 apart. Each OTA sees about a thirtieth of the signal, and its tanh
+  bends a few hundred millivolts in: the stages, not the preamp, make most of the distortion.
+- The drawing labels the chips' pins 2 and 3 the other way round, as GGG's notes warn. Read
+  as drawn, the stages are no all-passes and the LFO does not run; the model swaps them.
+- COLOR (the Mode switch, down) has two poles. One feeds the last stage back to the preamp's
+  input (R11, R12, R10 and C6), which peaks the response by about 5 dB between the notches
+  and leaves the notches where they are: the dry path is inside the loop too. The other moves
+  the LFO's thresholds apart, for a wider, slower sweep.
+- The LFO: a fifth CA3094 (IC5) whose OTA charges C12 (33u) one way or the other, as the
+  comparator Q3/Q4 says, at a current that RATE sets. Its Darlington follows C12 into the
+  stages' bias pins (through R24, 100 ohm), and its collector draws the same current from the
+  comparator's input (through R18): the sweep turns over at two bias currents. It is a
+  triangle in C12's voltage, and so exponential in the bias current, since the bias pins are
+  diodes: the notches glide evenly on a log scale. NORMAL sweeps the bias from 76 to 589 uA,
+  the notches from 140 Hz to 1.05 kHz and from 800 Hz to 6 kHz; COLOR from 53 to 874 uA,
+  95 Hz to 1.6 kHz and 550 Hz to 9 kHz.
+- Rate: from 0.14 Hz (7 s) at 0 to 20 Hz at 10 (0.42, 1.3 and 4.2 Hz at 2.5, 5 and 7.5);
+  COLOR about 0.7 times that, 0.095 to 14 Hz. The sweep's ends hardly move with the rate. The
+  parts list gives RATE as a 1M log pot but not which way round it is wired. The model takes
+  it reverse log, as the Phase 90's SPEED, which spreads the rate evenly over the knob.
+- The CA3094 (Intersil's data sheet, FN598): the OTA's transconductance is 2.2 mS at 100 uA
+  (1.65 to 2.75: a Guts row), and its bias pin a diode, 0.68 V at 100 uA. The OTA is a tanh of
+  its input, the CA3080's law. Its output resistance and its output's limits are left out. The
+  data sheet gives no data for the Darlington's transistors: they are 2N3904s here, with the
+  chip's R1 (2k) and R2 (47k).
+- Left out: the 470 ohm in Issue J's supply, which has no capacitor after it in the drawing.
+  The supply is an ideal 9 V.
+- Guts: the CA3094s' transconductance, R18 (where the sweep turns over), C12 (the LFO's rate)
+  and R10 (how much COLOR feeds back).
+- Level: 6.6 dB quieter than the Phase 90 (`phasetool loudness`); the plugin trims it up.
+- The engine runs the audio path as one circuit, because COLOR's loop gain is near 1. Each
+  stage's Darlington is one transistor fitted to the pair (development.md, PhaseLab).
+- Validation (`plugins/phaselab/reference/out/smallstone/validation.txt`), against SPICE
+  with the full Darlingtons, so the fitted transistor's error is part of what is measured:
+  - Time domain: within 0.46 % RMS, harmonics within 0.5 dB above -100 dBV.
+  - Response: within 0.2 dB with the notches up to 2 kHz. Above 4 kHz the error is on the
+    notches' slopes, from the trapezoidal rule's warping: 0.9 dB at 400 uA and 1.4 dB at
+    600 uA, the top of NORMAL's sweep. At 900 uA, which only COLOR reaches, it is 4.3 dB in
+    NORMAL and 0.7 dB in COLOR.
+  - LFO: the rate within 0.01 % at Rate 5 and 0.13 % at 10, the bias's extremes within 1 %.
+- Not yet checked against a real unit's sound; no measurements of one found.

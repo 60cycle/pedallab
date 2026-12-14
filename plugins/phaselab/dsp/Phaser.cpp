@@ -70,6 +70,12 @@ public:
         if (ph.numControls_ >= kMaxControls) throw std::logic_error("too many controls");
         feed(dk().addVoltageSource(node, gnd), {Feed::kControl, ph.numControls_++});
     }
+    int addOta(int inPos, int inNeg, int out, const OtaParams& p) override {
+        if (ph.numOtas_ >= kMaxOtas) throw std::logic_error("too many OTAs");
+        const int id = dk().addOta(inPos, inNeg, out, -1, p);
+        ph.otas[(size_t)ph.numOtas_++] = {current, id};
+        return id;
+    }
     void addCell(int a, int b, const PhotocellParams& params) override {
         if (ph.numCells_ >= kMaxCells) throw std::logic_error("too many photocells");
         Cell& c = ph.cells[(size_t)ph.numCells_++];
@@ -128,9 +134,10 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
     numLfoOutputs = 0;
     while (numLfoOutputs < kMaxControls && sweep.outputs[(size_t)numLfoOutputs] > 0) ++numLfoOutputs;
     for (int k = 0; k < numLfoOutputs; ++k) lfo.addOutput(sweep.outputs[(size_t)k], gnd);
+    biasOutput = sweep.bias.a >= 0 ? lfo.addOutput(sweep.bias.a, sweep.bias.b) : -1;
 
     // The audio path: the guitar into the first circuit, the amp on the output.
-    numStages_ = numControls_ = numCells_ = numContacts = numProbes = 0;
+    numStages_ = numControls_ = numCells_ = numOtas_ = numContacts = numProbes = 0;
     knobs = {};
     probes = {};
     outNode = -1;
@@ -142,6 +149,7 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
         model.build(path, guitar.jack, parts);
     }
     if (numControls_ != numLfoOutputs) throw std::logic_error("the audio path's controls are not the LFO's outputs");
+    if ((numOtas_ > 0) != (biasOutput >= 0)) throw std::logic_error("OTAs without the LFO's bias current, or it without them");
     for (int s = 0; s < numStages_; ++s)
         for (int i = 0; i < stages[(size_t)s].numInputs; ++i)
             if (const Feed& f = stages[(size_t)s].feeds[(size_t)i]; f.kind == Feed::kReturn && f.b < 0)
@@ -163,6 +171,10 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
     }
     for (int k = 0; k < numLfoOutputs; ++k) lfoY[(size_t)k] = lfo.dcNodeVoltages()[(size_t)sweep.outputs[(size_t)k]];
     for (int k = 0; k < numControls_; ++k) controlVolts[(size_t)k] = held ? held->volts[(size_t)k] : lfoY[(size_t)k];
+    if (biasOutput >= 0) {
+        const auto& dc = lfo.dcNodeVoltages();
+        setBias(held ? held->biasAmps : (dc[(size_t)sweep.bias.a] - dc[(size_t)sweep.bias.b]) / sweep.bias.ohms);
+    }
     for (int k = 0; k < numCells_; ++k) {
         Cell& c = cells[(size_t)k];
         c.cell.prepare(c.params, fs);
@@ -237,6 +249,15 @@ void Phaser::settleLamp() {
     lfo.solveOperatingPoint(dc);
 }
 
+// The OTAs' bias current, `amps` in all: an equal share each.
+void Phaser::setBias(double amps) {
+    biasAmps_ = amps;
+    for (int k = 0; k < numOtas_; ++k) {
+        const Ota& o = otas[(size_t)k];
+        stages[(size_t)o.stage].dk.setOtaBias(o.id, amps / numOtas_);
+    }
+}
+
 // The pots and the switch, into the circuits' variable resistors (no matrix update).
 void Phaser::applyPots() {
     for (int k = 0; k < kMaxKnobs; ++k) {
@@ -249,6 +270,8 @@ void Phaser::applyPots() {
         const Contact& c = contacts[(size_t)k];
         stages[(size_t)c.stage].dk.setResistor(c.id, c.ohms[(size_t)mode_]);
     }
+    for (const auto& c : sweep.contacts)
+        if (c.id >= 0) lfo.setResistor(c.id, mode_ == 0 ? c.up : c.down);
 }
 
 void Phaser::setControls(const std::array<double, kMaxKnobs>& rotations) {
@@ -291,6 +314,13 @@ void Phaser::setMode(int position) {
     }
     for (int s = 0; s < numStages_; ++s)
         if (moved[(size_t)s]) stages[(size_t)s].dk.updateMatrices();
+    bool lfoMoved = false;
+    for (const auto& c : sweep.contacts)
+        if (c.id >= 0) {
+            lfo.setResistor(c.id, mode_ == 0 ? c.up : c.down);
+            lfoMoved = true;
+        }
+    if (lfoMoved) lfo.updateMatrices();
 }
 
 void Phaser::hold(std::optional<Held> values) {
@@ -298,6 +328,7 @@ void Phaser::hold(std::optional<Held> values) {
     if (!prepared || !held) return;
     for (int k = 0; k < numCells_; ++k)
         stages[(size_t)cells[(size_t)k].stage].dk.setConductance(cells[(size_t)k].id, 1.0 / held->cellOhms[(size_t)k]);
+    if (numOtas_ > 0) setBias(held->biasAmps);
 }
 
 double Phaser::cellOhms(int k) const {
@@ -312,6 +343,7 @@ double Phaser::lampAmps() const {
 double Phaser::sweepSignal() const {
     if (numControls_ > 0) return controlVolts[0];
     if (numCells_ > 0) return std::log(stages[(size_t)cells[0].stage].dk.conductance(cells[0].id));
+    if (numOtas_ > 0) return std::log(std::max(biasAmps_, 1e-12));
     return 0.0;
 }
 
@@ -344,6 +376,7 @@ double Phaser::process(double vin) {
     lfo.process(lfoU.data(), lfoY.data());
     if (sweep.kick >= 0) lfoU[(size_t)sweep.kick] = 0.0;
     for (int k = 0; k < numControls_; ++k) controlVolts[(size_t)k] = held ? held->volts[(size_t)k] : lfoY[(size_t)k];
+    if (biasOutput >= 0 && !held) setBias(lfoY[(size_t)biasOutput] / sweep.bias.ohms);
     if (hasLamp()) {
         // this sample's power at the filament's resistance now; the new resistance from the next
         const double g = lfo.conductance(sweep.lamp), v = lfo.conductanceVolts(sweep.lamp);

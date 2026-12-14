@@ -1,0 +1,130 @@
+* Electro-Harmonix Small Stone (Issue J): a preamp, four phase stages and a mixer, swept by a
+* triangle LFO. Each stage is a CA3094 (an OTA and a Darlington follower on one chip): the OTA
+* drives its output pin into a capacitor from the stage's input, and takes its inverting input
+* from the input and the follower's output (1k against 27k each): an all-pass whose corner is
+* gm / 28 C. The LFO is a fifth CA3094 whose OTA charges C12 (33u) one way or the other, as a
+* comparator (Q3, Q4) says; its Darlington follows C12 into the bias pins of the four stages'
+* OTAs, its collector taking their current from the comparator's input: the sweep turns at
+* two bias currents. COLOR feeds the last stage back to the preamp's input, and moves the
+* comparator's thresholds (a wider sweep).
+*
+* Source: General Guitar Gadgets' drawing of an Issue J (JD Sleep, 2007) and their project
+* notes, which give the Issue J values where the drawing is hard to read (R7, R12, R15, R42 4.7k,
+* R11 3.3k, R23 7.5k) and say R35 (IC4's 10k load) is not on Issue J or the EH-4800. Designators
+* are the drawing's. Their drawing is not stored here. The Rate pot: the parts list's 1M log.
+*
+* What is modelled: the audio path and the LFO. Left out: the power supply (ideal 9 V; Issue J
+* has a 470 ohm resistor in series with it, after which the drawing shows no capacitor) and the
+* bypass switching. The CA3094: its OTA behavioural (core/dsp/DKCircuit.h OtaParams; the bias
+* pin a diode whose current is the OTA's bias), its Darlington two 2N3904s with the chip's
+* internal resistors (R1 2k, R2 47k, Intersil's FN598 schematic); the output pin held to ground
+* by a gigohm (the engine's too: the OTA's output resistance is left out, and C12 or the stage
+* capacitor alone leaves it without a DC path). The engine runs the stages' Darlingtons as one
+* transistor each, fitted to the pair (SmallStone.cpp kFollower); here they are the pair.
+*
+* The stages' bias pins are one node, `bus`, which the LFO drives through R24: in the audio
+* subcircuit the four pins' diodes, each OTA biased by its own pin's current.
+*
+* Mode = the COLOR switch: 0 off, 1 on. Speed: the Rate pot's position t (1M, fully clockwise
+* t = 1: no resistance).
+.model CA3094ABC D(Is=0.382f N=1)
+* the OTA's tail current per ampere into its bias pin: the data sheet's 2.2 mS at 100 uA
+.param ca3094gain = {2.2e-3 / (100e-6 / (2 * 0.0258646))}
+
+* pins 1 (OTA out, Darlington base), 2 (-), 3 (+), 5 (bias), 6 (emitter), 7 (V+), 8 (collector)
+.subckt ca3094 p1 p2 p3 p5 p6 p7 p8
+Vabc p5 p5d 0
+Dabc p5d 0 CA3094ABC
+Bota 0 p1 I = {ca3094gain} * i(Vabc) * tanh((v(p3) - v(p2)) / (2 * 0.0258646))
+Rhold p1 0 1G
+Q12 c12 p1 e12 2N3904
+R1 p7 c12 2k
+Q13 p8 e12 p6 2N3904
+R2 e12 p6 47k
+.ends ca3094
+
+* a phase stage: Rin into pin 2, C from the input to pin 1, Rb from pin 2 to Vbias (pin 3),
+* Rf from pin 6 back to pin 2, Rl (if any) the follower's load
+.subckt ssstage in out vb vcc bus params: Rin=27k Rl=10k
+Rin in p2 {Rin}
+C in p1 6.8n
+Rb p2 vb 1k
+X p1 p2 vb bus out vcc vcc ca3094
+Rf out p2 27k
+Rl out 0 {Rl}
+.ends ssstage
+
+.subckt smallstone in out vcc bus params: Mode=0
+* Vbias: R3/R1, C1
+R3 vcc vb 15k
+R1 vb 0 10k
+C1 vb 0 33u
+* the preamp: Q1 and Q2 a feedback pair, gain 1 + R42/R7 = 2
+R4 in n1 100k
+C2 n1 b1 6.8n
+R5 vb b1 470k
+Q1 k1 b1 e1 2N5088
+R6 vcc k1 10k
+Q2 o1 k1 vcc 2N5087
+R7 e1 0 4.7k
+R42 e1 o1 4.7k
+C3 o1 s1 10u
+* the stages: IC1 (C4, R25 30k, R27, R30, R31), IC2 (C5, R28, R29, R32, R33), IC3 (C9, R41, R40,
+* R38, R39), IC4 (C8, R37, R36, R34; no R35)
+X1 s1 s2 vb vcc bus ssstage params: Rin=30k
+X2 s2 s3 vb vcc bus ssstage
+X3 s3 s4 vb vcc bus ssstage
+X4 s4 s5 vb vcc bus ssstage params: Rl=1T
+* the mix: R8 (dry), R13 (wet), C7 to the output, R14
+R8 o1 m 30k
+R13 s5 m 27k
+C7 m out 0.1u
+R14 out 0 470k
+* COLOR: IC4's output through R11/R12, R10 and C6 to the switch's common; on, the common to
+* the preamp's input (R9 shorted); off, to ground (R9 from the input to ground)
+R11 s5 f 3.3k
+R12 f 0 4.7k
+R10 f g 27k
+C6 g h 0.1u
+R9 n1 h 270k
+Ron h n1 {Mode == 1 ? 1m : 1T}
+Roff h 0 {Mode == 0 ? 1m : 1T}
+.ends smallstone
+
+* The LFO, driving `bus` through R24 from IC5's emitter. IC5's bias from the R22/R23 divider
+* through RATE; its OTA charges C12, its inputs across the comparator: pin 3 on Q4's base (x),
+* which IC5's collector (pin 8) draws the stages' bias current from through R18, pin 2 on Q4's
+* collector (c), which is Q3's base. COLOR's second pole: on, Q3's collector (b) to C10 (with
+* R20 1.8k from x); off, R16 across R17. The kick in series with C12.
+.subckt smallstone_lfo bus vcc kick params: Speed=0.5 Mode=0
+R22 vcc dv 27k
+R23 dv 0 7.5k
+R21 dv p5 {1e6 * (1 - Speed) + 1}
+X5 p1 c x p5 p6 vcc x ca3094
+C12 p1 kick 33u
+R24 p6 bus 100
+Rbus bus 0 1G
+R15 vcc a 4.7k
+Q4 c x a 2N5087
+Q3 b c a 2N5087
+R17 a b 15k
+R16 a e 22k
+R18 b x 1k
+R19 c 0 27k
+R20 x d 1.8k
+C10 d 0 0.1u
+Ron b d {Mode == 1 ? 1m : 1T}
+Roff b e {Mode == 0 ? 1m : 1T}
+.ends smallstone_lfo
+
+* The stages' four bias pins, the LFO's load when it runs alone.
+.subckt smallstone_pins bus
+V1 bus d1 0
+D1 d1 0 CA3094ABC
+V2 bus d2 0
+D2 d2 0 CA3094ABC
+V3 bus d3 0
+D3 d3 0 CA3094ABC
+V4 bus d4 0
+D4 d4 0 CA3094ABC
+.ends smallstone_pins

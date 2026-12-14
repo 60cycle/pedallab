@@ -80,8 +80,12 @@ Uni-Vibe's Speed and Intensity) and the lag of a lamp or LED and its LDRs.
          stages' high-impedance inputs: their Darlington's leakage distorts there. Open:
          - Check it against recordings of a real unit, and other units' LDRs and lamps.
          - 36 % of a core at 96 kHz, the labs' costliest: look for more to save.
-      4. Small Stone: the OTA (CA3094 / EH1048), reused by CompLab. Mode = Color. Check
-         the schematic's versions; no measurements found.
+      4. [x] Small Stone (Issue J): the OTA (CA3094 / EH1048), reused by CompLab. Mode =
+         Color. Validated against SPICE (docs/models.md); the stages' Darlingtons each one
+         fitted transistor. Open:
+         - Check it against recordings of a real unit; no measurements found. RATE's taper
+           (the parts list says log, not which way round).
+         - Issues other than J: their values and parts, not yet compared.
       5. Demeter Tremulator: the LDR model, lit by an LED (VTL5C1).
 - [x] Each LFO is its own small circuit, at the audio rate (a lower one would leave the
       Phase 90's fast op-amp feedback ringing, and saves little). No tempo sync (the real LFOs

@@ -130,3 +130,10 @@ Qb c m e NPNGEN
 * at Vgs = 0, 2 Idss / |Vto| = 4.8 mS, is inside the sheet's 2..6.5 mS. Cgs and Cgd from the
 * sheet's input capacitance (6 pF); the engine leaves them out: the gates are held at AC ground.
 .model 2N5952 NJF(Vto=-2.5 Beta=0.96m Lambda=4m Is=10f Cgs=4p Cgd=2p)
+
+* Parts of the PhaseLab Small Stone (plugins/phaselab/reference/spice/smallstone.lib).
+* 2N5087: low-noise PNP (Q2, and the LFO's comparator Q3, Q4). Fairchild's card, from its
+* 2N5086/2N5087 datasheet (1997, https://farnell.com/datasheets/59723.pdf).
+.model 2N5087 PNP(Is=6.734f Xti=3 Eg=1.11 Vaf=45.7 Bf=254.1 Ne=1.741 Ise=6.734f Ikf=.1962 Xtb=1.5 Br=2.683
++ Nc=2 Isc=0 Ikr=0 Rc=1.67 Cjc=6.2p Mjc=.301 Vjc=.75 Fc=.5 Cje=7.5p Mje=.2861 Vje=.75 Tr=10.1n
++ Tf=467.8p Itf=.17 Vtf=5 Xtf=8 Rb=10)

@@ -94,9 +94,9 @@ std::unique_ptr<juce::Component> PhaseLabEditor::createGutsPanel(PhaseLabProcess
     return std::make_unique<ui::PartsPanel>(
         p.tweaks(), "PhaseLab Guts",
         "Part values rebuild the circuit when the slider stops (a short click). The trimmer sets where the "
-        "sweep sits: the JFETs' gate bias against their pinch-off, or the lamp's idle current. Bias: the DC "
-        "voltages at the operating point (a JFET's gate at the middle of its swing). Copy, and paste the "
-        "values back to have them put in the model.",
+        "sweep sits: the JFETs' gate bias against their pinch-off, or the lamp's idle current; on the Small "
+        "Stone, R18 sets where the sweep turns over. Bias: the DC voltages at the operating point (a JFET's "
+        "gate at the middle of its swing). Copy, and paste the values back to have them put in the model.",
         [&p] { return p.biasText(); }, [&p] { return "  " + p.biasText() + "\n"; });
 }
 

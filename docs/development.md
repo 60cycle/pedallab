@@ -287,27 +287,32 @@ plugins/phaselab/
   dsp/PhaseModel.h      what a phaser model is: two netlist functions (the audio path and its
                         LFO), knobs, the Mode switch, part values, bias probes
   dsp/Phaser.*          runs any model: guitar or line -> audio circuits -> amp input, swept by
-                        the LFO circuit: control nodes held at its outputs, or photocells lit
-                        by its lamp
-  dsp/models/           a file per circuit (Phase90.cpp, Phase45.cpp, UniVibe.cpp), and the list
-                        of all models (Models.cpp)
+                        the LFO circuit: control nodes held at its outputs, photocells lit by
+                        its lamp, or OTAs biased by its current
+  dsp/models/           a file per circuit (Phase90.cpp, Phase45.cpp, UniVibe.cpp,
+                        SmallStone.cpp), and the list of all models (Models.cpp)
   plugin/               JUCE plugin: processor (with the sweep meter the display shows),
                         parameters, the editor (its knobs, the Mode names, the display)
   tools/phasetool.cpp   offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/phaseplugintest)
   reference/phasers.py  the models that have a SPICE reference (Python side of dsp/models/)
-  reference/spice/      each model's audio path and LFO (and lamp-lit LDRs) as SPICE subcircuits
+  reference/spice/      each model's audio path and LFO (and lamp-lit LDRs, or OTA bias pins) as
+                        SPICE subcircuits
   reference/compare.py  engine vs SPICE: responses, transients, the LFO -> out/<id>/validation.txt
 ```
 
 A model is an audio path and an LFO. The audio path takes the guitar and gives the output; the
-LFO is a circuit of its own, which sweeps it one of two ways, every sample. Its output voltages
+LFO is a circuit of its own, which sweeps it one of three ways, every sample. Its output voltages
 hold the audio path's control nodes (the Phase 90's JFET gates) through voltage sources; or its
 lamp lights the audio path's photocells (the Uni-Vibe's four LDRs, `core/dsp/Optics.h`): Phaser
 heats the filament with the current the LFO circuit gives it, and each cell's conductance
-follows the light, a linear port that changes at no matrix update (`DKCircuit::addConductance`).
-Nothing flows back, as gates draw no current and light is the cells' only link, so the two are
-solved apart: the LFO's few nodes cost little beside the audio path. Both run at the circuit's
+follows the light, a linear port that changes at no matrix update (`DKCircuit::addConductance`);
+or its current biases the audio path's OTAs (the Small Stone's four CA3094s): the LFO circuit
+ends in a copy of their bias pins, which carry its current, and Phaser shares that current
+equally among the audio path's OTAs (`DKCircuit::setOtaBias`), again at no matrix update.
+Nothing flows back, as gates draw no current, light is the cells' only link and the bias pins'
+copy draws what the real ones would, so the two are solved apart: the LFO's few nodes cost
+little beside the audio path. Both run at the circuit's
 rate, the LFO first. A lower rate for the LFO would save little (5 % of a core of the
 Uni-Vibe's 36 %), and the Phase 90's op-amp settles its fast feedback (C8) within a few samples
 at the audio rate, where a lower rate would leave it ringing at Nyquist.
@@ -327,6 +332,18 @@ signal as the last circuit gave it a sample before, extrapolated (`AudioPath::la
 mixer node itself returned, or a plain delay, erred more (0.16 dB at 10 kHz). Split so, the
 engine is within 0.1 dB and 0.1 % RMS of the whole circuit, at 36 % of a core.
 
+The Small Stone's audio path is one circuit: COLOR feeds the last stage back to the preamp's
+input with a loop gain near 1, where a sample's delay in the loop moves the peaks between the
+notches. With each CA3094's Darlington as two transistors it cost 67 % of a core. In a stage
+the Darlington's collectors are at the supply, so only its base-emitter law matters: one
+transistor fitted to the pair (the engine's equations for two 2N3904s and the chip's 47k)
+matches its voltage within 0.3 mV and its base current within 0.5 nA over the stages'
+currents, at half the cost. The base current matters: it is mostly the first transistor's
+leakage, which offsets each OTA's input and so makes the even harmonics (without it H2 was
+up to 7 dB low). The LFO's Darlington keeps both transistors, as the comparator senses the
+second one's collector current. The SPICE reference has the pairs everywhere, so the
+validation measures the fit's error too.
+
 An oscillator's DC operating point is its unstable middle, where it would stay forever. The
 LFO circuit has a "kick" source in its loop (`LfoCircuit::kick`), 1 V for the first sample and
 0 after, which starts it the same way every time: SPICE starts it with the same source, so the
@@ -335,8 +352,27 @@ two match sample for sample.
 The knobs are in a fixed order by role, so the parameters keep their meaning across models:
 SPEED, then DEPTH (the Uni-Vibe's Intensity). The Mode switch is a parameter too, up or down;
 in the circuit it is a variable resistor (`AudioPath::addMode`), changed by one matrix
-update. The Phase 90's SPEED is a 500k reverse-audio ("C") pot, `kReverseAudio` in
+update, and a pole in the LFO is another (`LfoCircuit::contacts`: the Small Stone's COLOR
+moves its comparator's thresholds). The Phase 90's SPEED is a 500k reverse-audio ("C") pot, `kReverseAudio` in
 `core/dsp/Pot.h`: the audio taper turned the other way.
+
+The OTA (`DKCircuit::addOta`) is the CA3080's law: i = gain Iabc tanh(v / 2Vt) into its
+output, v its differential input, which draws no current. Its bias pin is a diode to ground,
+whose current is Iabc (the LFO's CA3094, biased by RATE); without the pin, Iabc is set from
+outside (`setOtaBias`: the stages, biased by the LFO). Its port is the first whose current
+does not flow between the nodes whose voltage it is: it senses the inputs and drives the
+output (`currentA` and `currentB` against `portA` and `portB`). Newton's step on the inputs
+is held to 4 Vt, where the tanh has flattened: an OTA open loop at the DC operating point
+would otherwise throw its output to tens of volts.
+
+When Newton does not converge in its iterations, the solver steps a conductance across every
+junction, from 10 mS down a decade at a time to none, each solve starting from the last (gmin
+stepping, as SPICE does at its operating point; `DKCircuit::solveShunted`). A comparator's
+flip folds the solution over: the Small Stone's LFO took 400 to 1200 iterations there. Now
+Newton runs out in one sample at the top flip and in three or four at the bottom, and the steps
+solve each in 40 to 160 iterations. Where Newton
+converges, which is every sample but those, nothing changes: the WahLab's and FuzzLab's
+SPICE reports did not move.
 
 The JFET is Shichman-Hodges, as SPICE's level 1 (`DKCircuit::addNjf`): a square law above
 pinch-off, channel-length modulation, the drain and source swapping when the drain goes below
@@ -347,6 +383,7 @@ sweeps from cut-off to a forward-biased gate, -3 to 3 V on the drain) it is with
 ```sh
 build/tools/phasetool models                                  # ids, knobs, Mode names
 build/tools/phasetool lfo 96000 0.5 20 lfo.csv                # the LFO alone: rate and swing
+build/tools/phasetool --model smallstone lfo 96000 0.5 20 lfo.csv 1   # with the Mode switch down
 build/tools/phasetool response 96000 0 2.6 resp.csv           # Script, gates held at 2.6 V: the notches
 build/tools/phasetool render di.wav out.wav single 0.5,1 0    # a DI recording, Speed and Depth, Script
 build/tools/phasetool --model phase45 --part 0=80e3 lfo 96000 0.5 20 lfo.csv   # a part changed (Guts row 0)
@@ -361,9 +398,10 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz):
 | Phase 90 | notches within 1 % to 5 kHz, gain within 0.6 dB to 2.65 V on the gates | 0.6 % RMS, harmonics within 0.2 dB | rate 0.00 %, swing within 0.1 mV |
 | Phase 45 | notch within 2 % (the frequency grids' step), gain within 0.5 dB | 0.2 % RMS, harmonics within 0.1 dB | rate 0.01 %, swing within 0.1 mV |
 | Uni-Vibe | gain within 0.11 dB, but on a 7.8 kHz notch's slope (1 dB: the warping below) | 0.11 % RMS, harmonics within 0.3 dB | rate 0.00 %, lamp current within 0.01 mA, LDRs within 0.02 % |
+| Small Stone | gain within 0.2 dB with the notches to 2 kHz, 1.4 dB on the slope of a 6 kHz notch (the warping below) | 0.46 % RMS, harmonics within 0.5 dB above -100 dBV | rate 0.01 % (0.13 % at 20 Hz), bias extremes within 1 % |
 
 The response holds the gates at five voltages across the sweep (the Uni-Vibe's LDRs at six
-resistances) and compares the engine's impulse response with SPICE's AC analysis. The impulse
+resistances, the Small Stone's bias at six currents) and compares the engine's impulse response with SPICE's AC analysis. The impulse
 response is the run with the impulse less the same run without it: a circuit still settles from
 its operating point by microvolts for seconds (the Uni-Vibe's input coupling, 1u into 1.2M),
 which divided by the 1 mV impulse would be a millivolt tail. Above 5 kHz the engine's notches sit lower, by the
@@ -376,7 +414,8 @@ its pseudo-transient start, which can stop at another point.
 CPU at 96 kHz, per channel (a mono source on a stereo track runs one engine): the Phase 90
 about 15 % of one core, two Newton iterations a sample over 15 nonlinear ports (four JFETs,
 the mixer transistor and the five op-amps' output clamps); the Phase 45 about 5.5 %; the
-Uni-Vibe about 36 %, two iterations in each of its two circuits (and 5 % of it the LFO). The
+Uni-Vibe about 36 %, two iterations in each of its two circuits (and 5 % of it the LFO); the
+Small Stone about 36 %, two iterations in its one circuit (and 7.5 % of it the LFO). The
 solver leaves a port out of a Newton step's elimination while its current does not move with
 its voltage (`DKCircuit::newtonSolve`): an op-amp's clamp between its rails, a junction biased
 off. Its step then follows from the others', and the residual still has every current, so
@@ -395,8 +434,8 @@ Phase 45 is trimmed to the Phase 90's two modes' mean.
 
 Adding a phaser model follows "Adding a wah model": `reference/spice/<id>.lib` with an audio
 subcircuit (`.subckt <id> in out vcc <controls> params: Mode=0`) and an LFO subcircuit
-(`<id>_lfo <controls> vcc kick params: Speed=...`), or for a lamp and photocells the three
-subcircuits `phasers.py` describes, the model in `PHASERS`
+(`<id>_lfo <controls> vcc kick params: Speed=...`), or for a lamp and photocells, or OTAs
+biased by the LFO, the three subcircuits `phasers.py` describes, the model in `PHASERS`
 (`reference/phasers.py`, with its Mode positions) and its cases in `compare.py` (`RESPONSE`,
 `TRANSIENT`), then `dsp/models/<Name>.cpp` (both build functions, its `parts` and bias
 `probes`), `Models.h`, `Models.cpp` and `phasedsp` in `CMakeLists.txt`. Set `levelTrimDb` from

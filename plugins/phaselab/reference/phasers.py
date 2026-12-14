@@ -1,7 +1,7 @@
 """The phaser models that have a SPICE reference: the Python side of dsp/models/.
 
 Each model is subcircuits in spice/<lib>: the audio path and the LFO that sweeps it, which
-meet in one of two ways. Control voltages (the Phase 90's JFET gates), pins of both:
+meet in one of three ways. Control voltages (the Phase 90's JFET gates), pins of both:
 
     .subckt <id> in out vcc <controls> params: Mode=<0|1>   (Mode does nothing without a switch)
     .subckt <id>_lfo <controls> vcc kick params: Speed=<t> ...
@@ -13,6 +13,14 @@ microsiemens), the audio path taking their resistances as parameters:
     .subckt <id> in out vcc params: Mode=<0|1> L1=<ohms> .. Ln=<ohms>
     .subckt <id>_lfo vcc kick lampk params: Speed=<t> Depth=<t> ...
     .subckt <id>_ldrs lampk g1 .. gn
+
+or a bias current (the Small Stone): the LFO drives the audio path's OTAs' bias pins, tied
+together on a pin `bus` of both (the pins' diodes in the audio subcircuit, and in a third for
+the LFO alone to drive); the LFO takes the Mode switch too, which has a pole there:
+
+    .subckt <id> in out vcc bus params: Mode=<0|1>
+    .subckt <id>_lfo bus vcc kick params: Speed=<t> Mode=<0|1>
+    .subckt <id>_pins bus
 
 Speed and Depth are the knobs' pot positions t (core/dsp/Pot.h), the C++ model's knobs 0 and
 1. The id is the same as the C++ model's id (phasetool models).
@@ -35,6 +43,7 @@ class Phaser:
     lfo_vcc: float = 0.0  # the LFO's supply, if not vcc
     cells: int = 0  # photocells, lit by the LFO's lamp (no controls then)
     depth_taper: float = 1.0  # the DEPTH pot's taper base, if it has one
+    bias: bool = False  # the LFO biases OTAs (no controls then)
 
     @property
     def lfo_supply(self) -> float:
@@ -45,6 +54,7 @@ PHASERS = {p.id: p for p in [
     Phaser("phase90", "MXR Phase 90", "phase90.lib", ("gate",), speed_taper=1 / 81),
     Phaser("phase45", "MXR Phase 45", "phase45.lib", ("gate",), speed_taper=1 / 81, modes=1),
     Phaser("univibe", "Shin-ei Uni-Vibe", "univibe.lib", (), speed_taper=1 / 81, vcc=17.0, lfo_vcc=21.0, cells=4),
+    Phaser("smallstone", "EHX Small Stone", "smallstone.lib", (), speed_taper=1 / 81, bias=True),
 ]}
 
 

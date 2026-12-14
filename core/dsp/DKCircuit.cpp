@@ -164,6 +164,15 @@ void DKCircuit::addDiodePair(int a, int b, const DiodeParams& p) {
 
 void DKCircuit::addClamp(int node, const ClampParams& p) { clamps.push_back({node, p, vcrit(p.Vt, p.Is)}); }
 
+int DKCircuit::addOta(int inPos, int inNeg, int out, int abc, const OtaParams& p) {
+    const int id = (int)otas.size();
+    otas.push_back({.inP = inPos, .inN = inNeg, .out = out, .abc = abc, .p = p, .port = (int)otaPorts.size(),
+                    .vcrit = vcrit(p.N * p.Vt, p.Is)});
+    if (abc >= 0) otaPorts.push_back({id, true});
+    otaPorts.push_back({id, false});
+    return id;
+}
+
 int DKCircuit::addConductance(int a, int b, double siemens) {
     addResistor(a, b, 1.0 / siemens);
     conductances.push_back({a, b, siemens, siemens});
@@ -205,8 +214,10 @@ void DKCircuit::setInductor(int id, double henries) {
 // the N-channel's on reversed voltages, like a PNP.
 // Clamp ports (node to ground): i = Is (exp((v - vHigh)/Vt) - 1) - Is (exp((vLow - v)/Vt) - 1).
 // Diode ports (anode to cathode): i = Is (exp(v/(N Vt)) - 1); a pair's: i = Is (exp(v/(N Vt)) - exp(-v/(N Vt))).
-// jac is block diagonal (2x2 per transistor, 1x1 per clamp and diode); only those entries
-// are written.
+// OTA ports: its bias pin's diode, as a diode's (if it has the pin), then its inputs':
+// gain Iabc tanh(v / 2Vt) (OtaParams), Iabc the pin's current or the bias set.
+// jac is block diagonal (2x2 per transistor, 1x1 per clamp and diode, 1x1 or 2x2 per OTA);
+// only those entries are written.
 void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
     for (size_t n = 0; n < bjts.size(); ++n) {
         const NpnParams& q = bjts[n].p;
@@ -332,11 +343,34 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
         ij[r] = dg * vj[r];
         jac(r, r) = dg;
     }
+    for (const Ota& o : otas) {
+        int r = firstOtaPort() + o.port;
+        double bias = o.bias, dBias = 0.0;
+        if (o.abc >= 0) {  // the bias pin's diode, then the inputs
+            const double nvt = o.p.N * o.p.Vt, e = safeExp(vj[r] / nvt);
+            bias = o.p.Is * (e - 1.0);
+            dBias = o.p.Is * e / nvt;
+            ij[r] = bias;
+            jac(r, r) = dBias;
+            jac(r, r + 1) = 0.0;
+            ++r;
+        }
+        const double twoVt = 2.0 * o.p.Vt, x = vj[r] / twoVt, t = std::tanh(x), ch = std::cosh(std::min(std::abs(x), 300.0));
+        ij[r] = o.p.gain * bias * t;
+        jac(r, r) = o.p.gain * bias / (ch * ch * twoVt);  // 1 - t^2, without losing it to rounding
+        if (o.abc >= 0) jac(r, r - 1) = o.p.gain * dBias * t;
+    }
+    if (shunt > 0.0)  // solveShunted(): every junction port (not a conductance's, nor an OTA's inputs)
+        for (int k = 0; k < nv; ++k)
+            if (k < firstConductancePort() || (k >= firstOtaPort() && otaPortOf(k).pin)) {
+                ij[k] += shunt * vj[k];
+                jac(k, k) += shunt;
+            }
 }
 
 // SPICE junction limiting for port k: per transistor or JFET gate junction (a PNP's or
 // P-channel's on its reversed voltage), per diode, or for whichever clamp diode the step heads
-// towards.
+// towards; an OTA's inputs, by its tanh.
 double DKCircuit::limitPort(int k, double target, double old) const {
     if (k < nBjtPorts()) {
         const Bjt& q = bjts[(size_t)(k / 2)];
@@ -345,6 +379,14 @@ double DKCircuit::limitPort(int k, double target, double old) const {
     if (k < nTwoPorts()) {
         const Jfet& j = jfetOf(k);
         return j.sign * pnjlim(j.sign * target, j.sign * old, j.p.N * j.p.Vt, j.vcrit);
+    }
+    if (k >= firstOtaPort()) {
+        const Ota& o = otaOf(k);
+        if (otaPortOf(k).pin) return pnjlim(target, old, o.p.N * o.p.Vt, o.vcrit);
+        // The inputs: the current flattens a few 2 Vt out (tanh), where a step sees no slope and
+        // would jump from one end to the other, past where the circuit balances it: 4 Vt at most.
+        const double w = 4.0 * o.p.Vt;
+        return std::clamp(target, old - w, old + w);
     }
     if (k >= firstConductancePort()) return target;  // linear: no limit
     if (k >= firstDiodePort()) {
@@ -432,7 +474,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     fs = sampleRate;
     nx = (int)reactives.size();
     nu = (int)sources.size();
-    nv = 2 * (int)(bjts.size() + jfets.size()) + (int)(clamps.size() + diodes.size() + conductances.size());
+    nv = 2 * (int)(bjts.size() + jfets.size()) + (int)(clamps.size() + diodes.size() + conductances.size() + otaPorts.size());
     ny = (int)outputs.size();
     nr = (int)variableIds.size();
     m = numNodes + nu + (int)vcvss.size() + (int)transformers.size();
@@ -517,7 +559,7 @@ void DKCircuit::buildBase() {
         else if (c < nx + nu) {
             std::fill(sol.begin(), sol.end(), 0.0);
             sol[numNodes + c - nx] = 1.0;
-        } else setIncidence(portA(c - nx - nu), portB(c - nx - nu));
+        } else setIncidence(currentA(c - nx - nu), currentB(c - nx - nu));
         luSolve(S, piv, sol.data());
         for (int r = 0; r < rows; ++r) K0(r, c) = rowProj(r);
         for (int k = 0; k < nr; ++k) Pr(k, c) = varProj(k);
@@ -611,8 +653,8 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     luSolve(G, pv, X0.data());
     for (int k = 0; k < nv; ++k) {
         std::fill(col.begin(), col.end(), 0.0);
-        if (portA(k)) col[portA(k) - 1] -= 1.0;
-        if (portB(k)) col[portB(k) - 1] += 1.0;
+        if (currentA(k)) col[currentA(k) - 1] -= 1.0;
+        if (currentB(k)) col[currentB(k) - 1] += 1.0;
         luSolve(G, pv, col.data());
         for (int a = 0; a < md; ++a) XF(a, k) = col[a];
     }
@@ -631,7 +673,8 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     const int steps = 20;
     for (int s = 1; s <= steps; ++s) {
         for (int r = 0; r < nv; ++r) ps[r] = p0[r] * s / steps;
-        if (!newtonSolve(ps.data(), Fdc, 500)) throw std::runtime_error("DC operating point did not converge");
+        if (!newtonSolve(ps.data(), Fdc, 500) && !solveShunted(ps.data(), Fdc, 500))
+            throw std::runtime_error("DC operating point did not converge");
     }
     std::vector<double> X(md);
     for (int a = 0; a < md; ++a) X[a] = dotAdd(X0[a], XF.row(a), i.data(), nv);
@@ -659,6 +702,24 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
         q.qbcLast = q.qbc2 = q.qbcNow;
     }
     currents(v.data(), i.data(), J);
+}
+
+// When Newton's method finds no solution near the last one: a comparator flipping (two
+// transistors feeding each other back, whose solution folds over and jumps), or a DC point it
+// cannot reach. With every junction shunted the solution is unique; continued from there as the
+// shunt is taken away a decade at a time (SPICE's gmin stepping), it ends at the one past the
+// fold. iterations: all of them.
+bool DKCircuit::solveShunted(const double* pp, const Mat& FF, int maxIterations) {
+    int total = 0;
+    bool ok = true;
+    for (shunt = 1e-2; shunt > 1e-12 && ok; shunt *= 0.1) {
+        ok = newtonSolve(pp, FF, maxIterations);
+        total += iterations;
+    }
+    shunt = 0.0;
+    ok = ok && newtonSolve(pp, FF, maxIterations);
+    iterations += total;
+    return ok;
 }
 
 // Solves v = pp + FF i(v) for v (starting from the current v); leaves i = i(v).
@@ -745,7 +806,7 @@ void DKCircuit::process(const double* u, double* y) {
             v[k] = limitPort(k, 2.0 * now - vPrev[k], now);
             vPrev[k] = now;
         }
-        newtonSolve(p.data(), F, 60);
+        if (!newtonSolve(p.data(), F, 60)) solveShunted(p.data(), F, 60);
         for (auto& q : bjts) {  // the charges move on to this step
             if (!q.charged) continue;
             q.qbe2 = q.qbeLast;

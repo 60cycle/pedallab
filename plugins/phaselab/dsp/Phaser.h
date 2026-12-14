@@ -3,7 +3,8 @@
 //
 // Every sample: the LFO circuit first, then its lamp and the photocells it lights (if the model
 // has them), then the audio path's circuits in order, each control node held at an LFO
-// output's voltage and each carried node at its earlier circuit's. The LFO is small, so running
+// output's voltage, each OTA at its share of the LFO's bias current and each carried node at
+// its earlier circuit's. The LFO is small, so running
 // it at the audio rate costs little, and its op-amp's fast feedback (the Phase 90's C8)
 // settles in a few samples there, where a lower rate would leave it ringing.
 //
@@ -43,11 +44,12 @@ using Positions = std::array<double, kMaxKnobs>;
 // tapers).
 Positions positionsFor(const PhaseModel& model, const std::array<double, kMaxKnobs>& rotations);
 
-// What the static checks hold instead of the LFO's sweep: the control voltages, and the
-// photocells' resistances.
+// What the static checks hold instead of the LFO's sweep: the control voltages, the
+// photocells' resistances, the OTAs' bias current (all of them: LfoCircuit::bias).
 struct Held {
     std::array<double, kMaxControls> volts{};
     std::array<double, kMaxCells> cellOhms{};
+    double biasAmps = 0.0;
 };
 
 class Phaser {
@@ -74,6 +76,7 @@ public:
 
     int numControls() const { return numControls_; }
     int numCells() const { return numCells_; }
+    int numOtas() const { return numOtas_; }
     // The control voltages of the last sample (the JFET gates), and the LFO's alone.
     double control(int k) const { return controlVolts[(size_t)k]; }
     double lfoOutput(int k) const { return lfoY[(size_t)k]; }
@@ -81,8 +84,9 @@ public:
     bool hasLamp() const { return sweep.lamp >= 0; }
     double lampAmps() const;
     double lampKelvin() const { return lamp.kelvin(); }
+    double biasAmps() const { return biasAmps_; }  // the OTAs' bias current now (all of them)
     // What the display's SWEEP row follows: the first control voltage, or else the log of the
-    // first photocell's conductance (where the notches are).
+    // first photocell's conductance or of the OTAs' bias (where the notches are).
     double sweepSignal() const;
 
     const PhaseModel& model() const { return *model_; }
@@ -125,9 +129,13 @@ private:
         int stage = 0, id = -1;
         std::array<double, 2> ohms{};
     };
+    struct Ota {
+        int stage = 0, id = -1;
+    };
 
     void applyPots();
     void settleLamp();
+    void setBias(double amps);
     void prepareStages(double fs, double vcc);
     void fillInputs(Stage& s, double vin);
 
@@ -143,10 +151,14 @@ private:
     int numProbes = 0;
     std::array<Cell, kMaxCells> cells{};
     int numCells_ = 0, numControls_ = 0, numLfoOutputs = 0;
+    std::array<Ota, kMaxOtas> otas{};
+    int numOtas_ = 0, biasOutput = -1;  // the LFO's output that is the bias resistor's voltage
+    double biasAmps_ = 0.0;
     Lamp lamp;
     // LFO inputs: supply, then its kick.
     std::array<double, 2> lfoU{};
-    std::array<double, kMaxControls> lfoY{}, controlVolts{};
+    std::array<double, kMaxControls + 1> lfoY{};  // the controls, then the bias resistor's voltage
+    std::array<double, kMaxControls> controlVolts{};
     std::optional<Held> held;
     Positions pos{};
     int mode_ = 0;

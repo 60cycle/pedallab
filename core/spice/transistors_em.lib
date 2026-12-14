@@ -55,3 +55,9 @@ Qb c m e NPNGEN
 * charges; the 2N5952 without its capacitances.
 .model 2N3906 PNP(Is=1.41f Bf=180.7 Br=4.977 Vaf=18.7)
 .model 2N5952 NJF(Vto=-2.5 Beta=0.96m Lambda=4m Is=10f)
+
+* Parts of the PhaseLab Small Stone; see transistors.lib. The 2N5087 without its Ikf, Rb, Rc
+* and the capacitances' voltage dependence: its charges stay, as constants, because the LFO's
+* comparator (Q3, Q4) flips through them (without, SPICE cannot step across the flip).
+.model 2N5087 PNP(Is=6.734f Bf=254.1 Br=2.683 Vaf=45.7 Ise=6.734f Ne=1.741 Tf=467.8p Tr=10.1n
++ Cje=7.5p Mje=0 Cjc=6.2p Mjc=0)

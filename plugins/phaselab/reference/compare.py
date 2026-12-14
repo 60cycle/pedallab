@@ -3,13 +3,13 @@
 Three checks, engine vs SPICE with the same transistor and JFET models:
 
 - response: the small-signal frequency response with the sweep stopped at several points (the
-  controls held at DC voltages, or the photocells at resistances), per Mode position: the
-  notches and the gain around them.
+  controls held at DC voltages, the photocells at resistances, or the OTAs' bias current), per
+  Mode position: the notches and the gain around them.
 - transient: sine bursts from the DC operating point at several levels, sweep points and
   modes, compared sample by sample and by harmonics (the JFETs' and transistors' distortion,
   the op-amps' clipping).
-- lfo: the LFO alone, at several SPEED (and DEPTH) settings: its rate and the control's range,
-  or the lamp's current and the photocells' ranges.
+- lfo: the LFO alone, at several SPEED (and DEPTH, or Mode) settings: its rate and the
+  control's range, the lamp's current and the photocells' ranges, or the bias current's.
 
 Writes reference/out/<id>/validation.txt, dsp_vs_spice_response.png and
 dsp_vs_spice_transient.png.
@@ -73,7 +73,8 @@ def header(p: Phaser, lfo: bool = False) -> str:
             f".include {SPICE / p.lib}\nVcc vcc 0 DC {p.lfo_supply if lfo else p.vcc}\n")
 
 
-# Where the sweep is held: the controls' volts, or the photocells' ohms (one for all, or a tuple).
+# Where the sweep is held: the controls' volts, the photocells' ohms (one for all, or a tuple), or
+# the OTAs' bias current (amps, all of them).
 Held = float | tuple[float, ...]
 
 
@@ -83,11 +84,15 @@ def held_arg(held: Held) -> str:
 
 
 def held_label(p: Phaser, held: Held) -> str:
+    if p.bias:
+        return f"bias {held * 1e6:.0f} uA"
     return f"LDRs {held_arg(held)} ohm" if p.cells else f"control {held:.2f} V"
 
 
 def audio(p: Phaser, mode: int, held: Held) -> str:
     """The audio path, X1 from in to out, its sweep held."""
+    if p.bias:
+        return f"Ibus 0 bus DC {held}\nX1 in out vcc bus {p.id} params: Mode={mode}"
     if p.cells:
         ohms = held if isinstance(held, tuple) else (held,) * p.cells
         return f"X1 in out vcc {p.id} params: Mode={mode} " + " ".join(f"L{k + 1}={r:g}" for k, r in enumerate(ohms))
@@ -129,9 +134,11 @@ def notches(f: np.ndarray, db: np.ndarray) -> list[float]:
 # Where the response checks hold the sweep: the bottom of the sweep (pinch-off), its middle, its
 # top, and past it (the models' default trims sweep the gates over about 2.5 .. 2.8 V on the
 # Phase 90, 1.5 .. 1.9 V on the Phase 45); the Uni-Vibe's LDRs over their range, all alike and
-# once as the lamp leaves them (LDR1 the least sensitive).
+# once as the lamp leaves them (LDR1 the least sensitive); the Small Stone's bias over its sweep
+# (about 75 .. 590 uA, with COLOR 50 .. 880).
 RESPONSE = {"phase90": [2.45, 2.55, 2.65, 2.8, 3.0], "phase45": [1.45, 1.55, 1.65, 1.8, 2.0],
-            "univibe": [10e3, (30e3, 15e3, 16e3, 12e3), 100e3, 300e3, 1e6, 3e6]}
+            "univibe": [10e3, (30e3, 15e3, 16e3, 12e3), 100e3, 300e3, 1e6, 3e6],
+            "smallstone": [30e-6, 80e-6, 200e-6, 400e-6, 600e-6, 900e-6]}
 
 
 def check_responses(p: Phaser) -> tuple[list[str], float]:
@@ -230,6 +237,18 @@ TRANSIENT = {
         ("top, hot 1 kHz", 0, 1.9, False, 1000, 1.5),
         ("single coil", 0, 1.6, True, 220, 0.3),
     ],
+    "smallstone": [
+        ("quiet", 0, 200e-6, False, 220, 0.01),
+        ("mid", 0, 200e-6, False, 220, 0.3),
+        ("mid, 1 kHz", 0, 200e-6, False, 1000, 0.3),
+        ("hot", 0, 200e-6, False, 220, 1.5),
+        ("low", 0, 80e-6, False, 220, 0.3),
+        ("high, 1 kHz", 0, 600e-6, False, 1000, 0.3),
+        ("color", 1, 200e-6, False, 220, 0.3),
+        ("color, 1 kHz", 1, 400e-6, False, 1000, 0.3),
+        ("color, hot", 1, 200e-6, False, 1000, 1.5),
+        ("single coil", 0, 200e-6, True, 220, 0.3),
+    ],
     "univibe": [
         ("chorus, quiet", 0, 100e3, False, 220, 0.01),
         ("chorus", 0, 100e3, False, 220, 0.3),
@@ -263,7 +282,12 @@ def check_transients(p: Phaser) -> tuple[list[str], float]:
         worst = max(worst, err)
         hd, hs = harmonics(yd[win], freq), harmonics(ysi[win], freq)
         hstr = " ".join(f"{a:6.1f}/{b:6.1f}" for a, b in zip(hd, hs))
-        shown = f"{held:>6.2f}" if not p.cells else f"{(held[0] if isinstance(held, tuple) else held) / 1e3:>5.0f}k"
+        if p.bias:
+            shown = f"{held * 1e6:>4.0f}uA"
+        elif p.cells:
+            shown = f"{(held[0] if isinstance(held, tuple) else held) / 1e3:>5.0f}k"
+        else:
+            shown = f"{held:>6.2f}"
         lines.append(f"    {label:<16} {mode:>4} {shown} {freq:>5.0f} {amp:>7.3f} {np.max(np.abs(ysi[win])):>8.3f} "
                      f"{100 * err:>7.2f}%   {hstr}   ({newton.split(': ')[-1]})")
         show = td > SECS - 3.0 / freq
@@ -292,11 +316,17 @@ def lfo_stats(t: np.ndarray, c: np.ndarray) -> tuple[float, float, float]:
     return rate, lo, hi
 
 
-# The LFO's output over time: t, the control (or log of LDR1's conductance, what the sweep
-# follows), then for a lamp-lit model the lamp's current (mA) and each LDR's resistance.
-def spice_lfo(p: Phaser, speed: float, depth: float, secs: float) -> tuple[np.ndarray, np.ndarray]:
+# The LFO's output over time: t, what the sweep follows (the control, or the log of LDR1's
+# conductance or of the bias current), then for a lamp-lit model the lamp's current (mA) and each
+# LDR's resistance.
+def spice_lfo(p: Phaser, speed: float, depth: float, secs: float, mode: int) -> tuple[np.ndarray, np.ndarray]:
     step = 1.0 / FS
-    if p.cells:
+    if p.bias:
+        x = f"""X1 bus vcc kick {p.id}_lfo params: Speed={speed} Mode={mode}
+Vsense bus pins 0
+X2 pins {p.id}_pins"""
+        vectors = "i(vsense)"
+    elif p.cells:
         gs = [f"g{k + 1}" for k in range(p.cells)]
         x = f"""X1 vcc kick lampk {p.id}_lfo params: Speed={speed} Depth={depth}
 X2 lampk {' '.join(gs)} {p.id}_ldrs"""
@@ -315,40 +345,52 @@ wrdata {data} {vectors}
 .end
 """, data, f"{p.id} lfo {speed} {depth}")
     t, v = d[:, 0], d[:, 1::2]
+    if p.bias:
+        v = np.log(np.maximum(v, 1e-12))
     if p.cells:  # conductances in microsiemens
         v = np.column_stack([np.log(v[:, 0] * 1e-6), 1e3 * v[:, 1], 1e6 / v[:, 2:]])
     return t, v
 
 
-def dsp_lfo(p: Phaser, rotation: float, depth: float, secs: float) -> tuple[np.ndarray, np.ndarray]:
+def dsp_lfo(p: Phaser, rotation: float, depth: float, secs: float, mode: int) -> tuple[np.ndarray, np.ndarray]:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "l.csv"
-        subprocess.run([str(TOOL), "--model", p.id, "lfo", str(FS), f"{rotation},{depth}", str(secs), str(path)],
-                       check=True, capture_output=True)
+        subprocess.run([str(TOOL), "--model", p.id, "lfo", str(FS), f"{rotation},{depth}", str(secs), str(path),
+                        str(mode)], check=True, capture_output=True)
         d = np.loadtxt(path, delimiter=",", skiprows=1)
     cols = [1, 2] + [4 + k for k in range(p.cells)] if p.cells else [1]
     return d[:, 0], d[:, cols]
 
 
-# (SPEED rotation, DEPTH rotation, seconds from the start); DEPTH only where there is one
-LFO = {"phase90": [(0.25, 0.5, 16.0), (0.5, 0.5, 6.0), (1.0, 0.5, 1.5)],
-       "phase45": [(0.25, 0.5, 16.0), (0.5, 0.5, 6.0), (1.0, 0.5, 1.5)],
-       "univibe": [(0.2, 1.0, 16.0), (0.5, 0.7, 8.0), (1.0, 0.4, 6.0)]}
+# (SPEED rotation, DEPTH rotation, seconds from the start, Mode); DEPTH only where there is one,
+# Mode where the switch has a pole in the LFO
+LFO = {"phase90": [(0.25, 0.5, 16.0, 0), (0.5, 0.5, 6.0, 0), (1.0, 0.5, 1.5, 0)],
+       "phase45": [(0.25, 0.5, 16.0, 0), (0.5, 0.5, 6.0, 0), (1.0, 0.5, 1.5, 0)],
+       "univibe": [(0.2, 1.0, 16.0, 0), (0.5, 0.7, 8.0, 0), (1.0, 0.4, 6.0, 0)],
+       "smallstone": [(0.25, 0.0, 16.0, 0), (0.5, 0.0, 6.0, 0), (1.0, 0.0, 1.5, 0), (0.5, 0.0, 8.0, 1),
+                      (1.0, 0.0, 1.5, 1)]}
 
 
 def check_lfo(p: Phaser) -> tuple[list[str], float, float]:
-    """Lines, the worst rate error and (lamp-lit) the worst error of the LDRs' extremes."""
-    what = "lamp current and LDR ranges" if p.cells else "control range"
+    """Lines, the worst rate error and the worst error of the extremes of the LDRs (lamp-lit) or
+    of the bias current."""
+    what = "lamp current and LDR ranges" if p.cells else "bias range" if p.bias else "control range"
     lines = [f"  lfo: rate and {what} from its start, over its second half (SPEED"
              f"{', DEPTH' if p.cells else ''} rotation; DSP / SPICE)"]
     worst, worst_ldr = 0.0, 0.0
-    for rotation, depth, secs in LFO[p.id]:
-        td, vd = dsp_lfo(p, rotation, depth, secs)
-        ts, vs = spice_lfo(p, taper(rotation, p.speed_taper), taper(depth, p.depth_taper), secs)
+    for rotation, depth, secs, mode in LFO[p.id]:
+        td, vd = dsp_lfo(p, rotation, depth, secs, mode)
+        ts, vs = spice_lfo(p, taper(rotation, p.speed_taper), taper(depth, p.depth_taper), secs, mode)
         rd, lod, hid = lfo_stats(td, vd[:, 0])
         rs, los, his = lfo_stats(ts, vs[:, 0])
         err = abs(rd / rs - 1)
         worst = max(worst, err)
+        if p.bias:
+            worst_ldr = max(worst_ldr, abs(np.exp(lod - los) - 1), abs(np.exp(hid - his) - 1))
+            lines.append(f"    speed {rotation:.2f}{', mode 1' if mode else ''}: {rd:.3f} / {rs:.3f} Hz ({100 * err:.2f}%), "
+                         f"bias {np.exp(lod) * 1e6:.1f} .. {np.exp(hid) * 1e6:.1f} / "
+                         f"{np.exp(los) * 1e6:.1f} .. {np.exp(his) * 1e6:.1f} uA")
+            continue
         if not p.cells:
             lines.append(f"    speed {rotation:.2f}: {rd:.3f} / {rs:.3f} Hz ({100 * err:.2f}%), "
                          f"control {lod:.4f} .. {hid:.4f} / {los:.4f} .. {his:.4f} V")
@@ -373,7 +415,8 @@ def validate(p: Phaser) -> str:
     l, lw, ldrw = check_lfo(p)
     lines += r + t + l
     lines.append(f"  worst: response {rw:.3f} dB, transient {100 * tw:.2f}% of the SPICE output's AC rms, "
-                 f"LFO rate {100 * lw:.2f}%" + (f", LDR extremes {100 * ldrw:.2f}%" if p.cells else ""))
+                 f"LFO rate {100 * lw:.2f}%" + (f", LDR extremes {100 * ldrw:.2f}%" if p.cells else "")
+                 + (f", bias extremes {100 * ldrw:.2f}%" if p.bias else ""))
     return "\n".join(lines)
 
 
