@@ -50,3 +50,8 @@ Qb c m e NPNGEN
 * MPS6519 and 1N34A: see transistors.lib.
 .model MPS6519 PNP(Is=1.41f Bf=240.2 Br=4.977 Vaf=18.7)
 .model D1N34A D(Is=0.4u N=1.27)
+
+* Parts of the PhaseLab Phase 90; see transistors.lib. The 2N3906 without its Rb, Rc, Ikf and
+* charges; the 2N5952 without its capacitances.
+.model 2N3906 PNP(Is=1.41f Bf=180.7 Br=4.977 Vaf=18.7)
+.model 2N5952 NJF(Vto=-2.5 Beta=0.96m Lambda=4m Is=10f)

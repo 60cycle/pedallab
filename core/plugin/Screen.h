@@ -31,6 +31,11 @@ void paintMeter(juce::Graphics& g, juce::Rectangle<float> box, const char* name,
 void paintSlider(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth, const juce::String& name,
                  float position, bool active, juce::Colour amber, juce::Colour dim);
 
+// A value that moves by itself (PhaseLab's sweep): its name in `nameWidth`, a dim track with a
+// dot at its position (0..1), and `value` (its rate) on the right.
+void paintSweep(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth, const juce::String& name,
+                float position, const juce::String& value, juce::Colour amber, juce::Colour dim);
+
 juce::Rectangle<float> gearArea();  // on the floor, top right
 void paintGear(juce::Graphics& g, juce::Rectangle<float> disc, bool hover);
 

@@ -50,6 +50,7 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
     modelKnob.onValueChange = [this] {
         const int k = juce::roundToInt(modelKnob.getValue());
         if (k != modelIndex()) chooseModel(k);
+        if (k != modelIndex()) modelKnob.setValue(modelIndex(), juce::dontSendNotification);  // none there yet
     };
     modelKnob.onClick = [this] { showModelMenu(); };
     setUpArtSlider(modelKnob);
@@ -110,10 +111,10 @@ HiddenSlider& PedalEditor::addKnob(const char* layerId, const char* paramId, con
     return sl;
 }
 
-ThreeWayToggle& PedalEditor::addToggle(const char* layerId, const char* paramId, const juce::String& label,
+Toggle& PedalEditor::addToggle(const char* layerId, const char* paramId, const juce::String& label,
                                        const juce::String& tooltip) {
     auto* prm = lab.apvts.getParameter(paramId);
-    auto owned = std::make_unique<ThreeWayToggle>(*prm);
+    auto owned = std::make_unique<Toggle>(*prm);
     auto& t = *owned;
     auto& patch = addPatch(layerId, [&t](int) { return t.index(); });
     // the toggle's patch also holds its LEDs and names, all clickable
@@ -218,6 +219,7 @@ void PedalEditor::paint(juce::Graphics& g) {
 
     // Vector overlays use the original layout units, independent of the render resolution.
     g.addTransform(juce::AffineTransform::scale(scale));
+    paintOverArt(g);
     if (!displayArt.isEmpty()) paintDisplay(g);
     paintGear(g, gearArea(), gear.isMouseOver());
 }

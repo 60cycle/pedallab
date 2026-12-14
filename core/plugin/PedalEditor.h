@@ -45,6 +45,8 @@ protected:
     // A control the user moved: the display shows something for it for a moment (showValue).
     // By default its label and the parameter's value.
     virtual void controlMoved(const juce::String& label, juce::RangedAudioParameter& param);
+    // Print over the art, in layout units, that changes with the model (PhaseLab's Mode names).
+    virtual void paintOverArt(juce::Graphics&) {}
     virtual void modelChanged() {}  // the model changed, here or because the host restored a project
     virtual void update() {}        // each frame: repaint what changed
     virtual void layOut() {}        // the lab's own controls' bounds
@@ -70,7 +72,7 @@ protected:
     // for its whole range.
     HiddenSlider& addKnob(const char* layerId, const char* paramId, const juce::String& label,
                           const juce::String& tooltip, int drag = 180);
-    ThreeWayToggle& addToggle(const char* layerId, const char* paramId, const juce::String& label,
+    Toggle& addToggle(const char* layerId, const char* paramId, const juce::String& label,
                               const juce::String& tooltip);
     Footswitch& addSwitch(const char* layerId, const char* paramId, const juce::String& label,
                           const juce::String& tooltip);

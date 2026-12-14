@@ -1,6 +1,6 @@
 # How the models were made
 
-The research behind each of WahLab's wah models, and FuzzLab's fuzzes at the end: where each circuit comes from, what was
+The research behind each of WahLab's wah models, and FuzzLab's fuzzes and PhaseLab's phasers at the end: where each circuit comes from, what was
 changed to match real pedals, and what is still an estimate. The [README](../plugins/wahlab/README.md#how-the-models-were-made)
 has the short version; [development.md](development.md) has the tools these numbers come from.
 
@@ -169,3 +169,42 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   wave at any level, as the real pedal does.
 - Validation (`plugins/fuzzlab/reference/out/fuzzface_si/validation.txt`): the engine is within 1.6 % RMS of
   SPICE in the time domain (same transistor model), harmonics within 0.1 dB.
+
+## PhaseLab: Phase 90
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `phase90` | Phase 90 | MXR Phase 90, Script (1974) and Block logo | General Guitar Gadgets' trace | four 2N5952 JFETs, a matched set; 2N3906 (2N4125 in the pedal) |
+
+- Circuit: General Guitar Gadgets' trace of the Script version (schematic "MXR Phase 90",
+  2015, https://generalguitargadgets.com/effects-projects/phase-shifters/mxr-phase-90-script-logo),
+  which also shows R15, the Block version's feedback resistor. Its terms forbid serving the
+  drawing elsewhere: only its values and designators are used here. The topology is the one
+  Eichas et al. model (DAFx-14, "Physical modeling of the MXR Phase 90 guitar effect pedal"):
+  an input buffer, four all-pass stages whose resistance is a JFET's channel, and a PNP stage
+  that mixes the shifted signal with the dry one. The LFO is an LM741 relaxation oscillator
+  whose output, smoothed by R18, R17 and C10, drives the four gates together.
+- Mode: Script is R15 left out; Block puts R15 (22k) from the last stage back into the second.
+  The feedback raises peaks of about 9 dB between the notches and makes the second notch
+  shallow (about -8 dB instead of -40): the Block version's more resonant sweep.
+- Left out: the supply filter and the bypass switching. The bias line (a 5.1 V zener behind
+  10k, bypassed by 10u) is an ideal 5.0 V source, what GGG measured on their replica.
+- JFETs: no measured 2N5952s were found, so the card takes the middle of the data sheet's
+  ranges: pinch-off -2.5 V (-1.3 to -3.5), Idss 6 mA (4 to 8), which puts gfs at 4.8 mS (2 to
+  6.5). MXR selected matched sets; the model spreads the pinch-off by 20 mV from the first
+  stage to the last. All three are part values in the Guts panel: real units differ, and
+  where the sweep sits depends on them.
+- The trimmer (R22, 250k): it sets the gates' bias, so it sets where the sweep sits against the
+  JFETs' pinch-off, and builders set it by ear. The model's 103k (wiper to ground) puts the
+  bottom of the swing (2.51 V on the gates at Speed 5) just at pinch-off (5.0 - 2.5 V): the
+  notches then sweep from about 70 to 900 Hz and from 420 Hz to 5.2 kHz.
+- LFO: from 0.13 Hz with Speed at 0 to 10 Hz at 10 (0.40, 1.17 and 3.4 Hz at 2.5, 5 and 7.5),
+  through the 500k reverse-audio Speed pot. The gates swing 0.33 V slow and 0.14 V at 10 Hz,
+  where C10 filters more of the oscillator. The swing rises over 52 to 60 % of each cycle;
+  Eichas et al. measured the falling edge as the longer one on their unit. That is not
+  resolved: their LFO's parts may differ, or the real op-amp's slewing.
+- Validation (`plugins/phaselab/reference/out/phase90/validation.txt`): the engine is within
+  0.6 % RMS of SPICE in the time domain (same JFET and transistor models), harmonics within
+  0.2 dB; its notches within 1 % to 5 kHz; the LFO's rate and swing match exactly.
+- Not yet checked against a real pedal: the sweep's range and the LFO's shape are the
+  circuit's with mid-range JFETs; recordings of a real unit are the next reference.

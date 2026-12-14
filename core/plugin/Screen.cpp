@@ -75,6 +75,20 @@ void paintSlider(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth,
     g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({x, y}));
 }
 
+void paintSweep(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth, const juce::String& name,
+                float position, const juce::String& value, juce::Colour amber, juce::Colour dim) {
+    glowText(g, name, row.removeFromLeft(nameWidth), 21.0f, true, juce::Justification::centredLeft, dim);
+    glowText(g, value, row.removeFromRight(84.0f), 21.0f, false, juce::Justification::centredRight, amber);
+    const auto track = row.reduced(8.0f, 0.0f);
+    const float y = track.getCentreY(), x = track.getX() + track.getWidth() * juce::jlimit(0.0f, 1.0f, position);
+    g.setColour(amber.withAlpha(0.3f));
+    g.fillRoundedRectangle(track.getX(), y - 1.5f, track.getWidth(), 3.0f, 1.5f);
+    g.setGradientFill(juce::ColourGradient(amber.withAlpha(0.45f), x, y, amber.withAlpha(0.0f), x + 14.0f, y, true));
+    g.fillEllipse(juce::Rectangle<float>(28.0f, 28.0f).withCentre({x, y}));
+    g.setColour(amber.brighter(0.4f));
+    g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({x, y}));
+}
+
 juce::Rectangle<float> gearArea() { return {kLayoutWidth - 106.0f, 26.0f, 80.0f, 80.0f}; }
 
 void paintGear(juce::Graphics& g, juce::Rectangle<float> disc, bool hover) {

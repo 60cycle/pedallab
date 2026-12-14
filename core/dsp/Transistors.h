@@ -52,6 +52,9 @@ inline constexpr NpnParams OC44{.Is = 1.423e-6, .Bf = 307.0, .Br = 20.27, .Vaf =
 inline constexpr NpnParams NKT275{.Is = 1.423e-6, .Bf = 75.0, .Br = 20.27, .Vaf = 8.167, .Ise = 30.54e-9,
                                   .Ne = 1.316, .Isc = 1.0e-6, .Nc = 1.258, .Tf = tfAt(0.75e6), .Cjc = 60e-12};
 
+// 2N3906, the Phase 90's Q5 (for its 2N4125): Fairchild's card (transistors.lib).
+inline constexpr NpnParams N2N3906{.Is = 1.41e-15, .Bf = 180.7, .Br = 4.977, .Vaf = 18.7, .Ise = 0.0};
+
 // MPS6519 (the Octavia): Fairchild's 2N3906 card with the MPS6519's gain (transistors.lib).
 inline constexpr NpnParams MPS6519{.Is = 1.41e-15, .Bf = 240.2, .Br = 4.977, .Vaf = 18.7, .Ise = 0.0};
 
@@ -67,6 +70,15 @@ inline constexpr DiodeParams D1N914{.Is = 0.1e-12, .N = 1.0};
 inline constexpr DiodeParams D1N34A{.Is = 0.4e-6, .N = 1.27};
 
 }  // namespace pedal::diode
+
+namespace pedal::jfet {
+
+// 2N5952 N-channel JFET, the Phase 90's. No vendor card found: the middle of the data sheet's
+// ranges (Fairchild: Idss 4..8 mA, Vgs(off) -1.3..-3.5 V), Idss 6 mA at Vto -2.5 V. Its
+// transconductance at Vgs = 0, 2 Idss / |Vto| = 4.8 mS, is inside the sheet's 2..6.5 mS.
+inline constexpr JfetParams N2N5952{.Vto = -2.5, .Beta = 6e-3 / (2.5 * 2.5), .Lambda = 4e-3, .Is = 1e-14};
+
+}  // namespace pedal::jfet
 
 namespace pedal {
 

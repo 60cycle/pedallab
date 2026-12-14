@@ -24,39 +24,39 @@ void setUpDisplaySlider(juce::Slider& s) {
     s.setSliderSnapsToMousePosition(false);
 }
 
-ThreeWayToggle::ThreeWayToggle(juce::RangedAudioParameter& param)
-    : attachment(param, [this](float v) {
-          current = juce::jlimit(0, 2, juce::roundToInt(v));
+Toggle::Toggle(juce::RangedAudioParameter& param)
+    : positions(juce::jlimit(2, 3, param.getNumSteps())),
+      attachment(param, [this](float v) {
+          current = juce::jlimit(0, positions - 1, juce::roundToInt(v));
           if (onMoved) onMoved(userMove);
       }) {
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     attachment.sendInitialUpdate();
 }
 
-void ThreeWayToggle::moveTo(int target) {
-    target = juce::jlimit(0, 2, target);
+void Toggle::moveTo(int target) {
+    target = juce::jlimit(0, positions - 1, target);
     if (target == current) return;
     userMove = true;
     attachment.setValueAsCompleteGesture((float)target);
     userMove = false;
 }
 
-void ThreeWayToggle::mouseDown(const juce::MouseEvent&) { dragStart = current; }
+void Toggle::mouseDown(const juce::MouseEvent&) { dragStart = current; }
 
-void ThreeWayToggle::mouseDrag(const juce::MouseEvent& e) {
-    // up = toward the top position, one step per third of the toggle's height
-    const float step = juce::jmax(8.0f, (float)getHeight() / 3.0f);
+void Toggle::mouseDrag(const juce::MouseEvent& e) {
+    // up = toward the top position, one step per position's share of the toggle's height
+    const float step = juce::jmax(8.0f, (float)getHeight() / (float)positions);
     moveTo(dragStart + juce::roundToInt((float)e.getDistanceFromDragStartY() / step));
 }
 
-void ThreeWayToggle::mouseUp(const juce::MouseEvent& e) {
+void Toggle::mouseUp(const juce::MouseEvent& e) {
     if (!e.mouseWasClicked()) return;  // it was a drag
-    // vertical toggle: top, middle, bottom (the LEDs beside it are clickable too)
-    const float third = (float)getHeight() / 3.0f;
-    moveTo(e.position.y < third ? 0 : e.position.y > 2.0f * third ? 2 : 1);
+    // vertical toggle: top, (middle,) bottom (the LEDs beside it are clickable too)
+    moveTo((int)(e.position.y / (float)getHeight() * (float)positions));
 }
 
-void ThreeWayToggle::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) {
+void Toggle::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) {
     // wheel up = toward the top position, one position per notch
     const float dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
     if (juce::exactlyEqual(dy, 0.0f)) return;

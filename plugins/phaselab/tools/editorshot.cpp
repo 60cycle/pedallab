@@ -1,0 +1,65 @@
+// Renders the plugin editor to PNG files, one per phaser model, the same with the switch down
+// (<id>-down.png) and with the phase off (<id>-off.png), the Guts panel per model (dev-<id>.png)
+// and the gear's settings (settings.png), for checking the layout without a host
+// (EditorShot.h). Before each, a quiet tone plays for a while, so the sweep shows its rate.
+//
+//   phaseeditorshot <out-dir> [--native]
+#include <cmath>
+#include <cstdio>
+
+#include "../plugin/PluginEditor.h"
+#include "../plugin/PluginProcessor.h"
+#include "EditorShot.h"
+
+namespace {
+// A few seconds of a quiet tone: the sweep's rate measured, the meters showing a level.
+void play(PhaseLabProcessor& p, double seconds) {
+    const int block = 512;
+    juce::AudioBuffer<float> buf(2, block);
+    juce::MidiBuffer midi;
+    for (int pos = 0; pos < (int)(seconds * 48000.0); pos += block) {
+        for (int c = 0; c < 2; ++c)
+            for (int k = 0; k < block; ++k)
+                buf.setSample(c, k, (float)(0.1 * std::sin(2.0 * juce::MathConstants<double>::pi * 220.0 * (pos + k) / 48000.0)));
+        p.processBlock(buf, midi);
+    }
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::fprintf(stderr, "usage: phaseeditorshot <out-dir> [--native]\n");
+        return 2;
+    }
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    const juce::File dir(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]));
+    dir.createDirectory();
+
+    PhaseLabProcessor processor;
+    auto editor = editorshot::openEditor(processor, argc > 2 && juce::String(argv[2]) == "--native");
+    auto* on = processor.apvts.getParameter(params::id::phaseOn);
+    auto* mode = processor.apvts.getParameter(params::id::mode);
+    for (const phase::PhaseModel* m : phase::models::all()) {
+        processor.setModel(*m);
+        play(processor, 2.5);
+        on->setValueNotifyingHost(1.0f);
+        editorshot::shoot(*editor, dir.getChildFile(juce::String(m->id) + ".png"));
+        mode->setValueNotifyingHost(1.0f);
+        editorshot::shoot(*editor, dir.getChildFile(juce::String(m->id) + "-down.png"));
+        mode->setValueNotifyingHost(0.0f);
+        on->setValueNotifyingHost(0.0f);
+        editorshot::shoot(*editor, dir.getChildFile(juce::String(m->id) + "-off.png"));
+    }
+    on->setValueNotifyingHost(1.0f);
+    for (const phase::PhaseModel* m : phase::models::all()) {
+        processor.setModel(*m);
+        auto panel = PhaseLabEditor::createGutsPanel(processor);
+        editorshot::shoot(*panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
+    }
+    {
+        auto panel = PhaseLabEditor::createSettingsCallout(processor);
+        editorshot::shoot(*panel, dir.getChildFile("settings.png"));
+    }
+    editor.reset();
+    return 0;
+}

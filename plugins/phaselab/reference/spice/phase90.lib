@@ -1,0 +1,119 @@
+* MXR Phase 90: four JFET all-pass stages between an input buffer and a PNP mixer, on a 5 V
+* bias line, swept by an op-amp relaxation oscillator. Two subcircuits: the audio path with
+* the JFET gates as a pin (driven by a source for the static checks), and the LFO.
+*
+* Source: General Guitar Gadgets' trace of the Script version (schematic "MXR Phase 90",
+* version 2015June30, https://generalguitargadgets.com/effects-projects/phase-shifters/mxr-phase-90-script-logo),
+* which also shows R15, the Block logo version's feedback resistor. The site forbids serving
+* the drawing elsewhere, so it is not stored here. Designators are GGG's. The same topology as
+* the circuit Eichas et al. model (DAFx-14, "Physical modeling of the MXR Phase 90 guitar
+* effect pedal").
+*
+* What is modelled: the audio path and the LFO. Left out: the supply filter (D1) and the
+* bypass switching. The bias line (5.1 V zener D2 behind R16 10k, bypassed by C6 10u) is an
+* ideal 5.0 V source, what GGG measured on their replica: the zener at its low current. The
+* op-amps (LM741) are the macro models below; Q5 (2N4125) is a 2N3906, as GGG's kit ships.
+* The JFETs are a matched set of 2N5952s: the card in transistors.lib, its pinch-off spread
+* by 20 mV from Q1 to Q4 (the C++ model's default parts).
+*
+* Mode = the switch: 0 Script (R15 open), 1 Block (R15 in).
+.subckt phase90 in out vcc gate params: Mode=0
+Evb  vb   0    vcc 0  {5.0/9.0}   $ D2, R16, C6: the bias line
+* IC1 input buffer
+R1   in   n1   10k
+C1   n1   a    10n
+R2   a    vb   470k
+XIC1 a    x1   vcc op741buf
+* IC2..IC5 all-pass stages
+R7   x1   m1   10k
+R11  m1   x2   10k
+C2   x1   p1   47n
+R3   p1   vb   22k
+J1   p1   gate vb  P90Q1
+XIC2 p1   m1   x2  vcc op741
+R8   x2   m2   10k
+R12  m2   x3   10k
+C3   x2   p2   47n
+R4   p2   vb   22k
+J2   p2   gate vb  P90Q2
+XIC3 p2   m2   x3  vcc op741
+R9   x3   m3   10k
+R13  m3   x4   10k
+C4   x3   p3   47n
+R5   p3   vb   22k
+J3   p3   gate vb  P90Q3
+XIC4 p3   m3   x4  vcc op741
+R10  x4   m4   10k
+R14  m4   x5   10k
+C5   x4   p4   47n
+R6   p4   vb   22k
+J4   p4   gate vb  P90Q4
+XIC5 p4   m4   x5  vcc op741
+R15  x5   m2   {1e12 - Mode*(1e12 - 22k)}  $ Block feedback, into IC3's inverting input
+* Q5 summing stage
+R24  x5   b5   150k              $ wet
+R27  x1   b5   150k              $ dry
+R26  c5   b5   150k
+Q5   c5   b5   vb  2N3906
+R28  c5   0    56k
+C9   c5   o1   47n
+R29  o1   0    150k
+R30  o1   out  10k
+.model P90Q1 NJF(Vto=-2.490000 Beta=9.677263e-04 Lambda=4m Is=10f)
+.model P90Q2 NJF(Vto=-2.496667 Beta=9.625651e-04 Lambda=4m Is=10f)
+.model P90Q3 NJF(Vto=-2.503333 Beta=9.574451e-04 Lambda=4m Is=10f)
+.model P90Q4 NJF(Vto=-2.510000 Beta=9.523658e-04 Lambda=4m Is=10f)
+.ends phase90
+
+* The LFO: IC6 a Schmitt trigger around the bias line (R23, R25) charging C7 through R20 and
+* R21 SPEED; C8 slows its flips. The gates get C7's swing through R18 on the bias trimmer
+* R22 sets through R17; C10 holds them at AC ground.
+* Speed = R21's position t (core/dsp/Pot.h; 500k reverse audio): the wiper-to-end-B
+* resistance as a fraction, end A at C7, end B the unconnected lug. Trim = R22's wiper to
+* ground (ohms). Kick: a source in series with R19, set for a moment to start the oscillator
+* from its DC operating point (the engine's LfoCircuit::kick).
+.subckt phase90_lfo gate vcc kick params: Speed=0.5 Trim=103k
+Evb  vb   0    vcc 0  {5.0/9.0}
+R23  vb   p    150k
+R25  o    p    470k
+R19  m    nk   150k
+Ek   n    nk   kick 0  1
+C8   n    o    10n
+XIC6 p    n    o   vcc op741
+R20  o    w20  4.7k
+R21a w20  m    {500k*(1-Speed)+1}
+R21b w20  lug  {500k*Speed+1}
+C7   m    0    15u
+R22a vb   trim {250k-Trim+1}
+R22b trim 0    {Trim+1}
+R17  trim gate 1Meg
+R18  m    gate 3.9Meg
+C10  gate vb   47n
+.ends phase90_lfo
+
+* LM741 on 9 V, as the engine's addOpAmp and addFollower (core/dsp/OpAmp.h): open-loop gain
+* 10k into a diode clamp through 10k (the follower: gain 1 through 1k), then a buffer and
+* 50 ohm out. The clamp at 2 V from each rail; its diodes add their drop.
+.subckt op741 inp inn out vcc
+E1   a   0   inp inn 10k
+R1   a   b   10k
+Dhi  b   hi  DCLAMP
+Vhi  vcc hi  2
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   2
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends op741
+
+.subckt op741buf inp out vcc
+E1   a   0   inp 0   1
+R1   a   b   1k
+Dhi  b   hi  DCLAMP
+Vhi  vcc hi  2
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   2
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends op741buf

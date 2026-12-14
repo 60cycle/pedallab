@@ -53,12 +53,12 @@ jobs:
       # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit), and
       # each plugin's end-to-end test host
       - name: Build
-        run: cmake --build build --config Release --target WahLab_All plugintest FuzzLab_All fuzzplugintest --parallel
+        run: cmake --build build --config Release --target WahLab_All plugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest --parallel
 
       - name: Test each VST3 like a host
         shell: bash
         run: |
-          for t in plugintest:wahlab/WahLab fuzzplugintest:fuzzlab/FuzzLab; do
+          for t in plugintest:wahlab/WahLab fuzzplugintest:fuzzlab/FuzzLab phaseplugintest:phaselab/PhaseLab; do
             exe=build/tools/${t%%:*}
             if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/${t%%:*}.exe; fi
             "$exe" build/${t#*:}_artefacts/Release/VST3/${t##*/}.vst3

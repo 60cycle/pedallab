@@ -25,11 +25,12 @@ void setUpArtSlider(juce::Slider& s);
 // where it is, or scrolled.
 void setUpDisplaySlider(juce::Slider& s);
 
-// A 3-way toggle (Source: BUF / SC / HB, Auto: OFF / ENV / LFO). Drag up or down to flip it a
-// position at a time, scroll the wheel, or click the top / middle / bottom of it.
-class ThreeWayToggle : public juce::Component, public juce::SettableTooltipClient {
+// A toggle on a choice parameter, a position per choice, the first at the top: 3-way (Source:
+// BUF / SC / HB) or 2-way (Mode). Drag up or down to flip it a position at a time, scroll the
+// wheel, or click where the position is (the top, middle or bottom of it).
+class Toggle : public juce::Component, public juce::SettableTooltipClient {
 public:
-    explicit ThreeWayToggle(juce::RangedAudioParameter& param);
+    explicit Toggle(juce::RangedAudioParameter& param);
     int index() const { return current; }
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
@@ -39,9 +40,10 @@ public:
 
 private:
     void moveTo(int target);
+    const int positions;  // 2 or 3
     juce::ParameterAttachment attachment;
-    int current = 1;
-    int dragStart = 1;  // position when the drag began
+    int current = 0;
+    int dragStart = 0;  // position when the drag began
     bool userMove = false;
     float wheelAccum = 0.0f;  // smooth (trackpad) scrolling adds up to one step
 };

@@ -1,8 +1,8 @@
 // Generic nodal DK-method circuit simulator (Yeh / Holters & Zoelzer).
 //
 // The circuit is described as a netlist (resistors, capacitors, inductors,
-// voltage sources, voltage-controlled voltage sources, NPN and PNP transistors, diodes
-// and diode clamps). Reactive elements are discretised with the
+// voltage sources, voltage-controlled voltage sources, NPN and PNP transistors, JFETs,
+// diodes and diode clamps). Reactive elements are discretised with the
 // trapezoidal rule; the result is a non-linear state-space system
 //
 //   p    = D x + E u
@@ -11,8 +11,8 @@
 //   x'   = A x + B u + C i
 //
 // where x holds one state per capacitor/inductor, u the source voltages,
-// v/i the voltages/currents of the non-linear ports (two per transistor, one per clamp
-// and per diode or antiparallel diode pair)
+// v/i the voltages/currents of the non-linear ports (two per transistor and per JFET, one
+// per clamp and per diode or antiparallel diode pair)
 // and y the probed outputs.
 //
 // States are physical (Gx*v + i of each reactive element), so variable
@@ -66,6 +66,23 @@ struct DiodeParams {
     double Vt = 0.0258646;  // thermal voltage at 27 C (V)
 };
 
+// An N-channel JFET, Shichman-Hodges (SPICE's level 1, its doping tail B = 1). The channel:
+//   id = Beta vds (2 vgst - vds) (1 + Lambda vds)   below saturation, 0 < vds < vgst
+//   id = Beta vgst^2 (1 + Lambda vds)               in saturation, vds >= vgst
+// with vgst = vgs - Vto, and none at all below pinch-off (vgst <= 0). For vds < 0 the drain
+// and source swap roles, so the channel is a resistor for small vds either way: 1 / (2 Beta
+// vgst), with an even-order bend. The gate is two junctions, to the source and to the drain:
+// i = Is (exp(v / (N Vt)) - 1). No series resistances and no capacitances. A P-channel JFET
+// (addPjf) runs the same on reversed voltages.
+struct JfetParams {
+    double Vto = -2.0;      // threshold (pinch-off) voltage (V): negative for an N-channel JFET
+    double Beta = 1e-4;     // transconductance parameter (A/V^2): Idss = Beta Vto^2
+    double Lambda = 0.0;    // channel-length modulation (1/V)
+    double Is = 1e-14;      // gate junctions' saturation current (A)
+    double N = 1.0;         // their emission coefficient
+    double Vt = 0.0258646;  // thermal voltage at 27 C (V)
+};
+
 // Two ideal diodes (saturation current Is, emission coefficient 1) from a node to two
 // fixed voltages: one conducts above vHigh, the other below vLow. An op-amp's output
 // limit, as one non-linear port.
@@ -97,6 +114,8 @@ public:
     void addTransformer(int p, int pn, int s, int sn, double turns);
     void addNpn(int c, int b, int e, const NpnParams& p);
     void addPnp(int c, int b, int e, const NpnParams& p);
+    void addNjf(int d, int g, int s, const JfetParams& p);
+    void addPjf(int d, int g, int s, const JfetParams& p);
     void addDiode(int anode, int cathode, const DiodeParams& p);
     // Two equal diodes antiparallel between a and b (a clipping pair), as one port.
     void addDiodePair(int a, int b, const DiodeParams& p);
@@ -141,6 +160,8 @@ private:
         double qbeLast = 0, qbcLast = 0, qbe2 = 0, qbc2 = 0;  // q[n-1], q[n-2]
         mutable double qbeNow = 0, qbcNow = 0, dqbeBe = 0, dqbeBc = 0, dqbcBc = 0;
     };
+    // sign: +1 N-channel, -1 P-channel.
+    struct Jfet { int d, g, s; JfetParams p; double sign = 1.0, vcrit = 0; };
     struct Vcvs { int op, on, cp, cn; double gain; };
     struct Transformer { int p, pn, s, sn; double turns; };
     struct Clamp { int node; ClampParams p; double vcrit = 0; };
@@ -154,12 +175,13 @@ private:
     std::vector<Vcvs> vcvss;
     std::vector<Transformer> transformers;
     std::vector<Bjt> bjts;
+    std::vector<Jfet> jfets;
     std::vector<Clamp> clamps;
     std::vector<Diode> diodes;
     std::vector<Branch> outputs;
 
-    // Sizes: nx states, nu inputs, nv non-linear ports (2 per transistor, then 1 per clamp,
-    // then 1 per diode),
+    // Sizes: nx states, nu inputs, nv non-linear ports (2 per transistor, then 2 per JFET,
+    // then 1 per clamp, then 1 per diode),
     // ny outputs, nr variable resistors, m MNA unknowns (nodes, sources, VCVSs).
     int nx = 0, nu = 0, nv = 0, ny = 0, nr = 0, m = 0;
     int rows = 0, cols = 0;  // rows: x, v, y projections; cols: x, u, i excitations
@@ -183,26 +205,32 @@ private:
     bool charging = false;  // transistor charges in currents(): not while finding the DC point
 
     // Port k's incidence (current flows from A to B through the element) and its block:
-    // the ports of one element, whose currents depend on each other's voltages.
+    // the ports of one element, whose currents depend on each other's voltages. A transistor's
+    // are b->e, b->c; a JFET's g->s, g->d.
     int nBjtPorts() const { return 2 * (int)bjts.size(); }
-    int firstDiodePort() const { return nBjtPorts() + (int)clamps.size(); }
+    int nTwoPorts() const { return nBjtPorts() + 2 * (int)jfets.size(); }  // transistors and JFETs
+    int firstDiodePort() const { return nTwoPorts() + (int)clamps.size(); }
+    const Jfet& jfetOf(int k) const { return jfets[(size_t)((k - nBjtPorts()) / 2)]; }
     int portA(int k) const {
         if (k < nBjtPorts()) return bjts[(size_t)(k / 2)].b;
-        if (k < firstDiodePort()) return clamps[(size_t)(k - nBjtPorts())].node;
+        if (k < nTwoPorts()) return jfetOf(k).g;
+        if (k < firstDiodePort()) return clamps[(size_t)(k - nTwoPorts())].node;
         return diodes[(size_t)(k - firstDiodePort())].a;
     }
     int portB(int k) const {
         if (k < nBjtPorts()) return k % 2 == 0 ? bjts[(size_t)(k / 2)].e : bjts[(size_t)(k / 2)].c;
+        if (k < nTwoPorts()) return k % 2 == 0 ? jfetOf(k).s : jfetOf(k).d;
         if (k < firstDiodePort()) return ground;
         return diodes[(size_t)(k - firstDiodePort())].b;
     }
-    int blockStart(int k) const { return k < nBjtPorts() ? (k & ~1) : k; }
-    int blockSize(int k) const { return k < nBjtPorts() ? 2 : 1; }
+    int blockStart(int k) const { return k < nTwoPorts() ? (k & ~1) : k; }
+    int blockSize(int k) const { return k < nTwoPorts() ? 2 : 1; }
     double limitPort(int k, double target, double old) const;
     // Size m, or m + the inductors for DC.
     void stampSystem(detail::Mat& M, bool dc) const;
     void currents(const double* vj, double* ij, detail::Mat& jac) const;
     void addBjt(int c, int b, int e, const NpnParams& p, double sign);
+    void addJfet(int d, int g, int s, const JfetParams& p, double sign);
     void buildBase();
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);

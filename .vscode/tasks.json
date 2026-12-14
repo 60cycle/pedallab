@@ -41,7 +41,7 @@
       "id": "pedal",
       "type": "pickString",
       "description": "Which pedal?",
-      "options": ["WahLab", "FuzzLab"],
+      "options": ["WahLab", "FuzzLab", "PhaseLab"],
       "default": "WahLab"
     }
   ]

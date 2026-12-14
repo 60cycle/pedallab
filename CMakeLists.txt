@@ -94,3 +94,4 @@ endif()
 # One folder per plugin, built into build/<plugin>/. All share the project's version.
 add_subdirectory(plugins/wahlab wahlab)
 add_subdirectory(plugins/fuzzlab fuzzlab)
+add_subdirectory(plugins/phaselab phaselab)

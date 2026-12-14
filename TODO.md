@@ -69,8 +69,14 @@ Uni-Vibe's Speed and Intensity) and the lag of a lamp or LED and its LDRs.
       and DEPTH by role and the display names them as the model does; the editor draws the
       Mode switch's names. A control a model doesn't have stays dark.
 - [ ] Models, in this order (each brings the part the next ones reuse):
-      1. Phase 90: the JFET. Mode = Script (1974, no feedback) / Block. Reference: Eichas
-         et al., DAFx-14 (nodal DK, measured JFETs; the real LFO is not a clean triangle).
+      1. [x] Phase 90: the JFET. Mode = Script (1974, no feedback) / Block. Validated against
+         SPICE, audio path and LFO (docs/models.md). Open:
+         - Check it against recordings of a real unit: the sweep's range (the JFETs are the
+           data sheet's middle, the trimmer set by hand) and the LFO's shape, which rises
+           over 52-60 % of its cycle where Eichas et al. (DAFx-14) measured the falling edge
+           as the longer one.
+         - CPU: 20 % of one core at 96 kHz. The five op-amps' clamps are a third of the
+           Newton ports (as on the Bad Horsie 2).
       2. Phase 45: the Phase 90's two-stage sibling. Check its own schematic.
       3. Uni-Vibe: the lamp and LDR model. Mode = Chorus / Vibrato, Depth = Intensity, its
          Volume is Output Level. Reference: Darabundit et al., DAFx-19 (stage caps 15n, 220n,
@@ -79,8 +85,9 @@ Uni-Vibe's Speed and Intensity) and the lag of a lamp or LED and its LDRs.
       4. Small Stone: the OTA (CA3094 / EH1048), reused by CompLab. Mode = Color. Check
          the schematic's versions; no measurements found.
       5. Demeter Tremulator: the LDR model, lit by an LED (VTL5C1).
-- [ ] Each LFO is its own small circuit, at a lower rate than the audio. No tempo sync (the
-      real LFOs drift); the display shows the rate in Hz.
+- [x] Each LFO is its own small circuit, at the audio rate (a lower one would leave the
+      Phase 90's fast op-amp feedback ringing, and saves little). No tempo sync (the real LFOs
+      drift); the display shows the sweep and its rate in Hz, measured from the circuit.
 - Left out: Boss TR-2 (its VCA chip is a black box), brownface harmonic tremolo (tubes),
   Mu-Tron Bi-Phase (too many controls). Later, maybe: Maestro PS-1 (six JFET stages).
 

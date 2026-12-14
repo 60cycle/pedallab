@@ -37,12 +37,13 @@ inline void setPot(DKCircuit& dk, const Pot& p, double ohms, double t) {
     if (p.wiperToB >= 0) dk.setResistor(p.wiperToB, toB + 1.0);
 }
 
-// Knob rotation r (0..1) to pot position: (base^r - 1) / (base - 1), linear for base <= 1.
-// An audio ("A", log) pot is base 81: 10 % of the track at mid rotation.
-inline constexpr double kLinear = 1.0, kAudio = 81.0;
+// Knob rotation r (0..1) to pot position: (base^r - 1) / (base - 1), linear for base 1.
+// An audio ("A", log) pot is base 81: 10 % of the track at mid rotation. A reverse audio
+// ("C") pot is base 1/81, the audio taper turned the other way: 90 % at mid rotation.
+inline constexpr double kLinear = 1.0, kAudio = 81.0, kReverseAudio = 1.0 / 81.0;
 inline double taper(double r, double base) {
     r = std::clamp(r, 0.0, 1.0);
-    return base <= 1.0 ? r : (std::pow(base, r) - 1.0) / (base - 1.0);
+    return std::abs(base - 1.0) < 1e-9 ? r : (std::pow(base, r) - 1.0) / (base - 1.0);
 }
 
 }  // namespace pedal

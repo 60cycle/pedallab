@@ -2,7 +2,7 @@
 
 Everything needed to work on the plugins: the source layout, the editor art, what each
 control does inside the circuit, and how a model is checked and added. WahLab comes first;
-FuzzLab, which works the same way, is at the end. The research behind
+FuzzLab and PhaseLab, which work the same way, are at the end. The research behind
 the models themselves is in [models.md](models.md); building from source is in the
 [README](../README.md#build-from-source).
 
@@ -14,7 +14,8 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/Dense.h           the solver's dense matrix type
   dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal)
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
-  dsp/Transistors.h     transistor and diode parameters, the engine's side of spice/transistors_em.lib
+  dsp/Transistors.h     transistor, JFET and diode parameters, the engine's side of spice/transistors_em.lib
+  dsp/OpAmp.h           the op-amp macro models (an amplifier and a follower, output clamped at the rails)
   dsp/Parts.h           a part value the Guts panel may change (PartSpec)
   spice/transistors*.lib  transistor and diode models: full (Gummel-Poon) and the engine's own
   plugin/               JUCE code every plugin shares (library pedalplugin):
@@ -25,8 +26,12 @@ core/                   shared by every plugin, no framework dependencies (libra
                         MODEL knob and menu, the display's value and meters, the gear, the Guts window
     Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display and gear
     GutsPanel.*         the Guts panel's base: a row per value, readout, Copy and Reset all
-    QualitySettings.*   the settings' Quality, CPU load (CpuMeter.h) and Guts button
-  tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h) share
+    PartTweaks.*, PartsPanel.*  the part values a Guts panel changed, kept per model in the
+                        state, and the panel for a lab whose Guts are part values (FuzzLab, PhaseLab)
+    QualitySettings.*   the settings' Quality, CPU load (CpuMeter.h) and Guts button, and the
+                        gear's callout with them alone (SettingsCallout)
+  tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h)
+                        share, and the offline tools' WAV files (Wav.h)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies
@@ -60,6 +65,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     out/<id>/           reference curves, metrics, plots, validation report (tracked)
     collected/          third-party wah schematics, unmodified (see its README)
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
+plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
 tools/
   get-ngspice.sh        fetches ngspice into .tools/ (no root needed)
   collect-licenses.sh   the licence texts that go with every binary
@@ -93,11 +99,15 @@ blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art release
 blender -b -P plugins/fuzzlab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/fuzzlab/assets/pedal/build_pedal.py -- art release
+blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art preview
+blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
-FuzzLab's CMake option is `-DFUZZLAB_ART=preview`. Its pedal has VOLUME and FUZZ knobs; a
-model's third knob (the Big Muff's Tone) is a slider on the display, like WahLab's Contour. The
+FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`.
+FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's Tone) is a
+slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode
+switch whose position names the editor prints, as each model names them. The
 manifest's `display` gives the glass inside its bezel: its rectangle and its corner radius, so
 that the editor draws the same shape over it.
 
@@ -189,9 +199,9 @@ plugins/fuzzlab/
   dsp/Fuzz.*            runs any model: guitar (with its volume knob) or line -> model -> amp input
   dsp/models/           a file per circuit (FuzzFace.cpp: silicon and germanium), and the list of
                         all models (Models.cpp)
-  plugin/               JUCE plugin: processor, parameters, the editor (its knobs and display),
-                        the gear's settings (SettingsPanel.h) and the Guts panel (DevTuning.*: its
-                        values and the bias; DevPanel.*: its rows)
+  plugin/               JUCE plugin: processor, parameters, the editor (its knobs and display,
+                        the gear's settings and the Guts panel, core's PartsPanel) and the Guts
+                        values with the bias they give (DevTuning.*)
   tools/fuzztool.cpp    offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/fuzzplugintest)
   reference/fuzzes.py   the models that have a SPICE reference (Python side of dsp/models/)
@@ -261,3 +271,82 @@ Adding a fuzz model follows "Adding a wah model": `reference/spice/<id>.lib` wit
 `.subckt <id> in out vcc params: <knobs>`, the model in `FUZZES` (`reference/fuzzes.py`)
 with its validation cases in `compare.py`, then `dsp/models/<Name>.cpp` (with its `parts`
 and bias `probes`), `Models.h`, `Models.cpp` and `fuzzdsp` in `CMakeLists.txt`.
+
+## PhaseLab
+
+PhaseLab (`plugins/phaselab/`) is built like FuzzLab: a phaser engine with no framework
+dependencies (library `phasedsp`), a file per circuit, SPICE subcircuits for each model, and a
+JUCE plugin around it, on the same shared code.
+
+```
+plugins/phaselab/
+  dsp/PhaseModel.h      what a phaser model is: two netlist functions (the audio path and its
+                        LFO), knobs, the Mode switch, part values, bias probes
+  dsp/Phaser.*          runs any model: guitar or line -> audio circuit -> amp input, its
+                        control nodes held at the LFO circuit's outputs
+  dsp/models/           a file per circuit (Phase90.cpp), and the list of all models (Models.cpp)
+  plugin/               JUCE plugin: processor (with the sweep meter the display shows),
+                        parameters, the editor (its knobs, the Mode names, the display)
+  tools/phasetool.cpp   offline engine checks and renders, used by compare.py
+  tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/phaseplugintest)
+  reference/phasers.py  the models that have a SPICE reference (Python side of dsp/models/)
+  reference/spice/      each model's audio path and LFO as two SPICE subcircuits
+  reference/compare.py  engine vs SPICE: responses, transients, the LFO -> out/<id>/validation.txt
+```
+
+A model is two circuits. The audio path takes the guitar and gives the output; the LFO is a
+circuit of its own, whose output voltages hold the audio path's control nodes (the Phase 90's
+JFET gates) through voltage sources, every sample. Nothing flows back, as gates draw no
+current, so the two are solved apart: the LFO's few nodes cost little beside the audio path.
+Both run at the circuit's rate, the LFO first. A lower rate for the LFO would save little, and
+the Phase 90's op-amp settles its fast feedback (C8) within a few samples at the audio rate,
+where a lower rate would leave it ringing at Nyquist.
+
+An oscillator's DC operating point is its unstable middle, where it would stay forever. The
+LFO circuit has a "kick" source in its loop (`LfoCircuit::kick`), 1 V for the first sample and
+0 after, which starts it the same way every time: SPICE starts it with the same source, so the
+two match sample for sample.
+
+The knobs are in a fixed order by role, so the parameters keep their meaning across models:
+SPEED, then DEPTH (the Uni-Vibe's Intensity). The Mode switch is a parameter too, up or down;
+in the circuit it is a variable resistor (`AudioCircuit::mode`), changed by one matrix
+update. The Phase 90's SPEED is a 500k reverse-audio ("C") pot, `kReverseAudio` in
+`core/dsp/Pot.h`: the audio taper turned the other way.
+
+The JFET is Shichman-Hodges, as SPICE's level 1 (`DKCircuit::addNjf`): a square law above
+pinch-off, channel-length modulation, the drain and source swapping when the drain goes below
+the source, and the gate's two junctions as diodes. Its two ports are gate-source and
+gate-drain, after the BJTs' in the solver's nonlinear ports. Against ngspice's own JFET (DC
+sweeps from cut-off to a forward-biased gate, -3 to 3 V on the drain) it is within 1e-4.
+
+```sh
+build/tools/phasetool models                                  # ids, knobs, Mode names
+build/tools/phasetool lfo 96000 0.5 20 lfo.csv                # the LFO alone: rate and swing
+build/tools/phasetool response 96000 0 2.6 resp.csv           # Script, gates held at 2.6 V: the notches
+build/tools/phasetool render di.wav out.wav single 0.5,1 0    # a DI recording, Speed and Depth, Script
+uv run --with numpy --with matplotlib plugins/phaselab/reference/compare.py [id ...]
+```
+
+Status (`reference/out/<id>/validation.txt`, 96 kHz):
+
+| Model | Response | Time domain | LFO |
+|---|---|---|---|
+| Phase 90 | notches within 1 % to 5 kHz, gain within 0.6 dB to 2.65 V on the gates | 0.6 % RMS, harmonics within 0.2 dB | rate 0.00 %, swing within 0.1 mV |
+
+The response holds the gates at five voltages across the sweep and compares the engine's
+impulse response with SPICE's AC analysis. Above 5 kHz the engine's notches sit lower, by the
+trapezoidal rule's frequency warping at 96 kHz (3 % at 8 kHz, a quarter of that at 192 kHz):
+the gain error is where the response is steepest. The LFO only reaches 2.82 V, where the upper
+notch is at about 5 kHz, so the warping shows only on the checks above its swing. ngspice can
+miss the Phase 90's operating point near pinch-off: compare.py rejects a run that fell back to
+its pseudo-transient start, which can stop at another point.
+
+CPU: the Phase 90 takes about 20 % of one core at 96 kHz per channel (a mono source on a stereo
+track runs one engine), two Newton iterations a sample over 15 nonlinear ports: four JFETs,
+the mixer transistor and the five op-amps' output clamps.
+
+Adding a phaser model follows "Adding a wah model": `reference/spice/<id>.lib` with an audio
+subcircuit (`.subckt <id> in out vcc <controls> params: Mode=0`) and an LFO subcircuit
+(`<id>_lfo <controls> vcc kick params: Speed=...`), the model in `PHASERS`
+(`reference/phasers.py`), then `dsp/models/<Name>.cpp` (both build functions, its `parts` and
+bias `probes`), `Models.h`, `Models.cpp` and `phasedsp` in `CMakeLists.txt`.

@@ -146,6 +146,14 @@ void DKCircuit::addNpn(int c, int b, int e, const NpnParams& p) { addBjt(c, b, e
 
 void DKCircuit::addPnp(int c, int b, int e, const NpnParams& p) { addBjt(c, b, e, p, -1.0); }
 
+void DKCircuit::addJfet(int d, int g, int s, const JfetParams& p, double sign) {
+    jfets.push_back({.d = d, .g = g, .s = s, .p = p, .sign = sign, .vcrit = vcrit(p.N * p.Vt, p.Is)});
+}
+
+void DKCircuit::addNjf(int d, int g, int s, const JfetParams& p) { addJfet(d, g, s, p, 1.0); }
+
+void DKCircuit::addPjf(int d, int g, int s, const JfetParams& p) { addJfet(d, g, s, p, -1.0); }
+
 void DKCircuit::addDiode(int anode, int cathode, const DiodeParams& p) {
     diodes.push_back({anode, cathode, p, vcrit(p.N * p.Vt, p.Is)});
 }
@@ -186,6 +194,9 @@ void DKCircuit::setInductor(int id, double henries) {
 // + 0.5 q[n-2]). Second order like the trapezoidal rule of the linear capacitors, but damped: a
 // junction switching off leaves its charge with nothing else to settle it, and the trapezoidal
 // rule then rings at the sample rate (SPICE avoids that with smaller steps).
+// JFET ports (vgs, vgd): g->s carries the gate-source junction's current plus the channel's
+// (drain to source), g->d the gate-drain junction's minus the channel's. A P-channel JFET is
+// the N-channel's on reversed voltages, like a PNP.
 // Clamp ports (node to ground): i = Is (exp((v - vHigh)/Vt) - 1) - Is (exp((vLow - v)/Vt) - 1).
 // Diode ports (anode to cathode): i = Is (exp(v/(N Vt)) - 1); a pair's: i = Is (exp(v/(N Vt)) - exp(-v/(N Vt))).
 // jac is block diagonal (2x2 per transistor, 1x1 per clamp and diode); only those entries
@@ -239,9 +250,52 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
             jac(r1, r1) += k * h.dqbcBc;
         }
     }
+    for (size_t n = 0; n < jfets.size(); ++n) {
+        const JfetParams& q = jfets[n].p;
+        const double s = jfets[n].sign;
+        const int r0 = nBjtPorts() + (int)(2 * n), r1 = r0 + 1;
+        const double vgs = s * vj[r0], vgd = s * vj[r1], vds = vgs - vgd;
+        // The channel in normal mode: f(vgst, vds >= 0) and its slopes in vgst (gm) and vds (gds).
+        auto channel = [&q](double vgst, double v, double& f, double& gm, double& gds) {
+            if (vgst <= 0.0) {
+                f = gm = gds = 0.0;
+                return;
+            }
+            const double lam = 1.0 + q.Lambda * v;
+            if (v < vgst) {
+                const double c = v * (2.0 * vgst - v);
+                f = q.Beta * c * lam;
+                gm = 2.0 * q.Beta * v * lam;
+                gds = 2.0 * q.Beta * (vgst - v) * lam + q.Beta * q.Lambda * c;
+            } else {
+                f = q.Beta * vgst * vgst * lam;
+                gm = 2.0 * q.Beta * vgst * lam;
+                gds = q.Beta * q.Lambda * vgst * vgst;
+            }
+        };
+        double f, gm, gds, id, didGs, didGd;
+        if (vds >= 0.0) {  // id = f(vgs - Vto, vds)
+            channel(vgs - q.Vto, vds, f, gm, gds);
+            id = f;
+            didGs = gm + gds;
+            didGd = -gds;
+        } else {  // drain and source swapped: id = -f(vgd - Vto, -vds)
+            channel(vgd - q.Vto, -vds, f, gm, gds);
+            id = -f;
+            didGs = gds;
+            didGd = -(gm + gds);
+        }
+        const double nvt = q.N * q.Vt, egs = safeExp(vgs / nvt), egd = safeExp(vgd / nvt);
+        ij[r0] = s * (q.Is * (egs - 1.0) + id);
+        ij[r1] = s * (q.Is * (egd - 1.0) - id);
+        jac(r0, r0) = q.Is * egs / nvt + didGs;
+        jac(r0, r1) = didGd;
+        jac(r1, r0) = -didGs;
+        jac(r1, r1) = q.Is * egd / nvt - didGd;
+    }
     for (size_t n = 0; n < clamps.size(); ++n) {
         const ClampParams& q = clamps[n].p;
-        const int r = nBjtPorts() + (int)n;
+        const int r = nTwoPorts() + (int)n;
         const double eh = safeExp((vj[r] - q.vHigh) / q.Vt), el = safeExp((q.vLow - vj[r]) / q.Vt);
         ij[r] = q.Is * (eh - 1.0) - q.Is * (el - 1.0);
         jac(r, r) = q.Is * (eh + el) / q.Vt;
@@ -261,19 +315,24 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
     }
 }
 
-// SPICE junction limiting for port k: per transistor junction (a PNP's on its reversed
-// voltage), per diode, or for whichever clamp diode the step heads towards.
+// SPICE junction limiting for port k: per transistor or JFET gate junction (a PNP's or
+// P-channel's on its reversed voltage), per diode, or for whichever clamp diode the step heads
+// towards.
 double DKCircuit::limitPort(int k, double target, double old) const {
     if (k < nBjtPorts()) {
         const Bjt& q = bjts[(size_t)(k / 2)];
         return q.sign * pnjlim(q.sign * target, q.sign * old, q.p.Vt, q.vcrit);
+    }
+    if (k < nTwoPorts()) {
+        const Jfet& j = jfetOf(k);
+        return j.sign * pnjlim(j.sign * target, j.sign * old, j.p.N * j.p.Vt, j.vcrit);
     }
     if (k >= firstDiodePort()) {
         const Diode& d = diodes[(size_t)(k - firstDiodePort())];
         if (d.pair && target < 0.0) return -pnjlim(-target, -old, d.p.N * d.p.Vt, d.vcrit);  // the reverse diode
         return pnjlim(target, old, d.p.N * d.p.Vt, d.vcrit);
     }
-    const Clamp& c = clamps[(size_t)(k - nBjtPorts())];
+    const Clamp& c = clamps[(size_t)(k - nTwoPorts())];
     if (target > 0.5 * (c.p.vHigh + c.p.vLow))
         return c.p.vHigh + pnjlim(target - c.p.vHigh, old - c.p.vHigh, c.p.Vt, c.vcrit);
     return c.p.vLow - pnjlim(c.p.vLow - target, c.p.vLow - old, c.p.Vt, c.vcrit);
@@ -353,7 +412,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     fs = sampleRate;
     nx = (int)reactives.size();
     nu = (int)sources.size();
-    nv = 2 * (int)bjts.size() + (int)clamps.size() + (int)diodes.size();
+    nv = 2 * (int)(bjts.size() + jfets.size()) + (int)clamps.size() + (int)diodes.size();
     ny = (int)outputs.size();
     nr = (int)variableIds.size();
     m = numNodes + nu + (int)vcvss.size() + (int)transformers.size();

@@ -1,0 +1,41 @@
+# PhaseLab: phasers, each a nodal simulation of the real circuit, its LFO included.
+
+# The phaser engine on the core simulator: no framework dependencies, shared by the plugin and
+# the tools. A file per circuit in dsp/models/, the models listed in dsp/models/Models.cpp.
+add_library(phasedsp STATIC
+  dsp/Phaser.cpp
+  dsp/models/Models.cpp
+  dsp/models/Phase90.cpp)
+target_include_directories(phasedsp PUBLIC dsp)
+target_link_libraries(phasedsp PUBLIC pedalcore)
+set_target_properties(phasedsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(NOT MSVC)
+  target_compile_options(phasedsp PRIVATE -Wall -Wextra)
+endif()
+
+add_executable(phasetool tools/phasetool.cpp)
+target_link_libraries(phasetool PRIVATE phasedsp)
+target_include_directories(phasetool PRIVATE ${PROJECT_SOURCE_DIR}/core/tools)
+set_target_properties(phasetool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
+if(PEDALLAB_BUILD_PLUGINS)
+  juce_add_plugin(PhaseLab
+    COMPANY_NAME "PedalLab"
+    PRODUCT_NAME "PhaseLab"
+    PLUGIN_MANUFACTURER_CODE Crwh  # WahLab's: one manufacturer for the family
+    PLUGIN_CODE Phlb  # with the manufacturer code, how hosts identify the plugin: never change
+    FORMATS VST3 AU  # AU exists on macOS only; JUCE leaves it out elsewhere
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    VST3_CATEGORIES Fx Modulation
+    COPY_PLUGIN_AFTER_BUILD FALSE)
+
+  pedallab_add_art(PhaseLab)
+  pedallab_add_lab(PhaseLab DSP phasedsp PLUGINTEST phaseplugintest EDITORSHOT phaseeditorshot SOURCES
+    plugin/PluginProcessor.cpp
+    plugin/Parameters.cpp
+    plugin/PluginEditor.cpp)
+endif()
