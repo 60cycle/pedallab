@@ -78,10 +78,11 @@ Order: FuzzLab, then PhaseLab. Overdrives are out (a DriveLab was planned): the 
 Klon, RAT and the like have high-impedance inputs and little that moves, and captures of
 real units already do them very well.
 
-- FuzzLab: Fuzz Face Si, Fuzz Face Ge, Rangemaster, Tone Bender MkII, Fuzz Factory, Big Muff, Octavia
+- FuzzLab: Fuzz Face Si, Fuzz Face Ge, Rangemaster, Tone Bender MkII, Big Muff, Octavia
 - PhaseLab: Phase 90, Small Stone, Uni-Vibe, optical tremolo
 - WahLab gets the Mu-Tron III (envelope filter), built with PhaseLab: both need the LDR's lag
-- Left out: compressors (Dyna Comp, Ross), BBD chorus and delay (CE-2, Memory Man)
+- Left out: compressors (Dyna Comp, Ross), BBD chorus and delay (CE-2, Memory Man), the Fuzz
+  Factory (five knobs: more than FuzzLab's parameters and pedal art hold)
 
 Colours: each lab is the same enclosure in its own colour. Only the enclosure changes;
 the finish, the dark inset panels, cream lettering, knobs, amber LEDs and wood floor are
@@ -139,8 +140,7 @@ SPICE proves the solver, not the model; the wahs only got right once fitted to m
       SPICE transients.
 - [ ] Bias drift: played hard, the coupling caps shift the bias (the sputter, the gated decay);
       check it against a real germanium Face.
-- [ ] Models: Ge Fuzz Face, Rangemaster, Tone Bender MkII, then the Fuzz Factory (it
-      oscillates: map its stable range, like `wahtool stability`).
+- [ ] Models: Ge Fuzz Face, Rangemaster, Tone Bender MkII.
 - [ ] Two-terminal diodes (diodes in feedback loops), then the Big Muff.
 - [ ] Octavia last: its audio transformer is a new kind of part.
 
