@@ -1,0 +1,94 @@
+cmake_minimum_required(VERSION 3.22)
+project(WahLab VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+# Circuit simulation: no framework dependencies, shared by the plugin and the tools.
+# One file per wah model in dsp/models/, listed in dsp/models/Models.cpp.
+add_library(wahdsp STATIC
+  dsp/DKCircuit.cpp
+  dsp/Source.cpp
+  dsp/Wah.cpp
+  dsp/Measure.cpp
+  dsp/models/Models.cpp
+  dsp/models/GCB95.cpp
+  dsp/models/V847.cpp
+  dsp/models/Colorsound.cpp
+  dsp/models/Boomerang.cpp
+  dsp/models/BadHorsie2.cpp)
+target_include_directories(wahdsp PUBLIC dsp)
+set_target_properties(wahdsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(wahdsp PRIVATE -Wall -Wextra)
+
+add_executable(wahtool tools/wahtool.cpp)
+target_link_libraries(wahtool PRIVATE wahdsp)
+set_target_properties(wahtool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
+option(WAHLAB_BUILD_PLUGIN "Build the JUCE plugin" ON)
+if(WAHLAB_BUILD_PLUGIN)
+  include(FetchContent)
+  FetchContent_Declare(juce
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG 9.0.7
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(juce)
+
+  juce_add_plugin(WahLab
+    COMPANY_NAME "WahLab"
+    PRODUCT_NAME "WahLab"
+    PLUGIN_MANUFACTURER_CODE Crwh
+    PLUGIN_CODE Gcb9  # with the manufacturer code, how hosts identify the plugin: never change
+    FORMATS VST3
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT TRUE
+    NEEDS_MIDI_OUTPUT FALSE
+    IS_MIDI_EFFECT FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    VST3_CATEGORIES Fx Filter
+    COPY_PLUGIN_AFTER_BUILD FALSE)
+
+  # Editor art: rendered by assets/pedal/build_pedal.py, exported by assets/pedal/export_ui.py.
+  file(GLOB WAHLAB_UI_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/plugin/ui/*)
+  juce_add_binary_data(WahLabUI SOURCES ${WAHLAB_UI_FILES} assets/pedal/wahlab.svg)
+
+  target_sources(WahLab PRIVATE plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/PedalInput.cpp
+  plugin/DevPanel.cpp)
+  target_compile_definitions(WahLab PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_DISPLAY_SPLASH_SCREEN=0)
+  target_link_libraries(WahLab
+    PRIVATE wahdsp WahLabUI juce::juce_audio_utils juce::juce_dsp
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  # Link-time optimisation makes every link take minutes and gains nothing measurable
+  # here (the DSP hot loop lives in wahdsp). Opt in for release builds only.
+  option(WAHLAB_LTO "Link-time optimisation for the plugin (slow link)" OFF)
+  if(WAHLAB_LTO)
+    target_compile_options(WahLab PRIVATE -flto=auto)
+    target_link_options(WahLab PRIVATE -flto=auto)
+  endif()
+
+  # End-to-end test host: loads the built VST3 like a DAW and checks it.
+  juce_add_console_app(plugintest PRODUCT_NAME "plugintest")
+  target_sources(plugintest PRIVATE tools/plugintest.cpp)
+  target_compile_definitions(plugintest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+  target_link_libraries(plugintest
+    PRIVATE wahdsp juce::juce_audio_processors juce::juce_audio_utils
+    PUBLIC juce::juce_recommended_config_flags)
+  set_target_properties(plugintest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
+  # Renders the editor to PNGs (one per model) for layout checks without a host.
+  juce_add_console_app(editorshot PRODUCT_NAME "editorshot")
+  target_sources(editorshot PRIVATE tools/editorshot.cpp
+    plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/PedalInput.cpp plugin/DevPanel.cpp)
+  target_compile_definitions(editorshot PRIVATE JucePlugin_Name="WahLab" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+  target_link_libraries(editorshot
+    PRIVATE wahdsp WahLabUI juce::juce_audio_utils juce::juce_dsp
+    PUBLIC juce::juce_recommended_config_flags)
+  set_target_properties(editorshot PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+endif()

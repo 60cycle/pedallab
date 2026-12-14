@@ -1,0 +1,23 @@
+* The transistor model the DSP engine uses (Ebers-Moll + Early effect + B-E leakage),
+* (dsp/DKCircuit.h NpnParams). Same model names as transistors.lib. Comparing the engine with SPICE using these isolates
+* the solver's error from the transistor-model simplification.
+.param BF18=2365
+.model MPSA18 NPN(Is=33.58f Bf={BF18} Br=5.774 Vaf=100 Ise=166.7f Ne=1.579)
+.model NPNGEN NPN(Is=10f Bf=100)
+.subckt MPSA13 c b e
+Qa c b m NPNGEN
+Qb c m e NPNGEN
+.ends MPSA13
+
+* Transistors of the guitarix wahs (reference/collected/guitarix-gschem). guitarix gives
+* only Is, Bf and Br (Ebers-Moll), so these cards are the same in transistors.lib and
+* transistors_em.lib. PROVISIONAL: not checked against vendor files (MPSA18 is).
+* BF is a parameter for the hFE sensitivity plot (hfe_param in wahs.py).
+.param BF109C=677 BF368=187.6
+.model BC109C NPN(Is=7.049f Bf={BF109C} Br=2.359)
+.model BC368  NPN(Is=14.06f Bf={BF368} Br=4.541)
+
+* Parts of the Morley Bad Horsie 2 (badhorsie2.lib); see transistors.lib.
+* 2N3904 reduced to the engine's model (Ebers-Moll + Early effect + B-E leakage).
+.param BF3904=416.4
+.model 2N3904 NPN(Is=6.734f Bf={BF3904} Br=.7371 Vaf=74.03 Ise=6.734f Ne=1.259)

@@ -1,0 +1,27 @@
+# Build output (CMake, JUCE checkout, plugin binaries)
+build/
+cmake-build-*/
+dist/
+*.vst3/
+
+# Local tools fetched by tools/get-ngspice.sh
+.tools/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Profiling leftovers
+gmon.out
+perf.data*
+
+# Pedal renders (regenerate with assets/pedal/build_pedal.py) and third-party reference photos
+assets/pedal/out/
+assets/pedal/ref_*

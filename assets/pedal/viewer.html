@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WahLab UI viewer</title>
+<!--
+  Dev viewer for the editor art: lays out plugin/ui (background + animated patches from
+  manifest.json) the way plugin/PluginEditor.cpp does, with draggable controls. Shows whatever
+  export_ui.py last wrote: Cycles, or `build_pedal.py -- final wire|clay` dev art.
+
+    python3 -m http.server 8765        (from the repo root)
+    http://localhost:8765/assets/pedal/viewer.html
+-->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #58585b; font: 13px/1.4 system-ui, sans-serif; color: #e9e4d8; }
+  header { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; padding: 8px 14px; background: #1c1c1e; }
+  header b { letter-spacing: .08em; }
+  header span { color: #8f8f94; }
+  header button { background: #2c2c2f; color: inherit; border: 1px solid #444; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+  canvas { display: block; margin: 12px auto; touch-action: none; }
+  #readout { position: fixed; right: 14px; bottom: 12px; background: #1c1c1ecc; padding: 6px 10px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <b>WAHLAB · UI viewer</b>
+  <span id="info">loading…</span>
+  <button id="reload" title="Reload the art (after a new export)">Reload art</button>
+  <label><input type="checkbox" id="hits"> show hit areas</label>
+  <span>drag knobs and pedal up/down · scroll · click a toggle top/middle/bottom · click a footswitch · click the display: next model · double-click resets</span>
+</header>
+<canvas id="c"></canvas>
+<div id="readout"></div>
+<script>
+// Dev viewer for the editor art: composites plugin/ui (background + animated patches from
+// manifest.json) on a canvas the way plugin/PluginEditor.cpp paints, with working controls.
+const UI = "../../plugin/ui/";
+const FEATHER = 10;  // art px of soft edge on every patch, as in PluginEditor.cpp (kFeather)
+const MODELS = ["Classic 95", "Brit 67", "Color 70", "Boomer", "Bad Pony 2", "Bad Pony 2 Contour"];
+const SOURCES = ["BUF", "SC", "HB"], AUTOS = ["OFF", "ENV", "LFO"];
+const lin = (lo, hi) => v => lo + v * (hi - lo), log = (lo, hi) => v => lo * Math.pow(hi / lo, v);
+const RESPONSES = ["Original", "Even sweep", "Linear", "Fast heel", "Fast toe"];
+const AMBER = "#f0b354";
+
+// v: 0..1 proportion, or an index for stepped controls; hit: rect shrink like PluginEditor::resized()
+const knob = (layer, v, fmt, steps) => ({ layer, v, def: v, span: steps ? 140 : 260, shrink: [0.2, 0.2], steps, fmt });
+const params = {
+  pedal:    { layer: "pedal", v: 0.5, def: 0.5, span: 500, shrink: [0.1, 0], fmt: v => `pedal ${(v * 100).toFixed(0)} %` },
+  drive:    knob("knob_input", 0, v => `drive ${lin(0, 36)(v).toFixed(1)} dB`),
+  model:    knob("knob_model", 0, v => MODELS[v], 10),
+  response: knob("knob_response", 0, v => `response ${RESPONSES[v]}`, 5),
+  q:        knob("knob_q", 0.5, v => `Q ${Math.round(lin(-100, 100)(v))} %`),
+  range:    knob("knob_range", 0.5, v => `range ${lin(-12, 12)(v).toFixed(1)} st`),
+  output:   knob("knob_output", 0.75, v => `level ${lin(-36, 12)(v).toFixed(1)} dB`),
+  boost:    knob("knob_boost", 0.5, v => `boost ${lin(0, 12)(v).toFixed(1)} dB`),
+  sens:     knob("knob_sens", 0.5, v => `sens ${lin(0, 10)(v).toFixed(1)}`),
+  depth:    knob("knob_depth", 1, v => `depth ${Math.round(lin(-100, 100)(v))} %`),
+  attack:   knob("knob_attack", 0.43, v => `attack ${Math.round(log(1, 200)(v))} ms`),
+  release:  knob("knob_release", 0.55, v => `release ${Math.round(log(20, 2000)(v))} ms`),
+  rate:     knob("knob_rate", 0.59, v => `rate ${log(0.1, 10)(v).toFixed(2)} Hz`),
+  source:   { layer: "toggle_source", v: 1, def: 1, click: true, shrink: [0.125, 0.125], steps: 3, fmt: v => `source ${SOURCES[v]}` },
+  auto:     { layer: "toggle_auto", v: 0, def: 0, click: true, shrink: [0.125, 0.125], steps: 3, fmt: v => `auto ${AUTOS[v]}` },
+  wah:      { layer: "footswitch_wah", v: 1, def: 1, latch: true, shrink: [0.125, 0.125], steps: 2, fmt: v => `wah ${v ? "on" : "off"}` },
+  boostOn:  { layer: "footswitch_boost", v: 0, def: 0, latch: true, shrink: [0.125, 0.125], steps: 2, fmt: v => `boost ${v ? "on" : "off"}` },
+};
+const canvas = document.getElementById("c"), g = canvas.getContext("2d");
+let man, bg, frames = {}, masks = {}, scale = 1, showHits = false, bust = 0;
+
+const loadImg = src => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+const frameUrl = (name, i) => `${UI}${name}_${String(i).padStart(3, "0")}.jpg?${bust}`;
+
+function featherMask(w, h) {  // alpha ramp at the edges, multiplied into each patch
+  const m = document.createElement("canvas");
+  m.width = w; m.height = h;
+  const c = m.getContext("2d"), d = c.createImageData(w, h);
+  const ramp = (i, n) => Math.min(1, Math.min(i, n - 1 - i) / FEATHER);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d.data[(y * w + x) * 4 + 3] = 255 * ramp(x, w) * ramp(y, h);
+  c.putImageData(d, 0, 0);
+  return m;
+}
+
+function frameOf(p) {
+  const n = man.layers[p.layer].frames;
+  return p.steps ? Math.round(p.v * (n - 1) / (p.steps - 1)) : Math.round(p.v * (n - 1));
+}
+
+const tmp = document.createElement("canvas"), t = tmp.getContext("2d");
+function draw() {
+  if (!man) return;
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  g.drawImage(bg, 0, 0);
+  for (const p of Object.values(params)) {
+    const L = man.layers[p.layer], img = frames[p.layer] && frames[p.layer][frameOf(p)];
+    if (!L || !img) continue;
+    const [x, y, w, h] = L.rect;
+    tmp.width = w; tmp.height = h;
+    t.globalCompositeOperation = "source-over";
+    t.drawImage(img, 0, 0);
+    t.globalCompositeOperation = "destination-in";
+    t.drawImage(masks[p.layer], 0, 0);
+    g.drawImage(tmp, x, y);
+  }
+  drawDisplay();
+  if (showHits) {
+    g.strokeStyle = "rgba(234,160,60,.8)"; g.lineWidth = 3; g.setLineDash([10, 8]);
+    for (const p of Object.values(params)) { const r = hitRect(p); if (r) g.strokeRect(...r); }
+    g.setLineDash([]);
+  }
+  document.getElementById("readout").textContent = Object.values(params).map(p => p.fmt(p.v)).join("  ·  ");
+}
+
+function drawDisplay() {  // stand-in for the JUCE-drawn screen: model name and pedal position
+  const D = man.layers.display;
+  if (!D) return;
+  const [x, y, w, h] = D.rect;
+  g.save();
+  g.fillStyle = "#0b0a09"; g.beginPath(); g.roundRect(x, y, w, h, 6); g.fill();
+  g.shadowColor = "rgba(234,160,60,.6)"; g.shadowBlur = 10; g.fillStyle = AMBER;
+  g.font = "25px system-ui, sans-serif"; g.textBaseline = "middle";
+  g.fillText(MODELS[params.model.v].toUpperCase(), x + 18, y + 30, w - 140);
+  g.font = "bold 30px system-ui, sans-serif"; g.textAlign = "right";
+  g.fillText("— Hz", x + w - 18, y + 30);
+  const ax = x + 18, aw = w - 36, ay = y + h - 26;
+  g.shadowBlur = 0; g.globalAlpha = 0.45; g.fillRect(ax, ay - 0.75, aw, 1.5); g.globalAlpha = 1;
+  g.shadowBlur = 14; g.beginPath(); g.arc(ax + aw * (0.2 + 0.5 * params.pedal.v), ay, 6.5, 0, 7); g.fill();
+  g.restore();
+}
+
+function hitRect(p) {
+  const L = man.layers[p.layer];
+  if (!L) return null;
+  const [x, y, w, h] = L.rect, [fx, fy] = p.shrink;
+  return [x + w * fx, y + h * fy, w * (1 - 2 * fx), h * (1 - 2 * fy)];
+}
+
+function at(e) {  // pointer -> art px, and the control under it
+  const b = canvas.getBoundingClientRect(), ax = (e.clientX - b.left) / scale, ay = (e.clientY - b.top) / scale;
+  for (const [k, p] of Object.entries(params)) {
+    const r = hitRect(p);
+    if (r && ax >= r[0] && ax < r[0] + r[2] && ay >= r[1] && ay < r[1] + r[3]) return { k, p, r, ax, ay };
+  }
+  const D = man.layers.display && man.layers.display.rect;
+  if (D && ax >= D[0] && ax < D[0] + D[2] && ay >= D[1] && ay < D[1] + D[3]) return { k: "display" };
+  return null;
+}
+
+function set(p, v) {
+  v = p.steps ? Math.max(0, Math.min(p.steps - 1, Math.round(v))) : Math.max(0, Math.min(1, v));
+  if (v !== p.v) { p.v = v; draw(); }
+}
+
+canvas.addEventListener("pointerdown", e => {
+  const hit = man && at(e);
+  if (!hit) return;
+  if (hit.k === "display") return set(params.model, (params.model.v + 1) % MODELS.length);
+  const { p, r, ay } = hit;
+  if (p.latch) return set(p, 1 - p.v);
+  if (p.click) { const f = (ay - r[1]) / r[3]; return set(p, f < 1 / 3 ? 0 : f > 2 / 3 ? 2 : 1); }
+  canvas.setPointerCapture(e.pointerId);
+  const y0 = e.clientY, v0 = p.v;
+  const move = ev => { const dv = (y0 - ev.clientY) / scale / p.span; set(p, p.steps ? v0 + dv * (p.steps - 1) : v0 + dv); };
+  const up = () => { canvas.removeEventListener("pointermove", move); canvas.removeEventListener("pointerup", up); };
+  canvas.addEventListener("pointermove", move);
+  canvas.addEventListener("pointerup", up);
+});
+canvas.addEventListener("pointermove", e => {
+  if (e.buttons) return;
+  const hit = man && at(e);
+  canvas.style.cursor = !hit ? "default" : hit.k === "display" || (hit.p && (hit.p.click || hit.p.latch)) ? "pointer" : "ns-resize";
+});
+canvas.addEventListener("wheel", e => {
+  const hit = man && at(e);
+  if (!hit || !hit.p || hit.p.latch) return;
+  e.preventDefault();
+  set(hit.p, hit.p.v + (e.deltaY < 0 ? 1 : -1) * (hit.p.steps ? 1 : 0.02));
+}, { passive: false });
+canvas.addEventListener("dblclick", e => { const hit = man && at(e); if (hit && hit.p) set(hit.p, hit.p.def); });
+
+async function load() {
+  bust = Date.now();
+  document.getElementById("info").textContent = "loading…";
+  man = await (await fetch(UI + "manifest.json?" + bust)).json();
+  const [art, logo] = await Promise.all([loadImg(`${UI}background.jpg?${bust}`), loadImg(`wahlab.svg?${bust}`)]);
+  bg = document.createElement("canvas");
+  [bg.width, bg.height] = man.size;
+  const ink = bg.getContext("2d");
+  ink.drawImage(art, 0, 0);
+  ink.globalAlpha = 0.91;
+  ink.filter = "blur(0.9px)";
+  ink.drawImage(logo, 792, 1320, 355, 52);
+  frames = {}; masks = {};
+  await Promise.all(Object.values(params).map(async p => {
+    const L = man.layers[p.layer];
+    if (!L) return;
+    masks[p.layer] = featherMask(L.rect[2], L.rect[3]);
+    frames[p.layer] = await Promise.all(Array.from({ length: L.frames }, (_, i) => loadImg(frameUrl(p.layer, i))));
+  }));
+  document.getElementById("info").textContent = `${man.size[0]} × ${man.size[1]} art px · ` +
+    Object.values(params).map(p => `${p.layer} ${man.layers[p.layer] ? man.layers[p.layer].frames : 0}`).join(", ") + " frames";
+  fit();
+}
+
+function fit() {
+  if (!man) return;
+  const top = document.querySelector("header").offsetHeight + 24;
+  scale = Math.min((innerWidth - 24) / man.size[0], (innerHeight - top) / man.size[1], 1);
+  canvas.width = Math.round(man.size[0] * scale);
+  canvas.height = Math.round(man.size[1] * scale);
+  draw();
+}
+
+addEventListener("resize", fit);
+document.getElementById("reload").onclick = () => load().catch(err);
+document.getElementById("hits").onchange = e => { showHits = e.target.checked; draw(); };
+const err = e => document.getElementById("info").textContent = "could not load plugin/ui: " + e;
+load().catch(err);
+</script>
+</body>
+</html>

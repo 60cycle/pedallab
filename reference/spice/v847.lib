@@ -1,0 +1,35 @@
+* Vox V847 wah.
+*
+* Source: guitarix VoxWahV847.sch (reference/collected/guitarix-gschem), netlisted from
+* the schematic; its designators are kept in the comments. Interface: see gcb95.lib.
+* Pot = wiper-to-end-B fraction; end A is the output side, end B the ground side.
+* Two changes from guitarix, both from measurements of a real V847 (Helmholtz,
+* music-electronics-forum.com thread 923600; see reference/measured.py):
+* - guitarix draws the pot as 10k + 80k track + 10k (R12, R11). The V847's parts list
+*   (ElectroSmash/GuitarPCB) has a plain 100k pot, and the real pedal's toe peak is at
+*   2.2 kHz, which the 10k ends would cap at 1.1 kHz. So: a 100k pot, no R11/R12.
+* - RL: the inductor's losses, 100 ohm as in gcb95.lib (Vox V847 and GCB-95 inductors
+*   measure alike), for guitarix's 60 ohm of copper. The real V847's heel Q is 7.9.
+.subckt v847 in out vcc params: Pot=0.5
+R1   in   n1   68k        $ R1  input resistor
+C1   n1   b1   0.01u      $ C1  input coupling
+Q1   c1   b1   e1  MPSA18 $ T1  gain stage
+R4   e1   0    510        $ R4
+R3   c1   vcc  22k        $ R3  collector load
+R2   b1   na   1.5k       $ R2  base to the tank
+L1   na   nl   0.5        $ L1  inductor
+RL   nl   nb   100        $ RL  inductor losses (copper and core)
+R7   na   nb   33k        $ R7  sets Q (across L1)
+C2   nb   0    4.7u       $ C2
+R5   nb   0    100k       $ R5
+R6   nb   c1   470k       $ R6  DC feedback bias
+C6   c1   out  0.22u      $ C6  output coupling
+RPA  wiper out {100k*(1-Pot)+1} $ P1, wiper to end A
+RPB  wiper 0   {100k*Pot+1}     $ P1, wiper to end B
+C4   wiper b2  0.22u      $ C4
+R8   b2   c1   470k       $ R8  Q2 bias from Q1 collector
+Q2   c2   b2   e2  MPSA18 $ T2  feedback emitter follower
+R9   c2   vcc  1k         $ R9
+R10  e2   0    10k        $ R10
+C3   e2   na   0.01u      $ C3  feedback into the tank
+.ends v847

@@ -1,0 +1,25 @@
+local_file	repo@commit	path_in_repo
+guitarix-gschem/wahwah.sch	brummer10/guitarix@c184796443	trunk/tools/ampsim/DK/gschem-schematics/wahwah.sch
+guitarix-gschem/ColorsoundWah.sch	brummer10/guitarix@c184796443	trunk/tools/ampsim/DK/gschem-schematics/ColorsoundWah.sch
+guitarix-gschem/MaestroBoomerang.sch	brummer10/guitarix@c184796443	trunk/tools/ampsim/DK/gschem-schematics/MaestroBoomerang.sch
+guitarix-gschem/VoxWahV847.sch	brummer10/guitarix@c184796443	trunk/tools/ampsim/DK/gschem-schematics/VoxWahV847.sch
+guitarix-gschem/build-GC_B95.py	brummer10/guitarix@c184796443	trunk/tools/ampsim/DK/scripts/build-GC_B95.py
+guitarix-gschem/README	brummer10/guitarix@c184796443	trunk/tools/ampsim/DK/README
+guitarix-gschem/COPYING	brummer10/guitarix@c184796443	trunk/COPYING
+cushychicken-ltspice/dunlop-crybaby-wah.asc	Cushychicken/ltspice-guitar-pedals@62986c8f5e	dunlop-crybaby-wah/dunlop-crybaby-wah.asc
+livespice/Dunlop Cry Baby GCB-95.schx	dsharlet/LiveSPICE@b2a4bb0ec4	Tests/Examples/Dunlop Cry Baby GCB-95.schx
+livespice/LICENSE	dsharlet/LiveSPICE@b2a4bb0ec4	LICENSE
+camilotejeiro-wah/wah_pedal.cir	camilotejeiro/the_wah_pedal@69979f036b	pcb_kicad/wah_pedal.cir
+camilotejeiro-wah/wah_pedal.sch	camilotejeiro/the_wah_pedal@69979f036b	pcb_kicad/wah_pedal.sch
+camilotejeiro-wah/wah_pedal.net	camilotejeiro/the_wah_pedal@69979f036b	pcb_kicad/wah_pedal.net
+camilotejeiro-wah/wah_circuit_simulation_qucs.sch	camilotejeiro/the_wah_pedal@69979f036b	simulation_qucs/wah_circuit_simulation_qucs_prj/wah_circuit_simulation_qucs.sch
+camilotejeiro-wah/license	camilotejeiro/the_wah_pedal@69979f036b	license
+z2amiller-wahwahwah/fx-WahWahWah.kicad_sch	z2amiller/fx-WahWahWah@27476eda26	fx-WahWahWah.kicad_sch
+z2amiller-wahwahwah/LICENSE	z2amiller/fx-WahWahWah@27476eda26	LICENSE
+ildus-vox-v847/wahwah.sch	ildus/wahwah@e75f9831e7	wahwah.sch
+ildus-vox-v847/2sc2240.lib	ildus/wahwah@e75f9831e7	2sc2240.lib
+ildus-vox-v847/trimpot.lib	ildus/wahwah@e75f9831e7	trimpot.lib
+ildus-vox-v847/vsource.lib	ildus/wahwah@e75f9831e7	vsource.lib
+ildus-vox-v847/wahwah-cache.lib	ildus/wahwah@e75f9831e7	wahwah-cache.lib
+ildus-vox-v847/README.md	ildus/wahwah@e75f9831e7	README.md
+jorgelandiars-fuzzwah/wah.kicad_sch	jorgelandiars/FuzzWah@c39e2fb061	wah.kicad_sch
