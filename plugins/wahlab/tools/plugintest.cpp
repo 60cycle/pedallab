@@ -3,35 +3,19 @@
 //   plugintest "<path>/WahLab.vst3"
 //
 // Exit code 0 when every check passes.
-#include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_events/juce_events.h>
-
 #include <chrono>
 #include <cmath>
-#include <complex>
-#include <optional>
 #include <cstdio>
 #include <cstdlib>
-#include <numbers>
+#include <optional>
 
+#include "PluginTest.h"
 #include "Wah.h"
 #include "models/Models.h"
 
+using namespace plugintest;
+
 namespace {
-constexpr double kPi = std::numbers::pi;
-int failures = 0;
-
-void check(bool ok, const juce::String& what) {
-    std::printf("  [%s] %s\n", ok ? "pass" : "FAIL", what.toRawUTF8());
-    if (!ok) ++failures;
-}
-
-juce::AudioProcessorParameter* param(juce::AudioPluginInstance& p, const juce::String& name) {
-    for (auto* prm : p.getParameters())
-        if (prm->getName(64) == name) return prm;
-    return nullptr;
-}
-
 // Sets a parameter from text in the plugin's own units ("6", "Envelope", "1" for on).
 void setText(juce::AudioPluginInstance& p, const juce::String& name, const juce::String& text) {
     if (auto* prm = param(p, name)) prm->setValueNotifyingHost(prm->getValueForText(text));
@@ -39,37 +23,6 @@ void setText(juce::AudioPluginInstance& p, const juce::String& name, const juce:
 
 void setChoice(juce::AudioPluginInstance& p, const juce::String& name, int index, int count) {
     if (auto* prm = param(p, name)) prm->setValueNotifyingHost((float)index / (float)(count - 1));
-}
-
-// The plugin's own state XML inside a JUCE VST3 host's state (a "VST3PluginState" element
-// holding the plugin's component state, base64-encoded).
-std::unique_ptr<juce::XmlElement> pluginStateXml(juce::AudioPluginInstance& p) {
-    juce::MemoryBlock st;
-    p.getStateInformation(st);
-    auto head = juce::AudioProcessor::getXmlFromBinary(st.getData(), (int)st.getSize());
-    auto* comp = head ? head->getChildByName("IComponent") : nullptr;
-    if (comp == nullptr) return nullptr;
-    juce::MemoryBlock inner;
-    if (!inner.fromBase64Encoding(comp->getAllSubText())) return nullptr;
-    return juce::AudioProcessor::getXmlFromBinary(inner.getData(), (int)inner.getSize());
-}
-
-void setPluginStateXml(juce::AudioPluginInstance& p, const juce::XmlElement& xml) {
-    juce::MemoryBlock inner, outer;
-    juce::AudioProcessor::copyXmlToBinary(xml, inner);
-    juce::XmlElement head("VST3PluginState");
-    head.createNewChildElement("IComponent")->addTextElement(inner.toBase64Encoding());
-    juce::AudioProcessor::copyXmlToBinary(head, outer);
-    p.setStateInformation(outer.getData(), (int)outer.getSize());
-}
-
-// Level (dB) of a sine at freq in a signal, over whole periods at the end of the buffer.
-double toneLevelDb(const float* y, int n, double freq, double fs) {
-    const double periods = std::max(1.0, std::floor(0.25 * freq));  // ~0.25 s of whole periods
-    const int len = std::min(n, (int)std::lround(periods * fs / freq));
-    std::complex<double> acc = 0;
-    for (int k = n - len; k < n; ++k) acc += (double)y[k] * std::polar(1.0, -2.0 * kPi * freq * k / fs);
-    return 20.0 * std::log10(2.0 * std::abs(acc) / len);
 }
 
 // Renders a sine through the plugin and returns the output level at the sine's frequency.
@@ -111,21 +64,8 @@ int main(int argc, char** argv) {
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI juceInit;
-    juce::AudioPluginFormatManager formats;
-    formats.addFormat(std::make_unique<juce::VST3PluginFormat>());
-
-    juce::OwnedArray<juce::PluginDescription> found;
-    juce::VST3PluginFormat vst3;
-    vst3.findAllTypesForFile(found, juce::File(juce::String(argv[1])).getFullPathName());
-    std::printf("Loading %s\n", argv[1]);
-    check(found.size() == 1, "VST3 bundle contains one plugin");
-    if (found.isEmpty()) return 1;
-    std::printf("  %s by %s, category %s\n", found[0]->name.toRawUTF8(), found[0]->manufacturerName.toRawUTF8(),
-                found[0]->category.toRawUTF8());
-
-    juce::String err;
-    auto plugin = formats.createPluginInstance(*found[0], 48000.0, 512, err);
-    check(plugin != nullptr, "instantiates" + (err.isEmpty() ? juce::String() : ": " + err));
+    Host host(argv[1]);
+    auto plugin = host.load();
     if (!plugin) return 1;
 
     std::printf("Parameters:\n");
@@ -218,7 +158,7 @@ int main(int argc, char** argv) {
         // 3c. A cheap pedal on CC 7, channel 1, sending only 0..29 (a real user's pedal):
         //     picked up and calibrated automatically on a fresh instance.
         {
-            auto fresh = formats.createPluginInstance(*found[0], fs, 256, err);
+            auto fresh = host.create(fs, 256);
             setChoice(*fresh, "Source", 0, 3);
             setChoice(*fresh, "Quality", 1, 2);
             fresh->setPlayConfigDetails(2, 2, fs, 256);
@@ -242,7 +182,7 @@ int main(int argc, char** argv) {
         // 3c'. The same kind of pedal in another mode: CC 0 (bank select) on channel 11,
         //      0..84. Adopted too: a run of changing values is not a bank change.
         {
-            auto fresh = formats.createPluginInstance(*found[0], fs, 256, err);
+            auto fresh = host.create(fs, 256);
             setChoice(*fresh, "Source", 0, 3);
             setChoice(*fresh, "Quality", 1, 2);
             fresh->setPlayConfigDetails(2, 2, fs, 256);
@@ -269,7 +209,7 @@ int main(int argc, char** argv) {
         // 3d. Plectrify-style host MIDI learn: the same pedal arrives as value/127 on the
         //     Expression parameter; auto range makes 0..29 sweep fully.
         {
-            auto fresh = formats.createPluginInstance(*found[0], fs, 256, err);
+            auto fresh = host.create(fs, 256);
             setChoice(*fresh, "Source", 0, 3);
             setChoice(*fresh, "Quality", 1, 2);
             fresh->setPlayConfigDetails(2, 2, fs, 256);
@@ -536,15 +476,8 @@ int main(int argc, char** argv) {
         plugin->releaseResources();
     }
 
-    // 7. Editor opens (needs a display).
-    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr) {
-        std::unique_ptr<juce::AudioProcessorEditor> ed(plugin->createEditorAndMakeActive());
-        check(ed != nullptr && ed->getWidth() > 100, "editor opens");
-    } else {
-        std::printf("  [skip] editor (no display)\n");
-    }
-
+    // 7. Editor opens.
+    checkEditor(*plugin);
     plugin.reset();
-    std::printf(failures == 0 ? "All checks passed.\n" : "%d check(s) FAILED.\n", failures);
-    return failures == 0 ? 0 : 1;
+    return finish();
 }

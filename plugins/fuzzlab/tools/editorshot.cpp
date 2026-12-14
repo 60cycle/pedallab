@@ -1,29 +1,14 @@
 // Renders the plugin editor to PNG files, one per fuzz model, the same with the fuzz off
 // (<id>-off.png), the Guts panel per model (dev-<id>.png) and the gear's settings (settings.png),
-// for checking the layout without a host:
+// for checking the layout without a host (EditorShot.h):
 //
 //   fuzzeditorshot <out-dir> [--native]
-//
-// Builds the processor and editor directly (not through VST3), offscreen.
-#include <juce_gui_basics/juce_gui_basics.h>
-
 #include <cstdio>
 
 #include "../plugin/DevPanel.h"
-#include "../plugin/PluginEditor.h"
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/SettingsPanel.h"
-
-namespace {
-void shoot(juce::Component& editor, const juce::File& file) {
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(150);  // editor timers
-    const auto image = editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f);
-    file.deleteFile();
-    juce::FileOutputStream out(file);
-    juce::PNGImageFormat().writeImageToStream(image, out);
-    std::printf("%s\n", file.getFullPathName().toRawUTF8());
-}
-}  // namespace
+#include "EditorShot.h"
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -35,30 +20,24 @@ int main(int argc, char** argv) {
     dir.createDirectory();
 
     FuzzLabProcessor processor;
-    processor.setPlayConfigDetails(2, 2, 48000.0, 512);
-    processor.prepareToPlay(48000.0, 512);
-    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
-    if (argc > 2 && juce::String(argv[2]) == "--native") {
-        const auto* limits = editor->getConstrainer();
-        editor->setSize(limits->getMaximumWidth(), limits->getMaximumHeight());
-    }
+    auto editor = editorshot::openEditor(processor, argc > 2 && juce::String(argv[2]) == "--native");
     auto* on = processor.apvts.getParameter(params::id::fuzzOn);
     for (const fuzz::FuzzModel* m : fuzz::models::all()) {
         processor.setModel(*m);
         on->setValueNotifyingHost(1.0f);
-        shoot(*editor, dir.getChildFile(juce::String(m->id) + ".png"));
+        editorshot::shoot(*editor, dir.getChildFile(juce::String(m->id) + ".png"));
         on->setValueNotifyingHost(0.0f);
-        shoot(*editor, dir.getChildFile(juce::String(m->id) + "-off.png"));
+        editorshot::shoot(*editor, dir.getChildFile(juce::String(m->id) + "-off.png"));
     }
     on->setValueNotifyingHost(1.0f);
     for (const fuzz::FuzzModel* m : fuzz::models::all()) {
         processor.setModel(*m);
         ui::DevPanel panel(processor);
-        shoot(panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
+        editorshot::shoot(panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
     }
     {
         ui::SettingsPanel panel(processor);
-        shoot(panel, dir.getChildFile("settings.png"));
+        editorshot::shoot(panel, dir.getChildFile("settings.png"));
     }
     editor.reset();
     return 0;

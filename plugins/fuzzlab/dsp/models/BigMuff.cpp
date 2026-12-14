@@ -6,7 +6,6 @@
 // checked against Kit Rae's trace of the most common V3. The BC239s are National's 2N5088 card,
 // a listed equivalent.
 #include "Models.h"
-#include "Transistors.h"
 
 namespace fuzz::models {
 

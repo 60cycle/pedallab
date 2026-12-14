@@ -8,8 +8,10 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <atomic>
 
+#include "FuzzModel.h"
 #include "Source.h"
 
 namespace params {
@@ -27,14 +29,14 @@ inline constexpr const char* fuzzOn = "fuzzon";
 }  // namespace id
 
 // The knobs' parameter IDs, in FuzzModel::knobs order.
-inline constexpr const char* knobIds[] = {id::volume, id::fuzz, id::tone};
+inline constexpr std::array<const char*, fuzz::kMaxKnobs> knobIds{id::volume, id::fuzz, id::tone};
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
 // Every parameter's value, bound once.
 struct Values {
     explicit Values(juce::AudioProcessorValueTreeState& apvts);
-    std::atomic<float>* knobs[3];
+    std::array<std::atomic<float>*, fuzz::kMaxKnobs> knobs{};  // in knobIds order
     std::atomic<float>* guitarVolume;
     std::atomic<float>* source;
     std::atomic<float>* drive;

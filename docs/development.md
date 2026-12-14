@@ -17,12 +17,18 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/Transistors.h     transistor and diode parameters, the engine's side of spice/transistors_em.lib
   dsp/Parts.h           a part value the Guts panel may change (PartSpec)
   spice/transistors*.lib  transistor and diode models: full (Gummel-Poon) and the engine's own
-  plugin/               JUCE code every plugin shares: the pedal art, its knobs and switches, the
-                        screen, the dry signal delayed to match the circuit's latency, the
-                        Guts panels' value text (PartText.h), and the settings' Quality, CPU
-                        load and Guts button (QualitySettings.*, CpuMeter.h)
+  plugin/               JUCE code every plugin shares (library pedalplugin):
+    LabProcessor.*      the processor's base: buses, state, the model's id, the meters
+    StereoCircuit.h     the circuit oversampled, an engine per channel (one for a mono source)
+    Bypass.h            the on/off footswitch's crossfade with the delayed dry signal, the level
+    PedalEditor.*       the editor's base: the pedal art, its knobs, toggles and switches, the
+                        MODEL knob and menu, the display's value and meters, the gear, the Guts window
+    Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display and gear
+    GutsPanel.*         the Guts panel's base: a row per value, readout, Copy and Reset all
+    QualitySettings.*   the settings' Quality, CPU load (CpuMeter.h) and Guts button
+  tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h) share
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
-  CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools
+  CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies
     WahModel.h          what a wah model is: id, pot, taper, peak table, netlist function
     Wah.*               runs any model: guitar/line source -> model -> amp input
@@ -35,10 +41,10 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     PedalSetup.*        the pedal's learn, reset and status text, and saving them
     AutoWah.h           the auto-wah: envelope follower and LFO
     DevTuning.*         the Guts panel's tweaks, background measurement and tuned model
-    PluginEditor.*      the editor: rendered art, controls, display
+    PluginEditor.*      the editor (PedalEditor): its knobs, the rocker, the wordmark
     Overlays.*          the display, drawn over the art
     SettingsPanel.*     the gear's callout: expression pedal, quality, CPU
-    DevPanel.*          the Guts window, for dialing a model in by ear
+    DevPanel.*          the Guts panel (GutsPanel), for dialing a model in by ear
     art/                the editor's rendered art, release and preview (see Editor art)
   assets/pedal/         the Blender pedal the art is rendered from
   tools/
@@ -174,17 +180,18 @@ The `id` is permanent: it is stored in users' projects. Never rename or reuse on
 ## FuzzLab
 
 FuzzLab (`plugins/fuzzlab/`) is built like WahLab: a fuzz engine with no framework
-dependencies (library `fuzzdsp`), one file per model, a SPICE subcircuit for each, and a
-JUCE plugin around it.
+dependencies (library `fuzzdsp`), a file per circuit, a SPICE subcircuit for each model, and a
+JUCE plugin around it, on the same shared code (`core/plugin/`).
 
 ```
 plugins/fuzzlab/
   dsp/FuzzModel.h       what a fuzz model is: id, knobs (pot, taper), part values, netlist function
   dsp/Fuzz.*            runs any model: guitar (with its volume knob) or line -> model -> amp input
-  dsp/models/           one file per fuzz model, and the list of all models (Models.cpp)
-  plugin/               JUCE plugin: processor, parameters, the pedal art editor, the gear's
-                        settings (SettingsPanel.h) and the Guts panel (DevTuning.*: its values
-                        and the bias; DevPanel.*: the window)
+  dsp/models/           a file per circuit (FuzzFace.cpp: silicon and germanium), and the list of
+                        all models (Models.cpp)
+  plugin/               JUCE plugin: processor, parameters, the editor (its knobs and display),
+                        the gear's settings (SettingsPanel.h) and the Guts panel (DevTuning.*: its
+                        values and the bias; DevPanel.*: its rows)
   tools/fuzztool.cpp    offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/fuzzplugintest)
   reference/fuzzes.py   the models that have a SPICE reference (Python side of dsp/models/)
@@ -245,9 +252,10 @@ coupling capacitors would).
 Each model offers part values in the plugin's **Guts** (the gear, "Guts..."), for
 dialing it in by ear: transistor gain, leakage (Icbo) and fT, and the resistors builders
 select on test (`FuzzModel::parts`; the helpers `withGain`, `withLeakage`, `withFt` and
-`withKnee` are in `Transistors.h`). It shows the bias the values give (`FuzzCircuit::probes`,
-the voltages a builder measures), rebuilds the circuit when a slider stops, and saves the
-values with the project, per model. Copy puts them on the clipboard.
+`withKnee` are in `Transistors.h`, and `germanium()` in `FuzzModel.h` sets a transistor's gain,
+leakage and fT from its parts). It shows the bias the values give (`FuzzCircuit::probes`, the
+voltages a builder measures), rebuilds the circuit when a slider stops, and saves the values
+with the project, per model. Copy puts them on the clipboard.
 
 Adding a fuzz model follows "Adding a wah model": `reference/spice/<id>.lib` with
 `.subckt <id> in out vcc params: <knobs>`, the model in `FUZZES` (`reference/fuzzes.py`)

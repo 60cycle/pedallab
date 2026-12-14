@@ -1,46 +1,40 @@
 #include "PluginEditor.h"
 
-#include <cmath>
+#include <algorithm>
 
+#include "DevPanel.h"
 #include "Screen.h"
 #include "SettingsPanel.h"
 #include "Theme.h"
 
 namespace {
-struct KnobSpec {
+struct KnobArt {
     const char* layer;
     const char* param;
     const char* label;  // as printed on the pedal
-    int role;           // the model's knob (FuzzModel::knobs), or -1
     const char* tooltip;
 };
 
-// Every rendered knob on a parameter (the MODEL knob is not a parameter: see the editor). The
-// pedal's own knobs are printed by role; the display names them as the model does. A model's
-// third knob, Tone, is on the display.
-const KnobSpec kKnobs[] = {
-    {"knob_input", params::id::drive, "DRIVE", -1,
+// Every rendered knob on a parameter. The pedal's own knobs are printed by role (params::knobIds);
+// the display names them as the model does. A model's third knob, Tone, is on the display.
+const KnobArt kKnobs[] = {
+    {"knob_input", params::id::drive, "DRIVE",
      "Drive: the level into the pedal. 0 dB takes full scale as 1 V, a hot single coil; turn it up for hotter "
      "pickups or a boost in front."},
-    {"knob_guitarvol", params::id::guitarVolume, "GUITAR", -1,
+    {"knob_guitarvol", params::id::guitarVolume, "GUITAR",
      "Your guitar's volume knob, in front of the pedal: turn it down to clean the fuzz up. With SOURCE on BUF there "
      "is no guitar in front, so it does nothing."},
-    {"knob_volume", params::id::volume, "VOLUME", 0, "The pedal's volume."},
-    {"knob_fuzz", params::id::fuzz, "FUZZ", 1, "The pedal's fuzz: how much gain."},
-    {"knob_output", params::id::output, "LEVEL", -1, "Output level, after the pedal."},
+    {"knob_volume", params::id::volume, "VOLUME", "The pedal's volume."},
+    {"knob_fuzz", params::id::fuzz, "FUZZ", "The pedal's fuzz: how much gain."},
+    {"knob_output", params::id::output, "LEVEL", "Output level, after the pedal."},
 };
 
-constexpr int kKnobDrag = 180;               // pixels of drag for a knob's whole range
-constexpr juce::uint32 kValueMillis = 1500;  // how long a turned control's value stays on the display
 const char* const kSourceNames[] = {"BUFFERED", "SINGLE COIL", "HUMBUCKER"};  // the Source choices, short
 
-float toDb(float peak) { return peak > 1e-5f ? juce::Decibels::gainToDecibels(peak) : -100.0f; }
-
-// A slider the art stands in for: no text box, the wheel turns it, the hand shows it is a control.
-void prepareHidden(juce::Slider& s) {
-    s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    s.setScrollWheelEnabled(true);
-    s.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+juce::StringArray fuzzNames() {
+    juce::StringArray names;
+    for (const auto* m : fuzz::models::all()) names.add(juce::String::fromUTF8(m->name));
+    return names;
 }
 
 // A parameter's value as the display shows it, with its unit.
@@ -51,135 +45,72 @@ juce::String displayText(juce::RangedAudioParameter& prm) {
 }  // namespace
 
 FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
-    : AudioProcessorEditor(&p), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)) {
-    const auto manifest = ui::loadManifest("manifest.json");
-    layers = manifest["layers"];
-    const auto size = manifest["size"];
-    artSize = {size.isArray() ? (int)size[0] : 3840, size.isArray() ? (int)size[1] : 2576};
-    artScale = (float)artSize.x / ui::kLayoutWidth;
-    background = ui::loadImage("background.jpg");
-    displayArt = ui::rectOf(layers["display"]);
-    glassCorner = ui::radiusOf(layers["display"]) / artScale;
-
-    for (const auto& spec : kKnobs) addKnob(spec.layer, spec.param, spec.label, spec.role, spec.tooltip);
-
-    modelArt.id = "knob_model";
-    modelArt.frameNow = [this] {  // a position per model
-        return juce::jmin(fuzz::models::indexOf(proc.model()), juce::jmax(0, modelArt.layer.frames - 1));
-    };
-    const int nModels = (int)fuzz::models::all().size();
-    model.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    model.setRange(0.0, (double)juce::jmax(1, nModels - 1), 1.0);
-    model.setMouseDragSensitivity(140);
-    model.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
-    model.onValueChange = [this] {
-        const auto all = fuzz::models::all();
-        const int k = juce::roundToInt(model.getValue());
-        if (k < (int)all.size()) proc.setModel(*all[(size_t)k]);
-        else model.setValue(fuzz::models::indexOf(proc.model()), juce::dontSendNotification);
-    };
-    model.onClick = [this] { showModelMenu(); };
-    prepareHidden(model);
-    addAndMakeVisible(model);
-
-    auto* sourceParam = proc.apvts.getParameter(params::id::source);
-    sourceArt.id = "toggle_source";
-    source = std::make_unique<ui::ThreeWayToggle>(*sourceParam);
-    sourceArt.frameNow = [this] { return source->index(); };
-    source->setTooltip("Source: what feeds the pedal. BUF = a buffered or line-level signal, SC = a vintage single "
-                       "coil, HB = a vintage humbucker. A fuzz reacts strongly to the pickups and the guitar's "
-                       "volume knob. Drag or click.");
-    source->onMoved = [this](bool byUser) {
-        repaint(toScreen(sourceArt.layer.rect));
-        if (byUser) showValue("SOURCE", kSourceNames[juce::jlimit(0, 2, source->index())]);
-    };
-    addAndMakeVisible(*source);
-
-    switchArt.id = "footswitch_fuzz";
-    fuzzSwitch = std::make_unique<ui::Footswitch>(*proc.apvts.getParameter(params::id::fuzzOn));
-    switchArt.frameNow = [this] { return fuzzSwitch->advanceFrame(); };
-    fuzzSwitch->setTooltip("Fuzz on / off. Off is a clean bypass.");
-    fuzzSwitch->onChanged = [this](bool byUser) {
-        repaint(toScreen(switchArt.layer.rect));
-        if (byUser) showValue("FUZZ", fuzzSwitch->isOn() ? "ON" : "OFF");
-    };
-    addAndMakeVisible(*fuzzSwitch);
-
-    for (auto* a : {&modelArt, &sourceArt, &switchArt}) animated.push_back(a);
-    for (auto* a : animated) a->layer = layerOf(a->id);
-
+    : PedalEditor(p, fuzzNames()), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)) {
+    modelKnob.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the fuzz circuit.");
-    display.onClick = [this] { showModelMenu(); };
-    display.onHover = [this] { repaint(toScreen(displayArt)); };
-    addAndMakeVisible(display);
+    gear.setTooltip("Quality, and the Guts: the circuit's parts");
+
+    for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
+    addToggle("toggle_source", params::id::source, "SOURCE",
+              "Source: what feeds the pedal. BUF = a buffered or line-level signal, SC = a vintage single coil, "
+              "HB = a vintage humbucker. A fuzz reacts strongly to the pickups and the guitar's volume knob. Drag "
+              "or click.");
+    addSwitch("footswitch_fuzz", params::id::fuzzOn, "FUZZ", "Fuzz on / off. Off is a clean bypass.");
 
     ui::setUpDisplaySlider(tone);
     tone.setTooltip("The pedal's tone. Drag, or scroll. Double-click to reset.");
-    toneAttachment = std::make_unique<SliderAttachment>(proc.apvts, params::id::tone, tone);
-    auto* toneParam = proc.apvts.getParameter(params::id::tone);
+    toneAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::tone,
+                                                                                            tone);
+    auto* toneParam = p.apvts.getParameter(params::id::tone);
     tone.setDoubleClickReturnValue(true, toneParam->convertFrom0to1(toneParam->getDefaultValue()));
-    tone.onDragStart = tone.onDragEnd = [this] { repaint(toScreen(displayArt)); };
+    tone.onDragStart = tone.onDragEnd = [this] { repaintDisplay(); };
     addChildComponent(tone);  // over the display; shown for models with a Tone
-
-    settings.setTooltip("Quality, and the Guts: the circuit's parts");
-    settings.onClick = [this] { showSettings(); };
-    settings.onHover = [this] { repaint(settings.getBounds()); };
-    addAndMakeVisible(settings);
-
-    setResizable(true, true);
-    getConstrainer()->setFixedAspectRatio((double)artSize.x / (double)artSize.y);
-    setResizeLimits(711, 477, artSize.x, artSize.y);
-    setSize(1185, 795);
-    startTimerHz(30);
-    timerCallback();
+    start();
 }
 
-FuzzLabEditor::~FuzzLabEditor() = default;
+int FuzzLabEditor::modelIndex() const { return fuzz::models::indexOf(proc.model()); }
 
-ui::Layer FuzzLabEditor::layerOf(const char* id) const {
-    const auto l = layers[id];
-    return ui::Layer(id, l, juce::roundToInt(10.0f * artScale));
+void FuzzLabEditor::chooseModel(int index) {
+    const auto all = fuzz::models::all();
+    if (index >= 0 && index < (int)all.size()) proc.setModel(*all[(size_t)index]);
 }
 
-void FuzzLabEditor::addKnob(const char* layerId, const char* param, const char* label, int role,
-                            const char* tooltip) {
-    auto k = std::make_unique<Knob>();
-    auto* raw = k.get();
-    k->art.id = layerId;
-    k->art.frameNow = [raw] {
-        return ui::frameFor((float)raw->slider.valueToProportionOfLength(raw->slider.getValue()), raw->art.layer.frames);
-    };
-    k->label = label;
-    k->role = role;
-    auto& sl = k->slider;
-    sl.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    sl.setMouseDragSensitivity(kKnobDrag);
-    sl.setTooltip(juce::String(tooltip) + " Double-click to reset.");
-    k->attachment = std::make_unique<SliderAttachment>(proc.apvts, param, sl);
-    auto* prm = proc.apvts.getParameter(param);
-    sl.setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
-    sl.onValueChange = [this, raw, prm] {
-        if (!raw->slider.isMouseOverOrDragging()) return;  // automation, not the user
-        const auto& m = proc.model();
-        if (raw->role >= m.numKnobs()) {  // a knob on the art this model doesn't have (the Rangemaster's FUZZ)
-            showValue(raw->label, "NO EFFECT");
-            return;
-        }
-        const bool named = raw->role >= 0;
-        showValue(named ? juce::String(m.knobs[(size_t)raw->role].name).toUpperCase() : raw->label, displayText(*prm));
-    };
-    prepareHidden(sl);
-    addAndMakeVisible(sl);
-    animated.push_back(&k->art);
-    knobs.push_back(std::move(k));
+std::unique_ptr<juce::Component> FuzzLabEditor::createSettings() {
+    auto panel = std::make_unique<ui::SettingsPanel>(proc);
+    panel->settings.onGuts = [this] { openGuts(); };
+    return panel;
 }
 
-juce::Rectangle<int> FuzzLabEditor::toScreen(juce::Rectangle<int> art) const {
-    const float s = (float)getWidth() / (float)artSize.x;
-    return art.toFloat().transformedBy(juce::AffineTransform::scale(s)).getSmallestIntegerContainer();
+std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() { return std::make_unique<ui::DevPanel>(proc); }
+
+// The pedal's own knobs by the model's names; the source by short names.
+void FuzzLabEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
+    if (param.paramID == params::id::source) {
+        showValue(label, kSourceNames[juce::jlimit(0, 2, juce::roundToInt(param.convertFrom0to1(param.getValue())))]);
+        return;
+    }
+    const auto& ids = params::knobIds;
+    const int role = (int)(std::find(ids.begin(), ids.end(), param.paramID.toStdString()) - ids.begin());
+    const auto& m = proc.model();
+    if (role == (int)ids.size()) showValue(label, displayText(param));  // not the pedal's
+    else if (role >= m.numKnobs()) showValue(label, "NO EFFECT");      // a knob this model doesn't have
+    else showValue(juce::String(m.knobs[(size_t)role].name).toUpperCase(), displayText(param));
 }
 
-juce::Rectangle<float> FuzzLabEditor::glass() const { return displayArt.toFloat() / artScale; }
+void FuzzLabEditor::modelChanged() { tone.setVisible(hasTone()); }
+
+void FuzzLabEditor::update() {
+    if (hasTone() && !juce::exactlyEqual(tone.getValue(), shownTone)) {  // turned here, or by automation
+        shownTone = tone.getValue();
+        repaintDisplay();
+    }
+    if (const bool on = params::isOn(fuzzOn); on != shownOn) {
+        shownOn = on;
+        repaintDisplay();
+    }
+}
+
+void FuzzLabEditor::layOut() { tone.setBounds(toScreen(displayRows().tone)); }
 
 FuzzLabEditor::DisplayRows FuzzLabEditor::displayRows() const {
     DisplayRows rows;
@@ -200,65 +131,6 @@ FuzzLabEditor::DisplayRows FuzzLabEditor::displayRows() const {
     return rows;
 }
 
-void FuzzLabEditor::resized() {
-    const auto& mr = modelArt.layer.rect;
-    model.setBounds(toScreen(mr.reduced(mr.getWidth() / 5)));
-    for (auto& k : knobs) k->slider.setBounds(toScreen(k->art.layer.rect.reduced(k->art.layer.rect.getWidth() / 5)));
-    // the toggle's patch also holds its LEDs and names, all clickable
-    source->setBounds(toScreen(sourceArt.layer.rect.reduced(sourceArt.layer.rect.getHeight() / 8)));
-    fuzzSwitch->setBounds(toScreen(switchArt.layer.rect.reduced(switchArt.layer.rect.getWidth() / 8)));
-    display.setBounds(toScreen(displayArt));
-    tone.setBounds(toScreen((displayRows().tone * artScale).getSmallestIntegerContainer()));
-    settings.setBounds(toScreen((ui::gearArea() * artScale).toNearestInt()));
-}
-
-void FuzzLabEditor::showValue(const juce::String& label, const juce::String& value) {
-    valueLabel = label;
-    valueText = value;
-    valueUntil = juce::Time::getMillisecondCounter() + kValueMillis;
-    repaint(toScreen(displayArt));
-}
-
-void FuzzLabEditor::timerCallback() {
-    const auto& m = proc.model();
-    const auto displayRect = toScreen(displayArt);
-    if (&m != shownModel) {  // also after the host restored a project
-        shownModel = &m;
-        model.setValue(fuzz::models::indexOf(m), juce::dontSendNotification);
-        tone.setVisible(hasTone());
-        resized();
-        repaint(displayRect);
-    }
-    if (hasTone() && !juce::exactlyEqual(tone.getValue(), shownTone)) {  // turned here, or by automation
-        shownTone = tone.getValue();
-        repaint(displayRect);
-    }
-    for (auto* a : animated) {
-        const int now = a->frameNow();
-        if (now != a->shown) {
-            a->shown = now;
-            repaint(toScreen(a->layer.rect));
-        }
-    }
-    const bool on = fuzzOn->load() > 0.5f;
-    if (on != shownOn) {
-        shownOn = on;
-        repaint(displayRect);
-    }
-    // meters: jump up to a new peak, fall at 30 dB/s
-    auto meter = [&](float& shown, float peakNow) {
-        const float next = juce::jmax(toDb(peakNow), shown - 1.0f);
-        if (std::abs(next - shown) > 0.05f) repaint(displayRect);
-        shown = juce::jmax(-100.0f, next);
-    };
-    meter(meterIn, proc.takeInputPeak());
-    meter(meterOut, proc.takeOutputPeak());
-    if (valueUntil != 0 && juce::Time::getMillisecondCounter() > valueUntil) {
-        valueUntil = 0;
-        repaint(displayRect);
-    }
-}
-
 // The display: the model (click for the list), or for a moment the control being turned and its
 // value; the model's Tone, if it has one; the input and output level meters.
 void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
@@ -266,15 +138,14 @@ void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
     const auto amber = ui::kAmber.brighter(0.15f);
     const auto dim = amber.withAlpha(0.8f);
     const bool hover = display.isMouseOver(true) && !tone.isMouseOverOrDragging();
-    ui::paintGlass(g, glassArea, glassCorner, amber, display.isMouseOver(true));
+    ui::paintGlass(g, glassArea, glassCorner(), amber, display.isMouseOver(true));
 
     const auto rows = displayRows();
     auto top = rows.top;
-
-    if (valueUntil != 0) {
-        ui::glowText(g, valueLabel, top.removeFromLeft(top.getWidth() * 0.42f), 24.0f, false,
+    if (showingValue()) {
+        ui::glowText(g, valueLabel(), top.removeFromLeft(top.getWidth() * 0.42f), 24.0f, false,
                      juce::Justification::centredLeft, dim);
-        ui::glowText(g, valueText, top, 32.0f, true, juce::Justification::centredRight, amber);
+        ui::glowText(g, valueText(), top, 32.0f, true, juce::Justification::centredRight, amber);
     } else {
         juce::Path arrow;  // ▾: the display is a menu
         const auto ab = top.removeFromRight(20.0f).withSizeKeepingCentre(14.0f, 9.0f);
@@ -288,50 +159,10 @@ void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
                      juce::Justification::centredLeft, shownOn ? amber : dim);
     }
     if (hasTone()) {
-        const auto& m = proc.model();
-        ui::paintSlider(g, rows.tone, 70.0f, juce::String(m.knobs[2].name).toUpperCase(),
+        ui::paintSlider(g, rows.tone, 70.0f, juce::String(proc.model().knobs[2].name).toUpperCase(),
                         (float)tone.valueToProportionOfLength(tone.getValue()), tone.isMouseOverOrDragging(), amber, dim);
     }
-    ui::paintMeter(g, rows.in, "IN", meterIn, amber, dim);
-    ui::paintMeter(g, rows.out, "OUT", meterOut, amber, dim);
-    ui::paintReflection(g, glassArea, glassCorner);
-}
-
-void FuzzLabEditor::paint(juce::Graphics& g) {
-    g.fillAll(ui::kBackdrop);
-    const float s = (float)getWidth() / (float)artSize.x;
-    g.addTransform(juce::AffineTransform::scale(s));
-    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    if (background.isValid()) g.drawImageAt(background, 0, 0);
-    for (auto* a : animated)
-        if (a->layer.frames > 0 && a->shown >= 0)
-            g.drawImageAt(a->layer.frame(a->shown), a->layer.rect.getX(), a->layer.rect.getY());
-
-    // Vector overlays use the original layout units, independent of the render resolution.
-    g.addTransform(juce::AffineTransform::scale(artScale));
-    if (!displayArt.isEmpty()) paintDisplay(g);
-    ui::paintGear(g, ui::gearArea(), settings.isMouseOver());
-}
-
-void FuzzLabEditor::showModelMenu() {
-    juce::PopupMenu menu;
-    const auto all = fuzz::models::all();
-    for (size_t k = 0; k < all.size(); ++k)
-        menu.addItem((int)k + 1, juce::String::fromUTF8(all[k]->name), true, all[k] == &proc.model());
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display), [this](int id) {
-        const auto models = fuzz::models::all();
-        if (id > 0 && id <= (int)models.size()) proc.setModel(*models[(size_t)id - 1]);
-    });
-}
-
-void FuzzLabEditor::showSettings() {
-    auto panel = std::make_unique<ui::SettingsPanel>(proc);
-    panel->settings.onGuts = [this] { showDev(); };
-    juce::CallOutBox::launchAsynchronously(std::move(panel), settings.getBounds(), this);
-}
-
-void FuzzLabEditor::showDev() {
-    if (devWindow == nullptr) devWindow = std::make_unique<ui::DevWindow>(proc);
-    devWindow->setVisible(true);
-    devWindow->toFront(true);
+    ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim);
+    ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim);
+    ui::paintReflection(g, glassArea, glassCorner());
 }

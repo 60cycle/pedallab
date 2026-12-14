@@ -15,7 +15,7 @@ namespace ui {
 class SettingsPanel : public juce::Component, private juce::Timer {
 public:
     explicit SettingsPanel(WahLabProcessor& p);
-    std::function<void()> onDev;  // the Guts button
+    std::function<void()> onGuts;  // the Guts button
     void paint(juce::Graphics&) override;
     void resized() override;
 

@@ -1,0 +1,127 @@
+// What every lab's editor is: a rendered top-down photo of its pedal (Art.h), at any size. The
+// background holds everything static; each moving part (a knob, toggle, footswitch or rocker) is
+// a patch showing the frame for its control's state, with the control over it drawing nothing
+// (Controls.h). Over the photo, drawn with vectors in layout units (Screen.h): the display, which
+// the lab paints (the model, for a moment the control being turned, the level meters), and the
+// settings gear, whose callout opens the lab's Guts window.
+//
+// The MODEL knob, the display's model menu, the gear and the Guts window are here. A lab's editor
+// adds its controls in its constructor, then calls start().
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "Art.h"
+#include "Controls.h"
+#include "LabProcessor.h"
+
+namespace ui {
+
+class PedalEditor : public juce::AudioProcessorEditor, private juce::Timer {
+public:
+    ~PedalEditor() override;
+    void paint(juce::Graphics&) override;
+    void resized() override;
+
+protected:
+    // `models`: their names, in menu order: the MODEL knob's positions.
+    PedalEditor(LabProcessor& p, const juce::StringArray& models);
+    // Once the lab's controls are added: sizes the editor and starts updating it.
+    void start();
+
+    // ---- what the lab provides
+
+    virtual int modelIndex() const = 0;  // the model in use, in `models` order
+    virtual void chooseModel(int index) = 0;
+    // The display, over glass() in layout units: its glass, what it shows, its reflection.
+    virtual void paintDisplay(juce::Graphics& g) = 0;
+    // The gear's callout; its Guts button calls openGuts().
+    virtual std::unique_ptr<juce::Component> createSettings() = 0;
+    virtual std::unique_ptr<juce::Component> createGuts() = 0;  // the Guts panel, put in a window
+    // A control the user moved: the display shows something for it for a moment (showValue).
+    // By default its label and the parameter's value.
+    virtual void controlMoved(const juce::String& label, juce::RangedAudioParameter& param);
+    virtual void modelChanged() {}  // the model changed, here or because the host restored a project
+    virtual void update() {}        // each frame: repaint what changed
+    virtual void layOut() {}        // the lab's own controls' bounds
+
+    // ---- building blocks
+
+    // A moving part of the art: the frame frameNow(frames) picks. A control over it, if any,
+    // covers `hit` (art pixels).
+    struct Patch {
+        Layer layer;
+        std::function<int(int frames)> frameNow;
+        juce::Component* control = nullptr;
+        juce::Rectangle<int> hit;
+        int shown = -1;  // on screen now
+        void cover(juce::Component& c, juce::Rectangle<int> area) {
+            control = &c;
+            hit = area;
+        }
+    };
+    Patch& addPatch(const char* layerId, std::function<int(int frames)> frameNow);
+
+    // A rendered knob on a parameter: `label` as printed on the pedal; `drag`: pixels of drag
+    // for its whole range.
+    HiddenSlider& addKnob(const char* layerId, const char* paramId, const juce::String& label,
+                          const juce::String& tooltip, int drag = 180);
+    ThreeWayToggle& addToggle(const char* layerId, const char* paramId, const juce::String& label,
+                              const juce::String& tooltip);
+    Footswitch& addSwitch(const char* layerId, const char* paramId, const juce::String& label,
+                          const juce::String& tooltip);
+
+    void openGuts();
+    // Shows a control's name and value on the display for a moment.
+    void showValue(const juce::String& label, const juce::String& value);
+    void repaintDisplay();
+
+    juce::Rectangle<int> toScreen(juce::Rectangle<int> art) const;     // art pixels -> editor
+    juce::Rectangle<int> toScreen(juce::Rectangle<float> layout) const;  // layout units -> editor
+    juce::Rectangle<float> glass() const;  // the display, in layout units
+    float glassCorner() const { return corner; }  // its corner radius, in layout units
+    float artScale() const { return scale; }      // art pixels per layout unit
+    juce::Image& background() { return backgroundImage; }
+
+    // What the display shows: a control being turned (showValue), and the levels (dBFS,
+    // falling slowly).
+    bool showingValue() const { return valueUntil != 0; }
+    const juce::String& valueLabel() const { return shownLabel; }
+    const juce::String& valueText() const { return shownText; }
+    float meterInDb() const { return meterIn; }
+    float meterOutDb() const { return meterOut; }
+
+    LabProcessor& lab;
+    HiddenSlider modelKnob;
+    ClickArea display, gear;  // the display opens the model menu, the gear the settings
+
+private:
+    void timerCallback() override;
+    Layer layerOf(const char* id) const;
+    void showModelMenu();
+    void showSettings();
+
+    juce::var layers;  // the art's manifest: where every patch is
+    juce::Image backgroundImage;
+    juce::Point<int> artSize;
+    float scale = 1.0f;
+    juce::Rectangle<int> displayArt;
+    float corner = 0.0f;
+    juce::StringArray modelNames;
+    std::vector<std::unique_ptr<Patch>> patches;  // in drawing order
+    std::vector<std::unique_ptr<juce::Component>> controls;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
+    std::unique_ptr<juce::DocumentWindow> gutsWindow;
+    juce::TooltipWindow tooltips{this, 600};
+
+    int shownModel = -1;
+    float meterIn = -100.0f, meterOut = -100.0f;
+    juce::String shownLabel, shownText;
+    juce::uint32 valueUntil = 0;
+};
+
+}  // namespace ui

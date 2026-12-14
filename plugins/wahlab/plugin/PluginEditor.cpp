@@ -4,20 +4,20 @@
 
 #include <cmath>
 
+#include "DevPanel.h"
 #include "SettingsPanel.h"
-#include "Theme.h"
 
 namespace {
-struct KnobSpec {
+struct KnobArt {
     const char* layer;
     const char* param;
     const char* label;
-    int sensitivity;  // pixels of drag for the whole range
+    int drag;  // pixels of drag for the whole range
     const char* tooltip;
 };
 
-// Every rendered knob on a parameter (the MODEL knob is not a parameter: see the editor).
-const KnobSpec kKnobs[] = {
+// Every rendered knob on a parameter.
+const KnobArt kKnobs[] = {
     {"knob_input", params::id::drive, "DRIVE", 180,
      "Drive: how hard the signal hits the wah's transistor. 0 dB is clean (full scale = 1 V, a hot single coil); "
      "turning up adds the circuit's own grit. Loudness is compensated, but heavy drive compresses."},
@@ -42,15 +42,10 @@ const KnobSpec kKnobs[] = {
     {"knob_rate", params::id::rate, "RATE", 180, "LFO speed."},
 };
 
-constexpr juce::uint32 kValueMillis = 1500;  // how long a turned control's value stays on the display
-
-float toDb(float peak) { return peak > 1e-5f ? juce::Decibels::gainToDecibels(peak) : -100.0f; }
-
-// A slider the art stands in for: no text box, the wheel turns it, the hand shows it is a control.
-void prepareHidden(juce::Slider& s) {
-    s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
-    s.setScrollWheelEnabled(true);
-    s.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+juce::StringArray wahNames() {
+    juce::StringArray names;
+    for (const auto* m : wah::models::all()) names.add(juce::String::fromUTF8(m->name));
+    return names;
 }
 
 // Prints the wordmark into the background once, at art resolution, between the two switch patches.
@@ -72,51 +67,23 @@ void printWordmark(juce::Image& background, float artScale) {
 }
 }  // namespace
 
-WahLabEditor::WahLabEditor(WahLabProcessor& p) : AudioProcessorEditor(&p), processor(p) {
-    const auto man = ui::loadManifest();
-    const auto size = man["size"];
-    artSize = {size.isArray() ? (int)size[0] : 3840, size.isArray() ? (int)size[1] : 2576};
-    artScale = (float)artSize.x / ui::kLayoutWidth;
-    background = ui::loadImage("background.jpg");
-    printWordmark(background, artScale);
-    layers = man["layers"];
-    displayArt = ui::rectOf(layers["display"]);
-    glassCorner = ui::radiusOf(layers["display"]) / artScale;
+WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p, wahNames()), processor(p) {
+    printWordmark(background(), artScale());
+    modelKnob.setTooltip("Which wah circuit to simulate. Turn it, or click it or the display for the list.");
+    display.setTooltip("Click to choose the wah circuit.");
+    gear.setTooltip("Expression pedal and quality settings");
 
-    pedalArt.layer = layer("pedal");
-    pedalArt.frameNow = [this] { return ui::frameFor(processor.getEffectivePedal(), pedalArt.layer.frames); };
-    modelArt.layer = layer("knob_model");
-    modelArt.frameNow = [this] {
-        const int nModels = (int)wah::models::all().size();
-        return ui::frameFor(
-            nModels > 1 ? (float)wah::models::indexOf(processor.model()) / (float)(nModels - 1) : 0.0f,
-            modelArt.layer.frames);
-    };
-    animated = {&pedalArt, &modelArt};
-
+    auto& rocker = addPatch("pedal", [this](int frames) { return ui::frameFor(processor.getEffectivePedal(), frames); });
+    rocker.cover(pedal, rocker.layer.rect.reduced(rocker.layer.rect.getWidth() / 10, 0));
     pedal.setSliderStyle(juce::Slider::LinearVertical);
     pedal.setMouseDragSensitivity(260);
     pedal.setTooltip("Drag up for toe, down for heel, or scroll. Any MIDI expression pedal works too (gear, top "
                      "right). With AUTO on, the auto-wah moves it.");
-    pedalAtt = std::make_unique<SliderAttachment>(processor.apvts, params::id::pedal, pedal);
+    pedalAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::pedal, pedal);
+    ui::setUpArtSlider(pedal);
+    addAndMakeVisible(pedal);
 
-    const int nModels = (int)wah::models::all().size();
-    model.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    model.setRange(0.0, (double)juce::jmax(1, nModels - 1), 1.0);
-    model.setMouseDragSensitivity(140);
-    model.setTooltip("Which wah circuit to simulate. Turn it, or click it or the display for the list.");
-    model.onValueChange = [this] {
-        const auto all = wah::models::all();
-        const int k = juce::roundToInt(model.getValue());
-        if (k >= 0 && k < (int)all.size() && all[(size_t)k] != &processor.model()) processor.setModel(*all[(size_t)k]);
-    };
-    model.onClick = [this] { showModelMenu(); };
-    for (auto* s : {&pedal, &model}) {
-        prepareHidden(*s);
-        addAndMakeVisible(*s);
-    }
-
-    for (const auto& spec : kKnobs) addKnob(spec.layer, spec.param, spec.label, spec.sensitivity, spec.tooltip);
+    for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip, k.drag);
     addToggle("toggle_source", params::id::source, "SOURCE",
               "Source: BUF = buffered or line level, SC = vintage single coil, HB = vintage humbucker. The wah's input "
               "reacts to the guitar's pickups. Drag or click.");
@@ -130,220 +97,62 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : AudioProcessorEditor(&p), proce
     ui::setUpDisplaySlider(extraKnob);
     extraKnob.setTooltip("Contour: the peak of the Contour mode, clockwise higher (about 470 Hz to "
                          "3.3 kHz). Drag, or scroll. Double-click to reset.");
-    extraKnobAtt = std::make_unique<SliderAttachment>(processor.apvts, params::id::contour, extraKnob);
+    extraKnobAtt =
+        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::contour, extraKnob);
     extraKnob.setDoubleClickReturnValue(true, 0.5);
-    extraKnob.onValueChange = [this] { repaint(toScreen(displayArt)); };
-
-    display.setTooltip("Click to choose the wah circuit.");
-    display.onClick = [this] { showModelMenu(); };
-    display.onHover = [this] { repaint(toScreen(displayArt)); };
-    addAndMakeVisible(display);
-
-    settings.setTooltip("Expression pedal and quality settings");
-    settings.onClick = [this] { showSettings(); };
-    settings.onHover = [this] { repaint(settings.getBounds()); };
-    addAndMakeVisible(settings);
+    extraKnob.onValueChange = [this] { repaintDisplay(); };
     addChildComponent(extraKnob);  // above the display
-
-    setResizable(true, true);
-    const double aspect = (double)artSize.x / (double)artSize.y;
-    getConstrainer()->setFixedAspectRatio(aspect);
-    setResizeLimits(711, 477, artSize.x, artSize.y);
-    setSize(1185, 795);
-    startTimerHz(30);
-    timerCallback();
+    start();
 }
 
-WahLabEditor::~WahLabEditor() = default;
+int WahLabEditor::modelIndex() const { return wah::models::indexOf(processor.model()); }
 
-ui::Layer WahLabEditor::layer(const char* id) const {
-    const auto l = layers[id];
-    return ui::Layer(id, l, juce::roundToInt(10.0f * artScale));
+void WahLabEditor::chooseModel(int index) {
+    const auto all = wah::models::all();
+    if (index >= 0 && index < (int)all.size()) processor.setModel(*all[(size_t)index]);
 }
 
-void WahLabEditor::addKnob(const char* layerId, const char* param, const char* label, int sensitivity,
-                           const char* tooltip) {
-    auto k = std::make_unique<Knob>();
-    auto* raw = k.get();
-    k->art.layer = layer(layerId);
-    k->art.frameNow = [raw] {
-        return ui::frameFor((float)raw->slider.valueToProportionOfLength(raw->slider.getValue()), raw->art.layer.frames);
-    };
-    k->label = label;
-    auto& sl = k->slider;
-    sl.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    sl.setMouseDragSensitivity(sensitivity);
-    sl.setTooltip(juce::String(tooltip) + " Double-click to reset.");
-    k->attachment = std::make_unique<SliderAttachment>(processor.apvts, param, sl);
-    auto* prm = processor.apvts.getParameter(param);
-    sl.setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
-    sl.onValueChange = [this, raw, prm] {
-        if (raw->slider.isMouseOverOrDragging())  // the user, not automation
-            showValue(raw->label, prm->getText(prm->convertTo0to1((float)raw->slider.getValue()), 32));
-    };
-    prepareHidden(sl);
-    addAndMakeVisible(sl);
-    animated.push_back(&k->art);
-    knobs.push_back(std::move(k));
+std::unique_ptr<juce::Component> WahLabEditor::createSettings() {
+    auto panel = std::make_unique<ui::SettingsPanel>(processor);
+    panel->onGuts = [this] { openGuts(); };
+    return panel;
 }
 
-void WahLabEditor::addToggle(const char* layerId, const char* param, const char* label, const char* tooltip) {
-    auto t = std::make_unique<Toggle>();
-    auto* raw = t.get();
-    t->art.layer = layer(layerId);
-    auto* prm = processor.apvts.getParameter(param);
-    t->control = std::make_unique<ui::ThreeWayToggle>(*prm);
-    t->art.frameNow = [raw] { return raw->control->index(); };
-    t->control->setTooltip(tooltip);
-    t->control->onMoved = [this, raw, prm, name = juce::String(label)](bool byUser) {
-        repaint(toScreen(raw->art.layer.rect));
-        if (byUser) showValue(name, prm->getCurrentValueAsText());
-    };
-    addAndMakeVisible(*t->control);
-    animated.push_back(&t->art);
-    toggles.push_back(std::move(t));
-}
+std::unique_ptr<juce::Component> WahLabEditor::createGuts() { return std::make_unique<ui::DevPanel>(processor); }
 
-void WahLabEditor::addSwitch(const char* layerId, const char* param, const char* label, const char* tooltip) {
-    auto sw = std::make_unique<Switch>();
-    auto* raw = sw.get();
-    sw->art.layer = layer(layerId);
-    sw->control = std::make_unique<ui::Footswitch>(*processor.apvts.getParameter(param));
-    sw->art.frameNow = [raw] { return raw->control->advanceFrame(); };
-    sw->control->setTooltip(tooltip);
-    sw->control->onChanged = [this, raw, name = juce::String(label)](bool byUser) {
-        repaint(toScreen(raw->art.layer.rect));
-        if (byUser) showValue(name, raw->control->isOn() ? "ON" : "OFF");
-    };
-    addAndMakeVisible(*sw->control);
-    animated.push_back(&sw->art);
-    switches.push_back(std::move(sw));
-}
+void WahLabEditor::modelChanged() { extraKnob.setVisible(processor.model().knobName != nullptr); }
 
-juce::Rectangle<int> WahLabEditor::toScreen(juce::Rectangle<int> art) const {
-    const float s = (float)getWidth() / (float)artSize.x;
-    return art.toFloat().transformedBy(juce::AffineTransform::scale(s)).getSmallestIntegerContainer();
-}
-
-juce::Rectangle<float> WahLabEditor::glass() const { return displayArt.toFloat() / artScale; }
-
-void WahLabEditor::resized() {
-    const auto& pr = pedalArt.layer.rect;
-    const auto& mr = modelArt.layer.rect;
-    pedal.setBounds(toScreen(pr.reduced(pr.getWidth() / 10, 0)));
-    model.setBounds(toScreen(mr.reduced(mr.getWidth() / 5)));
-    for (auto& k : knobs) k->slider.setBounds(toScreen(k->art.layer.rect.reduced(k->art.layer.rect.getWidth() / 5)));
-    // the toggle's patch also holds its LEDs and names, all clickable
-    for (auto& t : toggles)
-        t->control->setBounds(toScreen(t->art.layer.rect.reduced(t->art.layer.rect.getHeight() / 8)));
-    for (auto& sw : switches)
-        sw->control->setBounds(toScreen(sw->art.layer.rect.reduced(sw->art.layer.rect.getWidth() / 8)));
-    display.setBounds(toScreen(displayArt));
-    settings.setBounds(toScreen((ui::gearArea() * artScale).toNearestInt()));
-    const auto extra = ui::displayRows(glass(), true).extra;
-    extraKnob.setBounds(toScreen((extra.expanded(0.0f, 4.0f) * artScale).getSmallestIntegerContainer()));
-}
-
-void WahLabEditor::showValue(const juce::String& label, const juce::String& value) {
-    valueLabel = label;
-    valueText = value;
-    valueUntil = juce::Time::getMillisecondCounter() + kValueMillis;
-    repaint(toScreen(displayArt));
-}
-
-void WahLabEditor::timerCallback() {
-    const auto& m = processor.model();
-    const auto displayRect = toScreen(displayArt);
-    if (&m != shownModel) {  // also after the host restored a project
-        shownModel = &m;
-        model.setValue(wah::models::indexOf(m), juce::dontSendNotification);
-        extraKnob.setVisible(m.knobName != nullptr);
-        repaint(displayRect);
-    }
-    for (auto* a : animated) {
-        const int now = a->frameNow();
-        if (now != a->shown) {
-            a->shown = now;
-            repaint(toScreen(a->layer.rect));
-        }
-    }
-
+void WahLabEditor::update() {
     const double peak = processor.displayPeakHz();
     if (std::abs(peak - shownPeak) > 0.5) {
         shownPeak = peak;
-        repaint(displayRect);
+        repaintDisplay();
     }
-    const bool wahOn = processor.isWahOn();
-    if (wahOn != shownWahOn) {
-        shownWahOn = wahOn;
-        repaint(displayRect);
+    if (const bool on = processor.isWahOn(); on != shownWahOn) {
+        shownWahOn = on;
+        repaintDisplay();
     }
-    // meters: jump up to a new peak, fall at 30 dB/s
-    auto meter = [&](float& shown, float peakNow) {
-        const float next = juce::jmax(toDb(peakNow), shown - 1.0f);
-        if (std::abs(next - shown) > 0.05f) repaint(displayRect);
-        shown = juce::jmax(-100.0f, next);
-    };
-    meter(meterIn, processor.takeInputPeak());
-    meter(meterOut, processor.takeOutputPeak());
-    if (valueUntil != 0 && juce::Time::getMillisecondCounter() > valueUntil) {
-        valueUntil = 0;
-        repaint(displayRect);
-    }
+}
+
+void WahLabEditor::layOut() {
+    extraKnob.setBounds(toScreen(ui::displayRows(glass(), true).extra.expanded(0.0f, 4.0f)));
 }
 
 ui::DisplayState WahLabEditor::displayState() {
     ui::DisplayState s;
     s.model = &processor.tunedModel();
     s.hover = display.isMouseOver(true);
-    s.showingValue = valueUntil != 0;
-    s.valueLabel = valueLabel;
-    s.valueText = valueText;
+    s.showingValue = showingValue();
+    s.valueLabel = valueLabel();
+    s.valueText = valueText();
     s.peakHz = shownPeak;
     s.wahOn = shownWahOn;
     s.rangeShift = processor.rangeShift();
-    s.meterInDb = meterIn;
-    s.meterOutDb = meterOut;
+    s.meterInDb = meterInDb();
+    s.meterOutDb = meterOutDb();
     s.extraKnob = (float)extraKnob.valueToProportionOfLength(extraKnob.getValue());
     s.extraKnobActive = extraKnob.isMouseOverOrDragging();
     return s;
 }
 
-void WahLabEditor::paint(juce::Graphics& g) {
-    g.fillAll(ui::kBackdrop);
-    const float s = (float)getWidth() / (float)artSize.x;
-    g.addTransform(juce::AffineTransform::scale(s));
-    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    if (background.isValid()) g.drawImageAt(background, 0, 0);
-    for (auto* a : animated)
-        if (a->layer.frames > 0 && a->shown >= 0)
-            g.drawImageAt(a->layer.frame(a->shown), a->layer.rect.getX(), a->layer.rect.getY());
-
-    // Vector overlays use the original layout units, independent of the render resolution.
-    g.addTransform(juce::AffineTransform::scale(artScale));
-    if (!displayArt.isEmpty()) ui::paintDisplay(g, glass(), glassCorner, displayState());
-    ui::paintGear(g, ui::gearArea(), settings.isMouseOver());
-}
-
-void WahLabEditor::showModelMenu() {
-    juce::PopupMenu menu;
-    const auto all = wah::models::all();
-    for (size_t k = 0; k < all.size(); ++k)
-        menu.addItem((int)k + 1, juce::String::fromUTF8(all[k]->name), true, all[k] == &processor.model());
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display), [this](int id) {
-        const auto models = wah::models::all();
-        if (id > 0 && id <= (int)models.size()) processor.setModel(*models[(size_t)id - 1]);
-    });
-}
-
-void WahLabEditor::showSettings() {
-    auto panel = std::make_unique<ui::SettingsPanel>(processor);
-    panel->onDev = [this] { showDev(); };
-    juce::CallOutBox::launchAsynchronously(std::move(panel), settings.getBounds(), this);
-}
-
-void WahLabEditor::showDev() {
-    if (devWindow == nullptr) devWindow = std::make_unique<ui::DevWindow>(processor);
-    devWindow->setVisible(true);
-    devWindow->toFront(true);
-}
+void WahLabEditor::paintDisplay(juce::Graphics& g) { ui::paintDisplay(g, glass(), glassCorner(), displayState()); }

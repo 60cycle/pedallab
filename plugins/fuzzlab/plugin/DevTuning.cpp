@@ -7,8 +7,9 @@
 
 namespace {
 const juce::Identifier kDevTree{"dev"};
-const char* const kPartKeys[fuzz::kMaxParts] = {"part0", "part1", "part2", "part3", "part4", "part5"};
 constexpr int kSettleMillis = 250;  // rebuild once the values stop changing this long
+
+juce::Identifier partKey(int i) { return "part" + juce::String(i); }  // a part's property in its model's node
 }  // namespace
 
 bool DevTweaks::any() const {
@@ -29,7 +30,7 @@ DevTweaks DevTuning::tweaks() const {
     const auto node = state.getChildWithName(kDevTree).getChildWithName(model_->id);
     if (!node.isValid()) return t;
     for (int i = 0; i < model_->numParts(); ++i) {
-        const auto v = node.getProperty(kPartKeys[i]);
+        const auto v = node.getProperty(partKey(i));
         if (!v.isVoid()) t.parts[(size_t)i] = (double)v;
     }
     return t;
@@ -40,7 +41,7 @@ void DevTuning::setTweaks(const DevTweaks& t) {
     auto node = dev.getOrCreateChildWithName(model_->id, nullptr);
     node.removeAllProperties(nullptr);
     for (int i = 0; i < model_->numParts(); ++i)
-        if (!std::isnan(t.parts[(size_t)i])) node.setProperty(kPartKeys[i], t.parts[(size_t)i], nullptr);
+        if (!std::isnan(t.parts[(size_t)i])) node.setProperty(partKey(i), t.parts[(size_t)i], nullptr);
     if (node.getNumProperties() == 0) dev.removeChild(node, nullptr);
     if (onStateChanged) onStateChanged();
     startTimer(kSettleMillis);

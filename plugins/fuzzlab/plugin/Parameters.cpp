@@ -38,14 +38,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
 }
 
 Values::Values(juce::AudioProcessorValueTreeState& apvts)
-    : knobs{apvts.getRawParameterValue(id::volume), apvts.getRawParameterValue(id::fuzz),
-            apvts.getRawParameterValue(id::tone)},
-      guitarVolume(apvts.getRawParameterValue(id::guitarVolume)),
+    : guitarVolume(apvts.getRawParameterValue(id::guitarVolume)),
       source(apvts.getRawParameterValue(id::source)),
       drive(apvts.getRawParameterValue(id::drive)),
       output(apvts.getRawParameterValue(id::output)),
       quality(apvts.getRawParameterValue(id::quality)),
-      fuzzOn(apvts.getRawParameterValue(id::fuzzOn)) {}
+      fuzzOn(apvts.getRawParameterValue(id::fuzzOn)) {
+    for (size_t i = 0; i < knobs.size(); ++i) knobs[i] = apvts.getRawParameterValue(knobIds[i]);
+}
 
 pedal::Source toSource(int choice) {
     switch (choice) {

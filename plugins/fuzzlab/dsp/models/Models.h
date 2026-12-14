@@ -1,4 +1,4 @@
-// All fuzz models, one file each in this folder.
+// All fuzz models: a file per circuit in this folder (FuzzFace.cpp builds both Fuzz Faces).
 #pragma once
 
 #include <span>

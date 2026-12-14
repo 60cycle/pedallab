@@ -6,7 +6,6 @@
 // three originals), which also gives the sources. The transformer is the Xicon 42TM022 the
 // reissue and most clones use, at the inductance builders measured (Xicon publishes none).
 #include "Models.h"
-#include "Transistors.h"
 
 namespace fuzz::models {
 

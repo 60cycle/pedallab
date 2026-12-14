@@ -10,6 +10,7 @@
 #include "DKCircuit.h"
 #include "Parts.h"
 #include "Pot.h"
+#include "Transistors.h"
 
 namespace fuzz {
 
@@ -28,10 +29,16 @@ struct KnobSpec {
     double rotation = 0.5;  // where the knob starts
 };
 
-// Part values the Guts panel may change (pedal::PartSpec, core/dsp/Parts.h). transistor gain,
+// Part values the Guts panel may change (pedal::PartSpec, core/dsp/Parts.h): transistor gain,
 // leakage and speed, and the resistors builders select on test.
 inline constexpr int kMaxParts = 6;
 using PartValues = std::array<double, kMaxParts>;  // in FuzzModel::parts order
+
+// A germanium transistor's card at a part's gain (Bf), leakage (Icbo, uA) and fT (MHz): the
+// units the Guts panel's parts are in.
+inline NpnParams germanium(const NpnParams& card, double gain, double icboMicro, double ftMega) {
+    return withFt(withLeakage(withGain(card, gain), icboMicro * 1e-6), ftMega * 1e6);
+}
 
 // A node whose DC voltage the Guts panel shows: what a builder measures to set a pedal up.
 struct Probe {

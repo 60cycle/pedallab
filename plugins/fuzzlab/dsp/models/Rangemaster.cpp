@@ -5,7 +5,6 @@
 // SPICE reference: reference/spice/rangemaster.lib (same designators), after R.G. Keen's trace
 // of two original units. The OC44 is a measured card (Transistors.h).
 #include "Models.h"
-#include "Transistors.h"
 
 namespace fuzz::models {
 
@@ -19,7 +18,7 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     dk.addCapacitor(in, b1, 5e-9);      // C1  input coupling
     dk.addResistor(vcc, b1, 470e3);     // R1  base bias to the rail
     dk.addResistor(b1, gnd, parts[3]);  // R2  base bias to ground (select on test)
-    dk.addPnp(c1, b1, e1, withFt(withLeakage(withGain(pnp::OC44, parts[0]), parts[1] * 1e-6), parts[2] * 1e6));  // Q1
+    dk.addPnp(c1, b1, e1, germanium(pnp::OC44, parts[0], parts[1], parts[2]));  // Q1
     dk.addResistor(e1, gnd, parts[4]);  // R3  emitter (select on test)
     dk.addCapacitor(e1, gnd, 47e-6);    // C3  emitter bypass
     const Pot boost = addPot(dk, c1, bw, vcc, 10e3);  // VR1 Boost: the collector load

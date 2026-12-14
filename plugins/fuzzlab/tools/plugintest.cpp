@@ -3,60 +3,19 @@
 //   fuzzplugintest "<path>/FuzzLab.vst3"
 //
 // Exit code 0 when every check passes.
-#include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_events/juce_events.h>
-
 #include <chrono>
 #include <cmath>
-#include <complex>
 #include <cstdio>
-#include <numbers>
 #include <optional>
 #include <vector>
 
 #include "Fuzz.h"
+#include "PluginTest.h"
 #include "models/Models.h"
 
+using namespace plugintest;
+
 namespace {
-constexpr double kPi = std::numbers::pi;
-int failures = 0;
-
-void check(bool ok, const juce::String& what) {
-    std::printf("  [%s] %s\n", ok ? "pass" : "FAIL", what.toRawUTF8());
-    if (!ok) ++failures;
-}
-
-juce::AudioProcessorParameter* param(juce::AudioPluginInstance& p, const juce::String& name) {
-    for (auto* prm : p.getParameters())
-        if (prm->getName(64) == name) return prm;
-    return nullptr;
-}
-
-void set(juce::AudioPluginInstance& p, const juce::String& name, float normalised) {
-    if (auto* prm = param(p, name)) prm->setValueNotifyingHost(normalised);
-}
-
-// The plugin's own state XML inside a JUCE VST3 host's state (a "VST3PluginState" element
-// holding the plugin's component state, base64-encoded).
-std::unique_ptr<juce::XmlElement> pluginStateXml(juce::AudioPluginInstance& p) {
-    juce::MemoryBlock st;
-    p.getStateInformation(st);
-    auto head = juce::AudioProcessor::getXmlFromBinary(st.getData(), (int)st.getSize());
-    auto* comp = head ? head->getChildByName("IComponent") : nullptr;
-    if (comp == nullptr) return nullptr;
-    juce::MemoryBlock inner;
-    if (!inner.fromBase64Encoding(comp->getAllSubText())) return nullptr;
-    return juce::AudioProcessor::getXmlFromBinary(inner.getData(), (int)inner.getSize());
-}
-
-void setPluginStateXml(juce::AudioPluginInstance& p, const juce::XmlElement& xml) {
-    juce::MemoryBlock inner, outer;
-    juce::AudioProcessor::copyXmlToBinary(xml, inner);
-    juce::XmlElement head("VST3PluginState");
-    head.createNewChildElement("IComponent")->addTextElement(inner.toBase64Encoding());
-    juce::AudioProcessor::copyXmlToBinary(head, outer);
-    p.setStateInformation(outer.getData(), (int)outer.getSize());
-}
 
 // Chooses a model through the saved state, the way a host restores a project; returns the
 // model id the plugin then saves.
@@ -68,15 +27,6 @@ juce::String withModel(juce::AudioPluginInstance& p, const char* id) {
     juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
     xml = pluginStateXml(p);
     return xml ? xml->getStringAttribute("model") : juce::String("(no state)");
-}
-
-// Level (dB) of a sine at freq in a signal, over whole periods at the end of the buffer.
-double toneLevelDb(const float* y, int n, double freq, double fs) {
-    const double periods = std::max(1.0, std::floor(0.25 * freq));  // ~0.25 s of whole periods
-    const int len = std::min(n, (int)std::lround(periods * fs / freq));
-    std::complex<double> acc = 0;
-    for (int k = n - len; k < n; ++k) acc += (double)y[k] * std::polar(1.0, -2.0 * kPi * freq * k / fs);
-    return 20.0 * std::log10(2.0 * std::abs(acc) / len);
 }
 
 // Renders a sine through the plugin (both channels); returns channel 0.
@@ -108,18 +58,8 @@ int main(int argc, char** argv) {
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI juceInit;
-    juce::AudioPluginFormatManager formats;
-    formats.addFormat(std::make_unique<juce::VST3PluginFormat>());
-
-    juce::OwnedArray<juce::PluginDescription> found;
-    juce::VST3PluginFormat vst3;
-    vst3.findAllTypesForFile(found, juce::File(juce::String(argv[1])).getFullPathName());
-    std::printf("Loading %s\n", argv[1]);
-    check(found.size() == 1, "VST3 bundle contains one plugin");
-    if (found.isEmpty()) return 1;
-    juce::String err;
-    auto plugin = formats.createPluginInstance(*found[0], 48000.0, 512, err);
-    check(plugin != nullptr, "instantiates" + (err.isEmpty() ? juce::String() : ": " + err));
+    Host host(argv[1]);
+    auto plugin = host.load();
     if (!plugin) return 1;
 
     std::printf("Parameters:\n");
@@ -248,15 +188,8 @@ int main(int argc, char** argv) {
         plugin->releaseResources();
     }
 
-    // 4. Editor opens (needs a display).
-    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr) {
-        std::unique_ptr<juce::AudioProcessorEditor> ed(plugin->createEditorAndMakeActive());
-        check(ed != nullptr && ed->getWidth() > 100, "editor opens");
-    } else {
-        std::printf("  [skip] editor (no display)\n");
-    }
-
+    // 4. Editor opens.
+    checkEditor(*plugin);
     plugin.reset();
-    std::printf(failures == 0 ? "All checks passed.\n" : "%d check(s) FAILED.\n", failures);
-    return failures == 0 ? 0 : 1;
+    return finish();
 }

@@ -17,6 +17,10 @@ public:
     void mouseUp(const juce::MouseEvent& e) override;
 };
 
+// Sets up a slider the art stands in for (a knob, the rocker): no text box, the wheel turns it,
+// the hand shows it is a control.
+void setUpArtSlider(juce::Slider& s);
+
 // Sets up a slider over a row of the display (Screen.h paintSlider): dragged left and right from
 // where it is, or scrolled.
 void setUpDisplaySlider(juce::Slider& s);

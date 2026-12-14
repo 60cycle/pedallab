@@ -9,6 +9,12 @@ void HiddenSlider::mouseUp(const juce::MouseEvent& e) {
     if (onClick && e.mouseWasClicked() && !e.mods.isPopupMenu()) onClick();
 }
 
+void setUpArtSlider(juce::Slider& s) {
+    s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+    s.setScrollWheelEnabled(true);
+    s.setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
 void setUpDisplaySlider(juce::Slider& s) {
     s.setSliderStyle(juce::Slider::LinearHorizontal);
     s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);

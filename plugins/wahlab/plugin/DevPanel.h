@@ -1,50 +1,33 @@
 #pragma once
 
-#include <juce_gui_basics/juce_gui_basics.h>
-
-#include <memory>
-#include <vector>
-
+#include "GutsPanel.h"
 #include "PluginProcessor.h"
 
 namespace ui {
 
-// The Guts panel, for dialing a model in by ear (DevTuning does the work): the current
-// model's pedal travel and part values, what they give (resonant peak and Q at heel, mid and
-// toe, measured in the background), and Copy, for the values as text.
-class DevPanel : public juce::Component, private juce::Timer {
+// WahLab's Guts panel (GutsPanel; DevTuning does the work): the current model's pedal travel and
+// part values, and what they give: the resonant peak and Q at heel, mid and toe, measured in the
+// background.
+class DevPanel : public GutsPanel {
 public:
     explicit DevPanel(WahLabProcessor& p);
-    void paint(juce::Graphics&) override;
-    void resized() override;
 
 private:
     // rows: taper, heel, toe, then the model's parts
     enum { kTaper, kHeel, kToe, kFirstPart };
-    struct Row {
-        juce::Label name;
-        juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
-        juce::TextButton reset{"model"};
-        double modelValue = 0.0;
-    };
-    void rebuild();  // rows for the current model
-    void timerCallback() override;
-    void userChanged(int row, double value);  // NaN: back to the model's value
-    double shownValue(int row) const;          // in effect
-    bool changed(int row) const;               // differs from the model (an override is set)
+    static double& tweakOf(DevTweaks& t, int row);  // the tweak a row changes
+
+    bool modelChanged() const override { return &processor.model() != shownModel; }
+    void rebuild() override;
+    double value(int row) const override;
+    bool changed(int row) const override;
+    void setValue(int row, double value) override;
+    void resetAll() override { processor.dev().setTweaks({}); }
+    juce::String readout() const override;
+    juce::String summary() const override { return processor.dev().summary(); }
 
     WahLabProcessor& processor;
     const wah::WahModel* shownModel = nullptr;
-    juce::Label title, readout, hint;
-    std::vector<std::unique_ptr<Row>> rows;
-    juce::TextButton resetAll{"Reset all"}, copy{"Copy values"};
-    juce::uint32 copiedUntil = 0;
-};
-
-class DevWindow : public juce::DocumentWindow {
-public:
-    explicit DevWindow(WahLabProcessor& p);
-    void closeButtonPressed() override { setVisible(false); }
 };
 
 }  // namespace ui

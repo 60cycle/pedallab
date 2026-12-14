@@ -5,16 +5,10 @@
 // SPICE reference: reference/spice/tonebender_mk2.lib (same designators), the 1966 OC75
 // large board.
 #include "Models.h"
-#include "Transistors.h"
 
 namespace fuzz::models {
 
 namespace {
-
-// The OC75 at a part's gain, leakage (Icbo, uA) and fT (MHz).
-NpnParams oc75(double gain, double icboMicro, double ftMega) {
-    return withFt(withLeakage(withGain(pnp::OC75, gain), icboMicro * 1e-6), ftMega * 1e6);
-}
 
 FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     const int gnd = DKCircuit::ground;
@@ -25,12 +19,12 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     dk.addCapacitor(in, gnd, 10e-9);    // C1  input to ground
     dk.addCapacitor(in, b1, 5e-6);      // C2  input coupling
     dk.addResistor(b1, gnd, 10e3);      // R1  Q1 base to ground, its only bias
-    dk.addPnp(c1, b1, gnd, oc75(parts[0], parts[3], parts[5]));  // Q1  booster
+    dk.addPnp(c1, b1, gnd, germanium(pnp::OC75, parts[0], parts[3], parts[5]));  // Q1  booster
     dk.addResistor(vcc, c1, 10e3);      // R2  Q1 collector load
     dk.addCapacitor(c1, b2, 0.1e-6);    // C3  Q1 to Q2 coupling
-    dk.addPnp(c2, b2, gnd, oc75(parts[1], parts[4], parts[5]));  // Q2
+    dk.addPnp(c2, b2, gnd, germanium(pnp::OC75, parts[1], parts[4], parts[5]));  // Q2
     dk.addResistor(vcc, c2, 47e3);      // R3  Q2 collector load
-    dk.addPnp(c3, c2, e3, oc75(parts[2], parts[4], parts[5]));  // Q3, base straight from Q2's collector
+    dk.addPnp(c3, c2, e3, germanium(pnp::OC75, parts[2], parts[4], parts[5]));  // Q3, base straight from Q2's collector
     dk.addResistor(e3, b2, 100e3);      // R6  feedback, Q3 emitter to Q2 base
     const Pot attack = addPot(dk, e3, aw, gnd, 1e3);  // VR1 Attack, 1k linear
     dk.addCapacitor(aw, gnd, 5e-6);     // C4  Attack bypass

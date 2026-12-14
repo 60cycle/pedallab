@@ -14,7 +14,8 @@
 // What the Guts panel changed: NaN where the model's own value holds.
 struct DevTweaks {
     static constexpr double kModel = NAN;  // not changed: the model's own value
-    std::array<double, fuzz::kMaxParts> parts{kModel, kModel, kModel, kModel, kModel, kModel};
+    DevTweaks() { parts.fill(kModel); }
+    std::array<double, fuzz::kMaxParts> parts;
     bool any() const;
 };
 

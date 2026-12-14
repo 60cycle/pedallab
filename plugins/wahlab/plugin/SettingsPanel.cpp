@@ -39,7 +39,7 @@ SettingsPanel::SettingsPanel(WahLabProcessor& p)
     };
     resetButton.onClick = [this] { processor.pedal().reset(); };
     qualitySettings.onGuts = [this] {
-        if (onDev) onDev();
+        if (onGuts) onGuts();
     };
     setSize(300, 236);
     startTimerHz(15);

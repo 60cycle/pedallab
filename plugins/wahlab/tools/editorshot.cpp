@@ -1,18 +1,14 @@
 // Renders the plugin editor to PNG files, one per wah model, the Guts panel for the models with
 // part values (dev-<id>.png) and the gear's settings (settings.png), for checking the layout
-// without a host:
+// without a host (EditorShot.h):
 //
 //   editorshot <out-dir> [--native]
-//
-// Builds the processor and editor directly (not through VST3), offscreen.
-#include <juce_gui_basics/juce_gui_basics.h>
-
 #include <cstdio>
 
 #include "../plugin/DevPanel.h"
-#include "../plugin/PluginEditor.h"
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/SettingsPanel.h"
+#include "EditorShot.h"
 
 int main(int argc, char** argv) {
     if (argc < 2) {
@@ -24,44 +20,20 @@ int main(int argc, char** argv) {
     dir.createDirectory();
 
     WahLabProcessor processor;
-    processor.setPlayConfigDetails(2, 2, 48000.0, 512);
-    processor.prepareToPlay(48000.0, 512);
-    std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
-    if (argc > 2 && juce::String(argv[2]) == "--native") {
-        const auto* limits = editor->getConstrainer();
-        editor->setSize(limits->getMaximumWidth(), limits->getMaximumHeight());
-    }
+    auto editor = editorshot::openEditor(processor, argc > 2 && juce::String(argv[2]) == "--native");
     for (const wah::WahModel* m : wah::models::all()) {
         processor.setModel(*m);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(150);  // editor timers
-        const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, 1.0f);
-        const auto file = dir.getChildFile(juce::String(m->id) + ".png");
-        file.deleteFile();
-        juce::FileOutputStream out(file);
-        juce::PNGImageFormat().writeImageToStream(image, out);
-        std::printf("%s\n", file.getFullPathName().toRawUTF8());
+        editorshot::shoot(*editor, dir.getChildFile(juce::String(m->id) + ".png"));
     }
     for (const wah::WahModel* m : wah::models::all()) {
         if (m->numParts() == 0) continue;
         processor.setModel(*m);
         ui::DevPanel panel(processor);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(1500);  // the background readout
-        const auto image = panel.createComponentSnapshot(panel.getLocalBounds(), true, 1.0f);
-        const auto file = dir.getChildFile("dev-" + juce::String(m->id) + ".png");
-        file.deleteFile();
-        juce::FileOutputStream out(file);
-        juce::PNGImageFormat().writeImageToStream(image, out);
-        std::printf("%s\n", file.getFullPathName().toRawUTF8());
+        editorshot::shoot(panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"), 1500);  // the background readout
     }
     {
         ui::SettingsPanel panel(processor);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
-        const auto image = panel.createComponentSnapshot(panel.getLocalBounds(), true, 1.0f);
-        const auto file = dir.getChildFile("settings.png");
-        file.deleteFile();
-        juce::FileOutputStream out(file);
-        juce::PNGImageFormat().writeImageToStream(image, out);
-        std::printf("%s\n", file.getFullPathName().toRawUTF8());
+        editorshot::shoot(panel, dir.getChildFile("settings.png"));
     }
     editor.reset();
     return 0;

@@ -37,11 +37,8 @@ if(PEDALLAB_BUILD_PLUGINS)
     VST3_CATEGORIES Fx Filter
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-  include(../../core/assets/pedal/Art.cmake)
   pedallab_add_art(WahLab EXTRA assets/pedal/wahlab.svg)
-
-  # The plugin's own sources, also built into editorshot.
-  set(WAHLAB_PLUGIN_SOURCES
+  pedallab_add_lab(WahLab DSP wahdsp PLUGINTEST plugintest EDITORSHOT editorshot SOURCES
     plugin/PluginProcessor.cpp
     plugin/Parameters.cpp
     plugin/PedalInput.cpp
@@ -51,20 +48,6 @@ if(PEDALLAB_BUILD_PLUGINS)
     plugin/Overlays.cpp
     plugin/SettingsPanel.cpp
     plugin/DevPanel.cpp)
-  target_sources(WahLab PRIVATE ${WAHLAB_PLUGIN_SOURCES})
-  target_compile_definitions(WahLab PUBLIC
-    JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
-    # audio and image codecs the plugin never uses: smaller binaries, fewer licences to ship
-    JUCE_USE_FLAC=0
-    JUCE_USE_OGGVORBIS=0
-    JUCE_USE_OPUS=0
-    JUCE_USE_WEBP=0
-    JUCE_VST3_CAN_REPLACE_VST2=0
-    JUCE_DISPLAY_SPLASH_SCREEN=0)
-  target_link_libraries(WahLab
-    PRIVATE wahdsp pedalplugin WahLabUI juce::juce_audio_utils juce::juce_dsp
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
   # Link-time optimisation makes every link take minutes and gains nothing measurable
   # here (the DSP hot loop lives in wahdsp). Opt in for release builds only.
   option(WAHLAB_LTO "Link-time optimisation for the plugin (slow link)" OFF)
@@ -72,22 +55,4 @@ if(PEDALLAB_BUILD_PLUGINS)
     target_compile_options(WahLab PRIVATE -flto=auto)
     target_link_options(WahLab PRIVATE -flto=auto)
   endif()
-
-  # End-to-end test host: loads the built VST3 like a DAW and checks it.
-  juce_add_console_app(plugintest PRODUCT_NAME "plugintest")
-  target_sources(plugintest PRIVATE tools/plugintest.cpp)
-  target_compile_definitions(plugintest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-  target_link_libraries(plugintest
-    PRIVATE wahdsp juce::juce_audio_processors juce::juce_audio_utils
-    PUBLIC juce::juce_recommended_config_flags)
-  set_target_properties(plugintest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
-
-  # Renders the editor to PNGs (one per model) for layout checks without a host.
-  juce_add_console_app(editorshot PRODUCT_NAME "editorshot")
-  target_sources(editorshot PRIVATE tools/editorshot.cpp ${WAHLAB_PLUGIN_SOURCES})
-  target_compile_definitions(editorshot PRIVATE JucePlugin_Name="WahLab" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
-  target_link_libraries(editorshot
-    PRIVATE wahdsp pedalplugin WahLabUI juce::juce_audio_utils juce::juce_dsp
-    PUBLIC juce::juce_recommended_config_flags)
-  set_target_properties(editorshot PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 endif()

@@ -36,8 +36,57 @@ if(PEDALLAB_BUILD_PLUGINS)
   target_sources(pedalplugin INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Art.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/GutsPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/LabProcessor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/QualitySettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp)
+
+  include(core/assets/pedal/Art.cmake)
+
+  # The rest of a lab's plugin, after its juce_add_plugin and pedallab_add_art: its own sources
+  # (also built into its editorshot), the settings every lab's plugin is built with, and its two
+  # test tools in build/tools/ (helpers in core/tools/): <plugintest> loads the built VST3 like a
+  # DAW and checks it; <editorshot> renders the editor and its panels to PNGs, for layout checks
+  # without a host.
+  #
+  #   pedallab_add_lab(<target> DSP <engine library> PLUGINTEST <name> EDITORSHOT <name> SOURCES <file>...)
+  function(pedallab_add_lab target)
+    cmake_parse_arguments(LAB "" "DSP;PLUGINTEST;EDITORSHOT" "SOURCES" ${ARGN})
+    set(no_web JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_sources(${target} PRIVATE ${LAB_SOURCES})
+    target_compile_definitions(${target} PUBLIC
+      ${no_web}
+      # audio and image codecs the plugin never uses: smaller binaries, fewer licences to ship
+      JUCE_USE_FLAC=0
+      JUCE_USE_OGGVORBIS=0
+      JUCE_USE_OPUS=0
+      JUCE_USE_WEBP=0
+      JUCE_VST3_CAN_REPLACE_VST2=0
+      JUCE_DISPLAY_SPLASH_SCREEN=0)
+    target_link_libraries(${target}
+      PRIVATE ${LAB_DSP} pedalplugin ${target}UI juce::juce_audio_utils juce::juce_dsp
+      PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+    juce_add_console_app(${LAB_PLUGINTEST} PRODUCT_NAME "${LAB_PLUGINTEST}")
+    target_sources(${LAB_PLUGINTEST} PRIVATE tools/plugintest.cpp)
+    target_compile_definitions(${LAB_PLUGINTEST} PRIVATE JUCE_PLUGINHOST_VST3=1 ${no_web} JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(${LAB_PLUGINTEST}
+      PRIVATE ${LAB_DSP} juce::juce_audio_processors juce::juce_audio_utils
+      PUBLIC juce::juce_recommended_config_flags)
+
+    juce_add_console_app(${LAB_EDITORSHOT} PRODUCT_NAME "${LAB_EDITORSHOT}")
+    target_sources(${LAB_EDITORSHOT} PRIVATE tools/editorshot.cpp ${LAB_SOURCES})
+    target_compile_definitions(${LAB_EDITORSHOT} PRIVATE JucePlugin_Name="${target}" ${no_web} JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(${LAB_EDITORSHOT}
+      PRIVATE ${LAB_DSP} pedalplugin ${target}UI juce::juce_audio_utils juce::juce_dsp
+      PUBLIC juce::juce_recommended_config_flags)
+
+    foreach(tool ${LAB_PLUGINTEST} ${LAB_EDITORSHOT})
+      target_include_directories(${tool} PRIVATE ${PROJECT_SOURCE_DIR}/core/tools)
+      set_target_properties(${tool} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+    endforeach()
+  endfunction()
 endif()
 
 # One folder per plugin, built into build/<plugin>/. All share the project's version.
