@@ -155,8 +155,8 @@ Q and gain = at the pot's ends (line source, `reference/out/<id>/metrics.csv`).
 | `v847` | Brit 67 | Vox V847 | guitarix, fixed to a measured V847 | 488 Hz - 2.2 kHz | 2.7 - 8.0 | +15..17 dB | MPSA18 |
 | `colorsound` | Color 70 | Colorsound | guitarix, fixed to measured Sola Sound wahs | 323 Hz - 2.08 kHz | 4.0 - 14 | +21..24 dB | BC109C |
 | `boomerang` | Boomer | Maestro Boomerang | guitarix, estimated inductor losses | 408 Hz - 1.34 kHz | 3.6 - 18 | +23..35 dB | BC368 |
-| `badhorsie2` | Bad Pony 2 | Morley Bad Horsie 2 | Morley print, transcribed | 372 Hz - 1.85 kHz | 2.5 - 4.5 | +12..18 dB | 2N3904, TL074 |
-| `badhorsie2contour` | Bad Pony 2 Contour | Morley Bad Horsie 2, Contour mode | Morley print, transcribed | the same, plus a fixed peak at 470 Hz - 3.3 kHz (CONTOUR) | 0.7 - 5.0 | +11..22 dB | 2N3904, TL074 |
+| `badhorsie2` | Wild Horso | Morley Bad Horsie 2 | Morley print, transcribed | 372 Hz - 1.85 kHz | 2.5 - 4.5 | +12..18 dB | 2N3904, TL074 |
+| `badhorsie2contour` | Wild Horso Contour | Morley Bad Horsie 2, Contour mode | Morley print, transcribed | the same, plus a fixed peak at 470 Hz - 3.3 kHz (CONTOUR) | 0.7 - 5.0 | +11..22 dB | 2N3904, TL074 |
 
 The guitarix circuits (`reference/collected/guitarix-gschem/*.sch`) were netlisted
 from the gschem files with the stock gEDA symbols, keeping every part and designator,

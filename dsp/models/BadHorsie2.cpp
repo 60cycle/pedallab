@@ -155,7 +155,7 @@ CoreCircuit buildContour(DKCircuit& dk, int in, int vcc, const PartValues& p) { 
 
 const WahModel badhorsie2{
     .id = "badhorsie2",
-    .name = "Bad Pony 2",
+    .name = "Wild Horso",
     .vcc = kVcc,
     .potOhms = kLdrMax - kLdrMin,
     .qOhms = 33e3,  // R15, across the tank (Q control)
@@ -174,7 +174,7 @@ const WahModel badhorsie2{
 
 const WahModel badhorsie2contour{
     .id = "badhorsie2contour",
-    .name = "Bad Pony 2 Contour",
+    .name = "Wild Horso Contour",
     .vcc = kVcc,
     .potOhms = kLdrMax - kLdrMin,
     .qOhms = 33e3,  // R15, across the tank (Q control)
