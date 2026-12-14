@@ -85,7 +85,7 @@ circuit simulator. Order: FuzzLab, DriveLab, PhaseLab.
       stays with WahLab until FuzzLab needs it.
 - [x] One download per platform with every plugin: CI packages `PedalLab-<platform>.zip`,
       one version for all (`project(PedalLab VERSION ...)`).
-- [ ] Rename the repo to pedallab (GitHub redirects the old URLs). Check the name is free first.
+- [x] Rename the repo to pedallab (GitHub redirects the old URLs).
 
 ### 2. FuzzLab: silicon Fuzz Face (no simulator changes: two BC109C NPNs)
 
