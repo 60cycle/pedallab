@@ -7,48 +7,92 @@
   </picture>
 </h1>
 
-**Classic guitar pedals as free plugins, each one rebuilt from its real circuit.**
+<h3>Classic guitar pedals as free plugins,<br>each one rebuilt from its real circuit.</h3>
 
-VST3 for Windows, macOS and Linux · Audio Unit for macOS · Free and open source
+<p>
+  <a href="https://github.com/patrickiel/pedallab/releases"><img src="https://img.shields.io/badge/Download-free-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/VST3%20%C2%B7%20Audio%20Unit-30363d?style=flat-square" alt="VST3 and Audio Unit">
+  <img src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-30363d?style=flat-square" alt="Windows, macOS and Linux">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-30363d?style=flat-square" alt="GPL-3.0 license">
+</p>
+
+[The pedals](#the-pedals) · [How it works](#how-it-works) · [Download](#download) · [For developers](#for-developers) · [License](#license)
 
 </div>
 
+<br>
+
+## The pedals
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <a href="plugins/wahlab/README.md"><img src="docs/images/wahlab.jpg" alt="The WahLab plugin: a black wah pedal with its rocker" width="100%"></a>
+      <h3><a href="plugins/wahlab/README.md">WahLab</a></h3>
+      <img src="https://img.shields.io/badge/available-2ea44f?style=flat-square" alt="Available">
+      <p>Six classic wahs: Cry Baby, Vox, Colorsound, Maestro Boomerang and Morley Bad Horsie 2, with and without Contour.</p>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="plugins/fuzzlab/README.md"><img src="docs/images/fuzzlab.jpg" alt="The FuzzLab plugin: a red fuzz pedal" width="100%"></a>
+      <h3><a href="plugins/fuzzlab/README.md">FuzzLab</a></h3>
+      <img src="https://img.shields.io/badge/in%20development-d29922?style=flat-square" alt="In development">
+      <p>Six fuzzes: Fuzz Face (silicon and germanium), Rangemaster, Tone Bender, Big Muff and Octavia.</p>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="plugins/phaselab/README.md"><img src="docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal" width="100%"></a>
+      <h3><a href="plugins/phaselab/README.md">PhaseLab</a></h3>
+      <img src="https://img.shields.io/badge/in%20development-d29922?style=flat-square" alt="In development">
+      <p>The Phase 90, Script and Block. The Phase 45, Uni-Vibe, Small Stone and Demeter Tremulator come next.</p>
+    </td>
+  </tr>
+</table>
+
+## How it works
+
 Most pedal plugins copy the *sound* of a pedal with generic filters and clippers. PedalLab
-plugins simulate the *circuit*: every part of the original schematic, transistors included,
-worked out sample by sample, so each pedal reacts to your playing the way the real one does.
-Every model is checked against SPICE, the simulator electronics engineers use, and against
-measurements of real pedals where they were published.
+plugins simulate the *circuit*, so each pedal reacts to your playing the way the real one does.
 
-## The plugins
-
-| Plugin | What's in it | Status |
-|---|---|---|
-| [**WahLab**](plugins/wahlab/README.md) | Six classic wahs: Cry Baby, Vox, Colorsound, Maestro Boomerang, Morley Bad Horsie 2 | Available |
-| [**FuzzLab**](plugins/fuzzlab/README.md) | Fuzz Face (silicon and germanium), Rangemaster, Tone Bender, Big Muff, Octavia | In development |
-| [**PhaseLab**](plugins/phaselab/README.md) | Phase 90; Phase 45, Uni-Vibe, Small Stone, Demeter Tremulator to come | In development |
-
-<a href="plugins/wahlab/README.md"><img src="docs/images/wahlab.jpg" alt="The WahLab plugin" width="560"></a>
-
-<sub>Product names are trademarks of their owners, who are not affiliated with PedalLab and do
-not endorse it. They are named only to say which pedal's circuit each model was built from.</sub>
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h4>The whole circuit</h4>
+      Every part of the original schematic, transistors included, worked out sample by sample.
+    </td>
+    <td width="33%" valign="top">
+      <h4>Checked against SPICE</h4>
+      Every model is compared with SPICE, the simulator electronics engineers use, and with
+      measurements of real pedals where they were published.
+    </td>
+    <td width="33%" valign="top">
+      <h4>Your guitar is part of it</h4>
+      Source sets what plays into the pedal: a single coil, a humbucker or a buffer. Roll back
+      the guitar's volume and a Fuzz Face cleans up, as the real one does.
+    </td>
+  </tr>
+</table>
 
 ## Download
 
-One zip per system holds every plugin. Download yours from the
-[Releases page](https://github.com/patrickiel/pedallab/releases), unzip it, and copy the
-plugins you want into your plugin folder:
+One zip per system holds every plugin.
 
-| System | Copy | Into |
-|---|---|---|
-| Windows 10/11 (64-bit) | `*.vst3` | `C:\Program Files\Common Files\VST3\` |
-| macOS 10.15 or later (Apple Silicon and Intel) | `*.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
-| | `*.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
-| Linux (x86-64, Ubuntu 22.04 or newer) | `*.vst3` | `~/.vst3/` |
+1. Download yours from the [Releases page](https://github.com/patrickiel/pedallab/releases) and unzip it.
+2. Copy the plugins you want into your plugin folder:
 
-Then let your DAW or plugin host rescan its plugins. Each plugin's page says how to use it.
+   | System | Copy | Into |
+   |---|---|---|
+   | **Windows** 10/11 (64-bit) | `*.vst3` | `C:\Program Files\Common Files\VST3\` |
+   | **macOS** 10.15 or later (Apple Silicon and Intel) | `*.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
+   | | `*.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
+   | **Linux** (x86-64, Ubuntu 22.04 or newer) | `*.vst3` | `~/.vst3/` |
+
+3. Let your DAW or plugin host rescan its plugins. Each plugin's page says how to use it.
 
 <details>
 <summary>macOS says a plugin "can't be opened", or your DAW doesn't list it</summary>
+<br>
 
 The plugins aren't signed by Apple yet, so macOS blocks a downloaded copy. Open Terminal and
 run this for each plugin (here WahLab):
@@ -59,8 +103,6 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/WahLab.vst3 ~/Libra
 
 Then restart your DAW.
 </details>
-
----
 
 ## For developers
 
@@ -108,3 +150,8 @@ version 3 ([LICENSE-AGPL-3.0](LICENSE-AGPL-3.0)). There is no warranty.
 
 Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). If you
 pass a binary on, include its `licenses` folder; `tools/collect-licenses.sh <folder>` creates it.
+
+<br>
+
+<p align="center"><sub>Product names are trademarks of their owners, who are not affiliated with PedalLab and do not
+endorse it. They are named only to say which pedal's circuit each model was built from.</sub></p>
