@@ -200,17 +200,18 @@ SettingsPanel::SettingsPanel(WahLabProcessor& p) : processor(p) {
     invertButton.setTooltip("Swap heel and toe, for pedals that send the reverse direction.");
     resetButton.setTooltip("Back to automatic: any expression pedal, range calibrated as you play.");
     invertButton.setClickingTogglesState(true);
-    invertAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.apvts, "invert",
-                                                                                      invertButton);
+    invertAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.apvts,
+                                                                                      params::id::invert, invertButton);
     learnButton.onClick = [this] {
-        if (processor.pedalInput.learning.load()) {
-            if (!processor.finishLearn()) learnFailedTicks = 45;  // ~3 s message
+        auto& pedal = processor.pedal();
+        if (pedal.isLearning()) {
+            if (!pedal.finishLearn()) learnFailedTicks = 45;  // ~3 s message
         } else {
-            processor.startLearn();
+            pedal.startLearn();
             learnFailedTicks = 0;
         }
     };
-    resetButton.onClick = [this] { processor.resetPedalSetup(); };
+    resetButton.onClick = [this] { processor.pedal().reset(); };
     devButton.setTooltip("For dialing a model in by ear: its pedal travel and part values, in a window of its own.");
     devButton.onClick = [this] {
         // The callout is modal: left open, it blocks the dev window's close button (JUCE ignores
@@ -219,7 +220,7 @@ SettingsPanel::SettingsPanel(WahLabProcessor& p) : processor(p) {
         if (onDev) onDev();
     };
 
-    quality.addItemList(processor.apvts.getParameter("quality")->getAllValueStrings(), 1);
+    quality.addItemList(processor.apvts.getParameter(params::id::quality)->getAllValueStrings(), 1);
     quality.setColour(juce::ComboBox::backgroundColourId, kInk);
     quality.setColour(juce::ComboBox::textColourId, kText);
     quality.setColour(juce::ComboBox::arrowColourId, kAmber);
@@ -228,8 +229,8 @@ SettingsPanel::SettingsPanel(WahLabProcessor& p) : processor(p) {
                                     "instances or a busy machine.";
     quality.setTooltip(qualityTip);
     qualityLabel.setTooltip(qualityTip);
-    qualityAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.apvts, "quality",
-                                                                                         quality);
+    qualityAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.apvts,
+                                                                                         params::id::quality, quality);
     setSize(300, 236);
     startTimerHz(15);
     timerCallback();
@@ -264,38 +265,19 @@ void SettingsPanel::timerCallback() {
         cpuTicks = 4;
         cpuLabel.setText("CPU " + juce::String(processor.cpuLoad() * 100.0, 1) + " %", juce::dontSendNotification);
     }
-    auto& in = processor.pedalInput;
-    const bool learning = in.learning.load();
+    const auto& pedal = processor.pedal();
+    const bool learning = pedal.isLearning();
     learnButton.setButtonText(learning ? "Done" : "Learn");
     learnButton.setToggleState(learning, juce::dontSendNotification);
     invertButton.setEnabled(!learning);
     resetButton.setEnabled(!learning);
-    if (learning) {
-        const int best = in.learnBest.load();
-        if (best >= 0 && in.learnBestCount.load() >= 3) {
-            rangeStatus.setText("Rock heel to toe...  seen " + juce::String(in.learnBestLow.load()) + "-" +
-                                    juce::String(in.learnBestHigh.load()) + " of 127",
-                                juce::dontSendNotification);
-            midiStatus.setText("Found MIDI CC " + juce::String(best % 128) + ", channel " + juce::String(best / 128 + 1),
-                               juce::dontSendNotification);
-        } else if (in.learnExprHigh.load() >= in.learnExprLow.load()) {
-            rangeStatus.setText("Rock heel to toe...  seen " +
-                                    juce::String(juce::roundToInt(in.learnExprLow.load() * 100.0f)) + "-" +
-                                    juce::String(juce::roundToInt(in.learnExprHigh.load() * 100.0f)) + "%",
-                                juce::dontSendNotification);
-            midiStatus.setText("Found: Expression parameter", juce::dontSendNotification);
-        } else {
-            rangeStatus.setText("Rock heel to toe, then click Done", juce::dontSendNotification);
-            midiStatus.setText("Waiting for MIDI or the Expression parameter...", juce::dontSendNotification);
-        }
-    } else if (learnFailedTicks > 0) {
+    auto status = pedal.status();
+    if (!learning && learnFailedTicks > 0) {
         --learnFailedTicks;
-        rangeStatus.setText("Pedal barely moved: nothing changed", juce::dontSendNotification);
-        midiStatus.setText(processor.midiText(), juce::dontSendNotification);
-    } else {
-        rangeStatus.setText(processor.rangeText(), juce::dontSendNotification);
-        midiStatus.setText(processor.midiText(), juce::dontSendNotification);
+        status.range = "Pedal barely moved: nothing changed";
     }
+    rangeStatus.setText(status.range, juce::dontSendNotification);
+    midiStatus.setText(status.midi, juce::dontSendNotification);
 }
 
 }  // namespace ui

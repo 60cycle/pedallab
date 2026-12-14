@@ -9,7 +9,7 @@
 
 namespace ui {
 
-// The dev panel, for dialing a model in by ear (see WahLabProcessor::DevTweaks): the current
+// The dev panel, for dialing a model in by ear (DevTuning does the work): the current
 // model's pedal travel and part values, what they give (resonant peak and Q at heel, mid and
 // toe, measured in the background), and Copy, for the values as text.
 class DevPanel : public juce::Component, private juce::Timer {

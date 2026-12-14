@@ -54,9 +54,9 @@ DevPanel::DevPanel(WahLabProcessor& p) : processor(p) {
         b->setColour(juce::TextButton::buttonColourId, kInk);
         b->setColour(juce::TextButton::textColourOffId, kText);
     }
-    resetAll.onClick = [this] { processor.setDevTweaks({}); };
+    resetAll.onClick = [this] { processor.dev().setTweaks({}); };
     copy.onClick = [this] {
-        juce::SystemClipboard::copyTextToClipboard(processor.devSummary());
+        juce::SystemClipboard::copyTextToClipboard(processor.dev().summary());
         copiedUntil = juce::Time::getMillisecondCounter() + 1500;
         copy.setButtonText("Copied");
     };
@@ -112,27 +112,27 @@ void DevPanel::rebuild() {
     }
     setSize(kWidth, 70 + kRowHeight * (int)rows.size() + 130);
     resized();
-    processor.requestDevMeasure();
+    processor.dev().measure();
 }
 
 double DevPanel::shownValue(int row) const {
-    const auto& t = processor.tunedModel();
+    const auto& t = processor.dev().tuned();
     if (row == kTaper) return t.taperBase;
     if (row == kHeel) return t.heelRotation;
     if (row == kToe) return t.toeRotation;
-    return processor.devParts()[(size_t)(row - kFirstPart)];
+    return processor.dev().parts()[(size_t)(row - kFirstPart)];
 }
 
 bool DevPanel::changed(int row) const {
-    const auto t = processor.devTweaks();
+    const auto t = processor.dev().tweaks();
     const double v = row == kTaper ? t.taper : row == kHeel ? t.heel : row == kToe ? t.toe : t.parts[(size_t)(row - kFirstPart)];
     return !std::isnan(v);
 }
 
 void DevPanel::userChanged(int row, double value) {
-    auto t = processor.devTweaks();
+    auto t = processor.dev().tweaks();
     (row == kTaper ? t.taper : row == kHeel ? t.heel : row == kToe ? t.toe : t.parts[(size_t)(row - kFirstPart)]) = value;
-    processor.setDevTweaks(t);
+    processor.dev().setTweaks(t);
 }
 
 void DevPanel::timerCallback() {
@@ -145,7 +145,7 @@ void DevPanel::timerCallback() {
         r.name.setColour(juce::Label::textColourId, c ? kAmber : kText);
         r.reset.setEnabled(c);
     }
-    const auto ro = processor.devReadout();
+    const auto ro = processor.dev().readout();
     juce::String text = ro.valid ? "Heel " + peakText(ro.heel) + "    Mid " + peakText(ro.mid) + "    Toe " + peakText(ro.toe)
                                  : juce::String("Heel / mid / toe: measuring...");
     if (ro.valid && ro.measuring) text << "   (measuring...)";

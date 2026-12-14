@@ -61,8 +61,16 @@ if(WAHLAB_BUILD_PLUGIN)
   file(GLOB WAHLAB_UI_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/plugin/ui/*)
   juce_add_binary_data(WahLabUI SOURCES ${WAHLAB_UI_FILES} assets/pedal/wahlab.svg)
 
-  target_sources(WahLab PRIVATE plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/PedalInput.cpp
-  plugin/DevPanel.cpp)
+  # The plugin's own sources, also built into editorshot.
+  set(WAHLAB_PLUGIN_SOURCES
+    plugin/PluginProcessor.cpp
+    plugin/Parameters.cpp
+    plugin/PedalInput.cpp
+    plugin/PedalSetup.cpp
+    plugin/DevTuning.cpp
+    plugin/PluginEditor.cpp
+    plugin/DevPanel.cpp)
+  target_sources(WahLab PRIVATE ${WAHLAB_PLUGIN_SOURCES})
   target_compile_definitions(WahLab PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
@@ -95,8 +103,7 @@ if(WAHLAB_BUILD_PLUGIN)
 
   # Renders the editor to PNGs (one per model) for layout checks without a host.
   juce_add_console_app(editorshot PRODUCT_NAME "editorshot")
-  target_sources(editorshot PRIVATE tools/editorshot.cpp
-    plugin/PluginProcessor.cpp plugin/PluginEditor.cpp plugin/PedalInput.cpp plugin/DevPanel.cpp)
+  target_sources(editorshot PRIVATE tools/editorshot.cpp ${WAHLAB_PLUGIN_SOURCES})
   target_compile_definitions(editorshot PRIVATE JucePlugin_Name="WahLab" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1)
   target_link_libraries(editorshot
     PRIVATE wahdsp WahLabUI juce::juce_audio_utils juce::juce_dsp
