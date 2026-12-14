@@ -92,7 +92,7 @@ full resolution.
 
 ## Controls, inside the plugin
 
-What each control does to the circuit. The [README](../README.md#controls) says what they do to the sound.
+What each control does to the circuit. The [README](../plugins/wahlab/README.md#controls) says what they do to the sound.
 
 - INPUT: SOURCE (buffered/line, single coil, humbucker: what the wah's input sees) and
   DRIVE (volts at full scale; loudness compensated).

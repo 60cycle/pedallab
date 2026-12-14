@@ -1,7 +1,7 @@
 # How the models were made
 
 The research behind each of WahLab's wah models: where each circuit comes from, what was
-changed to match real pedals, and what is still an estimate. The [README](../README.md#how-the-models-were-made)
+changed to match real pedals, and what is still an estimate. The [README](../plugins/wahlab/README.md#how-the-models-were-made)
 has the short version; [development.md](development.md) has the tools these numbers come from.
 
 Product names are trademarks of their respective owners, who are not associated or
