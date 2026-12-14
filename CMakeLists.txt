@@ -1,4 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
+# Both have to be set before project(). Apple Silicon and Intel in one binary: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Oldest macOS the binaries run on")
+# Windows: the C++ runtime linked in, so the plugin needs no Visual C++ redistributable
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 project(WahLab VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -22,7 +26,9 @@ add_library(wahdsp STATIC
   dsp/models/BadHorsie2.cpp)
 target_include_directories(wahdsp PUBLIC dsp)
 set_target_properties(wahdsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_compile_options(wahdsp PRIVATE -Wall -Wextra)
+if(NOT MSVC)
+  target_compile_options(wahdsp PRIVATE -Wall -Wextra)
+endif()
 
 add_executable(wahtool tools/wahtool.cpp)
 target_link_libraries(wahtool PRIVATE wahdsp)
@@ -42,7 +48,7 @@ if(WAHLAB_BUILD_PLUGIN)
     PRODUCT_NAME "WahLab"
     PLUGIN_MANUFACTURER_CODE Crwh
     PLUGIN_CODE Gcb9  # with the manufacturer code, how hosts identify the plugin: never change
-    FORMATS VST3
+    FORMATS VST3 AU  # AU exists on macOS only; JUCE leaves it out elsewhere
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -60,6 +66,11 @@ if(WAHLAB_BUILD_PLUGIN)
   target_compile_definitions(WahLab PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
+    # audio and image codecs the plugin never uses: smaller binaries, fewer licences to ship
+    JUCE_USE_FLAC=0
+    JUCE_USE_OGGVORBIS=0
+    JUCE_USE_OPUS=0
+    JUCE_USE_WEBP=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
   target_link_libraries(WahLab
@@ -68,7 +79,7 @@ if(WAHLAB_BUILD_PLUGIN)
   # Link-time optimisation makes every link take minutes and gains nothing measurable
   # here (the DSP hot loop lives in wahdsp). Opt in for release builds only.
   option(WAHLAB_LTO "Link-time optimisation for the plugin (slow link)" OFF)
-  if(WAHLAB_LTO)
+  if(WAHLAB_LTO AND NOT MSVC)
     target_compile_options(WahLab PRIVATE -flto=auto)
     target_link_options(WahLab PRIVATE -flto=auto)
   endif()

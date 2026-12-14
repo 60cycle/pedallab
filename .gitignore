@@ -25,3 +25,8 @@ perf.data*
 # Pedal renders (regenerate with assets/pedal/build_pedal.py) and third-party reference photos
 assets/pedal/out/
 assets/pedal/ref_*
+
+# Collected circuits with no stated license: local reference only (see reference/collected/README.md)
+reference/collected/cushychicken-ltspice/
+reference/collected/ildus-vox-v847/
+reference/collected/jorgelandiars-fuzzwah/

@@ -30,8 +30,9 @@ only stock gEDA symbols, so `lepton-netlist -g spice-sdb` (or gnetlist) should
 turn them into SPICE netlists. The DCR values are a lead for the open point in
 the main README about inductor losses.
 
-Files with no stated license are kept for local reference only; check before
-publishing this repository with them in it.
+Files with no stated license (the LTspice GCB-95, the ildus V847 and the fuzz-wah) are
+not in the repository: `.gitignore` keeps them out. `SOURCES.tsv` gives the repository,
+commit and path of each, to download them for local reference.
 
 ## Leads not downloaded
 

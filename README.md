@@ -1,6 +1,6 @@
 # WahLab
 
-A wah plugin (VST3) built from circuit simulation: every wah model is its real
+A wah plugin (VST3 on Linux, macOS and Windows, and an Audio Unit on macOS) built from circuit simulation: every wah model is its real
 schematic, solved sample by sample (nodal DK method, non-linear transistors), and
 checked against an ngspice simulation of the same schematic.
 
@@ -29,6 +29,7 @@ tools/
   plugintest.cpp        loads the built VST3 like a DAW and checks it end to end
   editorshot.cpp        renders the editor to PNGs, one per model (layout checks)
   get-ngspice.sh        fetches ngspice into .tools/ (no root needed)
+  collect-licenses.sh   the licence texts that go with every binary
 reference/
   wahs.py               the models that have a SPICE reference (Python side of dsp/models/)
   spice/<id>.lib        each model's circuit as a SPICE subcircuit
@@ -54,7 +55,16 @@ build/tools/plugintest "build/WahLab_artefacts/Release/VST3/WahLab.vst3"
 cp -r "build/WahLab_artefacts/Release/VST3/WahLab.vst3" ~/.vst3/
 ```
 
+On macOS the Audio Unit is in `build/WahLab_artefacts/Release/AU/WahLab.component`
+(install it in `~/Library/Audio/Plug-Ins/Components/`); `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`
+builds one binary for Apple Silicon and Intel Macs. On Windows, copy `WahLab.vst3` to
+`C:\Program Files\Common Files\VST3\`.
+
 `-DWAHLAB_LTO=ON` turns on link-time optimisation (slow links, no measurable gain).
+
+GitHub Actions (`.github/workflows/build.yml`) builds every platform on each push, runs
+plugintest on the VST3 and auval on the Audio Unit, and keeps a zip per platform, with its
+licences, as the run's artifacts.
 
 ## Controls
 
@@ -271,3 +281,13 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   CCRMA's measured 2.3 kHz. With 0.5 H the toe still falls 5 % short of it.
 - CCRMA's heel peak is ~22 dB above its toe peak; the circuit gives about the same
   height at both. The figures' levels may not be comparable, so only shapes are fitted.
+
+## License
+
+Copyright © 2026 Patrick Demichiel. The code here is free software under the GNU General
+Public License, version 3 or later ([LICENSE](LICENSE)). A built plugin also contains JUCE
+(AGPLv3), so binaries are distributed as a whole under the GNU Affero General Public License,
+version 3 ([LICENSE-AGPL-3.0](LICENSE-AGPL-3.0)). There is no warranty.
+
+Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). If you
+pass a binary on, include its `licenses` folder; `tools/collect-licenses.sh <folder>` creates it.

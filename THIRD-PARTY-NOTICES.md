@@ -1,0 +1,41 @@
+# Third-party components
+
+WahLab's own code is licensed under the GNU General Public License, version 3 or later (`LICENSE`).
+A built plugin also contains the components below, so a binary is distributed as a whole under the
+GNU Affero General Public License, version 3 (`LICENSE-AGPL-3.0`).
+
+Every binary download carries a `licenses/` folder with the full licence text of each component.
+`tools/collect-licenses.sh` fills that folder from the JUCE checkout CMake fetched.
+
+## Linked into the plugin
+
+| Component | Version | Licence | Source |
+|---|---|---|---|
+| JUCE framework | 9.0.7 | AGPL-3.0 | https://github.com/juce-framework/JUCE |
+| VST 3 SDK (bundled with JUCE) | as bundled | MIT, © Steinberg Media Technologies GmbH | https://github.com/steinbergmedia/vst3sdk |
+| Audio Unit SDK (bundled with JUCE; macOS builds only) | as bundled | Apache-2.0, © Apple Inc. | https://github.com/apple/AudioUnitSDK |
+| HarfBuzz (bundled with JUCE) | as bundled | Old MIT | https://github.com/harfbuzz/harfbuzz |
+| SheenBidi (bundled with JUCE) | as bundled | Apache-2.0 | https://github.com/Tehreer/SheenBidi |
+| LunaSVG and PlutoVG (bundled with JUCE) | as bundled | MIT | https://github.com/sammycage/lunasvg |
+| libpng (bundled with JUCE) | as bundled | libpng / zlib | http://www.libpng.org |
+| IJG JPEG library (bundled with JUCE) | as bundled | Independent JPEG Group licence | https://www.ijg.org |
+| zlib (bundled with JUCE) | as bundled | zlib | https://zlib.net |
+
+This software is based in part on the work of the Independent JPEG Group.
+
+JUCE's FLAC, Ogg Vorbis, Opus and WebP codecs are turned off (`CMakeLists.txt`) and are not in the binaries.
+
+## Used at run time, not included
+
+- **Linux:** the system's FreeType and Fontconfig libraries.
+
+## Circuits
+
+The wah models are built from published schematics; `reference/collected/README.md` and the header
+of each `reference/spice/*.lib` name the source. The guitarix schematics are GPL-2.0-or-later.
+
+## Trademarks
+
+VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of Apple Inc.
+Pedal names are trademarks of their respective owners, who are not associated or affiliated with WahLab
+and do not endorse it.
