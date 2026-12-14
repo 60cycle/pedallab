@@ -182,11 +182,11 @@ juce::Rectangle<float> FuzzLabEditor::glass() const { return displayArt.toFloat(
 
 FuzzLabEditor::DisplayRows FuzzLabEditor::displayRows() const {
     DisplayRows rows;
-    auto r = glass().reduced(18.0f, 14.0f);
+    auto r = glass().reduced(24.0f);
     const float h = r.getHeight();
     rows.top = r.removeFromTop(h * (hasTone() ? 0.3f : 0.4f));
-    r.removeFromTop(h * 0.06f);
-    const float gap = h * 0.04f;
+    r.removeFromTop(h * 0.05f);
+    const float gap = h * 0.03f;
     const int n = hasTone() ? 3 : 2;
     const float row = (r.getHeight() - gap * (float)(n - 1)) / (float)n;
     if (hasTone()) {
