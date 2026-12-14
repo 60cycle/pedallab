@@ -40,7 +40,7 @@ plugin/                 JUCE plugin
   Theme.h               the colours, shared by the editor and its panels
   SettingsPanel.*       the gear's callout: expression pedal, quality, CPU
   DevPanel.*            the dev window, for dialing a model in by ear
-  ui/                   the rendered art and its manifest (assets/pedal/export_ui.py)
+  art/                  the editor's rendered art, release and preview (see Editor art)
 tools/
   wahtool.cpp           offline engine checks (responses, transients, CPU), used by compare.py
   plugintest.cpp        loads the built VST3 like a DAW and checks it end to end
@@ -78,24 +78,40 @@ builds one binary for Apple Silicon and Intel Macs. On Windows, copy `WahLab.vst
 `C:\Program Files\Common Files\VST3\`.
 
 `-DWAHLAB_LTO=ON` turns on link-time optimisation (slow links, no measurable gain).
+`-DWAHLAB_ART=preview` builds the plugin with the quick preview art (see Editor art).
 
 GitHub Actions (`.github/workflows/build.yml`) builds every platform on each push, runs
 plugintest on the VST3 and auval on the Audio Unit, and keeps a zip per platform, with its
 licences, as the run's artifacts.
 
-## Controls
+## Editor art
 
-The editor uses 3840 × 2576 artwork, preserving the pedal's aspect ratio at 4K width.
-To regenerate the background and all control frames, run these commands from the project root.
+The editor is rendered artwork of the pedal, made in Blender by `assets/pedal/build_pedal.py`,
+in two qualities that each have folders of their own:
+
+|              | preview                                   | release                                 |
+|--------------|-------------------------------------------|-----------------------------------------|
+| Look         | greybox: flat greys, no textures or lights | Cycles: materials, lights, reflections  |
+| Size         | 1920 × 1288, 16 frames per knob sweep     | 3840 × 2576, 64 frames per knob sweep   |
+| Render time  | about 20 seconds                          | hours                                   |
+| Renders      | `assets/pedal/out/preview/`               | `assets/pedal/out/release/`             |
+| Plugin art   | `plugin/art/preview/`, not committed      | `plugin/art/release/`, committed: ships |
 
 ```sh
-blender -b --factory-startup --python-exit-code 1 -P assets/pedal/build_pedal.py -- final 32
-blender -b --factory-startup --python-exit-code 1 -P assets/pedal/export_ui.py
-cmake --build build --target WahLab_VST3 editorshot
-build/tools/editorshot /tmp/wahlab-native --native
+blender -b -P assets/pedal/build_pedal.py -- art preview
+blender -b -P assets/pedal/build_pedal.py -- art release
+cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
-The last command checks the editor at the artwork's full resolution.
+`art release` picks up where an interrupted run stopped, and does nothing when
+`plugin/art/release` was already rendered from the current pedal: the manifest records the
+sha256 of each file the art was made from. CMake warns when the art a build uses is older than
+the pedal, so render the release art again before a release. `-- scene` opens the pedal in
+Blender's window, and `build/tools/editorshot <dir> --native` shows the editor at the art's
+full resolution.
+
+## Controls
+
 
 - INPUT: SOURCE (buffered/line, single coil, humbucker: what the wah's input sees) and
   DRIVE (volts at full scale; loudness compensated).

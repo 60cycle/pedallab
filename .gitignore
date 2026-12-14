@@ -22,8 +22,10 @@ __pycache__/
 gmon.out
 perf.data*
 
-# Pedal renders (regenerate with assets/pedal/build_pedal.py) and third-party reference photos
+# Pedal renders (regenerate with assets/pedal/build_pedal.py) and third-party reference photos.
+# The preview art is quick to render again; the release art is committed.
 assets/pedal/out/
+plugin/art/preview/
 assets/pedal/ref_*
 
 # Collected circuits with no stated license: local reference only (see reference/collected/README.md)

@@ -1,8 +1,7 @@
-// The rendered artwork the editor is made of (assets/pedal/build_pedal.py, exported by
-// assets/pedal/export_ui.py into plugin/ui/, built into BinaryData): a background image holding
-// everything static, and for each moving part (rocker, knobs, toggles, footswitches) a set of
-// pre-rendered frames of a small patch of it. Positions come from plugin/ui/manifest.json, in
-// art pixels.
+// The rendered artwork the editor is made of (assets/pedal/build_pedal.py -- art, into
+// plugin/art/<quality>/, built into BinaryData): a background image holding everything static,
+// and for each moving part (rocker, knobs, toggles, footswitches) a set of pre-rendered frames of
+// a small patch of it. Positions come from the art's manifest.json, in art pixels.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>

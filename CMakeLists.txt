@@ -57,9 +57,49 @@ if(WAHLAB_BUILD_PLUGIN)
     VST3_CATEGORIES Fx Filter
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-  # Editor art: rendered by assets/pedal/build_pedal.py, exported by assets/pedal/export_ui.py.
-  file(GLOB WAHLAB_UI_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/plugin/ui/*)
-  juce_add_binary_data(WahLabUI SOURCES ${WAHLAB_UI_FILES} assets/pedal/wahlab.svg)
+  # Editor art, from plugin/art/<quality>/ (blender -b -P assets/pedal/build_pedal.py -- art
+  # <quality>). release is what ships; preview renders in about a minute, for working on the pedal.
+  set(WAHLAB_ART release CACHE STRING "Editor art to build in: release or preview")
+  set_property(CACHE WAHLAB_ART PROPERTY STRINGS release preview)
+  if(NOT WAHLAB_ART MATCHES "^(release|preview)$")
+    message(FATAL_ERROR "WAHLAB_ART is release or preview, not '${WAHLAB_ART}'")
+  endif()
+  set(art_dir ${CMAKE_CURRENT_SOURCE_DIR}/plugin/art/${WAHLAB_ART})
+  set(art_command "blender -b -P assets/pedal/build_pedal.py -- art ${WAHLAB_ART}")
+  if(NOT EXISTS ${art_dir}/manifest.json)
+    message(FATAL_ERROR "No ${WAHLAB_ART} art in plugin/art/${WAHLAB_ART}. Render it: ${art_command}")
+  endif()
+  # The manifest lists the files the art was rendered from, with their sha256: say when they changed.
+  file(READ ${art_dir}/manifest.json art_manifest)
+  string(JSON art_inputs ERROR_VARIABLE art_error GET "${art_manifest}" inputs)
+  set(art_changed "")
+  if(art_error)
+    message(WARNING "The ${WAHLAB_ART} art does not record what it was rendered from, so it may not "
+                    "match the pedal. Render it again: ${art_command}")
+  else()
+    string(JSON art_count LENGTH "${art_inputs}")
+    math(EXPR art_last "${art_count} - 1")
+    foreach(i RANGE ${art_last})
+      string(JSON art_name MEMBER "${art_inputs}" ${i})
+      string(JSON art_hash GET "${art_inputs}" ${art_name})
+      set(art_file ${CMAKE_CURRENT_SOURCE_DIR}/assets/pedal/${art_name})
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${art_file})
+      set(art_now "")
+      if(EXISTS ${art_file})
+        file(SHA256 ${art_file} art_now)
+      endif()
+      if(NOT art_now STREQUAL art_hash)
+        list(APPEND art_changed ${art_name})
+      endif()
+    endforeach()
+  endif()
+  if(art_changed)
+    list(JOIN art_changed ", " art_changed)
+    message(WARNING "The ${WAHLAB_ART} art is out of date: ${art_changed} changed since it was rendered. "
+                    "Render it again: ${art_command}")
+  endif()
+  file(GLOB WAHLAB_ART_FILES CONFIGURE_DEPENDS ${art_dir}/*)
+  juce_add_binary_data(WahLabUI SOURCES ${WAHLAB_ART_FILES} assets/pedal/wahlab.svg)
 
   # The plugin's own sources, also built into editorshot.
   set(WAHLAB_PLUGIN_SOURCES

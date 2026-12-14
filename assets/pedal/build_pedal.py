@@ -1,16 +1,16 @@
 """Procedural wah pedal for the plugin UI, built after ref_target.png (top) and ref_side.jpg (heights).
 
-Run headless:
-  blender -P assets/pedal/build_pedal.py -- scene           # open the UI scene in the Blender window
-  blender -b -P assets/pedal/build_pedal.py -- wire [p] [solid]  # fast layout check: out/wire.png in seconds
-  blender -b -P assets/pedal/build_pedal.py -- preview      # contact sheet: heel / mid / toe + side view
-  blender -b -P assets/pedal/build_pedal.py -- strip 64     # filmstrip (later step)
+  blender -b -P assets/pedal/build_pedal.py -- art preview  # the editor's art, quick greybox (see ART)
+  blender -b -P assets/pedal/build_pedal.py -- art release  # the editor's art, Cycles: hours; resumes
+  blender -P assets/pedal/build_pedal.py -- scene [pedal]   # open the editor's scene in the Blender window
 
 Units are metres. Y runs heel (0) -> toe (+L), Z is up, X is the pedal's right side.
 """
 
+import json
 import math
 import os
+import shutil
 import sys
 
 import bmesh
@@ -19,14 +19,13 @@ from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
+ART_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "plugin", "art"))
 mm = 0.001
 
 # --- dimensions, measured from ref_target.png and scaled to a 250 mm base ---
 L = 250 * mm            # base length
 W_HEEL = 92 * mm        # base width at heel (trapezoid like the rocker)
 W_TOE = 112 * mm        # base width at toe (the casting widens toward the toe)
-H_HEEL = 46 * mm        # base height at heel (above feet), from ref_side.jpg
-H_TOE = 34 * mm         # base height at toe
 FEET = 6 * mm
 PIVOT_Y = 137 * mm      # axle position from the heel (the nuts halfway along the sides)
 GAP = 14 * mm           # rocker underside to base top at the axle, at the neutral angle
@@ -1242,14 +1241,14 @@ def use_gpu():
 
 
 
-def stage(transparent=False):
+def stage():
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
     sc.cycles.device = use_gpu()
     sc.cycles.samples = 96
     sc.cycles.use_denoising = True
     sc.view_settings.view_transform = "AgX"
-    sc.render.film_transparent = transparent
+    sc.render.film_transparent = False
 
     # world: Blender's studio HDRI. Strong in reflections (the chrome mirrors the studio's
     # softboxes), weak for diffuse light so the key softbox does the shaping.
@@ -1284,8 +1283,6 @@ def stage(transparent=False):
     floor = bpy.context.object
     floor.name = "floor"
     assign(floor, floor_mat)
-    if transparent:
-        floor.is_shadow_catcher = True
 
     target = Vector((0, L / 2, 0.035))
 
@@ -1334,35 +1331,23 @@ def stage(transparent=False):
     area("bounce", (-0.12, -0.25, 0.43), 0.42, 1.55, False).color = (0.88, 0.91, 1)
     sc.view_settings.look = "AgX - Medium High Contrast"
     sc.render.filter_size = 1.0
-    return target
 
 
-def camera(target, kind):
+def camera(target):
+    """The editor's view: the whole casting, nearly straight down."""
     cam_d = bpy.data.cameras.new("cam")
     cam = bpy.data.objects.new("cam", cam_d)
     bpy.context.collection.objects.link(cam)
     bpy.context.scene.camera = cam
     sc = bpy.context.scene
-    if kind == "player":   # guitarist standing over the pedal, nearly straight down
-        el = math.radians(87)
-        d = 1.6
-        cam.location = target + Vector((0, -math.cos(el), math.sin(el))) * d
-        cam_d.lens = 200
-        sc.render.resolution_x, sc.render.resolution_y = 600, 800
-    elif kind == "ui":     # the whole side-wing casting, nearly straight down
-        el = math.radians(87)
-        cam.location = target + Vector((0, -math.cos(el), math.sin(el))) * UI_CAM_DIST
-        cam_d.lens = 200
-        cam_d.type = "ORTHO"
-        cam_d.ortho_scale = UI_CAM_DIST * 36 / 200
-        cam_d.sensor_fit = "VERTICAL"     # framing follows the height; width just adds floor
-        cam_d.sensor_height = 36
-        sc.render.resolution_x, sc.render.resolution_y = 1580, 1060
-    else:  # side, from +X, toe to the right
-        cam.location = target + Vector((1.5, 0, 0.0))
-        cam_d.type = "ORTHO"
-        cam_d.ortho_scale = 0.3
-        sc.render.resolution_x, sc.render.resolution_y = 1440, 560
+    el = math.radians(87)
+    cam.location = target + Vector((0, -math.cos(el), math.sin(el))) * UI_CAM_DIST
+    cam_d.lens = 200
+    cam_d.type = "ORTHO"
+    cam_d.ortho_scale = UI_CAM_DIST * 36 / 200
+    cam_d.sensor_fit = "VERTICAL"     # framing follows the height; width just adds floor
+    cam_d.sensor_height = 36
+    sc.render.resolution_x, sc.render.resolution_y = 1580, 1060
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     return cam
 
@@ -1374,53 +1359,22 @@ def render(path):
     bpy.ops.render.render(write_still=True)
 
 
-def contact_sheet(paths, out):
-    import numpy as np
-
-    imgs = []
-    for p in paths:
-        im = bpy.data.images.load(p)
-        w, h = im.size
-        imgs.append(np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4))
-    top = np.concatenate(imgs[:3], axis=1)            # blender pixels are bottom-up
-    side = imgs[3]
-    W = max(top.shape[1], side.shape[1])
-
-    def pad(a):
-        return np.pad(a, ((0, 0), (0, W - a.shape[1]), (0, 0)), constant_values=1.0)
-
-    sheet = np.concatenate([pad(side), pad(top)], axis=0)  # side at the bottom
-    h, w = sheet.shape[:2]
-    img = bpy.data.images.new("sheet", w, h)
-    img.pixels = sheet.ravel()
-    img.filepath_raw = out
-    img.file_format = "PNG"
-    img.save()
-
-
-def compare(render_path, out):
-    """Reference and render side by side, same size."""
-    import numpy as np
-
-    r = bpy.data.images.load(render_path)
-    w, h = r.size
-    ref = bpy.data.images.load(os.path.join(HERE, "ref_target.png"))
-    ref.scale(w, h)
-    a = np.array(ref.pixels[:], dtype=np.float32).reshape(h, w, 4)
-    b = np.array(r.pixels[:], dtype=np.float32).reshape(h, w, 4)
-    sheet = np.concatenate([a, b], axis=1)
-    img = bpy.data.images.new("compare", 2 * w, h)
-    img.pixels = sheet.ravel()
-    img.filepath_raw = out
-    img.file_format = "PNG"
-    img.save()
-
-
-# ---------------------------------------------------------------- final layers
+# ---------------------------------------------------------------- the editor's art
+# Two qualities, each in folders of its own so neither overwrites the other: the renders in
+# out/<quality>/, and what the plugin embeds (JPEGs and manifest.json) in plugin/art/<quality>/.
+# CMake's WAHLAB_ART picks which one a build embeds; release is the default and what ships.
+ART = {
+    # Workbench greybox (flat greys, no textures or lights), half size, 16 frames for the rocker
+    # and each continuous knob: about a minute. For working on the pedal; not committed.
+    "preview": {"width": 1920, "sweep_frames": 16},
+    # Cycles at full size, PEDAL_FRAMES and KNOB_FRAMES: hours. Committed. A run picks up where
+    # the last one stopped, and does nothing if plugin/art/release is already from these ART_INPUTS.
+    "release": {"width": 3840, "sweep_frames": None, "samples": 128},
+}
+ART_INPUTS = ("build_pedal.py", "tex_base.jpg", "tex_floor.jpg", "tex_scratch.jpg")  # what the art is made from
+JPEG_QUALITY = 90
 UI_CAM_DIST = 2.02         # metres: the deck fills ~82 % of the window height
-FINAL_SCALE = 3840 / 1580  # ~2.43x the UI preview: 3840 x 2576 px
-PEDAL_FRAMES = 64
-DEV_FRAMES = 16           # pedal / big knob frames in wire and clay dev art
+PEDAL_FRAMES = 64          # release art; preview uses its sweep_frames
 KNOB_FRAMES = 64           # every continuous knob, -135 .. +135 deg
 KNOBS_CONTINUOUS = ("knob_input", "knob_output", "knob_boost", "knob_q", "knob_range", "knob_sens",
                     "knob_depth", "knob_attack", "knob_release", "knob_rate")
@@ -1430,7 +1384,11 @@ MODEL_RANGE = 120
 RESPONSE_STEPS = 5         # one per pedal response (wah::Response), -120 .. +120 deg
 RESPONSE_RANGE = 120
 TOGGLE_TILT = 30          # deg each side for the Source toggle
-FEATHER = round(10 * FINAL_SCALE / 1.5)  # keep the soft edge proportional to the art
+
+
+def feather_px():
+    """Soft patch edge in pixels, proportional to the art's size."""
+    return round(10 * bpy.context.scene.render.resolution_x / 1580 / 1.5)
 
 
 def pixel_rect(points, pad_px):
@@ -1482,7 +1440,7 @@ def feather(path):
     im = bpy.data.images.load(path)
     w, h = im.size
     a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
-    ramp = lambda n: np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / FEATHER, 0, 1)
+    ramp = lambda n: np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / feather_px(), 0, 1)
     a[:, :, 3] *= np.outer(ramp(h), ramp(w))
     im.pixels = a.ravel()
     im.filepath_raw = path
@@ -1510,7 +1468,7 @@ def crop_patch(full, rect, path):
     H = full.shape[0]
     x, y, w, h = rect
     a = full[H - y - h:H - y, x:x + w].copy()          # Blender pixel rows run bottom-up
-    ramp = lambda n: np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / FEATHER, 0, 1)
+    ramp = lambda n: np.clip(np.minimum(np.arange(n), np.arange(n)[::-1]) / feather_px(), 0, 1)
     a[:, :, 3] *= np.outer(ramp(h), ramp(w))
     im = bpy.data.images.new("patch", w, h, alpha=True)
     im.pixels = a.ravel()
@@ -1587,37 +1545,121 @@ def blend_reflections(path, second):
     os.remove(second)
 
 
-def final(samples, look="cycles"):
-    """The editor art in out/final: background, one patch per animated control and frame, and
-    manifest.json. look: cycles (the real art), or wire / clay (Workbench dev art: fewer frames,
-    and every frame is one full render that all patches are cropped from; about half a minute)."""
-    import json
+def art_inputs():
+    """What the art is made from: each of ART_INPUTS with its sha256."""
+    import hashlib
+
+    return {name: hashlib.sha256(open(os.path.join(HERE, name), "rb").read()).hexdigest() for name in ART_INPUTS}
+
+
+class Renders:
+    """The renders of one quality, in out/<quality>/. A resumed run of the same inputs keeps what
+    an earlier run finished (done.txt lists it); anything else starts from an empty folder."""
+
+    def __init__(self, quality, inputs, resume):
+        self.dir = os.path.join(OUT, quality)
+        self.log = os.path.join(self.dir, "done.txt")
+        stamp = os.path.join(self.dir, "inputs.json")
+        same = resume and os.path.exists(stamp) and os.path.exists(self.log) and json.load(open(stamp)) == inputs
+        if same:
+            self.done = set(open(self.log).read().split())
+        else:
+            shutil.rmtree(self.dir, ignore_errors=True)
+            os.makedirs(self.dir)
+            with open(stamp, "w") as f:
+                json.dump(inputs, f, indent=2)
+            self.done = set()
+
+    def path(self, name):
+        return os.path.join(self.dir, name)
+
+    def has(self, name):
+        return name in self.done
+
+    def mark(self, name):
+        self.done.add(name)
+        with open(self.log, "a") as f:
+            f.write(name + "\n")
+
+
+def export_art(renders, man, dst):
+    """The renders as the plugin embeds them, in dst: JPEGs (the editor feathers patch edges
+    itself) and manifest.json, written last."""
+    shutil.rmtree(dst, ignore_errors=True)
+    os.makedirs(dst)
+    sc = bpy.data.scenes.new("export")   # a fresh scene: none of the render's colour settings
+    view = sc.view_settings
+    view.view_transform = "Standard"     # the PNGs already include the render look
+    view.look = "None"
+    view.exposure = 0.0
+    view.gamma = 1.0
+    settings = sc.render.image_settings
+    settings.file_format = "JPEG"
+    settings.color_mode = "RGB"
+    settings.quality = JPEG_QUALITY
+
+    def to_jpeg(src, out):
+        im = bpy.data.images.load(renders.path(src))
+        im.alpha_mode = "NONE"   # patches carry a feathered alpha; keep plain RGB
+        im.save_render(os.path.join(dst, out), scene=sc)
+        bpy.data.images.remove(im)
+
+    to_jpeg("background.png", "background.jpg")
+    for name, layer in man["layers"].items():
+        for i in range(layer.get("frames", 0)):
+            to_jpeg(f"{name}/{i:03d}.png", f"{name}_{i:03d}.jpg")
+    bpy.data.scenes.remove(sc)
+    with open(os.path.join(dst, "manifest.json"), "w") as f:
+        json.dump(man, f, indent=2)
+    total = sum(os.path.getsize(os.path.join(dst, f)) for f in os.listdir(dst))
+    print(f"EXPORTED {len(os.listdir(dst))} files, {total / 1e6:.1f} MB -> {dst}")
+
+
+def art(quality):
+    """The editor's art at one quality (see ART): background, one patch per animated control and
+    frame, and manifest.json, rendered into out/<quality>/ and exported to plugin/art/<quality>/.
+    Preview renders every frame once in full and crops all patches from it; release renders each
+    patch on its own, and resumes."""
     import numpy as np
 
-    dev = look != "cycles"
+    cfg = ART[quality]
+    release = quality == "release"
+    dst = os.path.join(ART_DIR, quality)
+    inputs = art_inputs()
+    if release:
+        try:
+            current = json.load(open(os.path.join(dst, "manifest.json"))).get("inputs")
+        except (OSError, ValueError):
+            current = None
+        if current == inputs:
+            print(f"ART {quality}: up to date ({dst})")
+            return
+    renders = Renders(quality, inputs, resume=release)
+
     clear_scene()
     pivot = build()
     stage()
-    camera(Vector((DECK_CX, (DECK_Y0 + DECK_Y1) / 2, 0.03)), "ui")
+    camera(Vector((DECK_CX, (DECK_Y0 + DECK_Y1) / 2, 0.03)))
     bake_modifiers()
     sc = bpy.context.scene
-    sc.render.resolution_x = round(sc.render.resolution_x * FINAL_SCALE)
-    sc.render.resolution_y = round(sc.render.resolution_y * FINAL_SCALE)
+    scale = cfg["width"] / sc.render.resolution_x
+    sc.render.resolution_x = cfg["width"]
+    sc.render.resolution_y = round(sc.render.resolution_y * scale)
     sc.render.resolution_percentage = 100
     sc.render.film_transparent = False
     sc.render.image_settings.color_mode = "RGBA"
-    sc.cycles.samples = samples
-    sc.render.use_persistent_data = not dev
-    sc.cycles.adaptive_threshold = 0.03
-    if dev:
-        workbench(look == "clay")
+    sc.render.use_persistent_data = release
+    if release:
+        sc.cycles.samples = cfg["samples"]
+        sc.cycles.adaptive_threshold = 0.03
+    else:
+        workbench()
         sc.display.render_aa = "FXAA"
-    d = os.path.join(OUT, "final")
-    os.makedirs(d, exist_ok=True)
     cam_dist = (sc.camera.location - Vector((DECK_CX, (DECK_Y0 + DECK_Y1) / 2, 0.03))).length
     px_per_mm = sc.render.resolution_y / (36 / 200 * cam_dist * 1000)   # at deck height
-    man = {"size": [sc.render.resolution_x, sc.render.resolution_y], "layers": {}}
-    sweep_frames = DEV_FRAMES if dev else None
+    man = {"size": [sc.render.resolution_x, sc.render.resolution_y], "quality": quality, "inputs": inputs,
+           "layers": {}}
+    sweep_frames = cfg["sweep_frames"]
 
     # Every animated layer: its patch rect, frame count and a function posing frame i.
     layers = []
@@ -1696,13 +1738,15 @@ def final(samples, look="cycles"):
 
     rest()
     sc.render.use_border = False
-    render(os.path.join(d, "background.png"))
+    if not renders.has("background.png"):
+        render(renders.path("background.png"))
+        renders.mark("background.png")
     for name, rect, frames, pose, extra in layers:
-        os.makedirs(os.path.join(d, name), exist_ok=True)
+        os.makedirs(renders.path(name), exist_ok=True)
         man["layers"][name] = {"rect": rect, "frames": frames, **extra}
 
-    if dev:   # one full render per frame, every layer posed at once; the patches don't overlap
-        full_path = os.path.join(d, "_full.png")
+    if not release:   # one full render per frame, every layer posed at once; the patches don't overlap
+        full_path = renders.path("_full.png")
         for i in range(max(l[2] for l in layers)):
             for name, rect, frames, pose, extra in layers:
                 pose(min(i, frames - 1))
@@ -1712,30 +1756,39 @@ def final(samples, look="cycles"):
             bpy.data.images.remove(im)
             for name, rect, frames, pose, extra in layers:
                 if i < frames:
-                    crop_patch(full, rect, os.path.join(d, name, f"{i:03d}.png"))
+                    crop_patch(full, rect, renders.path(f"{name}/{i:03d}.png"))
         os.remove(full_path)
-    else:     # each patch rendered on its own, only its border region
+    else:   # each patch rendered on its own, only its border region; what is done is skipped
         original_camera = sc.camera.matrix_world.copy()
         for name, rect, frames, pose, extra in layers:
+            todo = [i for i in range(frames) if not renders.has(f"{name}/{i:03d}.png")]
+            if not todo:
+                continue
             # A true overhead projection keeps the knob index straight over its skirt.
             sc.camera.matrix_world = original_camera.copy()
             if name.startswith("knob_"):
                 sc.camera.location = (DECK_CX, (DECK_Y0 + DECK_Y1) / 2, 2.05)
                 sc.camera.rotation_euler = (0, 0, 0)
-            for i in range(frames):
+            for i in todo:
                 pose(i)
-                render_patch(rect, os.path.join(d, name, f"{i:03d}.png"))
+                render_patch(rect, renders.path(f"{name}/{i:03d}.png"))
+                if name != "pedal":   # the rocker is done after its reflection pass
+                    renders.mark(f"{name}/{i:03d}.png")
             rest()
+        sc.camera.matrix_world = original_camera.copy()
 
         # Only the rocker needs a second reflection pass.
-        stage_reflections()
         name, rect, frames, pose, _ = layers[0]
-        second = os.path.join(d, "stage.png")
-        sc.cycles.samples = max(4, samples // 2)
-        for i in range(frames):
-            pose(i)
-            render_patch(rect, second)
-            blend_reflections(os.path.join(d, name, f"{i:03d}.png"), second)
+        todo = [i for i in range(frames) if not renders.has(f"{name}/{i:03d}.png")]
+        if todo:
+            stage_reflections()
+            second = renders.path("stage.png")
+            sc.cycles.samples = max(4, cfg["samples"] // 2)
+            for i in todo:
+                pose(i)
+                render_patch(rect, second)
+                blend_reflections(renders.path(f"{name}/{i:03d}.png"), second)
+                renders.mark(f"{name}/{i:03d}.png")
 
     # display glass and LED positions, for the editor to draw on
     for name, obj, half in (("display", "display_glass", ((DISPLAY_W - 6 * mm) / 2, (DISPLAY_H - 6 * mm) / 2)),):
@@ -1743,8 +1796,9 @@ def final(samples, look="cycles"):
         x, y, z = o.location
         man["layers"][name] = {"rect": pixel_rect([(x - half[0], y - half[1], z), (x + half[0], y + half[1], z)], 0)}
 
-    with open(os.path.join(d, "manifest.json"), "w") as f:
+    with open(renders.path("manifest.json"), "w") as f:
         json.dump(man, f, indent=2)
+    export_art(renders, man, dst)
 
 
 def open_scene(p):
@@ -1761,23 +1815,12 @@ def open_scene(p):
         pivot = build()
         set_pedal(pivot, p)
         stage()
-        camera(Vector((DECK_CX, (DECK_Y0 + DECK_Y1) / 2, 0.03)), "ui")
+        camera(Vector((DECK_CX, (DECK_Y0 + DECK_Y1) / 2, 0.03)))
         area.spaces.active.region_3d.view_perspective = "CAMERA"
     if "--quit" in sys.argv:   # smoke test
         print("SCENE OK", len(bpy.data.objects), "objects")
         bpy.ops.wm.quit_blender()
     return None
-
-
-def wire(p, solid=False):
-    """The UI camera view drawn by Workbench instead of Cycles: same geometry and framing as
-    the final art, in about a second, for checking layout. out/wire.png"""
-    clear_scene()
-    pivot = build()
-    set_pedal(pivot, p)
-    camera(Vector((DECK_CX, (DECK_Y0 + DECK_Y1) / 2, 0.03)), "ui")
-    workbench(solid)
-    render(os.path.join(OUT, "wire.png"))
 
 
 def greybox_tone(ob):
@@ -1795,10 +1838,10 @@ def greybox_tone(ob):
     return 0.3 + 0.65 * min(1.0, lum ** 0.5)
 
 
-def workbench(solid):
-    """Switch the scene to Workbench, which renders in seconds instead of minutes: clay
-    (grey solids, cavity shading, outlines) or wire (near-white flat solids with dark outlines:
-    reads like a line drawing; Workbench draws no real wireframe in a background render)."""
+def workbench():
+    """Switch the scene to Workbench, which renders in seconds instead of minutes: greybox, each
+    object a flat grey from its material's brightness (dark deck and knobs, light print and
+    chrome), outlined, so every control reads at the editor's size."""
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_WORKBENCH"
     sc.view_settings.view_transform = "Standard"   # AgX (for Cycles) washes these out
@@ -1807,83 +1850,29 @@ def workbench(solid):
     sh.color_type = "SINGLE"
     sh.show_object_outline = True
     sh.object_outline_color = (0.05, 0.05, 0.06)
-    if solid:
-        sh.light = "STUDIO"
-        sh.single_color = (0.55, 0.55, 0.57)
-        sh.show_cavity = True
-    else:
-        # greybox: each object a flat grey from its material's brightness (dark deck and knobs,
-        # light print and chrome), outlined, so every control reads at the editor's size
-        sh.light = "FLAT"
-        sh.color_type = "OBJECT"
-        sh.show_cavity = True
-        sh.cavity_type = "SCREEN"
-        sh.curvature_ridge_factor, sh.curvature_valley_factor = 0.6, 1.5
-        for ob in bpy.data.objects:
-            ob.color = (*([greybox_tone(ob)] * 3), 1.0)
+    sh.light = "FLAT"
+    sh.color_type = "OBJECT"
+    sh.show_cavity = True
+    sh.cavity_type = "SCREEN"
+    sh.curvature_ridge_factor, sh.curvature_valley_factor = 0.6, 1.5
+    for ob in bpy.data.objects:
+        ob.color = (*([greybox_tone(ob)] * 3), 1.0)
     sc.display.render_aa = "8"
     if "overhead_softbox" in bpy.data.objects:   # reflection-only card above the pedal
         bpy.data.objects["overhead_softbox"].hide_render = True
     w = bpy.data.worlds.new("workbench")
-    w.color = (0.8, 0.8, 0.78) if not solid else (0.35, 0.35, 0.37)
+    w.color = (0.8, 0.8, 0.78)
     sc.world = w
 
 
 def main():
-    args =sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ["preview"]
-    os.makedirs(OUT, exist_ok=True)
-    if args[0] == "frames":   # frames N [samples]: heel -> toe sweep for the browser viewer
-        n = int(args[1]) if len(args) > 1 else 32
-        clear_scene()
-        pivot = build()
-        camera(stage(), "player")
-        if len(args) > 2:
-            bpy.context.scene.cycles.samples = int(args[2])
-        d = os.path.join(OUT, "frames")
-        os.makedirs(d, exist_ok=True)
-        for i in range(n):
-            set_pedal(pivot, i / (n - 1))
-            render(os.path.join(d, f"{i:03d}.png"))
-        return
-    if args[0] == "final":    # final [samples]: background + every animated layer
-        if len(args) > 1 and args[1] in ("wire", "clay"):   # final wire|clay: dev art in about a minute
-            final(0, args[1])
-        else:
-            final(int(args[1]) if len(args) > 1 else 128)
-        return
-    if args[0] == "scene":    # scene [pedal]: build the UI scene and leave it open (run without -b)
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if len(args) == 2 and args[0] == "art" and args[1] in ART:   # art preview|release
+        os.makedirs(OUT, exist_ok=True)
+        art(args[1])
+    elif args and args[0] == "scene":   # scene [pedal]: build the editor's scene and leave it open (run without -b)
         bpy.app.timers.register(lambda: open_scene(float(args[1]) if len(args) > 1 else 0.5), first_interval=0.5)
-        return
-    if args[0] == "wire":     # wire [pedal] [solid]: fast layout check, Workbench wireframe (seconds)
-        wire(float(args[1]) if len(args) > 1 else 0.5, len(args) > 2 and args[2] == "solid")
-        return
-    if args[0] == "ui":       # ui [pedal] [samples]: one still of the whole casting
-        clear_scene()
-        pivot = build()
-        set_pedal(pivot, float(args[1]) if len(args) > 1 else 0.5)
-        target = stage()
-        camera(Vector((DECK_CX, (DECK_Y0 + DECK_Y1) / 2, 0.03)), "ui")
-        if len(args) > 2:
-            bpy.context.scene.cycles.samples = int(args[2])
-        render(os.path.join(OUT, "ui.png"))
-        return
-    if args[0] == "preview":
-        paths = []
-        for i, p in enumerate((0.0, 0.5, 1.0)):
-            clear_scene()
-            pivot = build()
-            set_pedal(pivot, p)
-            camera(stage(), "player")
-            paths.append(os.path.join(OUT, f"preview_{i}.png"))
-            render(paths[-1])
-        clear_scene()
-        pivot = build()
-        set_pedal(pivot, 0.5)
-        camera(stage(), "side")
-        paths.append(os.path.join(OUT, "preview_side.png"))
-        render(paths[-1])
-        contact_sheet(paths, os.path.join(OUT, "preview_sheet.png"))
-        compare(paths[1], os.path.join(OUT, "compare.png"))
-
+    else:
+        raise SystemExit("usage: build_pedal.py -- art preview|release, or -- scene [pedal]")
 
 main()
