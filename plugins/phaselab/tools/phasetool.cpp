@@ -1,9 +1,11 @@
 // Offline checks of the phaser DSP against the SPICE reference, and renders to listen to.
 //
-//   phasetool [--model <id>] [--part <i>=<value> ...] <command> ...
+//   phasetool [--model <id>] [--part <i>=<value> ...] [--knobs <speed,depth>] <command> ...
 //
 // --model: default the first in phasetool models. --part: part value i (PhaseModel::parts, the
-// Guts panel's rows in order) instead of the model's, for every command.
+// Guts panel's rows in order) instead of the model's, for every command. --knobs: the knobs'
+// rotations 0..1 for op, tran and response (default: the model's starting rotations), which
+// matters where a knob is in the audio path (the Tremulator's DEPTH).
 //
 //   models
 //       Lists the model ids, their knobs and their Mode switch's positions.
@@ -12,8 +14,9 @@
 //   lfo <fs> <speed[,depth]> <seconds> <out.csv> [mode]
 //       The LFO alone from its start, knobs as rotations 0..1 (depth default 0.5), the Mode
 //       switch at [mode] (default 0, up): writes time and what the display follows
-//       (Phaser::sweepSignal), the lamp's current (mA) and filament temperature (K), the
-//       photocells' resistances; prints the rate and the ranges over the last full cycles.
+//       (Phaser::sweepSignal), the lamp's or LED's current (mA) and the filament's temperature
+//       (K; 0 for an LED), the photocells' resistances; prints the rate and the ranges over the
+//       last full cycles.
 //   tran <line|single|humbucker> <fs> <mode> <held> <freq> <amp> <seconds> <out.csv> [nocomp]
 //       Sine input from the DC operating point, the LFO's work held (<held>, below), <mode> 0
 //       or 1 (the switch up or down); writes time, vin, vout.
@@ -58,6 +61,12 @@ constexpr double kPi = std::numbers::pi;
 
 const PhaseModel* gModel = nullptr;
 std::vector<std::pair<int, double>> gParts;  // --part
+std::optional<std::array<double, kMaxKnobs>> gKnobs;  // --knobs
+
+// The knobs at --knobs' rotations, before prepare (else the model's starting ones).
+void setKnobs(Phaser& p) {
+    if (gKnobs) p.setPositions(positionsFor(*gModel, *gKnobs));
+}
 
 // The model's part values with --part's changes, or the model's own.
 std::optional<PartValues> parts() {
@@ -104,6 +113,7 @@ Held parseHeld(const std::string& s) {
 
 int op() {
     Phaser p;
+    setKnobs(p);
     p.prepare(*gModel, 96000, {.source = Source::Line, .parts = parts()});
     for (int s = 0; s < p.numStages(); ++s) {
         const auto& v = p.stage(s).dcNodeVoltages();
@@ -112,6 +122,7 @@ int op() {
     const auto& l = p.lfoCircuit().dcNodeVoltages();
     for (size_t k = 1; k < l.size(); ++k) std::printf("lfo node %zu: %.4f V\n", k, l[k]);
     if (p.hasLamp()) std::printf("lamp: %.3f mA, %.0f K\n", 1e3 * p.lampAmps(), p.lampKelvin());
+    if (p.hasLed()) std::printf("LED: %.3f mA\n", 1e3 * p.ledAmps());
     if (p.numOtas() > 0) std::printf("OTA bias: %.3f uA in all\n", 1e6 * p.biasAmps());
     for (int k = 0; k < p.numCells(); ++k) std::printf("photocell %d: %.4g ohm\n", k + 1, p.cellOhms(k));
     for (const auto& b : p.bias())
@@ -137,18 +148,18 @@ int lfo(double fs, const std::string& knobs, double secs, const char* path, int 
     for (int k = 0; k < n; ++k) {
         p.process(0.0);
         c[(size_t)k] = p.sweepSignal();
-        amps[(size_t)k] = p.lampAmps();
+        amps[(size_t)k] = p.hasLed() ? p.ledAmps() : p.lampAmps();
         for (int j = 0; j < cells; ++j) ohms[(size_t)j][(size_t)k] = p.cellOhms(j);
         if (k % 16 == 0) {
-            std::fprintf(fh, "%.6f,%.6f,%.6f,%.3f", k / fs, c[(size_t)k], 1e3 * amps[(size_t)k], p.lampKelvin());
+            std::fprintf(fh, "%.6f,%.6f,%.6f,%.3f", k / fs, c[(size_t)k], 1e3 * amps[(size_t)k], p.hasLamp() ? p.lampKelvin() : 0.0);
             for (int j = 0; j < cells; ++j) std::fprintf(fh, ",%.6g", ohms[(size_t)j][(size_t)k]);
             std::fprintf(fh, "\n");
         }
     }
     std::fclose(fh);
-    if (p.hasLamp()) {
+    if (p.hasLamp() || p.hasLed()) {
         const auto [a, b] = std::minmax_element(amps.begin() + n / 2, amps.end());
-        std::printf("lamp %.2f .. %.2f mA;", 1e3 * *a, 1e3 * *b);
+        std::printf("%s %.2f .. %.2f mA;", p.hasLed() ? "LED" : "lamp", 1e3 * *a, 1e3 * *b);
         for (int j = 0; j < cells; ++j) {
             const auto [r0, r1] = std::minmax_element(ohms[(size_t)j].begin() + n / 2, ohms[(size_t)j].end());
             std::printf(" LDR%d %.3g .. %.3g;", j + 1, *r0, *r1);
@@ -178,6 +189,7 @@ int lfo(double fs, const std::string& knobs, double secs, const char* path, int 
 int tran(const std::string& source, double fs, int mode, const std::string& held, double freq, double amp,
          double secs, const char* path, bool comp) {
     Phaser p;
+    setKnobs(p);
     p.setMode(mode);
     p.hold(parseHeld(held));
     p.prepare(*gModel, fs, {.source = parseSource(source), .diCompensation = comp, .parts = parts()});
@@ -203,6 +215,7 @@ int response(double fs, int mode, const std::string& held, const char* path) {
     // operating point (microvolts, for seconds) is not in the response
     Phaser p, rest;
     for (Phaser* q : {&p, &rest}) {
+        setKnobs(*q);
         q->setMode(mode);
         q->hold(parseHeld(held));
         q->prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
@@ -311,7 +324,14 @@ int main(int argc, char** argv) {
         argc -= 2;
         argv += 2;
     }
-    while (argc >= 3 && std::strcmp(argv[1], "--part") == 0) {
+    while (argc >= 3 && (std::strcmp(argv[1], "--part") == 0 || std::strcmp(argv[1], "--knobs") == 0)) {
+        if (std::strcmp(argv[1], "--knobs") == 0) {
+            const std::vector<double> r = parseList(argv[2]);
+            gKnobs = std::array<double, kMaxKnobs>{r.empty() ? 0.5 : r[0], r.size() > 1 ? r[1] : 0.5};
+            argc -= 2;
+            argv += 2;
+            continue;
+        }
         const char* eq = std::strchr(argv[2], '=');
         const int i = std::atoi(argv[2]);
         if (eq == nullptr || i < 0 || i >= gModel->numParts()) {

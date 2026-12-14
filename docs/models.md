@@ -364,3 +364,49 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
     NORMAL and 0.7 dB in COLOR.
   - LFO: the rate within 0.01 % at Rate 5 and 0.13 % at 10, the bias's extremes within 1 %.
 - Not yet checked against a real unit's sound; no measurements of one found.
+
+## PhaseLab: Tremulator
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `tremulator` | Tremulator | Demeter TRM-1 Tremulator, an optical tremolo | Tasa's drawing (2006, corrected by "monkeyxx"), which Effects Layouts and Tagboard Effects publish with their verified layouts; the pots from those layouts | LF442, LF351 and TL061 op-amps; a VTL5C1 vactrol (an LED and a CdSe cell in one package) |
+
+- Circuit: the drawing's values and designators only. IC3, a gain of 2, then R15 and C5 into
+  DEPTH: a 50k pot from the signal to the vactrol's cell, its wiper the output, the cell to
+  ground. The LED lights the cell and the level dips. DEPTH sets how far: at 7 the output
+  falls from +5.5 dB (the cell dark) to -2.7 dB (as bright as the stock trimmer lets the LED
+  get), at 10 to -12.4 dB. The plugin's Depth knob is the pedal's, in the audio path.
+- The LFO: IC2A a comparator with hysteresis and IC2B an integrator of its square wave, a
+  triangle between thresholds R4/R8 of the square wave's swing. IC1 amplifies it 22 times
+  into its rails and drives the LED through R17 and a 5k trimmer: dark at the bottom of the
+  triangle, brightest at the top, with ramps between. The LED gets 1.8 mA at its peak with
+  the trimmer at its middle, 5.7 mA at its stop and 1.0 mA at 5k. The trimmer is a Guts row.
+- Rate: 0.96 Hz at Speed 0 to 20 Hz at 10 (1.3, 2.1 and 4.0 Hz at 2.5, 5 and 7.5). SPEED is
+  B500k (linear) in the layouts. In series with R6 (33k) it sets the integrator's current, so
+  most of the change is in the knob's top quarter. R3 returns IC1's feedback current into the
+  LFO's half-supply reference (R5/R9 and C2). At the slow end the reference swings 0.85 V
+  either way with it, which slows the LFO from the integrator's 1.2 Hz to 0.96.
+- The VTL5C1 (PerkinElmer's data sheet): its LED a diode, 1 mA at 1.46 V and 10 mA at
+  1.55 V. Its cell is a conductance that the LED's light frees and recombination takes back,
+  alone and in pairs (`VactrolCell`, `core/dsp/Optics.h`; development.md, PhaseLab). Its
+  three constants are fitted to the data sheet's resistance curve and its four response
+  curves (on and off at 10 and 40 mA): within x1.13 RMS on the static curve, x1.6 RMS over
+  all 64 points, the turn-offs within 20 %. Lit from the dark it starts faster than the data
+  sheet's cell, 5.8k against 39k after 0.94 ms at 10 mA: a real cell's traps, which hold it
+  back, are left out. Its sensitivity is the part's resistance at 1 mA, a Guts row: 20k, the
+  data sheet's typical, puts it within 16 % of the typical curve from 0.5 to 37 mA.
+- The cell's lag is the sound: it follows the LED within about 5 ms. At the slow end the
+  cell goes from 7.3k to fully dark (48M) each cycle. At 20 Hz it no longer gets dark, 8.1k
+  to 272k: the dip at Depth 7 shrinks from 8.3 dB to 7 dB.
+- Left out: D1 and D2, back-to-back 4.3 V zeners across the square wave. They would hold it
+  to about 5 V either side of the half supply, but on 9 V the op-amp reaches 3.1 V. Also left
+  out: the reverse-polarity diode, the supply's filter and the footswitch's LED. The supply is
+  an ideal 9 V.
+- Guts: the trimmer (the LED's current), the VTL5C1's resistance at 1 mA and C1 (the LFO's
+  rate).
+- Level: 0.2 dB louder than the Phase 90 (`phasetool loudness`); the plugin trims it down.
+- Validation (`plugins/phaselab/reference/out/tremulator/validation.txt`): the response
+  within 0.001 dB with the cell held from 300 ohm to 30M; the time domain within 0.01 % RMS,
+  harmonics within 0.1 dB above -140 dBV; the LFO's rate within 0.01 %, the LED's current
+  within 0.01 mA, the cell's extremes within 0.02 %.
+- Not yet checked against a real unit's sound; no measurements of one found.

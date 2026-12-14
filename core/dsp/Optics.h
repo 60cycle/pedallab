@@ -1,6 +1,7 @@
-// Light in a circuit: an incandescent lamp, and the photocells (LDRs) it lights. The lamp's
-// filament is a DKCircuit conductance its own current heats; each photocell is one whose value
-// follows the light, with its own lag. Stepped once a sample, by whoever runs the circuits.
+// Light in a circuit: an incandescent lamp, and the photocells (LDRs) it lights; a vactrol, an
+// LED and a photocell sealed together. The lamp's filament is a DKCircuit conductance its own
+// current heats; each photocell is one whose value follows the light, with its own lag. Stepped
+// once a sample, by whoever runs the circuits.
 #pragma once
 
 #include <algorithm>
@@ -81,6 +82,51 @@ public:
 private:
     PhotocellParams q;
     double attack = 1.0, release = 1.0, g = 1e-7;
+};
+
+// A vactrol's photocell (the VTL5C1: a CdSe cell lit by an LED in one sealed package), driven
+// by the LED's current I. Its conductance g is the carriers the light frees, less those that
+// recombine, alone (g / tau) and in pairs (beta g^2):
+//   dg/dt = G - g / tau - beta g^2,   G = sens (I / 1 mA)^m
+// in parallel with its dark conductance. The pairs make a bright cell let go fast at first and
+// light up faster in more light, and they bend its resistance against the current: steady,
+// R ~ I^-m in dim light, I^-m/2 in bright. Conductances in siemens.
+struct VactrolParams {
+    double sens = 0.01;      // G at 1 mA (S/s)
+    double m = 1.8;          // G ~ I^m
+    double tau = 5e-3;       // single recombination (s)
+    double beta = 1e5;       // pair recombination (1 / (S s))
+    double darkOhms = 50e6;  // in the dark
+};
+
+class VactrolCell {
+public:
+    void prepare(const VactrolParams& p, double sampleRate) {
+        q = p;
+        dt = 1.0 / sampleRate;
+        g = 0.0;
+    }
+    // Steady at this current: g / tau + beta g^2 = G.
+    void settle(double amps) { g = steady(generation(amps)); }
+    // One sample at this current: Heun's method (its rates are a hundred samples and more).
+    void step(double amps) {
+        const double G = generation(amps);
+        const double d0 = rate(G, g), g1 = std::max(0.0, g + dt * d0);
+        g = std::max(0.0, g + 0.5 * dt * (d0 + rate(G, g1)));
+    }
+    double conductance() const { return g + 1.0 / q.darkOhms; }
+    double ohms() const { return 1.0 / conductance(); }
+
+private:
+    double generation(double amps) const { return amps > 0.0 ? q.sens * std::pow(amps / 1e-3, q.m) : 0.0; }
+    double steady(double G) const {
+        const double a = 1.0 / q.tau;
+        return 2.0 * G / (a + std::sqrt(a * a + 4.0 * q.beta * G));
+    }
+    double rate(double G, double gg) const { return G - gg / q.tau - q.beta * gg * gg; }
+
+    VactrolParams q;
+    double dt = 1.0, g = 0.0;
 };
 
 }  // namespace pedal

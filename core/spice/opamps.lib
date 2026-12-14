@@ -18,6 +18,22 @@ Rout o   out 50
 .model DCLAMP D(Is=1e-14)
 .ends opampbuf
 
+* The same with a pole: the gain falls from 10k at gain-bandwidth Gbw (Hz), a capacitor at the
+* clamp (the engine's addOpAmp with gbw): for a comparator, whose output must be a state to cross
+* its flip (core/dsp/OpAmp.h).
+.subckt opampbw inp inn out vcc params: Swing=2 Gbw=100k
+E1   a   0   inp inn 10k
+R1   a   b   10k
+Cb   b   0   {1 / (2 * 3.14159265358979 * Gbw)}
+Dhi  b   hi  DCLAMP
+Vhi  vcc hi  {Swing}
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   {Swing}
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends opampbw
+
 * A section with its own feedback network: open-loop gain 10k into the clamp through 10k.
 * Not more: with 200k, ngspice's matrix gets too badly conditioned for the comparisons'
 * tolerances and its transient stalls at t = 0. A real TL07x has about 3000 at 1 kHz

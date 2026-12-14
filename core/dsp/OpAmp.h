@@ -11,12 +11,20 @@ namespace pedal {
 // A section with its own feedback network: open-loop gain 10k into the clamp through 10k,
 // then a buffer and 50 ohm out. Not more gain: at 10k the diodes already take the clipped
 // output's current through 10k, and a stiffer loop only makes the solver work harder.
-inline void addOpAmp(DKCircuit& dk, int inp, int inn, int out, const ClampParams& swing) {
+//
+// gbw > 0 (Hz): the gain falls from 10k at a pole, a capacitor at the clamp (opampbw in
+// opamps.lib). For a comparator, an op-amp with positive feedback: without it the output has
+// no state, and about the flip three outputs solve the circuit (both rails and the unstable
+// middle), where the solver may stop on the wrong one. With the pole the flip is a few samples'
+// swing, one solution each, if the capacitor's conductance in a sample (2 C fs) outweighs the
+// loop's: 10k times the feedback fraction over 10k.
+inline void addOpAmp(DKCircuit& dk, int inp, int inn, int out, const ClampParams& swing, double gbw = 0.0) {
     const int gnd = DKCircuit::ground;
     const int a = dk.addNode(), b = dk.addNode(), o = dk.addNode();
     dk.addVcvs(a, gnd, inp, inn, 10e3);  // E1
     dk.addResistor(a, b, 10e3);          // R1
     dk.addClamp(b, swing);               // Dhi, Dlo
+    if (gbw > 0.0) dk.addCapacitor(b, gnd, 1.0 / (2.0 * 3.14159265358979 * gbw));  // Cb
     dk.addVcvs(o, gnd, b, gnd, 1.0);     // E2
     dk.addResistor(o, out, 50);          // Rout
 }

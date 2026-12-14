@@ -1,8 +1,8 @@
 // Runs any phaser model: guitar (or line) source -> the model's audio path -> amp input,
 // swept by the model's LFO circuit.
 //
-// Every sample: the LFO circuit first, then its lamp and the photocells it lights (if the model
-// has them), then the audio path's circuits in order, each control node held at an LFO
+// Every sample: the LFO circuit first, then its lamp or LED and the photocells it lights (if the
+// model has them), then the audio path's circuits in order, each control node held at an LFO
 // output's voltage, each OTA at its share of the LFO's bias current and each carried node at
 // its earlier circuit's. The LFO is small, so running
 // it at the audio rate costs little, and its op-amp's fast feedback (the Phase 90's C8)
@@ -84,9 +84,12 @@ public:
     bool hasLamp() const { return sweep.lamp >= 0; }
     double lampAmps() const;
     double lampKelvin() const { return lamp.kelvin(); }
+    bool hasLed() const { return ledOutput >= 0; }
+    double ledAmps() const { return ledAmps_; }  // the vactrol's LED's current now
     double biasAmps() const { return biasAmps_; }  // the OTAs' bias current now (all of them)
     // What the display's SWEEP row follows: the first control voltage, or else the log of the
-    // first photocell's conductance or of the OTAs' bias (where the notches are).
+    // first photocell's conductance or of the OTAs' bias (where the notches are); a vactrol's
+    // conductance itself (how far a tremolo dips the level: most of its log is the dark).
     double sweepSignal() const;
 
     const PhaseModel& model() const { return *model_; }
@@ -116,10 +119,16 @@ private:
         std::array<double, kMaxInputs> before{};  // a kReturn feed's value two samples back
         std::array<double, kMaxOutputs> y{};
     };
-    struct Cell {
+    struct Cell {  // lit by the lamp, or a vactrol's by the LED
         int stage = 0, id = -1;
+        bool vactrol = false;
         PhotocellParams params;
         Photocell cell;
+        VactrolParams vparams;
+        VactrolCell vcell;
+        void settle(double light, double ledAmps) { vactrol ? vcell.settle(ledAmps) : cell.settle(light); }
+        void step(double light, double ledAmps) { vactrol ? vcell.step(ledAmps) : cell.step(light); }
+        double conductance() const { return vactrol ? vcell.conductance() : cell.conductance(); }
     };
     struct Knob {
         int stage = -1;  // -1: not in the audio path
@@ -154,10 +163,12 @@ private:
     std::array<Ota, kMaxOtas> otas{};
     int numOtas_ = 0, biasOutput = -1;  // the LFO's output that is the bias resistor's voltage
     double biasAmps_ = 0.0;
+    int ledOutput = -1;  // the LFO's output that is the LED's resistor's voltage
+    double ledAmps_ = 0.0;
     Lamp lamp;
     // LFO inputs: supply, then its kick.
     std::array<double, 2> lfoU{};
-    std::array<double, kMaxControls + 1> lfoY{};  // the controls, then the bias resistor's voltage
+    std::array<double, kMaxControls + 2> lfoY{};  // the controls, then the bias's and the LED's resistors' voltages
     std::array<double, kMaxControls> controlVolts{};
     std::optional<Held> held;
     Positions pos{};

@@ -86,7 +86,14 @@ def held_arg(held: Held) -> str:
 def held_label(p: Phaser, held: Held) -> str:
     if p.bias:
         return f"bias {held * 1e6:.0f} uA"
+    if p.led:
+        return f"cell {held:g} ohm"
     return f"LDRs {held_arg(held)} ohm" if p.cells else f"control {held:.2f} V"
+
+
+def knob_args(p: Phaser) -> list[str]:
+    """phasetool's --knobs, where a knob is in the audio path (DEPTH at p.audio_depth)."""
+    return ["--knobs", f"0.5,{p.audio_depth}"] if p.audio_depth >= 0 else []
 
 
 def audio(p: Phaser, mode: int, held: Held) -> str:
@@ -95,7 +102,9 @@ def audio(p: Phaser, mode: int, held: Held) -> str:
         return f"Ibus 0 bus DC {held}\nX1 in out vcc bus {p.id} params: Mode={mode}"
     if p.cells:
         ohms = held if isinstance(held, tuple) else (held,) * p.cells
-        return f"X1 in out vcc {p.id} params: Mode={mode} " + " ".join(f"L{k + 1}={r:g}" for k, r in enumerate(ohms))
+        depth = f" Depth={taper(p.audio_depth, p.depth_taper)}" if p.audio_depth >= 0 else ""
+        return (f"X1 in out vcc {p.id} params: Mode={mode}{depth} "
+                + " ".join(f"L{k + 1}={r:g}" for k, r in enumerate(ohms)))
     sources = "\n".join(f"V{c} {c} 0 DC {held}" for c in p.controls)
     return f"{sources}\nX1 in out vcc {' '.join(p.controls)} {p.id} params: Mode={mode}"
 
@@ -120,8 +129,8 @@ wrdata {data} vdb(out)
 def dsp_response(p: Phaser, mode: int, held: Held) -> tuple[np.ndarray, np.ndarray]:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "r.csv"
-        subprocess.run([str(TOOL), "--model", p.id, "response", str(FS), str(mode), held_arg(held), str(path)],
-                       check=True, capture_output=True)
+        subprocess.run([str(TOOL), "--model", p.id, *knob_args(p), "response", str(FS), str(mode), held_arg(held),
+                        str(path)], check=True, capture_output=True)
         d = np.loadtxt(path, delimiter=",", skiprows=1)
     return d[:, 0], d[:, 1]
 
@@ -135,17 +144,20 @@ def notches(f: np.ndarray, db: np.ndarray) -> list[float]:
 # top, and past it (the models' default trims sweep the gates over about 2.5 .. 2.8 V on the
 # Phase 90, 1.5 .. 1.9 V on the Phase 45); the Uni-Vibe's LDRs over their range, all alike and
 # once as the lamp leaves them (LDR1 the least sensitive); the Small Stone's bias over its sweep
-# (about 75 .. 590 uA, with COLOR 50 .. 880).
+# (about 75 .. 590 uA, with COLOR 50 .. 880); the Tremulator's cell from brighter than the LED
+# makes it to dark, DEPTH at 7 (compare.py's knob_args).
 RESPONSE = {"phase90": [2.45, 2.55, 2.65, 2.8, 3.0], "phase45": [1.45, 1.55, 1.65, 1.8, 2.0],
             "univibe": [10e3, (30e3, 15e3, 16e3, 12e3), 100e3, 300e3, 1e6, 3e6],
-            "smallstone": [30e-6, 80e-6, 200e-6, 400e-6, 600e-6, 900e-6]}
+            "smallstone": [30e-6, 80e-6, 200e-6, 400e-6, 600e-6, 900e-6],
+            "tremulator": [300.0, 3e3, 10e3, 30e3, 100e3, 1e6, 30e6]}
 
 
 def check_responses(p: Phaser) -> tuple[list[str], float]:
-    lines = [f"  response, line source, controls held; gain error where SPICE is above -20 dB, 30 Hz .. 10 kHz",
-             "  (a notch above 5 kHz sits lower in the engine, by the trapezoidal rule's frequency warping at",
-             "  96 kHz: 1 % at 5 kHz, 3 % at 8 kHz, a quarter of that at 192 kHz; the error is where the gain",
-             "  is steepest, on its slopes)"]
+    lines = [f"  response, line source, controls held; gain error where SPICE is above -20 dB, 30 Hz .. 10 kHz"]
+    if not p.led:  # a tremolo has no notches
+        lines += ["  (a notch above 5 kHz sits lower in the engine, by the trapezoidal rule's frequency warping at",
+                  "  96 kHz: 1 % at 5 kHz, 3 % at 8 kHz, a quarter of that at 192 kHz; the error is where the gain",
+                  "  is steepest, on its slopes)"]
     fig, axes = plt.subplots(1, p.modes, figsize=(7 * p.modes, 5), squeeze=False)
     worst = 0.0
     for ax, mode in zip(axes.flat, range(p.modes)):
@@ -158,7 +170,8 @@ def check_responses(p: Phaser) -> tuple[list[str], float]:
             worst = max(worst, err)
             ns, nd = notches(fs_, ds), notches(fd, dd)
             pairs = "  ".join(f"{a:.0f}/{b:.0f}" for a, b in zip(nd, ns))
-            lines.append(f"    mode {mode}, {held_label(p, held)}: max error {err:.3f} dB; notches Hz DSP/SPICE  {pairs}")
+            notched = f"; notches Hz DSP/SPICE  {pairs}" if pairs else ""
+            lines.append(f"    mode {mode}, {held_label(p, held)}: max error {err:.3f} dB{notched}")
             ax.semilogx(fs_, ds, color="0.6", lw=3, label="SPICE" if i == 0 else None)
             ax.semilogx(fd, dd, color=f"C{i}", lw=1, label=f"DSP, {held_label(p, held)}")
         ax.set_title(f"{p.name}{f', mode {mode}' if p.modes > 1 else ''}: response, sweep held")
@@ -195,7 +208,8 @@ wrdata {data} v(out)
 def dsp_tran(p: Phaser, mode: int, held: Held, single: bool, freq: float, amp: float):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "t.csv"
-        r = subprocess.run([str(TOOL), "--model", p.id, "tran", "single" if single else "line", str(FS), str(mode),
+        r = subprocess.run([str(TOOL), "--model", p.id, *knob_args(p), "tran", "single" if single else "line", str(FS),
+                            str(mode),
                             held_arg(held), str(freq), str(amp), str(SECS), str(path), "nocomp"],
                            check=True, capture_output=True, text=True)
         d = np.loadtxt(path, delimiter=",", skiprows=1)
@@ -248,6 +262,16 @@ TRANSIENT = {
         ("color, 1 kHz", 1, 400e-6, False, 1000, 0.3),
         ("color, hot", 1, 200e-6, False, 1000, 1.5),
         ("single coil", 0, 200e-6, True, 220, 0.3),
+    ],
+    "tremulator": [
+        ("quiet", 0, 10e3, False, 220, 0.01),
+        ("mid", 0, 10e3, False, 220, 0.3),
+        ("mid, 1 kHz", 0, 10e3, False, 1000, 0.3),
+        ("bright cell", 0, 1e3, False, 220, 0.3),
+        ("dark cell", 0, 1e6, False, 1000, 0.3),
+        ("hot", 0, 10e3, False, 220, 1.5),
+        ("clipping", 0, 10e3, False, 1000, 2.5),
+        ("single coil", 0, 10e3, True, 220, 0.3),
     ],
     "univibe": [
         ("chorus, quiet", 0, 100e3, False, 220, 0.01),
@@ -368,15 +392,18 @@ LFO = {"phase90": [(0.25, 0.5, 16.0, 0), (0.5, 0.5, 6.0, 0), (1.0, 0.5, 1.5, 0)]
        "phase45": [(0.25, 0.5, 16.0, 0), (0.5, 0.5, 6.0, 0), (1.0, 0.5, 1.5, 0)],
        "univibe": [(0.2, 1.0, 16.0, 0), (0.5, 0.7, 8.0, 0), (1.0, 0.4, 6.0, 0)],
        "smallstone": [(0.25, 0.0, 16.0, 0), (0.5, 0.0, 6.0, 0), (1.0, 0.0, 1.5, 0), (0.5, 0.0, 8.0, 1),
-                      (1.0, 0.0, 1.5, 1)]}
+                      (1.0, 0.0, 1.5, 1)],
+       "tremulator": [(0.0, 0.0, 12.0, 0), (0.5, 0.0, 6.0, 0), (0.75, 0.0, 3.0, 0), (1.0, 0.0, 1.5, 0)]}
 
 
 def check_lfo(p: Phaser) -> tuple[list[str], float, float]:
     """Lines, the worst rate error and the worst error of the extremes of the LDRs (lamp-lit) or
     of the bias current."""
-    what = "lamp current and LDR ranges" if p.cells else "bias range" if p.bias else "control range"
+    what = ("LED current and cell range" if p.led else "lamp current and LDR ranges" if p.cells
+            else "bias range" if p.bias else "control range")
+    lfo_depth = p.cells and not p.led  # DEPTH in the LFO
     lines = [f"  lfo: rate and {what} from its start, over its second half (SPEED"
-             f"{', DEPTH' if p.cells else ''} rotation; DSP / SPICE)"]
+             f"{', DEPTH' if lfo_depth else ''} rotation; DSP / SPICE)"]
     worst, worst_ldr = 0.0, 0.0
     for rotation, depth, secs, mode in LFO[p.id]:
         td, vd = dsp_lfo(p, rotation, depth, secs, mode)
@@ -396,26 +423,30 @@ def check_lfo(p: Phaser) -> tuple[list[str], float, float]:
                          f"control {lod:.4f} .. {hid:.4f} / {los:.4f} .. {his:.4f} V")
             continue
         hd, hs = td > td[-1] / 2, ts > ts[-1] / 2
-        lamp = (f"lamp {vd[hd, 1].min():.2f} .. {vd[hd, 1].max():.2f} / "
+        lamp = (f"{'LED' if p.led else 'lamp'} {vd[hd, 1].min():.2f} .. {vd[hd, 1].max():.2f} / "
                 f"{vs[hs, 1].min():.2f} .. {vs[hs, 1].max():.2f} mA")
         ldrs = []
         for k in range(p.cells):
             a, b = vd[hd, 2 + k], vs[hs, 2 + k]
             worst_ldr = max(worst_ldr, abs(a.min() / b.min() - 1), abs(a.max() / b.max() - 1))
-            ldrs.append(f"LDR{k + 1} {a.min() / 1e3:.1f}k .. {a.max() / 1e3:.0f}k / {b.min() / 1e3:.1f}k .. {b.max() / 1e3:.0f}k")
-        lines.append(f"    speed {rotation:.2f}, depth {depth:.2f}: {rd:.3f} / {rs:.3f} Hz ({100 * err:.2f}%), {lamp}")
+            name = "cell" if p.led else f"LDR{k + 1}"
+            ldrs.append(f"{name} {a.min() / 1e3:.1f}k .. {a.max() / 1e3:.0f}k / {b.min() / 1e3:.1f}k .. {b.max() / 1e3:.0f}k")
+        shown = f"speed {rotation:.2f}, depth {depth:.2f}" if lfo_depth else f"speed {rotation:.2f}"
+        lines.append(f"    {shown}: {rd:.3f} / {rs:.3f} Hz ({100 * err:.2f}%), {lamp}")
         lines.append(f"      {'; '.join(ldrs)}")
     return lines, worst, worst_ldr
 
 
 def validate(p: Phaser) -> str:
-    lines = [f"{p.name}: engine vs SPICE (same transistor and JFET models), at {FS / 1e3:.0f} kHz"]
+    models = "op-amp, LED and vactrol models" if p.led else "transistor and JFET models"
+    lines = [f"{p.name}: engine vs SPICE (same {models}), at {FS / 1e3:.0f} kHz"]
     r, rw = check_responses(p)
     t, tw = check_transients(p)
     l, lw, ldrw = check_lfo(p)
     lines += r + t + l
     lines.append(f"  worst: response {rw:.3f} dB, transient {100 * tw:.2f}% of the SPICE output's AC rms, "
-                 f"LFO rate {100 * lw:.2f}%" + (f", LDR extremes {100 * ldrw:.2f}%" if p.cells else "")
+                 f"LFO rate {100 * lw:.2f}%"
+                 + (f", {'cell' if p.led else 'LDR'} extremes {100 * ldrw:.2f}%" if p.cells else "")
                  + (f", bias extremes {100 * ldrw:.2f}%" if p.bias else ""))
     return "\n".join(lines)
 

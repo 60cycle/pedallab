@@ -86,7 +86,13 @@ Uni-Vibe's Speed and Intensity) and the lag of a lamp or LED and its LDRs.
          - Check it against recordings of a real unit; no measurements found. RATE's taper
            (the parts list says log, not which way round).
          - Issues other than J: their values and parts, not yet compared.
-      5. Demeter Tremulator: the LDR model, lit by an LED (VTL5C1).
+      5. [x] Demeter Tremulator: an optical tremolo, its LED lighting a VTL5C1's cell, fitted
+         to the data sheet. Validated against SPICE (docs/models.md). Its comparator, a latch,
+         needed a pole in its op-amp, and its DC point a solve at the full supply. Open:
+         - Check it against recordings of a real unit; no measurements found. The trimmer's
+           factory setting (the model takes its middle).
+         - The cell's traps (a cell lit from the dark starts slower than the model's), if a
+           real unit's sound asks for them.
 - [x] Each LFO is its own small circuit, at the audio rate (a lower one would leave the
       Phase 90's fast op-amp feedback ringing, and saves little). No tempo sync (the real LFOs
       drift); the display shows the sweep and its rate in Hz, measured from the circuit.

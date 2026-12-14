@@ -288,26 +288,29 @@ plugins/phaselab/
                         LFO), knobs, the Mode switch, part values, bias probes
   dsp/Phaser.*          runs any model: guitar or line -> audio circuits -> amp input, swept by
                         the LFO circuit: control nodes held at its outputs, photocells lit by
-                        its lamp, or OTAs biased by its current
+                        its lamp or a vactrol's LED, or OTAs biased by its current
   dsp/models/           a file per circuit (Phase90.cpp, Phase45.cpp, UniVibe.cpp,
-                        SmallStone.cpp), and the list of all models (Models.cpp)
+                        SmallStone.cpp, Tremulator.cpp), and the list of all models (Models.cpp)
   plugin/               JUCE plugin: processor (with the sweep meter the display shows),
                         parameters, the editor (its knobs, the Mode names, the display)
   tools/phasetool.cpp   offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/phaseplugintest)
   reference/phasers.py  the models that have a SPICE reference (Python side of dsp/models/)
-  reference/spice/      each model's audio path and LFO (and lamp-lit LDRs, or OTA bias pins) as
-                        SPICE subcircuits
+  reference/spice/      each model's audio path and LFO (and lamp-lit LDRs, a vactrol's cell, or
+                        OTA bias pins) as SPICE subcircuits
   reference/compare.py  engine vs SPICE: responses, transients, the LFO -> out/<id>/validation.txt
 ```
 
 A model is an audio path and an LFO. The audio path takes the guitar and gives the output; the
-LFO is a circuit of its own, which sweeps it one of three ways, every sample. Its output voltages
+LFO is a circuit of its own, which sweeps it one of four ways, every sample. Its output voltages
 hold the audio path's control nodes (the Phase 90's JFET gates) through voltage sources; or its
 lamp lights the audio path's photocells (the Uni-Vibe's four LDRs, `core/dsp/Optics.h`): Phaser
 heats the filament with the current the LFO circuit gives it, and each cell's conductance
 follows the light, a linear port that changes at no matrix update (`DKCircuit::addConductance`);
-or its current biases the audio path's OTAs (the Small Stone's four CA3094s): the LFO circuit
+or its LED lights a vactrol's cell (the Tremulator's VTL5C1, `LfoCircuit::led`): Phaser reads the
+LED's current from the voltage across a resistor in series with it, and the cell's conductance
+follows that current, again a linear port; or its current biases the audio path's OTAs (the
+Small Stone's four CA3094s): the LFO circuit
 ends in a copy of their bias pins, which carry its current, and Phaser shares that current
 equally among the audio path's OTAs (`DKCircuit::setOtaBias`), again at no matrix update.
 Nothing flows back, as gates draw no current, light is the cells' only link and the bias pins'
@@ -374,6 +377,32 @@ solve each in 40 to 160 iterations. Where Newton
 converges, which is every sample but those, nothing changes: the WahLab's and FuzzLab's
 SPICE reports did not move.
 
+A vactrol's cell (`VactrolCell`, `core/dsp/Optics.h`) is a conductance g that the LED's light
+frees and recombination takes back, alone and in pairs: dg/dt = G - g/tau - beta g^2, with
+G = sens (I / 1 mA)^m. The pairs make it bend: steady, R ~ I^-m in dim light and I^-m/2 in
+bright, which is the data sheet's curve. A bright cell lets go fast at first, and the cell
+lights up faster in more light. Its constants are fitted to the VTL5C1's data sheet
+(docs/models.md, Tremulator). A real cell's traps, which hold back a cell lit from the dark,
+are left out: the Tremulator ramps its LED over about 20 ms and more, where the cell's lag
+in dim light is what counts, and the model's turn-offs are within 20 %.
+
+An op-amp with positive feedback (the Tremulator's comparator, IC2A) is a latch: about its
+flip three outputs solve the circuit, both rails and the unstable middle, and with no state in
+the op-amp the solver may stop on any of them, or fail to. In the engine it took a hundred
+iterations and more at each flip and stopped on wild points (the comparator's output at -53 V
+and +106 V), and the period wandered from 51 to 65 ms. `addOpAmp` takes a gain-bandwidth for
+it: a capacitor at its clamp, so the output is a state that swings across the flip in a few
+samples, one solution in each (`opampbw` in `core/spice/opamps.lib`, the same). The
+Tremulator's comparator has 100 kHz, a tenth of the LF442's: it flips in about 0.1 ms, and the
+period holds within 0.1 ms.
+
+The DC operating point ramps the sources (`DKCircuit::solveDc`). A latch can fail there too:
+at a twentieth of the supply its op-amps' clamps, which are fixed voltages, hold every output
+at a rail, and the steps find no way between them. Where a step fails, the solver tries all
+the sources at once from zero, which finds the Tremulator's LFO's point in 53 iterations
+(ngspice's within 0.1 mV). Where the steps succeed, as they did for every earlier model,
+nothing changes.
+
 The JFET is Shichman-Hodges, as SPICE's level 1 (`DKCircuit::addNjf`): a square law above
 pinch-off, channel-length modulation, the drain and source swapping when the drain goes below
 the source, and the gate's two junctions as diodes. Its two ports are gate-source and
@@ -387,6 +416,7 @@ build/tools/phasetool --model smallstone lfo 96000 0.5 20 lfo.csv 1   # with the
 build/tools/phasetool response 96000 0 2.6 resp.csv           # Script, gates held at 2.6 V: the notches
 build/tools/phasetool render di.wav out.wav single 0.5,1 0    # a DI recording, Speed and Depth, Script
 build/tools/phasetool --model phase45 --part 0=80e3 lfo 96000 0.5 20 lfo.csv   # a part changed (Guts row 0)
+build/tools/phasetool --model tremulator --knobs 0.5,1 response 96000 0 7300 r.csv   # knobs set (Speed, Depth)
 build/tools/phasetool loudness                                # every model's level, and its trim
 uv run --with numpy --with matplotlib plugins/phaselab/reference/compare.py [id ...]
 ```
@@ -399,9 +429,11 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz):
 | Phase 45 | notch within 2 % (the frequency grids' step), gain within 0.5 dB | 0.2 % RMS, harmonics within 0.1 dB | rate 0.01 %, swing within 0.1 mV |
 | Uni-Vibe | gain within 0.11 dB, but on a 7.8 kHz notch's slope (1 dB: the warping below) | 0.11 % RMS, harmonics within 0.3 dB | rate 0.00 %, lamp current within 0.01 mA, LDRs within 0.02 % |
 | Small Stone | gain within 0.2 dB with the notches to 2 kHz, 1.4 dB on the slope of a 6 kHz notch (the warping below) | 0.46 % RMS, harmonics within 0.5 dB above -100 dBV | rate 0.01 % (0.13 % at 20 Hz), bias extremes within 1 % |
+| Tremulator | gain within 0.001 dB, the cell held from 300 ohm to 30M | 0.01 % RMS, harmonics within 0.1 dB above -140 dBV | rate 0.01 %, LED current within 0.01 mA, cell extremes within 0.02 % |
 
 The response holds the gates at five voltages across the sweep (the Uni-Vibe's LDRs at six
-resistances, the Small Stone's bias at six currents) and compares the engine's impulse response with SPICE's AC analysis. The impulse
+resistances, the Small Stone's bias at six currents, the Tremulator's cell at seven resistances
+with DEPTH at 7) and compares the engine's impulse response with SPICE's AC analysis. The impulse
 response is the run with the impulse less the same run without it: a circuit still settles from
 its operating point by microvolts for seconds (the Uni-Vibe's input coupling, 1u into 1.2M),
 which divided by the 1 mV impulse would be a millivolt tail. Above 5 kHz the engine's notches sit lower, by the
@@ -415,7 +447,8 @@ CPU at 96 kHz, per channel (a mono source on a stereo track runs one engine): th
 about 15 % of one core, two Newton iterations a sample over 15 nonlinear ports (four JFETs,
 the mixer transistor and the five op-amps' output clamps); the Phase 45 about 5.5 %; the
 Uni-Vibe about 36 %, two iterations in each of its two circuits (and 5 % of it the LFO); the
-Small Stone about 36 %, two iterations in its one circuit (and 7.5 % of it the LFO). The
+Small Stone about 36 %, two iterations in its one circuit (and 7.5 % of it the LFO); the
+Tremulator about 4 %. The
 solver leaves a port out of a Newton step's elimination while its current does not move with
 its voltage (`DKCircuit::newtonSolve`): an op-amp's clamp between its rails, a junction biased
 off. Its step then follows from the others', and the residual still has every current, so
@@ -434,8 +467,8 @@ Phase 45 is trimmed to the Phase 90's two modes' mean.
 
 Adding a phaser model follows "Adding a wah model": `reference/spice/<id>.lib` with an audio
 subcircuit (`.subckt <id> in out vcc <controls> params: Mode=0`) and an LFO subcircuit
-(`<id>_lfo <controls> vcc kick params: Speed=...`), or for a lamp and photocells, or OTAs
-biased by the LFO, the three subcircuits `phasers.py` describes, the model in `PHASERS`
+(`<id>_lfo <controls> vcc kick params: Speed=...`), or for a lamp and photocells, a vactrol, or
+OTAs biased by the LFO, the three subcircuits `phasers.py` describes, the model in `PHASERS`
 (`reference/phasers.py`, with its Mode positions) and its cases in `compare.py` (`RESPONSE`,
 `TRANSIENT`), then `dsp/models/<Name>.cpp` (both build functions, its `parts` and bias
 `probes`), `Models.h`, `Models.cpp` and `phasedsp` in `CMakeLists.txt`. Set `levelTrimDb` from

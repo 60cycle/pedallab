@@ -8,7 +8,8 @@ add_library(phasedsp STATIC
   dsp/models/Phase90.cpp
   dsp/models/Phase45.cpp
   dsp/models/UniVibe.cpp
-  dsp/models/SmallStone.cpp)
+  dsp/models/SmallStone.cpp
+  dsp/models/Tremulator.cpp)
 target_include_directories(phasedsp PUBLIC dsp)
 target_link_libraries(phasedsp PUBLIC pedalcore)
 set_target_properties(phasedsp PROPERTIES POSITION_INDEPENDENT_CODE ON)

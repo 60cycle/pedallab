@@ -42,7 +42,7 @@
     <td width="33%" align="center" valign="top">
       <a href="plugins/phaselab/README.md"><img src="docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal" width="100%"></a>
       <h3><a href="plugins/phaselab/README.md">PhaseLab</a></h3>
-      <p><i>In development.</i> The Phase 90 (Script and Block), the Phase 45, the Uni-Vibe and the Small Stone. The Demeter Tremulator comes next.</p>
+      <p><i>In development.</i> The Phase 90 (Script and Block), the Phase 45, the Uni-Vibe, the Small Stone and the Demeter Tremulator.</p>
     </td>
   </tr>
 </table>

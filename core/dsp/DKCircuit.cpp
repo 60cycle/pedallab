@@ -667,13 +667,21 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
         }
     }
 
-    // Source stepping: ramp the supplies so each Newton solve starts near its solution.
+    // Source stepping: ramp the supplies so each Newton solve starts near its solution. Where a
+    // step fails, solve with all the sources at once, from zero: an op-amp's clamps are fixed
+    // voltages, so at a low supply its output sits on one, and a latch (the Tremulator's
+    // comparator) can find no way between them.
     std::fill(v.begin(), v.end(), 0.0);
     std::vector<double> ps(nv);
     const int steps = 20;
-    for (int s = 1; s <= steps; ++s) {
+    bool stepped = true;
+    for (int s = 1; s <= steps && stepped; ++s) {
         for (int r = 0; r < nv; ++r) ps[r] = p0[r] * s / steps;
-        if (!newtonSolve(ps.data(), Fdc, 500) && !solveShunted(ps.data(), Fdc, 500))
+        stepped = newtonSolve(ps.data(), Fdc, 500) || solveShunted(ps.data(), Fdc, 500);
+    }
+    if (!stepped) {
+        std::fill(v.begin(), v.end(), 0.0);
+        if (!newtonSolve(p0.data(), Fdc, 500) && !solveShunted(p0.data(), Fdc, 500))
             throw std::runtime_error("DC operating point did not converge");
     }
     std::vector<double> X(md);

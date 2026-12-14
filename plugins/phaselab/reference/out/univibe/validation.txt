@@ -9,12 +9,12 @@ Shin-ei Uni-Vibe: engine vs SPICE (same transistor and JFET models), at 96 kHz
     mode 0, LDRs 300000 ohm: max error 0.043 dB; notches Hz DSP/SPICE  25/25  415/421
     mode 0, LDRs 1e+06 ohm: max error 0.043 dB; notches Hz DSP/SPICE  167/165
     mode 0, LDRs 3e+06 ohm: max error 0.042 dB; notches Hz DSP/SPICE  104/105
-    mode 1, LDRs 10000 ohm: max error 0.066 dB; notches Hz DSP/SPICE  
-    mode 1, LDRs 30000,15000,16000,12000 ohm: max error 0.046 dB; notches Hz DSP/SPICE  
-    mode 1, LDRs 100000 ohm: max error 0.106 dB; notches Hz DSP/SPICE  
-    mode 1, LDRs 300000 ohm: max error 0.100 dB; notches Hz DSP/SPICE  
-    mode 1, LDRs 1e+06 ohm: max error 0.093 dB; notches Hz DSP/SPICE  
-    mode 1, LDRs 3e+06 ohm: max error 0.091 dB; notches Hz DSP/SPICE  
+    mode 1, LDRs 10000 ohm: max error 0.066 dB
+    mode 1, LDRs 30000,15000,16000,12000 ohm: max error 0.046 dB
+    mode 1, LDRs 100000 ohm: max error 0.106 dB
+    mode 1, LDRs 300000 ohm: max error 0.100 dB
+    mode 1, LDRs 1e+06 ohm: max error 0.093 dB
+    mode 1, LDRs 3e+06 ohm: max error 0.091 dB
   transient, sine from the DC operating point, 300 ms, compared over the last 50 ms
     case             mode   held    Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE   (Newton)
     chorus, quiet       0   100k   220   0.010    0.017    0.04%    -35.5/ -35.5 -123.8/-123.6 -158.3/-158.3 -167.5/-167.7 -174.0/-174.1   (mean 4.00, max 4)

@@ -14,6 +14,9 @@ microsiemens), the audio path taking their resistances as parameters:
     .subckt <id>_lfo vcc kick lampk params: Speed=<t> Depth=<t> ...
     .subckt <id>_ldrs lampk g1 .. gn
 
+(or an LED and a vactrol's cell, the Tremulator: lampk then the LED's current in mA, its source
+still Vlamp; its DEPTH pot in the audio path, a parameter Depth=<t> there too)
+
 or a bias current (the Small Stone): the LFO drives the audio path's OTAs' bias pins, tied
 together on a pin `bus` of both (the pins' diodes in the audio subcircuit, and in a third for
 the LFO alone to drive); the LFO takes the Mode switch too, which has a pole there:
@@ -44,6 +47,8 @@ class Phaser:
     cells: int = 0  # photocells, lit by the LFO's lamp (no controls then)
     depth_taper: float = 1.0  # the DEPTH pot's taper base, if it has one
     bias: bool = False  # the LFO biases OTAs (no controls then)
+    led: bool = False  # the cells are lit by an LED (a vactrol's), not a lamp
+    audio_depth: float = -1.0  # DEPTH's rotation in the static checks, where the pot is in the audio path
 
     @property
     def lfo_supply(self) -> float:
@@ -55,6 +60,8 @@ PHASERS = {p.id: p for p in [
     Phaser("phase45", "MXR Phase 45", "phase45.lib", ("gate",), speed_taper=1 / 81, modes=1),
     Phaser("univibe", "Shin-ei Uni-Vibe", "univibe.lib", (), speed_taper=1 / 81, vcc=17.0, lfo_vcc=21.0, cells=4),
     Phaser("smallstone", "EHX Small Stone", "smallstone.lib", (), speed_taper=1 / 81, bias=True),
+    Phaser("tremulator", "Demeter Tremulator", "tremulator.lib", (), speed_taper=1.0, modes=1, cells=1, led=True,
+           audio_depth=0.7),
 ]}
 
 

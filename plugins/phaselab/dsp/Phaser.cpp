@@ -76,10 +76,11 @@ public:
         ph.otas[(size_t)ph.numOtas_++] = {current, id};
         return id;
     }
-    void addCell(int a, int b, const PhotocellParams& params) override {
-        if (ph.numCells_ >= kMaxCells) throw std::logic_error("too many photocells");
-        Cell& c = ph.cells[(size_t)ph.numCells_++];
-        c = {.stage = current, .id = dk().addConductance(a, b, 1.0 / kCellBaseOhms), .params = params, .cell = {}};
+    void addCell(int a, int b, const PhotocellParams& params) override { newCell(a, b).params = params; }
+    void addVactrol(int a, int b, const VactrolParams& params) override {
+        Cell& c = newCell(a, b);
+        c.vactrol = true;
+        c.vparams = params;
     }
     void setKnob(int role, const Pot& pot) override { ph.knobs[(size_t)role] = {current, pot}; }
     void addMode(int resistor, double up, double down) override {
@@ -95,6 +96,14 @@ public:
 
 private:
     Stage& here() { return ph.stages[(size_t)current]; }
+    Cell& newCell(int a, int b) {
+        if (ph.numCells_ >= kMaxCells) throw std::logic_error("too many photocells");
+        Cell& c = ph.cells[(size_t)ph.numCells_++];
+        c = Cell{};
+        c.stage = current;
+        c.id = dk().addConductance(a, b, 1.0 / kCellBaseOhms);
+        return c;
+    }
     void start() {
         if (ph.numStages_ >= kMaxStages) throw std::logic_error("too many circuits in the audio path");
         current = ph.numStages_++;
@@ -135,6 +144,7 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
     while (numLfoOutputs < kMaxControls && sweep.outputs[(size_t)numLfoOutputs] > 0) ++numLfoOutputs;
     for (int k = 0; k < numLfoOutputs; ++k) lfo.addOutput(sweep.outputs[(size_t)k], gnd);
     biasOutput = sweep.bias.a >= 0 ? lfo.addOutput(sweep.bias.a, sweep.bias.b) : -1;
+    ledOutput = sweep.led.a >= 0 ? lfo.addOutput(sweep.led.a, sweep.led.b) : -1;
 
     // The audio path: the guitar into the first circuit, the amp on the output.
     numStages_ = numControls_ = numCells_ = numOtas_ = numContacts = numProbes = 0;
@@ -150,6 +160,9 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
     }
     if (numControls_ != numLfoOutputs) throw std::logic_error("the audio path's controls are not the LFO's outputs");
     if ((numOtas_ > 0) != (biasOutput >= 0)) throw std::logic_error("OTAs without the LFO's bias current, or it without them");
+    for (int k = 0; k < numCells_; ++k)
+        if (cells[(size_t)k].vactrol ? ledOutput < 0 : sweep.lamp < 0)
+            throw std::logic_error("a photocell without its light: a vactrol's needs the LFO's LED, another the lamp");
     for (int s = 0; s < numStages_; ++s)
         for (int i = 0; i < stages[(size_t)s].numInputs; ++i)
             if (const Feed& f = stages[(size_t)s].feeds[(size_t)i]; f.kind == Feed::kReturn && f.b < 0)
@@ -160,8 +173,8 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
     outIndex = last.addOutput(outNode, gnd);
     applyPots();
 
-    // The LFO's operating point, the lamp at the temperature it keeps there, the cells in its
-    // light.
+    // The LFO's operating point, the lamp at the temperature it keeps there (or the LED's
+    // current), the cells in its light.
     lfoU = {model.lfoSupply(), 0.0};
     const std::vector<double> lfoDc(lfoU.begin(), lfoU.begin() + lfo.numInputs());
     lfo.prepare(fs, lfoDc);
@@ -175,11 +188,18 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
         const auto& dc = lfo.dcNodeVoltages();
         setBias(held ? held->biasAmps : (dc[(size_t)sweep.bias.a] - dc[(size_t)sweep.bias.b]) / sweep.bias.ohms);
     }
+    if (ledOutput >= 0) {
+        const auto& dc = lfo.dcNodeVoltages();
+        ledAmps_ = (dc[(size_t)sweep.led.a] - dc[(size_t)sweep.led.b]) / sweep.led.ohms;
+    }
     for (int k = 0; k < numCells_; ++k) {
         Cell& c = cells[(size_t)k];
-        c.cell.prepare(c.params, fs);
-        c.cell.settle(hasLamp() ? lamp.light() : 0.0);
-        stages[(size_t)c.stage].dk.setConductance(c.id, held ? 1.0 / held->cellOhms[(size_t)k] : c.cell.conductance());
+        if (c.vactrol)
+            c.vcell.prepare(c.vparams, fs);
+        else
+            c.cell.prepare(c.params, fs);
+        c.settle(hasLamp() ? lamp.light() : 0.0, ledAmps_);
+        stages[(size_t)c.stage].dk.setConductance(c.id, held ? 1.0 / held->cellOhms[(size_t)k] : c.conductance());
     }
 
     prepareStages(fs, model.vcc);
@@ -342,7 +362,10 @@ double Phaser::lampAmps() const {
 
 double Phaser::sweepSignal() const {
     if (numControls_ > 0) return controlVolts[0];
-    if (numCells_ > 0) return std::log(stages[(size_t)cells[0].stage].dk.conductance(cells[0].id));
+    if (numCells_ > 0) {
+        const double g = stages[(size_t)cells[0].stage].dk.conductance(cells[0].id);
+        return cells[0].vactrol ? g : std::log(g);
+    }
     if (numOtas_ > 0) return std::log(std::max(biasAmps_, 1e-12));
     return 0.0;
 }
@@ -382,11 +405,14 @@ double Phaser::process(double vin) {
         const double g = lfo.conductance(sweep.lamp), v = lfo.conductanceVolts(sweep.lamp);
         lamp.step(v * v * g);
         lfo.setConductance(sweep.lamp, 1.0 / lamp.ohms());
-        const double light = lamp.light();
+    }
+    if (ledOutput >= 0) ledAmps_ = lfoY[(size_t)ledOutput] / sweep.led.ohms;
+    if (numCells_ > 0) {
+        const double light = hasLamp() ? lamp.light() : 0.0;
         for (int k = 0; k < numCells_; ++k) {
             Cell& c = cells[(size_t)k];
-            c.cell.step(light);
-            if (!held) stages[(size_t)c.stage].dk.setConductance(c.id, c.cell.conductance());
+            c.step(light, ledAmps_);
+            if (!held) stages[(size_t)c.stage].dk.setConductance(c.id, c.conductance());
         }
     }
     for (int s = 0; s < numStages_; ++s) {

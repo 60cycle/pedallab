@@ -6,7 +6,8 @@
 //  - control voltages (the Phase 90's JFET gates): phase::Phaser holds each control node of
 //    the audio path at an LFO output's voltage. Nothing flows back: gates draw no current.
 //  - light: a lamp in the LFO circuit lights photocells (LDRs) in the audio path (the
-//    Uni-Vibe). Phaser steps the lamp's filament and the cells (core/dsp/Optics.h).
+//    Uni-Vibe), or an LED lights a vactrol's cell (the Tremulator). Phaser steps the lamp's
+//    filament and the cells (core/dsp/Optics.h).
 //  - a bias current (the Small Stone): the LFO drives a current into the bias pins of the
 //    audio path's transconductance amplifiers (OTAs), tied together, and each takes an equal
 //    share. Phaser sets their bias; the pins are diodes the LFO circuit holds (in its model).
@@ -42,7 +43,7 @@ struct KnobSpec {
 };
 
 inline constexpr int kMaxControls = 1;  // voltages from the LFO into the audio path
-inline constexpr int kMaxCells = 4;     // photocells the LFO's lamp lights
+inline constexpr int kMaxCells = 4;     // photocells the LFO's lamp or LED lights
 inline constexpr int kMaxOtas = 4;      // OTAs the LFO's bias current biases
 inline constexpr int kMaxStages = 6;    // circuits in an audio path
 
@@ -87,6 +88,8 @@ public:
     virtual void addControl(int node) = 0;
     // Photocell k (in the order of these calls) between a and b, lit by the LFO's lamp.
     virtual void addCell(int a, int b, const PhotocellParams& cell) = 0;
+    // Or a vactrol's cell, lit by the LFO's LED (LfoCircuit::led): photocell k as well.
+    virtual void addVactrol(int a, int b, const VactrolParams& cell) = 0;
     // An OTA (DKCircuit::addOta) whose bias is an equal share of the LFO's bias current
     // (LfoCircuit::bias). Returns its id in this circuit.
     virtual int addOta(int inPos, int inNeg, int out, const OtaParams& p) = 0;
@@ -104,6 +107,12 @@ protected:
 
 // What the LFO circuit's build function returns.
 struct LfoCircuit {
+    // A current the circuit gives the audio path: through a resistor of `ohms` from node a to
+    // node b, sensed as its voltage. a -1: none.
+    struct Current {
+        int a = -1, b = -1;
+        double ohms = 0.0;
+    };
     std::array<int, kMaxControls> outputs{};  // the nodes whose voltages drive the controls
     std::array<Pot, kMaxKnobs> knobs{};       // the knobs in this circuit, by role; others unset
     // An oscillator's DC operating point is its unstable middle, where it would stay: the
@@ -113,13 +122,11 @@ struct LfoCircuit {
     // The lamp (a DKCircuit conductance, -1: none): its filament, which Phaser heats.
     int lamp = -1;
     LampParams lampParams{};
-    // The bias current of the audio path's OTAs (AudioPath::addOta): the current through a
-    // resistor of `ohms` from node a to node b, whose far side the circuit ends at the OTAs'
-    // bias pins (their diodes, all of them, to ground). a -1: none.
-    struct Bias {
-        int a = -1, b = -1;
-        double ohms = 0.0;
-    } bias{};
+    // The LED of a vactrol (AudioPath::addVactrol): its current, the resistor in series with it.
+    Current led{};
+    // The bias current of the audio path's OTAs (AudioPath::addOta), from a resistor whose far
+    // side the circuit ends at the OTAs' bias pins (their diodes, all of them, to ground).
+    Current bias{};
     // Contacts of the Mode switch in this circuit, as AudioPath::addMode (the Small Stone's
     // COLOR has a pole here): a variable resistor and its resistance up and down. id -1: none.
     struct Contact {

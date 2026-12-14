@@ -178,6 +178,7 @@ int main(int argc, char** argv) {
         devCheck(phase::models::phase45, {{0, 120e3}, {4, 4.4}}, "phase45 trim 120k, bias line 4.4 V");
         devCheck(phase::models::univibe, {{4, 20e3}}, "univibe LDR1 20k in full light");
         devCheck(phase::models::smallstone, {{1, 470.0}}, "smallstone R18 470, the sweep higher");
+        devCheck(phase::models::tremulator, {{0, 50.0}}, "tremulator trimmer at its stop, the LED brighter");
         withModel(*plugin, phase::models::all()[0]->id);
     }
 
