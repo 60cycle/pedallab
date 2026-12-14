@@ -59,7 +59,32 @@ SPICE proves the solver, not the model; the wahs only got right once fitted to m
 - [ ] The overall output level: every model is trimmed to the Si Face's loudness, which sits at
       about -24 dBFS with the knobs at their start. Pick the reference level.
 
+## PhaseLab
+
+Phasers and an optical tremolo, picked where the circuit is the sound: parts that move with the
+playing (the JFETs), the circuit's own LFO shape, controls that pull on each other (the
+Uni-Vibe's Speed and Intensity) and the lag of a lamp or LED and its LDRs.
+
+- [x] Pedal art: one layout for every model (branch `phaselab-art`). The pedal prints SPEED
+      and DEPTH by role and the display names them as the model does; the editor draws the
+      Mode switch's names. A control a model doesn't have stays dark.
+- [ ] Models, in this order (each brings the part the next ones reuse):
+      1. Phase 90: the JFET. Mode = Script (1974, no feedback) / Block. Reference: Eichas
+         et al., DAFx-14 (nodal DK, measured JFETs; the real LFO is not a clean triangle).
+      2. Phase 45: the Phase 90's two-stage sibling. Check its own schematic.
+      3. Uni-Vibe: the lamp and LDR model. Mode = Chorus / Vibrato, Depth = Intensity, its
+         Volume is Output Level. Reference: Darabundit et al., DAFx-19 (stage caps 15n, 220n,
+         470p, 4.7n; LDRs 6-13k lit, 2.6-4.2M dark; Speed 0-7.6 Hz). About 20 transistors:
+         split the circuit at the stages' high-impedance inputs for CPU.
+      4. Small Stone: the OTA (CA3094 / EH1048), reused by CompLab. Mode = Color. Check
+         the schematic's versions; no measurements found.
+      5. Demeter Tremulator: the LDR model, lit by an LED (VTL5C1).
+- [ ] Each LFO is its own small circuit, at a lower rate than the audio. No tempo sync (the
+      real LFOs drift); the display shows the rate in Hz.
+- Left out: Boss TR-2 (its VCA chip is a black box), brownface harmonic tremolo (tubes),
+  Mu-Tron Bi-Phase (too many controls). Later, maybe: Maestro PS-1 (six JFET stages).
+
 ## Next labs
 
-- [ ] PhaseLab, then CompLab.
+- [ ] CompLab.
 - [ ] Pedals in a chain in one simulation (wah into Fuzz Face).
