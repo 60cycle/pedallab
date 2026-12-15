@@ -26,6 +26,7 @@ set_target_properties(wahtool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY
 if(PEDALLAB_BUILD_PLUGINS)
   juce_add_plugin(WahLab
     COMPANY_NAME "60 Cycle"
+    BUNDLE_ID com.60cycle.WahLab  # the company name has a space, which a bundle ID can't
     PRODUCT_NAME "WahLab"
     PLUGIN_MANUFACTURER_CODE Crwh
     PLUGIN_CODE Gcb9  # with the manufacturer code, how hosts identify the plugin: never change
