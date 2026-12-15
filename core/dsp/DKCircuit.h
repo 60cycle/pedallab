@@ -171,6 +171,9 @@ public:
     int numInputs() const { return (int)sources.size(); }
     int numOutputs() const { return (int)outputs.size(); }
     int lastIterations() const { return iterations; }
+    // Whether the last step's Newton solve failed to converge in its 60 iterations and fell back
+    // to the shunted solve (solveShunted): many times the cost of a step, a dropout risk.
+    bool lastFellBack() const { return fellBack; }
 
     // Node voltages of the DC operating point found by prepare() (index = node id).
     const std::vector<double>& dcNodeVoltages() const { return dcVoltages; }
@@ -242,6 +245,7 @@ private:
     std::vector<double> xNext;
     std::vector<double> dcVoltages;
     int iterations = 0;
+    bool fellBack = false;  // process(): see lastFellBack()
     bool charging = false;  // transistor charges in currents(): not while finding the DC point
     double shunt = 0.0;     // a conductance across every junction port (solveShunted)
 

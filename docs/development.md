@@ -36,8 +36,8 @@ core/                   shared by every plugin, no framework dependencies (libra
     QualitySettings.*   the settings' Quality, CPU load (CpuMeter.h) and Guts button, and the
                         gear's callout with them alone (SettingsCallout)
   tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h)
-                        share, and the offline tools' arguments (Args.h), WAV files (Wav.h) and
-                        loudness (Loudness.h)
+                        share, and the offline tools' arguments (Args.h), WAV files (Wav.h),
+                        loudness (Loudness.h) and CPU benchmark (Bench.h)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies
@@ -72,7 +72,11 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     collected/          third-party wah schematics, unmodified (see its README)
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
 plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
+bench/history.csv       the recorded CPU benchmark runs (see CPU benchmark); report.html beside it
+                        is written by bench.py, not tracked
 tools/
+  bench.py              the CPU benchmark of every model: table, history, report, CI check
+  bench-report.html     the report's page, bench.py fills in the data
   get-ngspice.sh        fetches ngspice into .tools/ (no root needed)
   collect-licenses.sh   the licence texts that go with every binary
 ```
@@ -175,6 +179,35 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz): every model but one is wit
 0.4 dB of SPICE with a line source (0.03 to 0.38 dB; the Bad Horsie 2 Contour 0.64 dB; 1.3 dB at most with a
 single-coil pickup, from the pickup's resonance at 96 kHz), and within 1.5 % RMS
 in the time domain at up to 2 V input, harmonics within about 0.5 dB.
+
+## CPU benchmark
+
+```sh
+tools/bench.py              # every model, best of 5: a table and bench/report.html (about 2 min)
+tools/bench.py --open       # ... and open the report
+tools/bench.py --record     # ... and add the run to bench/history.csv: commit it
+tools/bench.py --check      # Newton iterations and fallbacks against the history (CI)
+```
+
+It builds wahtool, fuzztool and phasetool into `build/bench/` (Release, no JUCE) and runs
+their `bench` command (`core/tools/Bench.h`), pinned to one core. Every model plays the same
+4 s: a plucked riff at 0.3 V, then at 1.5 V for the transients, every control sweeping, at the
+circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
+
+- **% of one core**, the best of the runs; compared only with runs recorded on the same machine.
+- **Slowest block**: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) against its real-time
+  budget. Over 100 % is a dropout on one core. It moves by about 10 % between runs.
+- **Newton iterations per sample** and **fallbacks** (samples whose Newton solve did not
+  converge in 60 iterations and fell back to the shunted solve, many times the cost). These
+  are counts: the same on any machine, run to run.
+
+The report (`bench/report.html`, opens from disk) shows the run against the last recorded one
+on this machine, then a chart per model over the recorded runs; a run not recorded yet is a
+hollow point. Record a run after a change that moves the figures, so the history says where.
+
+CI runs `--check` on Linux: it fails when a model's mean iterations rise more than 5 % above
+its last recorded run (from any machine), or its fallbacks rise. When the rise is intended (a
+more faithful circuit that costs more), record a run and commit it with the change.
 
 ## Adding a wah model
 

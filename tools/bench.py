@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""CPU benchmark of every model of every lab, with a history and a report.
+
+    tools/bench.py              run (best of 5), print the table, write bench/report.html
+    tools/bench.py --record     ... and add the run to bench/history.csv (commit it)
+    tools/bench.py --check      Newton iterations and fallbacks against the history: exit 1
+                                on a rise (one run; the counts are the same on any machine)
+    tools/bench.py --open       ... and open the report in the browser
+
+It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
+`bench` command (core/tools/Bench.h), pinned to one core where taskset exists. Times compare
+only with runs on the same machine; the iteration counts compare with any.
+Standard library only.
+"""
+
+import argparse
+import csv
+import datetime
+import json
+import platform
+import shutil
+import subprocess
+import sys
+import webbrowser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILD = ROOT / "build" / "bench"
+HISTORY = ROOT / "bench" / "history.csv"
+REPORT = ROOT / "bench" / "report.html"
+TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
+LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool")]
+FIELDS = ["date", "commit", "dirty", "machine", "lab", "model", "rate",
+          "cpu_pct", "peak_pct", "iter_mean", "iter_max", "fallbacks"]
+CPU_SLOWER = 0.10  # a time this much above the last recorded on this machine is flagged
+ITER_RISE = 0.05   # --check fails on mean iterations this much above the last recorded
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, cwd=ROOT, check=True, text=True, **kw)
+
+
+def build():
+    if not (BUILD / "CMakeCache.txt").exists():
+        gen = ["-G", "Ninja"] if shutil.which("ninja") else []
+        run(["cmake", "-S", ".", "-B", str(BUILD), *gen,
+             "-DPEDALLAB_BUILD_PLUGINS=OFF", "-DCMAKE_BUILD_TYPE=Release"], stdout=subprocess.DEVNULL)
+    run(["cmake", "--build", str(BUILD), "--config", "Release", "--target", *[t for _, t in LABS]],
+        stdout=subprocess.DEVNULL)
+
+
+def tool(name):
+    for p in (BUILD / "tools" / name, BUILD / "tools" / "Release" / f"{name}.exe"):
+        if p.exists():
+            return str(p)
+    sys.exit(f"{name} was not built")
+
+
+def machine():
+    name = platform.processor() or platform.machine()
+    if sys.platform.startswith("linux"):
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                name = line.split(":", 1)[1].strip()
+                break
+    elif sys.platform == "darwin":
+        name = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], text=True,
+                              capture_output=True).stdout.strip() or name
+    return f"{platform.system()} · {name}"
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True).stdout.strip()
+
+
+def measure(runs):
+    """Every model's line from the three tools, as dicts of FIELDS (date..machine filled in)."""
+    pin = ["taskset", "-c", "2"] if shutil.which("taskset") else []
+    stamp = {"date": datetime.datetime.now().isoformat(timespec="seconds"),
+             "commit": git("rev-parse", "--short", "HEAD"),
+             "dirty": "1" if git("status", "--porcelain", "--", ".", ":!bench") else "0",
+             "machine": machine()}
+    rows, names = [], {}
+    for lab, exe in LABS:
+        print(f"{lab}...", file=sys.stderr, flush=True)
+        out = run([*pin, tool(exe), "bench", str(runs)], capture_output=True).stdout
+        rows += [{**stamp, **r} for r in csv.DictReader(out.splitlines(), delimiter="\t")]
+        for line in run([tool(exe), "models"], capture_output=True).stdout.splitlines():
+            parts = line.split("\t")
+            names[f"{lab}/{parts[0]}"] = parts[1]
+    return rows, names
+
+
+def read_history():
+    if not HISTORY.exists():
+        return []
+    with HISTORY.open(newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def record(rows):
+    new = not HISTORY.exists()
+    HISTORY.parent.mkdir(exist_ok=True)
+    with HISTORY.open("a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
+        if new:
+            w.writeheader()
+        w.writerows({k: r[k] for k in FIELDS} for r in rows)
+
+
+def key(r):
+    return (r["lab"], r["model"], r["rate"])
+
+
+def last_by_key(history, same_machine=None):
+    last = {}
+    for r in history:
+        if same_machine is None or r["machine"] == same_machine:
+            last[key(r)] = r
+    return last
+
+
+def change(now, before, field):
+    if before is None or float(before[field]) == 0:
+        return ""
+    d = float(now[field]) / float(before[field]) - 1
+    return f"{d:+.0%}" + (" ▲" if d > CPU_SLOWER else "")
+
+
+def table(rows, history, names):
+    before = last_by_key(history, rows[0]["machine"])
+    by = {key(r): r for r in rows}
+    print(f"\n{'model':<26}{'Normal':>9}{'':>7}{'High':>9}{'':>7}{'slowest':>9}{'iter/sample':>13}{'fallbacks':>11}")
+    for r in rows:
+        if r["rate"] != "96000":
+            continue
+        hi = by.get((r["lab"], r["model"], "192000"), r)
+        k = key(r)
+        name = names.get(f"{r['lab']}/{r['model']}", r["model"])
+        print(f"{name:<26}{float(r['cpu_pct']):8.1f}%{change(r, before.get(k), 'cpu_pct'):>7}"
+              f"{float(hi['cpu_pct']):8.1f}%{change(hi, before.get(key(hi)), 'cpu_pct'):>7}"
+              f"{float(hi['peak_pct']):8.0f}%{float(r['iter_mean']):13.2f}{int(r['fallbacks']) + int(hi['fallbacks']):11d}")
+    print("\n% of one core per channel (Normal: circuit at 96 kHz, High: 192 kHz); change against the last"
+          " recorded run on this machine; slowest: at High, the slowest\n1.33 ms (a 64-sample buffer at 48 kHz) against its real-time budget, over 100 % a dropout.")
+
+
+def check(rows, history):
+    last = last_by_key(history)
+    failed = False
+    for r in rows:
+        b = last.get(key(r))
+        name = f"{r['lab']}/{r['model']} at {int(r['rate']) // 1000} kHz"
+        if b is None:
+            print(f"  new   {name}: {float(r['iter_mean']):.3f} iterations/sample (no recorded run)")
+            continue
+        rise = float(r["iter_mean"]) / float(b["iter_mean"]) - 1
+        more = int(r["fallbacks"]) - int(b["fallbacks"])
+        bad = rise > ITER_RISE or more > 0
+        failed |= bad
+        if bad or abs(rise) > 0.005 or int(r["fallbacks"]) != int(b["fallbacks"]):
+            print(f"  {'FAIL' if bad else 'ok  '}  {name}: {float(r['iter_mean']):.3f} iterations/sample"
+                  f" ({rise:+.1%} on {b['commit']}), fallbacks {r['fallbacks']} (was {b['fallbacks']})")
+    if failed:
+        print(f"\nThe solver works harder than in the recorded history (more than {ITER_RISE:.0%} more"
+              " iterations, or more fallbacks). If that is intended, record a run: tools/bench.py --record")
+    else:
+        print("Newton iterations and fallbacks: no rise against the recorded history.")
+    return 1 if failed else 0
+
+
+def report(history, current, names):
+    data = {"history": history, "current": current, "names": names,
+            "cpuSlower": CPU_SLOWER}
+    page = TEMPLATE.read_text().replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
+    REPORT.parent.mkdir(exist_ok=True)
+    REPORT.write_text(page)
+    print(f"report: {REPORT}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--record", action="store_true", help="add the run to bench/history.csv")
+    ap.add_argument("--check", action="store_true", help="iterations and fallbacks against the history")
+    ap.add_argument("--open", action="store_true", help="open the report")
+    ap.add_argument("--runs", type=int, default=5, help="runs per model, the best time kept (default 5)")
+    a = ap.parse_args()
+
+    build()
+    history = read_history()
+    rows, names = measure(1 if a.check else a.runs)
+    if a.check:
+        return check(rows, history)
+    table(rows, history, names)
+    if a.record:
+        record(rows)
+        history = read_history()
+    report(history, [] if a.record else rows, names)
+    if a.open:
+        webbrowser.open(REPORT.as_uri())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

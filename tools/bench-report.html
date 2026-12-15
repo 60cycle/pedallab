@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<!-- The benchmark's report: tools/bench.py fills in the data (bench/history.csv and the run it
+     made) and writes bench/report.html, to open from disk. No server, no network. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PedalLab benchmark</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --normal: #257de0; --high: #f47230;
+    --better: #006c10; --serious: #f18a59; --critical: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --normal: #338ced; --high: #e76624;
+      --better: #53c556;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 1180px; padding: 28px 32px 48px; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 32px 0 4px; }
+  .sub, .note { color: var(--ink-2); }
+  .note { font-size: 12.5px; margin: 0 0 12px; }
+  .bar-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--ink-2); }
+  .legend { display: flex; gap: 16px; color: var(--ink-2); font-size: 13px; }
+  .key { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .lkey { display: inline-block; width: 14px; height: 2px; border-radius: 1px; margin-right: 6px; vertical-align: 3px; }
+  select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border);
+           background: var(--surface); color: var(--ink); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 16px 10px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 12.5px; padding: 10px 8px 6px; }
+  td { padding: 5px 8px; vertical-align: middle; border-top: 1px solid var(--grid); }
+  tr.lab td { border-top: none; padding-top: 16px; font-weight: 600; font-size: 12.5px; color: var(--ink-2);
+              text-transform: uppercase; letter-spacing: .04em; }
+  td.num { text-align: right; white-space: nowrap; }
+  td.model { white-space: nowrap; }
+  .bars { width: 100%; min-width: 260px; }
+  .bar { display: flex; align-items: center; gap: 8px; height: 13px; margin: 2px 0; white-space: nowrap; font-size: 12.5px; }
+  .fill { height: 10px; border-radius: 0 4px 4px 0; min-width: 2px; }
+  .delta { color: var(--ink-2); }
+  .worse { color: var(--ink); font-weight: 600; }
+  .worse::before { content: "▲ "; color: var(--serious); }
+  .better { color: var(--better); }
+  .alarm { font-weight: 600; }
+  .alarm::before { content: "⚠ "; color: var(--critical); }
+  .dim { color: var(--ink-2); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .mini { padding: 10px 12px 6px; }
+  .mini .name { font-weight: 600; font-size: 13px; }
+  .mini .lab { color: var(--ink-2); font-size: 12px; margin-left: 6px; }
+  svg text { fill: var(--ink-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  #tip { position: fixed; pointer-events: none; display: none; background: var(--surface); color: var(--ink);
+         border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+         box-shadow: 0 4px 16px rgba(0,0,0,.12); font-variant-numeric: tabular-nums; z-index: 1; }
+  #tip .h { color: var(--ink-2); margin-bottom: 4px; }
+  #tip .v { font-weight: 600; margin-right: 6px; }
+  #tip .s { color: var(--ink-2); }
+  .empty { color: var(--ink-2); padding: 16px 0; }
+</style>
+</head>
+<body>
+<h1>PedalLab benchmark</h1>
+<div class="sub" id="sub"></div>
+<div class="bar-row">
+  <div class="legend">
+    <span><span class="key" style="background:var(--normal)"></span>Normal (circuit at 96 kHz)</span>
+    <span><span class="key" style="background:var(--high)"></span>High (192 kHz)</span>
+  </div>
+  <label id="pick" hidden><span class="dim">Machine </span><select id="machine"></select></label>
+</div>
+
+<h2>Now: % of one core per channel</h2>
+<p class="note" id="nowNote"></p>
+<div class="card"><table id="now"></table></div>
+
+<h2>History: % of one core, every recorded run</h2>
+<p class="note">One chart per model, each on its own scale from 0. A hollow point is a run not recorded yet.</p>
+<div class="grid" id="history"></div>
+<div id="tip"></div>
+
+<script>
+const DATA = /*DATA*/null;
+const RATES = ["96000", "192000"], SERIES = ["--normal", "--high"], LABEL = ["Normal", "High"];
+const LABS = { wahlab: "WahLab", fuzzlab: "FuzzLab", phaselab: "PhaseLab" };
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const SVG = (tag, attrs) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+};
+const num = (r, f) => parseFloat(r[f]);
+const fmt = (v, d = 1) => v.toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d });
+const nameOf = (lab, model) => DATA.names[`${lab}/${model}`] || model;
+const when = (iso) => iso.replace("T", " ").slice(0, 16);
+
+// Runs: the rows of one run share its date and machine.
+function runsOf(rows, recorded) {
+  const by = new Map();
+  for (const r of rows) {
+    const id = `${r.date}|${r.machine}`;
+    if (!by.has(id)) by.set(id, { date: r.date, commit: r.commit, dirty: r.dirty === "1",
+                                          machine: r.machine, recorded, rows: new Map() });
+    by.get(id).rows.set(`${r.lab}/${r.model}/${r.rate}`, r);
+  }
+  return [...by.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+const recorded = runsOf(DATA.history, true);
+const current = runsOf(DATA.current, false)[0];
+const machines = [...new Set([...recorded.map((r) => r.machine), ...(current ? [current.machine] : [])])];
+
+function render(machine) {
+  const runs = recorded.filter((r) => r.machine === machine);
+  if (current && current.machine === machine) runs.push(current);
+  const now = runs[runs.length - 1];
+  const before = runs.filter((r) => r.recorded && r !== now).pop();
+  $("sub").textContent = now
+    ? `${machine} · ${now.commit}${now.dirty ? " (uncommitted changes)" : ""} · ${when(now.date)}` +
+      (now.recorded ? "" : " · not recorded")
+    : machine;
+  $("nowNote").textContent =
+    (before
+      ? `Change against the run recorded ${when(before.date)} (${before.commit}) on this machine, ▲ past +${Math.round(DATA.cpuSlower * 100)} %. `
+      : "No earlier recorded run on this machine to compare with. ") +
+    "Columns with two figures: Normal / High. Slowest block: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) " +
+    "against its real-time budget, over 100 % a dropout. Fallbacks: samples whose solver did not converge.";
+  drawNow(now, before);
+  drawHistory(runs, now);
+}
+
+// Model keys "lab/model" in the order the tools print them.
+const modelsOf = (run) => [...new Set([...run.rows.values()].map((r) => `${r.lab}/${r.model}`))];
+
+function drawNow(now, before) {
+  const t = $("now");
+  t.replaceChildren();
+  if (!now) { t.append(el("caption", "empty", "No runs yet: tools/bench.py")); return; }
+  const head = el("tr");
+  for (const [h, c] of [["Model", ""], ["% of one core", ""], ["Slowest block", "num"],
+                        ["Iterations / sample", "num"], ["Fallbacks", "num"]]) {
+    const th = el("th", c, h);
+    if (c) th.style.textAlign = "right";
+    head.append(th);
+  }
+  t.append(head);
+  const max = Math.max(...[...now.rows.values()].map((r) => num(r, "cpu_pct")));
+  let lab = null;
+  for (const m of modelsOf(now)) {
+    const [l, model] = m.split("/");
+    if (l !== lab) {
+      lab = l;
+      const tr = el("tr", "lab");
+      const td = el("td", "", LABS[l] || l);
+      td.colSpan = 5;
+      tr.append(td);
+      t.append(tr);
+    }
+    const rows = RATES.map((rate) => now.rows.get(`${m}/${rate}`));
+    const prev = RATES.map((rate) => before && before.rows.get(`${m}/${rate}`));
+    const tr = el("tr");
+    tr.append(el("td", "model", nameOf(l, model)));
+    const bars = el("td", "bars");
+    rows.forEach((r, i) => {
+      if (!r) return;
+      const line = el("div", "bar");
+      const fill = el("div", "fill");
+      fill.style.width = `${(num(r, "cpu_pct") / max) * 70}%`;
+      fill.style.background = `var(${SERIES[i]})`;
+      line.title = `${LABEL[i]}: ${fmt(num(r, "cpu_pct"), 2)} % of one core`;
+      line.append(fill, el("span", "", `${fmt(num(r, "cpu_pct"))} %`));
+      if (prev[i]) {
+        const d = num(r, "cpu_pct") / num(prev[i], "cpu_pct") - 1;
+        const cls = d > DATA.cpuSlower ? "worse" : d < -DATA.cpuSlower ? "better" : "delta";
+        line.append(el("span", cls, `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d * 100))} %`));
+      }
+      bars.append(line);
+    });
+    tr.append(bars);
+    const pair = (f, d, unit = "") => rows.map((r) => (r ? fmt(num(r, f), d) : "–")).join(" / ") + unit;
+    const peak = Math.max(...rows.map((r) => (r ? num(r, "peak_pct") : 0)));
+    tr.append(el("td", "num" + (peak >= 100 ? " alarm" : ""), pair("peak_pct", 0, " %")));
+    tr.append(el("td", "num", pair("iter_mean", 2)));
+    const fb = rows.reduce((s, r) => s + (r ? num(r, "fallbacks") : 0), 0);
+    tr.append(el("td", "num" + (fb > 0 ? " alarm" : " dim"), pair("fallbacks", 0)));
+    t.append(tr);
+  }
+}
+
+function drawHistory(runs, now) {
+  const g = $("history");
+  g.replaceChildren();
+  if (!now) return;
+  const W = 240, H = 92, L = 30, R = 8, T = 8, B = 16;
+  const x = (i) => (runs.length === 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (runs.length - 1));
+  for (const m of modelsOf(now)) {
+    const [l, model] = m.split("/");
+    const top = niceMax(Math.max(...runs.flatMap((r) => RATES.map((rate) => r.rows.get(`${m}/${rate}`)))
+                                       .filter(Boolean).map((r) => num(r, "cpu_pct"))));
+    const y = (v) => T + (1 - v / top) * (H - T - B);
+    const card = el("div", "card mini");
+    const title = el("div");
+    title.append(el("span", "name", nameOf(l, model)), el("span", "lab", LABS[l] || l));
+    const svg = SVG("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img",
+                             "aria-label": `${nameOf(l, model)}: % of one core over the recorded runs` });
+    for (const v of [0, top / 2, top]) {
+      svg.append(SVG("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
+      const tx = SVG("text", { x: L - 5, y: y(v) + 3.5, "text-anchor": "end" });
+      tx.textContent = fmt(v, top < 10 ? 1 : 0);
+      svg.append(tx);
+    }
+    const first = SVG("text", { x: L, y: H - 3 }), last = SVG("text", { x: W - R, y: H - 3, "text-anchor": "end" });
+    first.textContent = runs[0].date.slice(0, 10);
+    last.textContent = runs.length > 1 ? runs[runs.length - 1].date.slice(0, 10) : "";
+    svg.append(first, last);
+    RATES.forEach((rate, s) => {
+      const pts = runs.map((r, i) => [i, r.rows.get(`${m}/${rate}`)]).filter(([, r]) => r);
+      if (pts.length > 1)
+        svg.append(SVG("polyline", { points: pts.map(([i, r]) => `${x(i)},${y(num(r, "cpu_pct"))}`).join(" "),
+                                     fill: "none", stroke: `var(${SERIES[s]})`, "stroke-width": 2,
+                                     "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      const [i, r] = pts[pts.length - 1] || [];
+      if (r) {
+        const open = !runs[i].recorded;
+        svg.append(SVG("circle", { cx: x(i), cy: y(num(r, "cpu_pct")), r: 4, "stroke-width": 2,
+                                   fill: open ? "var(--surface)" : `var(${SERIES[s]})`,
+                                   stroke: open ? `var(${SERIES[s]})` : "var(--surface)" }));
+      }
+    });
+    const cross = SVG("line", { y1: T, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+    svg.append(cross);
+    const hit = SVG("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" });
+    svg.append(hit);
+    hit.addEventListener("pointermove", (e) => {
+      const box = svg.getBoundingClientRect();
+      const px = ((e.clientX - box.left) / box.width) * W;
+      let best = 0;
+      runs.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
+      cross.setAttribute("x1", x(best));
+      cross.setAttribute("x2", x(best));
+      cross.setAttribute("visibility", "visible");
+      showTip(e, runs[best], m);
+    });
+    hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); $("tip").style.display = "none"; });
+    card.append(title, svg);
+    g.append(card);
+  }
+}
+
+function niceMax(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v || 1)));
+  for (const s of [1, 2, 2.5, 5, 10]) if (s * p >= v) return s * p;
+  return 10 * p;
+}
+
+function showTip(e, run, m) {
+  const tip = $("tip");
+  tip.replaceChildren();
+  tip.append(el("div", "h", `${when(run.date)} · ${run.commit}${run.dirty ? "*" : ""}${run.recorded ? "" : " · not recorded"}`));
+  RATES.forEach((rate, s) => {
+    const r = run.rows.get(`${m}/${rate}`);
+    if (!r) return;
+    const row = el("div");
+    const k = el("span", "lkey");
+    k.style.background = `var(${SERIES[s]})`;
+    row.append(k, el("span", "v", `${fmt(num(r, "cpu_pct"))} %`),
+               el("span", "s", `${LABEL[s]} · ${fmt(num(r, "iter_mean"), 2)} iterations/sample`));
+    tip.append(row);
+  });
+  tip.style.display = "block";
+  const w = tip.offsetWidth;
+  tip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - w - 8)}px`;
+  tip.style.top = `${e.clientY + 14}px`;
+}
+
+const pick = $("machine");
+for (const m of machines) pick.append(new Option(m, m));
+$("pick").hidden = machines.length < 2;
+pick.value = current ? current.machine : machines[machines.length - 1];
+pick.addEventListener("change", () => render(pick.value));
+render(pick.value);
+</script>
+</body>
+</html>
