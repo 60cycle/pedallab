@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/license-GPL--3.0-30363d?style=flat-square" alt="GPL-3.0 license">
 </p>
 
-[The pedals](#the-pedals) · [Download](#download) · [How it works](#how-it-works) · [For developers](#for-developers) · [License](#license)
+[The pedals](#the-pedals) · [Download](#download) · [How it works](#how-it-works) · [CPU use](bench/README.md) · [For developers](#for-developers) · [License](#license)
 
 </div>
 
@@ -100,6 +100,9 @@ plugins simulate the *circuit*, so each pedal reacts to your playing the way the
     </td>
   </tr>
 </table>
+
+A whole circuit takes more CPU than a few filters: [CPU use](bench/README.md) shows how much
+each model needs.
 
 ## For developers
 
