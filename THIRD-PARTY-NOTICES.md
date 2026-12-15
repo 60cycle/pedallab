@@ -15,6 +15,7 @@ Every binary download carries a `licenses/` folder with the full licence text of
 | JUCE framework | 9.0.7 | AGPL-3.0 | https://github.com/juce-framework/JUCE |
 | VST 3 SDK (bundled with JUCE) | as bundled | MIT, © Steinberg Media Technologies GmbH | https://github.com/steinbergmedia/vst3sdk |
 | Audio Unit SDK (bundled with JUCE; macOS builds only) | as bundled | Apache-2.0, © Apple Inc. | https://github.com/apple/AudioUnitSDK |
+| LV2 headers (bundled with JUCE; Linux builds only) | as bundled | ISC, © Steve Harris, David Robillard | https://lv2plug.in |
 | HarfBuzz (bundled with JUCE) | as bundled | Old MIT | https://github.com/harfbuzz/harfbuzz |
 | SheenBidi (bundled with JUCE) | as bundled | Apache-2.0 | https://github.com/Tehreer/SheenBidi |
 | LunaSVG and PlutoVG (bundled with JUCE) | as bundled | MIT | https://github.com/sammycage/lunasvg |

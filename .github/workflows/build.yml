@@ -50,18 +50,20 @@ jobs:
           if [ -d build/_deps/juce-src/.git ]; then opts+=(-DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/build/_deps/juce-src"); fi
           cmake -S . -B build "${opts[@]}" -DCMAKE_BUILD_TYPE=Release
 
-      # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit), and
-      # each plugin's end-to-end test host
+      # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit, on Linux
+      # also LV2), and each plugin's end-to-end test host
       - name: Build
         run: cmake --build build --config Release --target WahLab_All plugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest --parallel
 
-      - name: Test each VST3 like a host
+      - name: Test each VST3 and LV2 like a host
         shell: bash
         run: |
           for t in plugintest:wahlab/WahLab fuzzplugintest:fuzzlab/FuzzLab phaseplugintest:phaselab/PhaseLab; do
             exe=build/tools/${t%%:*}
             if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/${t%%:*}.exe; fi
-            "$exe" build/${t#*:}_artefacts/Release/VST3/${t##*/}.vst3
+            a=build/${t#*:}_artefacts/Release
+            "$exe" $a/VST3/${t##*/}.vst3
+            if [ "$RUNNER_OS" = "Linux" ]; then "$exe" $a/LV2/${t##*/}.lv2; fi
           done
 
       # How hard each model's solver works (Newton iterations, fallbacks) against bench/history.csv:
@@ -79,6 +81,7 @@ jobs:
             a=build/${p}_artefacts/Release
             cp -R $a/VST3/${p#*/}.vst3 out/
             if [ "$RUNNER_OS" = "macOS" ]; then cp -R $a/AU/${p#*/}.component out/; fi
+            if [ "$RUNNER_OS" = "Linux" ]; then cp -R $a/LV2/${p#*/}.lv2 out/; fi
           done
           # a binary must never travel without its licences and the pointer to its source
           cp README.md out/
@@ -90,8 +93,7 @@ jobs:
         run: |
           plugins="WahLab FuzzLab"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            for p in $plugins; do
-              f=out/$p.vst3/Contents/x86_64-linux/$p.so
+            for f in $(for p in $plugins; do echo out/$p.vst3/Contents/x86_64-linux/$p.so out/$p.lv2/lib$p.so; done); do
               glibc=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -V -u | tail -1)
               echo "$f needs $glibc"
               if [ "$(printf '%s\n' GLIBC_2.35 "$glibc" | sort -V | tail -1)" != "GLIBC_2.35" ]; then

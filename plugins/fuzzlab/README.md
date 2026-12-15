@@ -11,7 +11,7 @@
 
 <img src="../../docs/images/fuzzlab.jpg" alt="The FuzzLab plugin: a red fuzz pedal with knobs for source, drive, guitar volume, model, volume, fuzz and level, a display and a footswitch" width="760">
 
-VST3 for Windows, macOS and Linux · Audio Unit for macOS · Free and open source
+VST3 for Windows, macOS and Linux · Audio Unit for macOS · LV2 for Linux · Free and open source
 
 [The fuzzes](#the-fuzzes) · [How it works](#how-it-works) · [Download](#download) · [Quick start](#quick-start) · [Controls](#controls) · [For developers](#for-developers)
 
@@ -75,6 +75,7 @@ unzip it, and copy FuzzLab into your plugin folder:
 | macOS 10.15 or later (Apple Silicon and Intel) | `FuzzLab.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
 | | `FuzzLab.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
 | Linux (x86-64, Ubuntu 22.04 or newer) | `FuzzLab.vst3` | `~/.vst3/` |
+| | `FuzzLab.lv2` (for Ardour, Carla, Qtractor) | `~/.lv2/` |
 
 Then let your DAW or plugin host rescan its plugins.
 
@@ -157,10 +158,10 @@ sample by sample with the nodal DK method and non-linear transistor models.
 ### Build from source
 
 The [PedalLab README](../../README.md#build-from-source) builds every plugin. FuzzLab's
-artefacts are in `build/fuzzlab/FuzzLab_artefacts/Release/` (`VST3/FuzzLab.vst3`, and on macOS
-`AU/FuzzLab.component`); `build/tools/fuzzplugintest` loads the VST3 like a DAW and checks it.
-`-DFUZZLAB_ART=preview` builds with the quick greybox art (see
-[Editor art](../../docs/development.md#editor-art)).
+artefacts are in `build/fuzzlab/FuzzLab_artefacts/Release/` (`VST3/FuzzLab.vst3`, on macOS
+`AU/FuzzLab.component`, on Linux `LV2/FuzzLab.lv2`); `build/tools/fuzzplugintest` loads the VST3
+or the LV2 like a DAW and checks it. `-DFUZZLAB_ART=preview` builds with the quick greybox art
+(see [Editor art](../../docs/development.md#editor-art)).
 
 ```sh
 build/tools/fuzztool models                                  # ids and knobs

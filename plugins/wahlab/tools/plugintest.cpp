@@ -16,7 +16,8 @@
 using namespace plugintest;
 
 namespace {
-// Sets a parameter from text in the plugin's own units ("6", "Envelope", "1" for on).
+// Sets a parameter from text in the plugin's own units ("6", "Envelope", "On"; an LV2 host takes
+// a toggle's label, not "1").
 void setText(juce::AudioPluginInstance& p, const juce::String& name, const juce::String& text) {
     if (auto* prm = param(p, name)) prm->setValueNotifyingHost(prm->getValueForText(text));
 }
@@ -260,7 +261,8 @@ int main(int argc, char** argv) {
         plugin->releaseResources();
     }
 
-    // 5. State round trip, with audio running between the steps as in a host.
+    // 5. State round trip, with audio running between the steps as in a host (an LV2 host passes
+    //    parameter changes on with the audio, both ways).
     {
         plugin->prepareToPlay(48000.0, 256);
         auto play = [&] {
@@ -283,13 +285,13 @@ int main(int argc, char** argv) {
                   param(*plugin, "Source")->getCurrentValueAsText() == "Vintage + humbucker",
               "state save and restore");
 
-        // A new instance given the state (a project loading) plays the saved Pedal: the saved
-        // Expression is not a pedal move.
+        // A new instance given the state (a project loading, or an LV2 host preparing it) plays
+        // the saved Pedal: the saved Expression is not a pedal move.
         auto fresh = host.create(48000.0, 256);
         fresh->setPlayConfigDetails(2, 2, 48000.0, 256);
         fresh->setStateInformation(state.getData(), (int)state.getSize());
         fresh->prepareToPlay(48000.0, 256);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);  // an LV2 instance gets the state after it starts
         const double loaded = renderTone(*fresh, 48000.0, 256, 2000.0, -40.0, 1.0);
         const double saved = renderTone(*plugin, 48000.0, 256, 2000.0, -40.0, 1.0);
         check(std::abs(loaded - saved) < 0.05,
@@ -309,12 +311,12 @@ int main(int argc, char** argv) {
         juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
         auto tone = [&](double f, double db = -40.0) { return renderTone(*plugin, fs, 256, f, db, 1.0) - db; };
 
-        setText(*plugin, "Wah on", "0");
+        setText(*plugin, "Wah on", "Off");
         const double dry = tone(1000.0);
         setText(*plugin, "Boost", "6");
-        setText(*plugin, "Boost on", "1");
+        setText(*plugin, "Boost on", "On");
         const double boosted = tone(1000.0);
-        setText(*plugin, "Boost on", "0");
+        setText(*plugin, "Boost on", "Off");
         setText(*plugin, "Output", "-6");
         const double quieter = tone(1000.0);
         setText(*plugin, "Output", "0");
@@ -346,7 +348,7 @@ int main(int argc, char** argv) {
             check(err < 1e-6, juce::String::formatted("wah off: output = input delayed %d samples (max error %.1e; "
                                                       "best match at %d samples)", lat, err, best));
         }
-        setText(*plugin, "Wah on", "1");
+        setText(*plugin, "Wah on", "On");
 
         // The resonant peak at this pedal position, from the model's SPICE table.
         const double peak = wah::models::gcb95.peakHzAt(wah::models::gcb95.pedalToPot(0.5));

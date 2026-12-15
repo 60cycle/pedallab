@@ -11,7 +11,7 @@
 
 <img src="../../docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal with knobs for source, drive, model, speed, depth and level, a mode switch, a display and a footswitch" width="760">
 
-VST3 for Windows, macOS and Linux · Audio Unit for macOS · Free and open source
+VST3 for Windows, macOS and Linux · Audio Unit for macOS · LV2 for Linux · Free and open source
 
 [The phasers](#the-phasers) · [How it works](#how-it-works) · [Download](#download) · [Quick start](#quick-start) · [Controls](#controls) · [For developers](#for-developers)
 
@@ -70,6 +70,7 @@ Then copy PhaseLab into your plugin folder:
 | macOS 10.15 or later (Apple Silicon and Intel) | `PhaseLab.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
 | | `PhaseLab.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
 | Linux (x86-64, Ubuntu 22.04 or newer) | `PhaseLab.vst3` | `~/.vst3/` |
+| | `PhaseLab.lv2` (for Ardour, Carla, Qtractor) | `~/.lv2/` |
 
 Then let your DAW or plugin host rescan its plugins.
 
@@ -141,10 +142,10 @@ JFET, op-amp and OTA models.
 ### Build from source
 
 The [PedalLab README](../../README.md#build-from-source) builds every plugin. PhaseLab's
-artefacts are in `build/phaselab/PhaseLab_artefacts/Release/` (`VST3/PhaseLab.vst3`, and on
-macOS `AU/PhaseLab.component`); `build/tools/phaseplugintest` loads the VST3 like a DAW and
-checks it. `-DPHASELAB_ART=preview` builds with the quick greybox art (see
-[Editor art](../../docs/development.md#editor-art)).
+artefacts are in `build/phaselab/PhaseLab_artefacts/Release/` (`VST3/PhaseLab.vst3`, on macOS
+`AU/PhaseLab.component`, on Linux `LV2/PhaseLab.lv2`); `build/tools/phaseplugintest` loads the
+VST3 or the LV2 like a DAW and checks it. `-DPHASELAB_ART=preview` builds with the quick greybox
+art (see [Editor art](../../docs/development.md#editor-art)).
 
 ```sh
 build/tools/phasetool models                                  # ids, knobs, Mode names
