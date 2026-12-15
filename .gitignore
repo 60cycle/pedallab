@@ -33,3 +33,6 @@ plugins/wahlab/assets/pedal/ref_*
 plugins/wahlab/reference/collected/cushychicken-ltspice/
 plugins/wahlab/reference/collected/ildus-vox-v847/
 plugins/wahlab/reference/collected/jorgelandiars-fuzzwah/
+
+# Claude Code worktrees (each is a checkout of its own)
+.claude/worktrees/
