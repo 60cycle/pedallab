@@ -1,6 +1,6 @@
 // Renders the plugin editor to PNG files, one per wah model, the Guts panel for the models with
-// part values (dev-<id>.png) and the gear's settings (settings.png), for checking the layout
-// without a host (EditorShot.h):
+// part values (dev-<id>.png), the gear's settings (settings.png) and the tooltips
+// (tip-<n>.png), for checking the layout without a host (EditorShot.h):
 //
 //   editorshot <out-dir> [--native]
 #include <cstdio>
@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
         ui::SettingsPanel panel(processor);
         editorshot::shoot(panel, dir.getChildFile("settings.png"));
     }
+    editorshot::shootTips(*editor, dir);
     editor.reset();
     return 0;
 }

@@ -1,6 +1,6 @@
 // Renders the plugin editor to PNG files, one per fuzz model, the same with the fuzz off
-// (<id>-off.png), the Guts panel per model (dev-<id>.png) and the gear's settings (settings.png),
-// for checking the layout without a host (EditorShot.h):
+// (<id>-off.png), the Guts panel per model (dev-<id>.png), the gear's settings (settings.png) and
+// the tooltips (tip-<n>.png), for checking the layout without a host (EditorShot.h):
 //
 //   fuzzeditorshot <out-dir> [--native]
 #include <cstdio>
@@ -38,6 +38,7 @@ int main(int argc, char** argv) {
         auto panel = FuzzLabEditor::createSettingsCallout(processor);
         editorshot::shoot(*panel, dir.getChildFile("settings.png"));
     }
+    editorshot::shootTips(*editor, dir);
     editor.reset();
     return 0;
 }

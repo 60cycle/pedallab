@@ -42,7 +42,8 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartTweaks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/QualitySettings.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Tooltips.cpp)
 
   include(core/assets/pedal/Art.cmake)
 

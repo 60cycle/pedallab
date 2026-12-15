@@ -18,6 +18,7 @@
 #include "Art.h"
 #include "Controls.h"
 #include "LabProcessor.h"
+#include "Tooltips.h"
 
 namespace ui {
 
@@ -118,7 +119,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
     std::unique_ptr<juce::DocumentWindow> gutsWindow;
-    juce::TooltipWindow tooltips{this, 600};
+    Tooltips tooltips{this};
 
     int shownModel = -1;
     float meterIn = -100.0f, meterOut = -100.0f;
