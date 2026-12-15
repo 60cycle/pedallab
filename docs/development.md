@@ -91,6 +91,13 @@ resistance between the wiper and the pot's end B, as a fraction of the track. Th
 C++ models, the SPICE subcircuits (`params: Pot=`), wahtool and the sweeps all use
 it, so results line up column for column.
 
+What hosts know a plugin and its controls by never changes once released, in any format:
+`PLUGIN_MANUFACTURER_CODE` and `PLUGIN_CODE` (VST3, Audio Unit) and `LV2URI` (LV2) in each
+lab's `CMakeLists.txt`, and the parameter IDs in its `plugin/Parameters.*`. A saved project
+finds the plugin by the first, and its automation by the IDs: rename or remove an ID and the
+automation on it is lost, in every format (the plugin's own saved state still loads). Adding
+parameters, reordering them and changing the names they show are safe.
+
 ## Editor art
 
 Each lab defines its layout in `plugins/<lab>/assets/pedal/build_pedal.py`. The Blender scene,
