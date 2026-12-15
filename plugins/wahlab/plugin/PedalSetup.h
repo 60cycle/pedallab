@@ -6,6 +6,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
+
 #include "Parameters.h"
 #include "PedalInput.h"
 
@@ -22,6 +24,9 @@ public:
 
     // ---- message thread ----
     void save();  // what the pedal input worked out, into the parameters
+    // A saved state came back (a project loaded, or a new instance set up): its Pedal sets the
+    // position, and its Expression counts only once it moves from there.
+    void stateRestored() { restored.store(true); }
     bool isLearning() const { return input.learning.load(); }
     void startLearn() { input.startLearn(); }
     bool finishLearn();  // false if the pedal barely moved (settings unchanged)
@@ -42,4 +47,5 @@ private:
     const params::Values& values;
     PedalInput input;
     float lastParamPedal = -1.0f, lastExpression = 0.0f;  // audio thread: only real moves count
+    std::atomic<bool> restored{false};
 };

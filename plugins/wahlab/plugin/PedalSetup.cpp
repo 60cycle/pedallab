@@ -21,6 +21,10 @@ PedalSettings PedalSetup::settings() const {
 double PedalSetup::readBlock(const juce::MidiBuffer& midi) {
     // The Pedal parameter when it moves, otherwise the Expression parameter or MIDI.
     input.beginBlock(settings());
+    if (restored.exchange(false)) {
+        lastParamPedal = -1.0f;
+        lastExpression = values.expression->load();
+    }
     const float paramPedal = values.pedal->load();
     if (!juce::exactlyEqual(paramPedal, lastParamPedal)) {
         lastParamPedal = paramPedal;

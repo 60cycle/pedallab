@@ -44,6 +44,7 @@ void WahLabProcessor::parameterChanged(const juce::String&, float) {
 }
 
 void WahLabProcessor::stateRestored() {
+    pedalSetup.stateRestored();
     needsConfigure.store(true);  // the model may have changed
     triggerAsyncUpdate();
 }

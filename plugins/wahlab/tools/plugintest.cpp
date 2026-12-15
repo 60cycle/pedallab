@@ -260,19 +260,42 @@ int main(int argc, char** argv) {
         plugin->releaseResources();
     }
 
-    // 5. State round trip.
+    // 5. State round trip, with audio running between the steps as in a host.
     {
+        plugin->prepareToPlay(48000.0, 256);
+        auto play = [&] {
+            renderTone(*plugin, 48000.0, 256, 1000.0, -40.0, 0.01);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        };
+        param(*plugin, "Expression")->setValueNotifyingHost(0.2f);  // saved away from its default
+        play();
         param(*plugin, "Pedal")->setValueNotifyingHost(0.8f);
         setChoice(*plugin, "Source", 2, 3);
+        play();
         juce::MemoryBlock state;
         plugin->getStateInformation(state);
         param(*plugin, "Pedal")->setValueNotifyingHost(0.1f);
         setChoice(*plugin, "Source", 0, 3);
+        play();
         plugin->setStateInformation(state.getData(), (int)state.getSize());
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        play();
         check(std::abs(param(*plugin, "Pedal")->getValue() - 0.8f) < 1e-4f &&
                   param(*plugin, "Source")->getCurrentValueAsText() == "Vintage + humbucker",
               "state save and restore");
+
+        // A new instance given the state (a project loading) plays the saved Pedal: the saved
+        // Expression is not a pedal move.
+        auto fresh = host.create(48000.0, 256);
+        fresh->setPlayConfigDetails(2, 2, 48000.0, 256);
+        fresh->setStateInformation(state.getData(), (int)state.getSize());
+        fresh->prepareToPlay(48000.0, 256);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        const double loaded = renderTone(*fresh, 48000.0, 256, 2000.0, -40.0, 1.0);
+        const double saved = renderTone(*plugin, 48000.0, 256, 2000.0, -40.0, 1.0);
+        check(std::abs(loaded - saved) < 0.05,
+              juce::String::formatted("a loaded state plays its saved Pedal: %+.2f dB, as saved %+.2f dB", loaded + 40.0,
+                                      saved + 40.0));
+        fresh->releaseResources();
     }
 
     // 5b. The newer controls: wah on/off, level and boost, Q, Range and the auto-wah.
