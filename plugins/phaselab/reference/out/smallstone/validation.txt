@@ -30,7 +30,7 @@ EHX Small Stone: engine vs SPICE (same transistor and JFET models), at 96 kHz
   lfo: rate and bias range from its start, over its second half (SPEED rotation; DSP / SPICE)
     speed 0.25: 0.416 / 0.416 Hz (0.00%), bias 76.8 .. 587.9 / 76.8 .. 587.9 uA
     speed 0.50: 1.268 / 1.268 Hz (0.01%), bias 75.9 .. 588.7 / 75.9 .. 588.7 uA
-    speed 1.00: 20.378 / 20.405 Hz (0.13%), bias 68.0 .. 605.7 / 68.6 .. 605.8 uA
-    speed 0.50, mode 1: 0.875 / 0.875 Hz (0.02%), bias 52.5 .. 874.3 / 52.5 .. 874.4 uA
-    speed 1.00, mode 1: 14.405 / 14.421 Hz (0.11%), bias 46.1 .. 875.5 / 46.6 .. 876.3 uA
-  worst: response 4.266 dB, transient 0.46% of the SPICE output's AC rms, LFO rate 0.13%, bias extremes 0.98%
+    speed 1.00: 20.408 / 20.405 Hz (0.02%), bias 69.1 .. 605.2 / 68.6 .. 605.8 uA
+    speed 0.50, mode 1: 0.875 / 0.875 Hz (0.00%), bias 52.6 .. 874.1 / 52.5 .. 874.4 uA
+    speed 1.00, mode 1: 14.425 / 14.421 Hz (0.02%), bias 46.7 .. 876.0 / 46.6 .. 876.3 uA
+  worst: response 4.266 dB, transient 0.46% of the SPICE output's AC rms, LFO rate 0.02%, bias extremes 0.73%

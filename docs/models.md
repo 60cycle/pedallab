@@ -362,7 +362,7 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
     notches' slopes, from the trapezoidal rule's warping: 0.9 dB at 400 uA and 1.4 dB at
     600 uA, the top of NORMAL's sweep. At 900 uA, which only COLOR reaches, it is 4.3 dB in
     NORMAL and 0.7 dB in COLOR.
-  - LFO: the rate within 0.01 % at Rate 5 and 0.13 % at 10, the bias's extremes within 1 %.
+  - LFO: the rate within 0.01 % at Rate 5 and 0.02 % at 10, the bias's extremes within 0.8 %.
 - Not yet checked against a real unit's sound; no measurements of one found.
 
 ## PhaseLab: Tremulator

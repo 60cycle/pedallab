@@ -199,7 +199,7 @@ circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
 - **Slowest block**: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) against its real-time
   budget. Over 100 % is a dropout on one core. It moves by about 10 % between runs.
 - **Newton iterations per sample** and **fallbacks** (samples whose Newton solve did not
-  converge in 60 iterations and fell back to the shunted solve, many times the cost). These
+  converge in 60 iterations and fell back to finding a latch's flip, many times the cost). These
   are counts: the same on any machine, run to run.
 
 The report (`bench/report.html`, opens from disk) shows the run against the last recorded one
@@ -415,14 +415,23 @@ output (`currentA` and `currentB` against `portA` and `portB`). Newton's step on
 is held to 4 Vt, where the tanh has flattened: an OTA open loop at the DC operating point
 would otherwise throw its output to tens of volts.
 
-When Newton does not converge in its iterations, the solver steps a conductance across every
-junction, from 10 mS down a decade at a time to none, each solve starting from the last (gmin
-stepping, as SPICE does at its operating point; `DKCircuit::solveShunted`). A comparator's
-flip folds the solution over: the Small Stone's LFO took 400 to 1200 iterations there. Now
-Newton runs out in one sample at the top flip and in three or four at the bottom, and the steps
-solve each in 40 to 160 iterations. Where Newton
-converges, which is every sample but those, nothing changes: the WahLab's and FuzzLab's
-SPICE reports did not move.
+When Newton does not converge in a sample, the solution has folded over: a latch flips (the
+Small Stone's comparator, at each end of its sweep), the state it was in is gone, and the
+circuit jumps to the other within the sample. `DKCircuit::solveFlip` finds where it lands. A
+latch flips between the same two states, so it first runs Newton from the last sample's
+solution plus each of the last two jumps it made. Where neither converges, it follows the
+jump in pseudo-time: a conductance across every junction pulls it toward its voltage at the
+last pseudo-step, as a capacitance would, halved after each pseudo-step that solves and four
+times as strong after one that fails, until a step hardly moves and Newton converges alone
+(pseudo-transient continuation). Gmin stepping (`DKCircuit::solveShunted`: from 10 mS down a
+decade at a time, pulling toward 0 V), which the DC operating point still uses, ended on the
+fold: at the bottom of the Small Stone's sweep it failed and left its LFO on an unconverged
+state for up to a dozen samples at about 160 iterations each, its slowest block 2.4 times its
+real-time budget (2.9 at High), and the LFO 0.13 % slow against SPICE at Rate 10. Now each end
+of the sweep falls back in one sample: 60 to 80 iterations with a jump it remembers, 300 to
+400 the first time each way; the slowest block is 0.66 of the budget (1.1 at High, as the
+Uni-Vibe's), and the rate within 0.02 %. Where Newton converges, which is every sample but
+those, nothing changes: every other model's output is the same to the bit.
 
 A vactrol's cell (`VactrolCell`, `core/dsp/Optics.h`) is a conductance g that the LED's light
 frees and recombination takes back, alone and in pairs: dg/dt = G - g/tau - beta g^2, with

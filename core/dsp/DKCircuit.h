@@ -172,7 +172,8 @@ public:
     int numOutputs() const { return (int)outputs.size(); }
     int lastIterations() const { return iterations; }
     // Whether the last step's Newton solve failed to converge in its 60 iterations and fell back
-    // to the shunted solve (solveShunted): many times the cost of a step, a dropout risk.
+    // to solveFlip(): 60 to 80 iterations for a latch's flip it has made before, a few hundred
+    // for one it has not.
     bool lastFellBack() const { return fellBack; }
 
     // Node voltages of the DC operating point found by prepare() (index = node id).
@@ -247,7 +248,15 @@ private:
     int iterations = 0;
     bool fellBack = false;  // process(): see lastFellBack()
     bool charging = false;  // transistor charges in currents(): not while finding the DC point
-    double shunt = 0.0;     // a conductance across every junction port (solveShunted)
+    double shunt = 0.0;     // a conductance across every junction port (solveShunted, solveFlip)
+    // The voltages the shunt pulls the ports toward: 0 V (solveShunted), or with shuntToFlip
+    // flipFrom, solveFlip's last step.
+    bool shuntToFlip = false;
+    std::vector<double> flipFrom;
+    // solveFlip(): the jumps (v after less v before) of the last flips it solved, one per row,
+    // numJumps of them; lastJump the row written last.
+    detail::Mat jumps;
+    int numJumps = 0, lastJump = 0;
 
     // Port k's incidence: the nodes whose voltage it is (A - B), and those its current flows
     // between (from A to B through the element): the same nodes, but for an OTA's inputs, whose
@@ -299,6 +308,7 @@ private:
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
     bool solveShunted(const double* pp, const detail::Mat& FF, int maxIterations);
+    bool solveFlip();
 };
 
 }  // namespace pedal
