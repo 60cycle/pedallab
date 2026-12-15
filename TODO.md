@@ -94,6 +94,8 @@ Built once in `core/plugin`, so every lab gets them.
 - [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing
       hits the circuit at a real pickup's level (full scale about 1 V). Today the level is a
       guess, and the circuits react strongly to it.
+- [ ] The 60 Cycle logo on every plugin's editor, opening the organisation's page when
+      clicked. Not in the repo yet: the logo file and the page's URL.
 
 ## Next labs
 
