@@ -1,7 +1,6 @@
 <!DOCTYPE html>
-<!-- The benchmark's report: tools/bench.py fills in the data (this machine's bench/history.csv,
-     bench/baseline.csv and the run it made) and writes bench/report.html, to open from disk.
-     No server, no network. -->
+<!-- The benchmark's report: tools/bench.py fills in the data (bench/history.csv and the run it
+     made) and writes bench/report.html, to open from disk. No server, no network. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -30,7 +29,6 @@
   .note { color: var(--ink-2); font-size: 12.5px; margin: 0 0 8px; text-align: center; }
   .key { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .lkey { display: inline-block; width: 14px; height: 2px; border-radius: 1px; margin-right: 6px; vertical-align: 3px; }
-  .budget-key { width: 18px; background: repeating-linear-gradient(to right, var(--red) 0 4px, transparent 4px 7px); }
   select { font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
            background: var(--page); color: var(--ink); }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -105,15 +103,15 @@
 </section>
 
 <section class="panel">
-  <h2 class="caps">History · the runs recorded on this machine</h2>
+  <h2 class="caps">History · the solver's work over the recorded runs</h2>
   <div class="controls">
     <label>Chart <select id="metric">
-      <option value="cpu_pct">% of one core</option>
-      <option value="peak_pct">Slowest block</option>
+      <option value="iter_mean">Iterations / sample</option>
+      <option value="fallbacks">Fallbacks</option>
     </select></label>
   </div>
-  <p class="note">One chart per model, each on its own scale from 0; click one to enlarge it. A hollow point is a run not recorded yet.
-    The slowest block moves by about 10 % between runs; the dashed line is its budget.</p>
+  <p class="note">Counts, the same on any machine: fewer is less work. One chart per model, each on its own scale
+    from 0; click one to enlarge it. A hollow point is the current run, not recorded.</p>
   <div id="history"></div>
 </section>
 <div id="zoom" hidden>
@@ -123,7 +121,6 @@
       <div class="legend">
         <span><span class="key" style="background:var(--normal)"></span>Normal (96 kHz)</span>
         <span><span class="key" style="background:var(--high)"></span>High (192 kHz)</span>
-        <span id="budgetKey" hidden><span class="lkey budget-key"></span>Real-time budget</span>
       </div>
       <button id="zoomClose">Close</button>
     </div>
@@ -153,11 +150,11 @@ const fmt = (v, d = 1) => v.toLocaleString("en", { minimumFractionDigits: d, max
 const nameOf = (lab, model) => DATA.names[`${lab}/${model}`] || model;
 const when = (iso) => iso.replace("T", " ").slice(0, 16);
 
-// Runs: the rows of one run share its date and machine.
+// Runs: the rows of one run share its date.
 function runsOf(rows, recorded) {
   const by = new Map();
   for (const r of rows) {
-    const id = `${r.date}|${r.machine}`;
+    const id = r.date;
     if (!by.has(id)) by.set(id, { date: r.date, commit: r.commit, dirty: r.dirty === "1",
                                           machine: r.machine, recorded, rows: new Map() });
     by.get(id).rows.set(`${r.lab}/${r.model}/${r.rate}`, r);
@@ -165,31 +162,25 @@ function runsOf(rows, recorded) {
   return [...by.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 const recorded = runsOf(DATA.history, true);
-const current = runsOf(DATA.current, false)[0];
-const baseline = runsOf(DATA.baseline, true)[0];
+// The run bench.py just made, with its times: shown here, never kept.
+const current = runsOf(DATA.current, DATA.recorded)[0];
 
 function render() {
-  // The times compare only on one machine: the runs of the latest one's.
-  const last = current || recorded[recorded.length - 1];
-  const runs = last ? recorded.filter((r) => r.machine === last.machine) : [];
-  if (current) runs.push(current);
-  const now = runs[runs.length - 1];
-  const before = runs.filter((r) => r.recorded && r !== now).pop();
-  $("sub").textContent = now
-    ? `${now.machine} · ${now.commit}${now.dirty ? " (uncommitted changes)" : ""} · ${when(now.date)}` +
-      (now.recorded ? "" : " · not recorded")
-    : "no runs yet";
+  const runs = current && !current.recorded ? [...recorded, current] : recorded;
+  const before = recorded.filter((r) => !current || r.date !== current.date).pop();
+  $("sub").textContent = current
+    ? `${current.machine} · ${current.commit}${current.dirty ? " (uncommitted changes)" : ""} · ${when(current.date)}` +
+      (current.recorded ? " · recorded" : " · not recorded")
+    : "the recorded history, no run";
   $("nowNote").textContent =
+    "The times are this run's and this machine's: nothing keeps them. " +
     (before
-      ? `Change against the run recorded ${when(before.date)} (${before.commit}) on this machine, ▲ past +${Math.round(DATA.cpuSlower * 100)} %. `
-      : "No earlier recorded run on this machine to compare with. ") +
-    (baseline
-      ? `Iterations and fallbacks against the baseline (${baseline.commit}, the same on any machine), ▲ past +${Math.round(DATA.iterRise * 100)} % or on any more fallbacks: what CI checks. `
-      : "No baseline (bench/baseline.csv) to check the iterations against. ") +
+      ? `Iterations and fallbacks against the run recorded ${when(before.date)} (${before.commit}), ▲ past +${Math.round(DATA.iterRise * 100)} % or on more fallbacks, as CI checks. `
+      : "No recorded run to compare the iterations with. ") +
     "Columns with two figures: Normal / High. Slowest block: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) " +
     "against its real-time budget (the line), past it a dropout. Fallbacks: samples whose solver did not converge.";
-  drawNow(now, before);
-  drawHistory(runs, now);
+  drawNow(current, before);
+  drawHistory(runs);
 }
 
 // Model keys "lab/model" in the order the tools print them.
@@ -198,7 +189,7 @@ const modelsOf = (run) => [...new Set([...run.rows.values()].map((r) => `${r.lab
 function drawNow(now, before) {
   const t = $("now");
   t.replaceChildren();
-  if (!now) { t.append(el("caption", "empty", "No runs yet: tools/bench.py")); return; }
+  if (!now) { t.append(el("caption", "empty", "No current run: tools/bench.py makes one")); return; }
   const head = el("tr");
   for (const [h, c] of [["Model", ""], ["% of one core", ""], ["Slowest block", ""],
                         ["Iterations / sample", "num"], ["Fallbacks", "num"]]) {
@@ -232,28 +223,28 @@ function drawNow(now, before) {
       fill.style.background = `var(${SERIES[i]})`;
       line.title = `${LABEL[i]}: ${fmt(num(r, "cpu_pct"), 2)} % of one core`;
       line.append(fill, el("span", "", `${fmt(num(r, "cpu_pct"))} %`));
-      if (prev[i]) {
-        const d = num(r, "cpu_pct") / num(prev[i], "cpu_pct") - 1;
-        const cls = d > DATA.cpuSlower ? "worse" : d < -DATA.cpuSlower ? "better" : "delta";
-        const pct = Math.round(d * 100);
-        line.append(el("span", cls, pct === 0 ? "±0 %" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)} %`));
-      }
       bars.append(line);
     });
     tr.append(bars);
     const pair = (f, d, unit = "") => rows.map((r) => (r ? fmt(num(r, f), d) : "–")).join(" / ") + unit;
     tr.append(peakMeters(rows));
-    // Against the baseline, as --check: more mean iterations than ITER_RISE, or more fallbacks.
-    const base = RATES.map((rate) => baseline && baseline.rows.get(`${m}/${rate}`));
-    const rise = rows.some((r, i) => r && base[i] && num(r, "iter_mean") / num(base[i], "iter_mean") - 1 > DATA.iterRise);
-    const more = rows.some((r, i) => r && base[i] && num(r, "fallbacks") > num(base[i], "fallbacks"));
+    // Against the last recorded run, as --check: mean iterations up more than iterRise, or more
+    // fallbacks. The change shown is the larger of the two rates'.
     const iter = el("td", "num", pair("iter_mean", 2));
-    if (rise) iter.append(el("span", "worse", ""));
-    if (base.some(Boolean)) iter.title = `Baseline (${baseline.commit}): ` + base.map((r) => (r ? fmt(num(r, "iter_mean"), 2) : "–")).join(" / ");
+    const ds = rows.map((r, i) => (r && prev[i] ? num(r, "iter_mean") / num(prev[i], "iter_mean") - 1 : null))
+                   .filter((d) => d !== null);
+    if (ds.length) {
+      const d = ds.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+      const pct = Math.round(d * 100);
+      iter.append(" ", el("span", d > DATA.iterRise ? "worse" : pct < 0 ? "better" : "delta",
+                          pct === 0 ? "±0 %" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)} %`));
+      iter.title = `Recorded ${before.commit}: ` + prev.map((r) => (r ? fmt(num(r, "iter_mean"), 2) : "–")).join(" / ");
+    }
     tr.append(iter);
     const fb = rows.reduce((s, r) => s + (r ? num(r, "fallbacks") : 0), 0);
+    const more = rows.some((r, i) => r && prev[i] && num(r, "fallbacks") > num(prev[i], "fallbacks"));
     const fall = el("td", "num" + (fb > 0 ? " alarm" : " dim"), pair("fallbacks", 0));
-    if (more) fall.append(el("span", "worse", ""));
+    if (more) fall.append(" ", el("span", "worse", ""));
     tr.append(fall);
     t.append(tr);
   }
@@ -282,12 +273,12 @@ function peakMeters(rows) {
   return td;
 }
 
-function drawHistory(runs, now) {
+function drawHistory(runs) {
   const g = $("history");
   g.replaceChildren();
-  if (!now) return;
+  if (!runs.length) return;
   let grid = null, lab = null;
-  for (const m of modelsOf(now)) {
+  for (const m of modelsOf(runs[runs.length - 1])) {
     const [l, model] = m.split("/");
     if (l !== lab) {  // a heading and a grid per pedal
       lab = l;
@@ -307,9 +298,9 @@ function drawHistory(runs, now) {
   }
 }
 
-// What the history charts show (the select above them): % of one core, or the slowest block.
-let metric = "cpu_pct";
-const METRIC_NAME = { cpu_pct: "% of one core", peak_pct: "the slowest block, % of its budget" };
+// What the history charts show (the select above them): Newton iterations or fallbacks.
+let metric = "iter_mean";
+const METRIC_NAME = { iter_mean: "Newton iterations per sample", fallbacks: "fallbacks" };
 
 // A model's metric over the runs: small in its tile, or large in the enlarged view.
 function chartSvg(m, runs, big) {
@@ -332,11 +323,7 @@ function chartSvg(m, runs, big) {
   for (let k = 0; k <= steps; ++k) {
     const v = (top * k) / steps;
     svg.append(SVG("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
-    label(L - 6, y(v) + fs / 3, `${fmt(v, digits)}${big ? " %" : ""}`, "end");
-  }
-  if (metric === "peak_pct" && top >= 100) {  // the real-time budget
-    svg.append(SVG("line", { x1: L, x2: W - R, y1: y(100), y2: y(100), stroke: "var(--red)", "stroke-opacity": 0.7,
-                             "stroke-width": 1, "stroke-dasharray": "4 3" }));
+    label(L - 6, y(v) + fs / 3, fmt(v, digits), "end");
   }
   // Dates under the axis: every run's when they fit, else the first and the last.
   const every = big && runs.length <= 8;
@@ -382,7 +369,6 @@ function openZoom(m, runs) {
   const [l, model] = m.split("/");
   $("zoomTitle").replaceChildren(el("span", "name", nameOf(l, model)), el("span", "lab", LABS[l] || l));
   $("zoomChart").replaceChildren(chartSvg(m, runs, true));
-  $("budgetKey").hidden = metric !== "peak_pct";
   $("zoom").hidden = false;
   $("zoomClose").focus();
 }
@@ -408,9 +394,8 @@ function showTip(e, run, m) {
     const row = el("div");
     const k = el("span", "lkey");
     k.style.background = `var(${SERIES[s]})`;
-    row.append(k, el("span", "v", `${fmt(num(r, "cpu_pct"))} %`),
-               el("span", "s", `${LABEL[s]} · slowest block ${fmt(num(r, "peak_pct"), 0)} % · ` +
-                               `${fmt(num(r, "iter_mean"), 2)} iterations/sample`));
+    row.append(k, el("span", "v", `${fmt(num(r, "iter_mean"), 2)} iterations/sample`),
+               el("span", "s", `${LABEL[s]} · at most ${r.iter_max} · ${r.fallbacks} fallbacks`));
     tip.append(row);
   });
   tip.style.display = "block";

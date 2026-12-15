@@ -1,4 +1,4 @@
-<!-- Written by tools/bench.py from bench/baseline.csv: change the script, not this file. -->
+<!-- Written by tools/bench.py --record: change the script, not this file. -->
 # CPU use
 
 How much of one CPU core each model takes while you play. Lower is lighter.
