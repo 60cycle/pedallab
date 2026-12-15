@@ -205,18 +205,34 @@ circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
 - **% of one core**, the best of the runs.
 - **Slowest block**: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) against its real-time
   budget. Over 100 % is a dropout on one core. It moves by about 10 % between runs.
-- **Newton iterations per sample**, on average and in the **busiest block** (the block that
-  needs the most: what makes the slowest block slow, as a count), and **fallbacks** (samples whose
-  Newton solve did not converge in 60 iterations and fell back to finding a latch's flip, many
-  times the cost). These are counts: the same on any machine, run to run.
+- **Instructions per sample**, from the CPU's counter, on average and in the **busiest block**
+  (the block that needs the most: what makes the slowest block slow, as a count). All the work,
+  the solver's and around it: an iteration made cheaper shows here. The same, to the
+  instruction, on any machine for the same build; a new compiler moves them.
+- **Newton iterations per sample**, on average and in the busiest block, and **fallbacks**
+  (samples whose Newton solve did not converge in 60 iterations and fell back to finding a
+  latch's flip, many times the cost). Counts too, the same on any machine, run to run.
 
-The history (`bench/history.csv`) keeps only the counts, so it means the same on any machine;
-the times mean something only on the one that measured them, and no file keeps them.
+A run needs the CPU's counter: Linux, and `kernel.perf_event_paranoid` at 2 or less (Ubuntu's
+default is 4). bench.py stops with the two commands that allow it:
+
+```sh
+sudo sysctl kernel.perf_event_paranoid=2                                   # this boot
+echo kernel.perf_event_paranoid=2 | sudo tee /etc/sysctl.d/60-perf.conf    # every boot
+```
+
+`--check` needs only the iterations and fallbacks, so CI (whose runners have no counter) runs
+it without.
+
+The history (`bench/history.csv`) keeps only the counts, with the compiler that built them, so
+it means the same on any machine; the times mean something only on the one that measured them,
+and no file keeps them.
 
 The report (`bench/report.html`, opens from disk) shows the current run: its % of one core,
-its slowest block as a meter against its budget, its iterations against the last recorded run
-(▲ where `--check` would fail). Then a chart per model over the recorded runs, of its
-busiest block, iterations per sample or fallbacks; the current run, not recorded, is a hollow point.
+its slowest block as a meter against its budget, its instructions and iterations against the
+last recorded run (▲ past +2 % instructions, or where `--check` would fail). Then a chart per
+model over the recorded runs, of its instructions or iterations per sample, on average or in the
+busiest block, or its fallbacks; the current run, not recorded, is a hollow point.
 Record a run after a change that moves the counts, so the history says where.
 
 `bench/README.md`, with its chart (`cpu.svg`, in the plugins' panel look), is the CPU use of

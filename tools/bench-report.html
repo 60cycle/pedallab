@@ -103,17 +103,20 @@
 </section>
 
 <section class="panel">
-  <h2 class="caps">History · the solver's work over the recorded runs</h2>
+  <h2 class="caps">History · the work over the recorded runs</h2>
   <div class="controls">
     <label>Chart <select id="metric">
-      <option value="iter_peak">Busiest block</option>
+      <option value="instr">Instructions / sample</option>
+      <option value="instr_peak">Instructions / sample, busiest block</option>
       <option value="iter_mean">Iterations / sample</option>
+      <option value="iter_peak">Iterations / sample, busiest block</option>
       <option value="fallbacks">Fallbacks</option>
     </select></label>
   </div>
-  <p class="note">Counts, the same on any machine: fewer is less work. Busiest block: the Newton iterations per sample
-    in the block that needs the most, what makes the slowest block slow. One chart per model, each on its own scale
-    from 0; click one to enlarge it. A hollow point is the current run, not recorded.</p>
+  <p class="note">Counts, the same on any machine for the same build (a new compiler moves the instructions): fewer is
+    less work. Instructions: the CPU's, all the work; iterations: the solver's. Busiest block: the block that needs the
+    most, what makes the slowest block slow. One chart per model, each on its own scale from 0; click one to enlarge
+    it. A hollow point is the current run, not recorded.</p>
   <div id="history"></div>
 </section>
 <div id="zoom" hidden>
@@ -177,7 +180,7 @@ function render() {
   $("nowNote").textContent =
     "The times are this run's and this machine's: nothing keeps them. " +
     (before
-      ? `Iterations and fallbacks against the run recorded ${when(before.date)} (${before.commit}), ▲ past +${Math.round(DATA.iterRise * 100)} % or on more fallbacks, as CI checks. `
+      ? `Counts against the run recorded ${when(before.date)} (${before.commit}): instructions ▲ past +${Math.round(DATA.instrRise * 100)} %, iterations past +${Math.round(DATA.iterRise * 100)} % or on more fallbacks, as CI checks. `
       : "No recorded run to compare the iterations with. ") +
     "Columns with two figures: Normal / High. Slowest block: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) " +
     "against its real-time budget (the line), past it a dropout. Fallbacks: samples whose solver did not converge.";
@@ -194,7 +197,7 @@ function drawNow(now, before) {
   if (!now) { t.append(el("caption", "empty", "No current run: tools/bench.py makes one")); return; }
   const head = el("tr");
   for (const [h, c] of [["Model", ""], ["% of one core", ""], ["Slowest block", ""],
-                        ["Iterations / sample", "num"], ["Fallbacks", "num"]]) {
+                        ["Instructions / sample", "num"], ["Iterations / sample", "num"], ["Fallbacks", "num"]]) {
     const th = el("th", c, h);
     if (c) th.style.textAlign = "right";
     head.append(th);
@@ -208,7 +211,7 @@ function drawNow(now, before) {
       lab = l;
       const tr = el("tr", "lab");
       const td = el("td", "", LABS[l] || l);
-      td.colSpan = 5;
+      td.colSpan = 6;
       tr.append(td);
       t.append(tr);
     }
@@ -230,19 +233,22 @@ function drawNow(now, before) {
     tr.append(bars);
     const pair = (f, d, unit = "") => rows.map((r) => (r ? fmt(num(r, f), d) : "–")).join(" / ") + unit;
     tr.append(peakMeters(rows));
-    // Against the last recorded run, as --check: mean iterations up more than iterRise, or more
-    // fallbacks. The change shown is the larger of the two rates'.
-    const iter = el("td", "num", pair("iter_mean", 2));
-    const ds = rows.map((r, i) => (r && prev[i] ? num(r, "iter_mean") / num(prev[i], "iter_mean") - 1 : null))
-                   .filter((d) => d !== null);
-    if (ds.length) {
-      const d = ds.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
-      const pct = Math.round(d * 100);
-      iter.append(" ", el("span", d > DATA.iterRise ? "worse" : pct < 0 ? "better" : "delta",
-                          pct === 0 ? "±0 %" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)} %`));
-      iter.title = `Recorded ${before.commit}: ` + prev.map((r) => (r ? fmt(num(r, "iter_mean"), 2) : "–")).join(" / ");
-    }
-    tr.append(iter);
+    // Against the last recorded run: the change, the larger of the two rates', ▲ past `rise` (for
+    // the iterations what --check fails on).
+    const counted = (f, d, rise) => {
+      const td = el("td", "num", pair(f, d));
+      const ds = rows.map((r, i) => (r && prev[i] && prev[i][f] ? num(r, f) / num(prev[i], f) - 1 : null))
+                     .filter((v) => v !== null);
+      if (ds.length) {
+        const v = ds.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+        const pct = Math.round(v * 1000) / 10;
+        td.append(" ", el("span", v > rise ? "worse" : pct < 0 ? "better" : "delta",
+                          pct === 0 ? "±0 %" : `${pct > 0 ? "+" : "−"}${fmt(Math.abs(pct))} %`));
+        td.title = `Recorded ${before.commit}: ` + prev.map((r) => (r && r[f] ? fmt(num(r, f), d) : "–")).join(" / ");
+      }
+      return td;
+    };
+    tr.append(counted("instr", 0, DATA.instrRise), counted("iter_mean", 2, DATA.iterRise));
     const fb = rows.reduce((s, r) => s + (r ? num(r, "fallbacks") : 0), 0);
     const more = rows.some((r, i) => r && prev[i] && num(r, "fallbacks") > num(prev[i], "fallbacks"));
     const fall = el("td", "num" + (fb > 0 ? " alarm" : " dim"), pair("fallbacks", 0));
@@ -301,9 +307,10 @@ function drawHistory(runs) {
 }
 
 // What the history charts show (the select above them): Newton iterations or fallbacks.
-let metric = "iter_peak";
-const METRIC_NAME = { iter_peak: "Newton iterations per sample in the busiest block",
-                      iter_mean: "Newton iterations per sample", fallbacks: "fallbacks" };
+let metric = "instr";
+const METRIC_NAME = { instr: "instructions per sample", instr_peak: "instructions per sample in the busiest block",
+                      iter_mean: "Newton iterations per sample",
+                      iter_peak: "Newton iterations per sample in the busiest block", fallbacks: "fallbacks" };
 
 // A model's metric over the runs: small in its tile, or large in the enlarged view.
 function chartSvg(m, runs, big) {
@@ -311,7 +318,7 @@ function chartSvg(m, runs, big) {
   const fs = big ? 12 : 10.5;
   const x = (i) => (runs.length === 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (runs.length - 1));
   const top = niceMax(Math.max(...runs.flatMap((r) => RATES.map((rate) => r.rows.get(`${m}/${rate}`)))
-                                     .filter(Boolean).map((r) => num(r, metric))));
+                                     .filter((r) => r && r[metric]).map((r) => num(r, metric))));
   const y = (v) => T + (1 - v / top) * (H - T - B);
   const [l, model] = m.split("/");
   const svg = SVG("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img",
@@ -337,7 +344,7 @@ function chartSvg(m, runs, big) {
     }
   });
   RATES.forEach((rate, s) => {
-    const pts = runs.map((r, i) => [i, r.rows.get(`${m}/${rate}`)]).filter(([, r]) => r);
+    const pts = runs.map((r, i) => [i, r.rows.get(`${m}/${rate}`)]).filter(([, r]) => r && r[metric]);
     if (pts.length > 1)
       svg.append(SVG("polyline", { points: pts.map(([i, r]) => `${x(i)},${y(num(r, metric))}`).join(" "),
                                    fill: "none", stroke: `var(${SERIES[s]})`, "stroke-width": 2,
@@ -397,8 +404,10 @@ function showTip(e, run, m) {
     const row = el("div");
     const k = el("span", "lkey");
     k.style.background = `var(${SERIES[s]})`;
-    row.append(k, el("span", "v", `${fmt(num(r, "iter_mean"), 2)} iterations/sample`),
-               el("span", "s", `${LABEL[s]} · busiest block ${r.iter_peak} · at most ${r.iter_max} · ${r.fallbacks} fallbacks`));
+    const instr = r.instr ? `${fmt(num(r, "instr"), 0)} instructions/sample, busiest block ${fmt(num(r, "instr_peak"), 0)} · ` : "";
+    row.append(k, el("span", "v", fmt(num(r, metric), metric.startsWith("instr") || metric === "fallbacks" ? 0 : 2)),
+               el("span", "s", `${LABEL[s]} · ${instr}${r.iter_mean} iterations/sample, busiest block ${r.iter_peak}` +
+                               `, at most ${r.iter_max} · ${r.fallbacks} fallbacks`));
     tip.append(row);
   });
   tip.style.display = "block";

@@ -12,8 +12,11 @@
 It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
 `bench` command (core/tools/Bench.h), pinned to one core where taskset exists.
 
-The history keeps only the counts, the same on any machine: Newton iterations per sample (mean,
-max, and in the busiest block: what makes the slowest block slow) and fallbacks.
+The history keeps only the counts, the same on any machine for the same build: instructions per
+sample (mean, and in the busiest block: what makes the slowest block slow), Newton iterations
+per sample (mean, max, busiest block) and fallbacks. The instructions come from the CPU's counter
+through Linux perf events, which a run needs: kernel.perf_event_paranoid at 2 or less (see
+COUNTER_HELP). --check needs only the iterations and fallbacks, so CI runs it without.
 The times mean something only on the machine that measured them, so the report shows the
 current run's and nothing keeps them, but for GitHub's readers bench/README.md and its chart
 (bench/cpu.svg): the CPU use of every model at the latest recorded run, on the machine named
@@ -38,8 +41,16 @@ REPORT = ROOT / "bench" / "report.html"
 TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
 SUMMARY = ROOT / "bench" / "README.md"
 LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool")]
-FIELDS = ["date", "commit", "dirty", "lab", "model", "rate", "iter_mean", "iter_max", "iter_peak", "fallbacks"]
+FIELDS = ["date", "commit", "dirty", "compiler", "lab", "model", "rate", "instr", "instr_peak",
+          "iter_mean", "iter_max", "iter_peak", "fallbacks"]
 ITER_RISE = 0.05   # --check fails on mean or busiest-block iterations this much above the last recorded
+INSTR_RISE = 0.02  # instructions this much above the last recorded are flagged in the table
+PARANOID = Path("/proc/sys/kernel/perf_event_paranoid")
+COUNTER_HELP = """The benchmark counts instructions with the CPU's counter (Linux perf events), and this
+system does not let it. Allow it for this boot, and to keep it, from every boot:
+
+    sudo sysctl kernel.perf_event_paranoid=2
+    echo kernel.perf_event_paranoid=2 | sudo tee /etc/sysctl.d/60-perf.conf"""
 
 
 def run(cmd, **kw):
@@ -79,13 +90,30 @@ def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True).stdout.strip()
 
 
+def counter_allowed():
+    """Whether this system lets a program count its own instructions (Linux perf events)."""
+    try:
+        return int(PARANOID.read_text()) <= 2
+    except (OSError, ValueError):
+        return False
+
+
+def compiler():
+    """The compiler of the bench build, as CMake found it: the instructions depend on it."""
+    for f in BUILD.glob("CMakeFiles/*/CMakeCXXCompiler.cmake"):
+        text = f.read_text()
+        get = lambda k: text.split(f'set({k} "', 1)[1].split('"', 1)[0] if f'set({k} "' in text else ""
+        return f"{get('CMAKE_CXX_COMPILER_ID')} {get('CMAKE_CXX_COMPILER_VERSION')}".strip()
+    return ""
+
+
 def measure(runs):
-    """Every model's line from the three tools, with the date, commit and machine of the run."""
+    """Every model's line from the three tools, with the date, commit, machine and compiler of the run."""
     pin = ["taskset", "-c", "2"] if shutil.which("taskset") else []
     stamp = {"date": datetime.datetime.now().isoformat(timespec="seconds"),
              "commit": git("rev-parse", "--short", "HEAD"),
              "dirty": "1" if git("status", "--porcelain", "--", ".", ":!bench") else "0",
-             "machine": machine()}
+             "machine": machine(), "compiler": compiler()}
     rows = []
     for lab, exe in LABS:
         print(f"{lab}...", file=sys.stderr, flush=True)
@@ -130,28 +158,30 @@ def last_by_key(history):
     return {key(r): r for r in history}
 
 
-def change(now, before, field):
-    if before is None or float(before[field]) == 0:
+def change(now, before, field, rise):
+    if before is None or not before.get(field) or float(before[field]) == 0:
         return ""
     d = float(now[field]) / float(before[field]) - 1
-    return f"{d:+.0%}" + (" ▲" if d > ITER_RISE else "")
+    return f"{d:+.1%}" + (" ▲" if d > rise else "")
 
 
 def table(rows, history, names):
     before = last_by_key(history)
     by = {key(r): r for r in rows}
-    print(f"\n{'model':<26}{'Normal':>9}{'High':>9}{'slowest':>9}{'iter/sample':>13}{'':>7}{'fallbacks':>11}")
+    print(f"\n{'model':<26}{'Normal':>9}{'High':>9}{'slowest':>9}{'instr/sample':>14}{'':>9}"
+          f"{'busiest':>9}{'iter/sample':>13}{'fallbacks':>11}")
     for r in rows:
         if r["rate"] != "96000":
             continue
         hi = by.get((r["lab"], r["model"], "192000"), r)
         name = names.get(f"{r['lab']}/{r['model']}", r["model"])
         print(f"{name:<26}{float(r['cpu_pct']):8.1f}%{float(hi['cpu_pct']):8.1f}%{float(hi['peak_pct']):8.0f}%"
-              f"{float(r['iter_mean']):13.2f}{change(r, before.get(key(r)), 'iter_mean'):>7}"
+              f"{float(r['instr']):14,.0f}{change(r, before.get(key(r)), 'instr', INSTR_RISE):>9}"
+              f"{float(r['instr_peak']):9,.0f}{float(r['iter_mean']):13.2f}"
               f"{int(r['fallbacks']) + int(hi['fallbacks']):11d}")
     print("\n% of one core per channel (Normal: circuit at 96 kHz, High: 192 kHz); slowest: at High, the slowest"
-          " 1.33 ms (a 64-sample buffer at 48 kHz)\nagainst its real-time budget, over 100 % a dropout; iterations at"
-          " Normal, the change against the last recorded run.")
+          " 1.33 ms (a 64-sample buffer at 48 kHz)\nagainst its real-time budget, over 100 % a dropout. Instructions"
+          " per sample at Normal, the change against the last recorded run, and in the busiest block.")
 
 
 def check(rows, history):
@@ -182,7 +212,7 @@ def check(rows, history):
 
 def report(history, current, recorded, names):
     data = {"history": history, "current": current, "recorded": recorded, "names": names,
-            "iterRise": ITER_RISE}
+            "iterRise": ITER_RISE, "instrRise": INSTR_RISE}
     page = TEMPLATE.read_text().replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
     REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text(page)
@@ -292,6 +322,8 @@ def main():
     ap.add_argument("--report", action="store_true", help="no run: the report from the history only")
     ap.add_argument("--runs", type=int, default=5, help="runs per model, the best time kept (default 5)")
     a = ap.parse_args()
+    if not (a.check or a.report) and not counter_allowed():
+        sys.exit(COUNTER_HELP)
 
     build()
     history = read_history()
@@ -302,6 +334,8 @@ def main():
         rows = measure(1 if a.check else a.runs)
         if a.check:
             return check(rows, history)
+        if any(not r["instr"] for r in rows):
+            sys.exit("The CPU's counter counted no instructions (a virtual machine without it?).\n" + COUNTER_HELP)
         table(rows, history, names)
         if a.record:
             record(rows)
