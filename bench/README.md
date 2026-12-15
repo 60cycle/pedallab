@@ -3,10 +3,7 @@
 
 How much of one CPU core each model takes while you play. Lower is lighter.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="cpu-light.svg">
-  <img src="cpu-dark.svg" alt="Bar chart: the % of one CPU core every model takes, at Normal and High quality" width="760">
-</picture>
+<img src="cpu.svg" alt="Bar chart: the % of one CPU core every model takes, at Normal and High quality" width="780">
 
 - **Per channel.** A mono guitar on a stereo track runs one channel; a stereo source runs two,
   twice the figure.
