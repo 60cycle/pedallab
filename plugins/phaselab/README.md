@@ -1,48 +1,194 @@
-# PhaseLab
+<div align="center">
 
-Phasers, and an optical tremolo, as a free plugin, each one a simulation of the real circuit,
-its LFO included, checked against SPICE. Part of [PedalLab](../../README.md).
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/phaselab-logo-light.svg">
+    <img src="../../docs/images/phaselab-logo-dark.svg" alt="PhaseLab" width="500">
+  </picture>
+</h1>
 
-**In development.** The Phase 90, the Phase 45, the Uni-Vibe, the Small Stone and the Demeter
-Tremulator are in. Each model is checked against SPICE; how close each sounds to the real
-pedal is still being checked by ear.
+**Four classic phasers and an optical tremolo in one plugin, each one rebuilt from its real circuit, its LFO included.**
+
+<img src="../../docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal with knobs for source, drive, model, speed, depth and level, a mode switch, a display and a footswitch" width="760">
+
+VST3 for Windows, macOS and Linux · Audio Unit for macOS · Free and open source
+
+[The phasers](#the-phasers) · [How it works](#how-it-works) · [Download](#download) · [Quick start](#quick-start) · [Controls](#controls) · [For developers](#for-developers)
+
+</div>
+
+> **In development.** PhaseLab is not in the PedalLab download yet: to try it now,
+> [build it from source](#build-from-source). Every model is checked against SPICE; how close
+> each one sounds to the real pedal is still being checked by ear.
 
 ## The phasers
 
-| Model | Based on | Status |
+| In the menu | Based on | What it sounds like | Try it for |
+|---|---|---|---|
+| **Phase 90** | MXR Phase 90: Script (1974) and Block logo | The classic four-stage swirl. **SCRIPT** is the warm, subtle original; **BLOCK** adds the later version's feedback, for a more resonant, vocal sweep. Start here. | Funk rhythm, slow sweeps on a crunchy rhythm part, 70s rock leads |
+| **Phase 45** | MXR Phase 45 (1976) | Two stages, one notch: a gentler, cleaner sweep that stays in the background. | Clean arpeggios, movement that doesn't take over a mix |
+| **Uni-Vibe** | Shin-ei Uni-Vibe (1968) | A lamp and four light cells sweep four uneven stages: a throbbing, lopsided swirl. **CHORUS** mixes in the dry signal, **VIBRATO** wobbles the pitch. | Psychedelic leads, slow Chorus on clean chords |
+| **Small Stone** | Electro-Harmonix Small Stone, Issue J | A smooth, deep sweep that glides evenly from low to high. **COLOR** peaks the sound between the notches and widens the sweep, for a jet-like whoosh. | Synth-like pads, fast warble at high Speed |
+| **Tremulator** | Demeter TRM-1 Tremulator | Not a phaser: an optical tremolo. The level dips as an LED lights a light cell, soft at slow speeds, choppy when fast. | Surf and clean chords, a rhythmic pulse |
+
+All five play at about the same volume, so switching compares the sound, not the level.
+
+<sub>Product names are trademarks of their owners, who are not affiliated with PhaseLab and do
+not endorse it. They are named only to say which pedal's circuit each model was built from.</sub>
+
+## How it works
+
+A phaser splits your signal in two. One half goes through a chain of stages that each delay
+some frequencies more than others (they shift their *phase*); mixed back with the dry half,
+those frequencies cancel, and the sound gets *notches*. A second small circuit, the LFO, slowly
+moves the stages, so the notches sweep up and down: that is the swirl.
+
+Most phaser plugins copy the *result* with generic filters and a clean triangle or sine. PhaseLab
+rebuilds the *pedal*:
+
+1. **The real circuit.** Each model starts from the original pedal's circuit diagram, with
+   every part and its value, the audio path and the LFO.
+2. **Calculated live.** For every sample of your audio, the plugin works out what the
+   electricity in both circuits does, transistors and JFETs included. The sweep has the shape
+   the real oscillator gives it, and on the Uni-Vibe and the Tremulator the lag of their light
+   cells (and of the Uni-Vibe's lamp, warming up and cooling down).
+3. **Checked against SPICE.** Every model is compared with SPICE, the simulator electronics
+   engineers use to design circuits: the notches, the waveforms and the LFO's rate and swing.
+   The Uni-Vibe's light cells are fitted to measurements of an original unit.
+
+That is also why there is no tempo sync: the speed comes from the circuit, as on the real pedal.
+And bypassed, the LFO keeps running, as the real pedal's does.
+
+## Download
+
+PhaseLab is not in the PedalLab zip yet; until it is, [build it from source](#build-from-source).
+Then copy PhaseLab into your plugin folder:
+
+| System | Copy | Into |
 |---|---|---|
-| Phase 90 | MXR Phase 90: Script (1974) and Block logo, on the Mode switch | Validated against SPICE, audio path and LFO |
-| Phase 45 | MXR Phase 45 (1976): two stages, one notch, a gentler sweep; no switch | Validated against SPICE, audio path and LFO |
-| Uni-Vibe | Shin-ei Uni-Vibe (1968): four stages swept by a lamp and four LDRs, Chorus and Vibrato on the Mode switch | Validated against SPICE, audio path, LFO and lamp; its LDRs fitted to measurements of an original |
-| Small Stone | Electro-Harmonix Small Stone, Issue J: four OTA stages, Color on the Mode switch | Validated against SPICE, audio path and LFO |
-| Tremulator | Demeter TRM-1 Tremulator: an optical tremolo, its LED lighting a vactrol's cell; no switch | Validated against SPICE, audio path, LFO and LED; the vactrol fitted to its data sheet |
+| Windows 10/11 (64-bit) | `PhaseLab.vst3` | `C:\Program Files\Common Files\VST3\` |
+| macOS 10.15 or later (Apple Silicon and Intel) | `PhaseLab.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
+| | `PhaseLab.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
+| Linux (x86-64, Ubuntu 22.04 or newer) | `PhaseLab.vst3` | `~/.vst3/` |
+
+Then let your DAW or plugin host rescan its plugins.
+
+## Quick start
+
+1. **Put PhaseLab where a phaser goes**: after your guitar, before the amp, and after any
+   drive or fuzz.
+2. **Set SOURCE** to match what comes in: **SC** for a single-coil guitar, **HB** for
+   humbuckers, **BUF** if anything sits before it (another pedal, a line signal).
+3. **Pick a model** by clicking the display, or with the MODEL knob.
+4. **Set SPEED**, and on the Uni-Vibe and the Tremulator, **DEPTH**. The display's SWEEP row
+   shows where the sweep is and its rate in Hz.
+5. **Flip MODE** on the models that have a switch: the names beside it change with the model.
 
 ## Controls
 
-- **Speed**: the pedal's own knob (the Small Stone's Rate). The display's SWEEP row shows
-  where the sweep is (on the Tremulator, how far the level dips) and its rate in Hz, measured
-  from the circuit's own LFO, which is not a clean triangle: there is no tempo sync, as on the
-  real pedal.
-- **Depth**: on models that have one: the Uni-Vibe's Intensity, how much of its LFO swings the
-  lamp, and the Tremulator's Depth, how far the level dips. The Phase 90, the Phase 45 and the
-  Small Stone have none: it does nothing there.
-- **Mode**: the model's switch, its positions named beside it. On the Phase 90, Script is the
-  1974 circuit and Block adds the later version's feedback resistor, which makes the sweep
-  resonate. On the Uni-Vibe, Chorus mixes the shifted signal with the dry one (the notches),
-  Vibrato plays it alone (the pitch wobble). On the Small Stone, Color feeds the output back
-  to the input, which peaks the sound between the notches, and widens and slows the sweep.
-  The Phase 45 and the Tremulator have none.
-- **Source**: what plays into the pedal (a passive single coil or humbucker, or a buffer).
-- **Drive**: how hard the recording hits the pedal, in volts at full scale (0 dB = 1 V).
-- **Output**: level after the pedal. **Quality**: the circuit at 88-96 or 176-192 kHz. Normal
-  is the default: a phaser hardly clips, and its circuit is the labs' biggest.
-- **Phase on**: the footswitch. Bypassed, the LFO keeps running, as the real pedal's does.
-- **Guts** (the gear): the current model's part values, for dialing it in by ear: the trimmer
-  that sets where the sweep sits, the JFETs (pinch-off, Idss, how well matched), and per
-  model the Phase 90's mixer transistor and Block resistor, the Phase 45's bias line, the
-  Uni-Vibe's lamp, LDRs and speed range, the Small Stone's OTAs, sweep range, LFO timing
-  and Color feedback, the Tremulator's LED trimmer, vactrol and LFO timing. It shows the bias
-  voltages they give, and saves them with the project.
+| | Control | What it does |
+|---|---|---|
+| **Input** | SOURCE | What feeds the pedal: **BUF** (a buffer or line signal), **SC** (single coils) or **HB** (humbuckers). |
+| | DRIVE | How hard your recording hits the circuit: at 0 dB a full-scale signal is 1 V, a hot pickup. |
+| **Phase** | MODEL | Which of the five pedals. |
+| | MODE | The model's switch: **SCRIPT** / **BLOCK** on the Phase 90, **CHORUS** / **VIBRATO** on the Uni-Vibe, **NORMAL** / **COLOR** on the Small Stone. The Phase 45 and the Tremulator have none. |
+| | SPEED | How fast it sweeps (the Small Stone's Rate). |
+| | DEPTH | The Uni-Vibe's Intensity (how much of its LFO swings the lamp) and the Tremulator's Depth (how far the level dips). The Phase 90, the Phase 45 and the Small Stone have none: it does nothing there. |
+| **Output** | LEVEL | Output volume, after the pedal. |
+| **Footswitch** | PHASE ON/OFF | The effect on or off. Bypassed, the LFO keeps running. |
+| **Gear ⚙** | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |
+| | Guts | The current model's parts, for dialing it in by ear (see Questions). |
 
-The research is in [docs/models.md](../../docs/models.md#phaselab-phase-90), the validation in
-[docs/development.md](../../docs/development.md#phaselab).
+<details>
+<summary><b>Questions</b></summary>
+
+**Which phaser should I start with?**
+Phase 90 on SCRIPT. It's the sound most people mean when they say "phaser".
+
+**Can it sync to my DAW's tempo?**
+No. The speed is the circuit's own, and its sweep is not a clean triangle, as on the real pedal.
+
+**What are the Guts?**
+The parts builders tune on a real phaser: the trimmer that sets where the sweep sits, the
+JFETs, and per model the Uni-Vibe's lamp and light cells, the Small Stone's chips and sweep
+range, the Tremulator's LED and light cell, and the LFOs' timing. The panel shows the bias
+voltages they give and saves the values with your project.
+
+**How much CPU does it use?**
+At 96 kHz, per channel: the Tremulator about 4 % of one core, the Phase 45 about 6 %, the
+Phase 90 about 15 %, the Uni-Vibe and the Small Stone about 36 %. A mono guitar on a stereo
+track runs one channel.
+
+**Does it add latency?**
+A tiny amount, which PhaseLab reports to your DAW so it is compensated automatically.
+</details>
+
+---
+
+## For developers
+
+PhaseLab is a JUCE plugin (C++20) around a small circuit simulator with no framework
+dependencies (`core/`, shared by every PedalLab plugin). Each model is two netlists, the audio
+path and its LFO, solved sample by sample with the nodal DK method and non-linear transistor,
+JFET, op-amp and OTA models.
+
+| | |
+|---|---|
+| [docs/development.md](../../docs/development.md#phaselab) | Source layout, how the LFO sweeps the audio path, lamps and light cells, OTAs, the solver's changes, validation |
+| [docs/models.md](../../docs/models.md#phaselab-phase-90) | The research behind every model: sources, fits, open points |
+| [TODO.md](../../TODO.md) | What is next |
+
+### Build from source
+
+The [PedalLab README](../../README.md#build-from-source) builds every plugin. PhaseLab's
+artefacts are in `build/phaselab/PhaseLab_artefacts/Release/` (`VST3/PhaseLab.vst3`, and on
+macOS `AU/PhaseLab.component`); `build/tools/phaseplugintest` loads the VST3 like a DAW and
+checks it. `-DPHASELAB_ART=preview` builds with the quick greybox art (see
+[Editor art](../../docs/development.md#editor-art)).
+
+```sh
+build/tools/phasetool models                                  # ids, knobs, Mode names
+build/tools/phasetool lfo 96000 0.5 20 lfo.csv                # the LFO alone: rate and swing
+build/tools/phasetool render di.wav out.wav single 0.5,1 0    # a DI recording, Speed and Depth, Mode up
+build/tools/phasetool loudness                                # every model's level, and its trim
+uv run --with numpy --with matplotlib plugins/phaselab/reference/compare.py [id ...]
+```
+
+### How the models were made
+
+Every model goes through the same four steps; [docs/models.md](../../docs/models.md#phaselab-phase-90)
+has the details for each.
+
+1. **Find the schematic.** General Guitar Gadgets' traces for the Phase 90, the Phase 45 and
+   the Small Stone; R.G. Keen's NeoVibe, checked against an original's drawing (Darabundit et
+   al., DAFx-19), for the Uni-Vibe; Tasa's drawing, as verified layouts publish it, for the
+   Tremulator.
+2. **Simulate it in SPICE.** Each audio path and each LFO is a SPICE subcircuit
+   (`reference/spice/`), with the lamp, light cells and OTA bias where the model has them.
+   Those are the reference.
+3. **Fit what the drawing doesn't say.** The JFETs take the middle of their data sheets'
+   ranges, and each trimmer is set so the sweep sits where builders set it. The Uni-Vibe's
+   lamp and light cells are fitted to DAFx-19's measurements of an original, the Tremulator's
+   vactrol to its data sheet.
+4. **Solve it in C++ and compare.** The same netlists run in the plugin's solver and are
+   compared with SPICE (`reference/compare.py`): the response with the sweep held at several
+   points, the waveforms, and the LFO's rate and swing.
+
+| Menu name | `id` | Sweep | Speed range | Error vs SPICE (time domain) |
+|---|---|---|---|---|
+| Phase 90 | `phase90` | notches 70–900 Hz and 420 Hz–5.2 kHz | 0.13–10 Hz | 0.6 % RMS, notches within 1 % |
+| Phase 45 | `phase45` | one notch, 170 Hz–2.75 kHz | 0.14–7.9 Hz | 0.2 % RMS, notch within 2 % |
+| Uni-Vibe | `univibe` | four uneven notches, about 250 Hz–6 kHz | 0.86–7.9 Hz | 0.11 % RMS, response within 0.11 dB |
+| Small Stone | `smallstone` | notches 140 Hz–1.05 kHz and 800 Hz–6 kHz (COLOR: 95 Hz–1.6 kHz and 550 Hz–9 kHz) | 0.14–20 Hz (COLOR about 0.7×) | 0.46 % RMS, response within 0.2 dB to 2 kHz |
+| Tremulator | `tremulator` | the level dips 8 dB at Depth 7, 18 dB at 10 | 0.96–20 Hz | 0.01 % RMS, response within 0.001 dB |
+
+Measured at 96 kHz (`reference/out/<id>/validation.txt`); every LFO's rate is within 0.13 % of
+SPICE. Above 5 kHz the engine's notches sit slightly low, from the trapezoidal rule's frequency
+warping, which High quality reduces. Still estimates: the JFETs (no measured 2N5952 was found),
+and the Uni-Vibe's light-cell fit, which stands on one unit's measurements. No model is yet
+checked against recordings of a real pedal.
+
+## License
+
+PhaseLab is part of [PedalLab](../../README.md) and shares its licence: GPLv3 or later for the
+code, AGPLv3 for built plugins (they contain JUCE). See the [PedalLab README](../../README.md#license).

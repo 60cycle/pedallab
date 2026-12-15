@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 365 52" fill="#1c1c1c">
+  <title>FuzzLab</title>
+  <path d="M5 18h42l-1 4H5zm-5 8h45l-1 4H0zm9 8h34l-1 4H9z
+           M325 18h35v4h-36zm-2 8h42v4h-43zm-2 8h35v4h-36z"/>
+  <g transform="translate(61 3) skewX(-12)" fill-rule="evenodd">
+    <path d="M0 0h30v9H10v10h17v9H10v18H0z"/>
+    <path d="M66 46h-9v-4q-4 5-11 5c-9 0-14-6-14-15V12h9v19q0 8 7 8 9 0 9-10V12h9z"/>
+    <path d="M72 12h31v8L86 37h17v9H72v-8l17-17H72z
+             M109 12h31v8L123 37h17v9H109v-8l17-17H109z"/>
+    <path d="M147 0h10v37h20v9h-30z"/>
+    <path d="M207 12h9v34h-9v-4c-3 3-6 5-11 5-10 0-17-8-17-18s7-18 17-18c5 0 8 2 11 5z
+             M207 29a9.5 9.5 0 1 0-19 0 9.5 9.5 0 1 0 19 0"/>
+    <path d="M222 0h9v16c3-3 6-5 11-5 10 0 17 8 17 18s-7 18-17 18c-5 0-8-2-11-5v4h-9z
+             M231 29a9.5 9.5 0 1 0 19 0 9.5 9.5 0 1 0-19 0"/>
+  </g>
+</svg>
