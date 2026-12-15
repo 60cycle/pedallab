@@ -45,10 +45,10 @@
 #include <cstring>
 #include <numbers>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <vector>
 
+#include "Args.h"
 #include "Loudness.h"
 #include "Phaser.h"
 #include "Wav.h"
@@ -76,21 +76,6 @@ std::optional<PartValues> parts() {
     return v;
 }
 
-Source parseSource(const std::string& s) {
-    if (s == "line") return Source::Line;
-    if (s == "single") return Source::SingleCoil;
-    if (s == "humbucker") return Source::Humbucker;
-    std::fprintf(stderr, "unknown source %s\n", s.c_str());
-    std::exit(2);
-}
-
-std::vector<double> parseList(const std::string& s) {
-    std::vector<double> v;
-    std::stringstream ss(s);
-    for (std::string item; std::getline(ss, item, ',');) v.push_back(std::atof(item.c_str()));
-    return v;
-}
-
 int listModels() {
     for (const PhaseModel* m : models::all()) {
         std::printf("%s\t%s\t", m->id, m->name);
@@ -103,7 +88,7 @@ int listModels() {
 
 // <held> as Phaser::hold takes it: every control and every photocell from the list.
 Held parseHeld(const std::string& s) {
-    const std::vector<double> v = parseList(s);
+    const std::vector<double> v = args::list(s);
     Held h;
     for (size_t k = 0; k < h.volts.size(); ++k) h.volts[k] = v[std::min(k, v.size() - 1)];
     for (size_t k = 0; k < h.cellOhms.size(); ++k) h.cellOhms[k] = v[std::min(k, v.size() - 1)];
@@ -133,7 +118,7 @@ int op() {
 // The rate from the control's upward crossings of the middle of its range, after the first
 // two (the start), and the range over the same cycles.
 int lfo(double fs, const std::string& knobs, double secs, const char* path, int mode) {
-    const std::vector<double> rot = parseList(knobs);
+    const std::vector<double> rot = args::list(knobs);
     Phaser p;
     p.setMode(mode);
     p.prepare(*gModel, fs, {.source = Source::Line, .parts = parts()});
@@ -192,7 +177,7 @@ int tran(const std::string& source, double fs, int mode, const std::string& held
     setKnobs(p);
     p.setMode(mode);
     p.hold(parseHeld(held));
-    p.prepare(*gModel, fs, {.source = parseSource(source), .diCompensation = comp, .parts = parts()});
+    p.prepare(*gModel, fs, {.source = args::source(source), .diCompensation = comp, .parts = parts()});
     FILE* fh = std::fopen(path, "w");
     std::fprintf(fh, "t,vin,vout\n");
     const int n = (int)(secs * fs);
@@ -251,13 +236,13 @@ int render(const char* in, const char* out, const std::string& source, const std
     std::vector<double> x;
     double fs = 0;
     if (!wav::read(in, x, fs)) { std::fprintf(stderr, "cannot read %s (PCM or float WAV)\n", in); return 1; }
-    const std::vector<double> k = parseList(knobs);
+    const std::vector<double> k = args::list(knobs);
     std::array<double, kMaxKnobs> rot{0.5, 0.5};
     for (size_t i = 0; i < k.size() && i < rot.size(); ++i) rot[i] = k[i];
     factor = std::max(1, factor);
     Phaser p;
     p.setMode(mode);
-    p.prepare(*gModel, fs * factor, {.source = parseSource(source), .parts = parts()});
+    p.prepare(*gModel, fs * factor, {.source = args::source(source), .parts = parts()});
     p.setControls(rot);
     const std::vector<double> result = wav::oversampled(x, factor, volts, [&p](double v) { return p.process(v); });
     double peak = 0;
@@ -326,7 +311,7 @@ int main(int argc, char** argv) {
     }
     while (argc >= 3 && (std::strcmp(argv[1], "--part") == 0 || std::strcmp(argv[1], "--knobs") == 0)) {
         if (std::strcmp(argv[1], "--knobs") == 0) {
-            const std::vector<double> r = parseList(argv[2]);
+            const std::vector<double> r = args::list(argv[2]);
             gKnobs = std::array<double, kMaxKnobs>{r.empty() ? 0.5 : r[0], r.size() > 1 ? r[1] : 0.5};
             argc -= 2;
             argv += 2;

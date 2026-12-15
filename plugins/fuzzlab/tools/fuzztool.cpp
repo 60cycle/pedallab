@@ -22,10 +22,10 @@
 #include <cstdio>
 #include <cstring>
 #include <numbers>
-#include <sstream>
 #include <string>
 #include <vector>
 
+#include "Args.h"
 #include "Fuzz.h"
 #include "Wav.h"
 #include "models/Models.h"
@@ -37,24 +37,9 @@ constexpr double kPi = std::numbers::pi;
 
 const FuzzModel* gModel = nullptr;
 
-Source parseSource(const std::string& s) {
-    if (s == "line") return Source::Line;
-    if (s == "single") return Source::SingleCoil;
-    if (s == "humbucker") return Source::Humbucker;
-    std::fprintf(stderr, "unknown source %s\n", s.c_str());
-    std::exit(2);
-}
-
-std::vector<double> parseList(const std::string& s) {
-    std::vector<double> v;
-    std::stringstream ss(s);
-    for (std::string item; std::getline(ss, item, ',');) v.push_back(std::atof(item.c_str()));
-    return v;
-}
-
 // <pots>: the knobs' positions, then the guitar volume's.
 Positions parsePositions(const std::string& s) {
-    const std::vector<double> v = parseList(s);
+    const std::vector<double> v = args::list(s);
     const int n = gModel->numKnobs();
     if ((int)v.size() != n + 1) {
         std::fprintf(stderr, "%s has %d knobs: give %d positions (the knobs, then the guitar volume)\n", gModel->id, n,
@@ -71,7 +56,7 @@ int tran(const std::string& source, double fs, const std::string& pots, double f
          const char* path, bool comp) {
     Fuzz f;
     f.setPositions(parsePositions(pots));
-    f.prepare(*gModel, fs, {.source = parseSource(source), .diCompensation = comp});
+    f.prepare(*gModel, fs, {.source = args::source(source), .diCompensation = comp});
     FILE* fh = std::fopen(path, "w");
     std::fprintf(fh, "t,vin,vout\n");
     const int n = (int)(secs * fs);
@@ -120,7 +105,7 @@ int render(const char* in, const char* out, const std::string& source, const std
     std::vector<double> x;
     double fs = 0;
     if (!wav::read(in, x, fs)) { std::fprintf(stderr, "cannot read %s (PCM or float WAV)\n", in); return 1; }
-    const std::vector<double> k = parseList(knobs);
+    const std::vector<double> k = args::list(knobs);
     if ((int)k.size() != gModel->numKnobs()) {
         std::fprintf(stderr, "%s has %d knobs:", gModel->id, gModel->numKnobs());
         for (int i = 0; i < gModel->numKnobs(); ++i) std::fprintf(stderr, " %s", gModel->knobs[(size_t)i].name);
@@ -131,7 +116,7 @@ int render(const char* in, const char* out, const std::string& source, const std
     std::array<double, kMaxKnobs> rot{};
     for (size_t i = 0; i < k.size(); ++i) rot[i] = k[i];
     Fuzz f;
-    f.prepare(*gModel, fs * factor, {.source = parseSource(source)});
+    f.prepare(*gModel, fs * factor, {.source = args::source(source)});
     f.setControls(rot, guitarVolume);
     // the knobs moved after the DC operating point was found: let the circuit settle
     for (int n = 0; n < (int)(0.5 * fs * factor); ++n) f.process(0.0);

@@ -40,6 +40,7 @@
 #include <string>
 #include <vector>
 
+#include "Args.h"
 #include "Loudness.h"
 #include "Measure.h"
 #include "Response.h"
@@ -53,17 +54,9 @@ constexpr double kPi = std::numbers::pi;
 
 const WahModel* gModel = nullptr;
 
-Source parseSource(const std::string& s) {
-    if (s == "line") return Source::Line;
-    if (s == "single") return Source::SingleCoil;
-    if (s == "humbucker") return Source::Humbucker;
-    std::fprintf(stderr, "unknown source %s\n", s.c_str());
-    std::exit(2);
-}
-
 Wah make(double fs, const std::string& source, bool comp) {
     Wah w;
-    w.prepare(*gModel, fs, {.source = parseSource(source), .diCompensation = comp});
+    w.prepare(*gModel, fs, {.source = args::source(source), .diCompensation = comp});
     return w;
 }
 
@@ -77,7 +70,7 @@ int response(const std::string& source, double fs, const char* path, bool comp) 
     for (int k = 0; k < nR; ++k) {
         pots[k] = std::pow(10.0, -3.0 + k / 5.0);
         const std::vector<double> h =
-            impulseResponse(*gModel, fs, {.source = parseSource(source), .diCompensation = comp}, pots[k], N);
+            impulseResponse(*gModel, fs, {.source = args::source(source), .diCompensation = comp}, pots[k], N);
         for (size_t f = 0; f < freqs.size(); ++f) {
             const double w = 2.0 * kPi * freqs[f] / fs;
             std::complex<double> acc = 0, rot = std::polar(1.0, -w), ph = 1.0;

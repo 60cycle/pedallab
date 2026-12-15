@@ -36,7 +36,8 @@ core/                   shared by every plugin, no framework dependencies (libra
     QualitySettings.*   the settings' Quality, CPU load (CpuMeter.h) and Guts button, and the
                         gear's callout with them alone (SettingsCallout)
   tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h)
-                        share, and the offline tools' WAV files (Wav.h) and loudness (Loudness.h)
+                        share, and the offline tools' arguments (Args.h), WAV files (Wav.h) and
+                        loudness (Loudness.h)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies
