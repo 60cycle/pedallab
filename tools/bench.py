@@ -278,7 +278,6 @@ def summary(history, names):
         (SUMMARY.parent / f"cpu-{ink}.svg").write_text(chart(models, ink))
     r = rows[0]
     system, _, cpu = r["machine"].partition(" · ")
-    table = "\n".join(f"| {LAB_NAMES.get(lab, lab)} | {name} | {n:.1f} % | {h:.1f} % |" for lab, name, n, h in models)
     SUMMARY.write_text(f"""<!-- Written by tools/bench.py from bench/history.csv: change the script, not this file. -->
 # CPU use
 
@@ -297,15 +296,6 @@ How much of one CPU core each model takes while you play. Lower is lighter.
 - **Measured** on an {cpu or system} ({system}), {r["date"][:10]}, at commit {r["commit"]}{" with changes" if r["dirty"] == "1" else ""}:
   every model plays the same plucked riff, softly then hard, with its knobs moving. A slower
   computer needs more.
-
-<details>
-<summary>The figures as a table</summary>
-
-| Pedal | Model | Normal | High |
-|---|---|---:|---:|
-{table}
-
-</details>
 """)
     print(f"summary: {SUMMARY}")
 
