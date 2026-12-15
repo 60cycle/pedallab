@@ -24,14 +24,14 @@
 //       peak by default) at 11 pedal positions, K-weighted (ITU-R BS.1770), and the mean over
 //       the sweep against the first model's and the dry signal's: the trim that would
 //       match it to the first, then the model's levelTrimDb and the difference left with it.
-//   bench <fs>
-//       CPU cost of 10 s of audio with the pedal sweeping.
+//   bench [runs]
+//       CPU cost and Newton iterations of every model (or --model's) at both Quality rates,
+//       the pedal and the extra knob sweeping (core/tools/Bench.h; tools/bench.py runs it).
 //   op
 //       DC operating point.
 //
 // Pot position t: the resistance from the wiper to the pot's end B, as a fraction
 // (see pedal::Pot). The SPICE scripts sweep the same positions.
-#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "Args.h"
+#include "Bench.h"
 #include "Loudness.h"
 #include "Measure.h"
 #include "Response.h"
@@ -217,22 +218,31 @@ int loudness(double peakVolts) {
     return 0;
 }
 
-int bench(double fs) {
-    Wah w = make(fs, "single", true);
-    const int n = (int)(10 * fs);
-    const int block = 16;
-    double sink = 0;
-    long iters = 0;
-    const auto t0 = std::chrono::steady_clock::now();
-    for (int k = 0; k < n; ++k) {
-        if (k % block == 0) w.setPedal(0.5 + 0.5 * std::sin(2.0 * kPi * 2.0 * k / fs));  // 2 Hz rocking
-        sink += w.process(0.5 * std::sin(2.0 * kPi * 196.0 * k / fs));
-        iters += w.circuit().lastIterations();
+// The wah for core/tools/Bench.h.
+struct BenchWah {
+    Wah w;
+    double process(double vin) { return w.process(vin); }
+    void move(double t) {
+        w.setPedal(bench::sweep(t, 0));
+        if (w.model().knobName != nullptr) w.setKnob(bench::sweep(t, 1));
     }
-    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("10 s of audio at %.0f Hz (pedal moving, 0.5 V input): %.3f s CPU = %.1f%% of one core, "
-                "%.2f Newton iterations/sample (%g)\n",
-                fs, secs, 100.0 * secs / 10.0, (double)iters / n, sink * 0);
+    int iterations() const { return w.circuit().lastIterations(); }
+    bool fellBack() const { return w.circuit().lastFellBack(); }
+};
+
+int benchmark(int runs, bool every) {
+    bench::header();
+    for (const WahModel* m : models::all()) {
+        if (!every && m != gModel) continue;
+        for (const double fs : bench::kRates) {
+            const auto make = [&] {
+                BenchWah b;
+                b.w.prepare(*m, fs, {.source = Source::SingleCoil});
+                return b;
+            };
+            bench::print("wahlab", m->id, fs, bench::run(make, fs, runs));
+        }
+    }
     return 0;
 }
 
@@ -279,7 +289,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (cmd == "loudness") return loudness(argc >= 3 ? std::atof(argv[2]) : 0.25);
-    if (cmd == "bench" && argc >= 3) return bench(std::atof(argv[2]));
+    if (cmd == "bench") return benchmark(argc >= 3 ? std::atoi(argv[2]) : 5, !modelGiven);
     if (cmd == "op") return op();
     if (cmd == "voicing") return voicing();
     if (cmd == "stability") return stability(!modelGiven);

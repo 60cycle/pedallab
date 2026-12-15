@@ -814,7 +814,8 @@ void DKCircuit::process(const double* u, double* y) {
             v[k] = limitPort(k, 2.0 * now - vPrev[k], now);
             vPrev[k] = now;
         }
-        if (!newtonSolve(p.data(), F, 60)) solveShunted(p.data(), F, 60);
+        fellBack = !newtonSolve(p.data(), F, 60);
+        if (fellBack) solveShunted(p.data(), F, 60);
         for (auto& q : bjts) {  // the charges move on to this step
             if (!q.charged) continue;
             q.qbe2 = q.qbeLast;

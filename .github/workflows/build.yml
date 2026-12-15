@@ -64,6 +64,12 @@ jobs:
             "$exe" build/${t#*:}_artefacts/Release/VST3/${t##*/}.vst3
           done
 
+      # How hard each model's solver works (Newton iterations, fallbacks) against bench/history.csv:
+      # counts, the same on any machine, unlike the times (tools/bench.py; see docs/development.md)
+      - name: Check the solver's work
+        if: runner.os == 'Linux'
+        run: python3 tools/bench.py --check
+
       # Every plugin into one folder: one download with all of them.
       - name: Collect
         shell: bash

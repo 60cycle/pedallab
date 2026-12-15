@@ -36,10 +36,11 @@
 //       DI-compensated, 0.25 V peak by default) with SPEED at its starting rotation, K-weighted
 //       (ITU-R BS.1770), against the dry signal; then the trim that would match the model to
 //       the first, its levelTrimDb and the difference left with it.
-//   bench <fs>
-//       CPU cost of 10 s of audio (single coil, 0.5 V input, the LFO running).
+//   bench [runs]
+//       CPU cost and Newton iterations of every model (or --model's) at both Quality rates,
+//       the knobs sweeping, the LFO running, the Mode switch up, --part's values in --model
+//       (core/tools/Bench.h; tools/bench.py runs it). The iterations count the LFO's circuit too.
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -49,6 +50,7 @@
 #include <vector>
 
 #include "Args.h"
+#include "Bench.h"
 #include "Loudness.h"
 #include "Phaser.h"
 #include "Wav.h"
@@ -251,24 +253,39 @@ int render(const char* in, const char* out, const std::string& source, const std
     return wav::write(out, result, fs) ? 0 : 1;
 }
 
-int bench(double fs) {
+// The phaser for core/tools/Bench.h: the audio path and the LFO.
+struct BenchPhaser {
     Phaser p;
-    p.prepare(*gModel, fs, {.source = Source::SingleCoil, .parts = parts()});
-    p.setControls({0.8, 0.5});
-    const int n = (int)(10 * fs);
-    double sink = 0;
-    long iters = 0;
-    const auto t0 = std::chrono::steady_clock::now();
-    for (int k = 0; k < n; ++k) {
-        sink += p.process(0.5 * std::sin(2.0 * kPi * 196.0 * k / fs));
-        iters += p.lastIterations();
+    double process(double vin) { return p.process(vin); }
+    void move(double t) {
+        std::array<double, kMaxKnobs> r{};
+        for (int k = 0; k < kMaxKnobs; ++k) r[(size_t)k] = bench::sweep(t, k);
+        p.setControls(r);
     }
-    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("10 s of audio at %.0f Hz (0.5 V input): %.3f s CPU = %.1f%% of one core, "
-                "%.2f Newton iterations/sample over %d circuit(s) (%g)\n",
-                fs, secs, 100.0 * secs / 10.0, (double)iters / n, p.numStages(), sink * 0);
+    int iterations() const { return p.lastIterations() + p.lfoCircuit().lastIterations(); }
+    bool fellBack() const {
+        bool any = p.lfoCircuit().lastFellBack();
+        for (int s = 0; s < p.numStages(); ++s) any |= p.stage(s).lastFellBack();
+        return any;
+    }
+};
+
+int benchmark(int runs, bool every) {
+    bench::header();
+    for (const PhaseModel* m : models::all()) {
+        if (!every && m != gModel) continue;
+        for (const double fs : bench::kRates) {
+            const auto make = [&] {
+                BenchPhaser b;
+                b.p.prepare(*m, fs, {.source = Source::SingleCoil, .parts = m == gModel ? parts() : std::nullopt});
+                return b;
+            };
+            bench::print("phaselab", m->id, fs, bench::run(make, fs, runs));
+        }
+    }
     return 0;
 }
+
 int loudness(double peakVolts) {
     const double fs = 96000;
     std::vector<double> riff = lufs::guitarRiff(fs);
@@ -303,7 +320,9 @@ int loudness(double peakVolts) {
 
 int main(int argc, char** argv) {
     gModel = models::all()[0];
+    bool modelGiven = false;
     if (argc >= 3 && std::strcmp(argv[1], "--model") == 0) {
+        modelGiven = true;
         gModel = models::find(argv[2]);
         if (gModel == nullptr) { std::fprintf(stderr, "unknown model %s (see: phasetool models)\n", argv[2]); return 2; }
         argc -= 2;
@@ -342,7 +361,7 @@ int main(int argc, char** argv) {
         return render(argv[2], argv[3], argv[4], argv[5], std::atoi(argv[6]), argc >= 8 ? std::atof(argv[7]) : 1.0,
                       argc >= 9 ? std::atoi(argv[8]) : 2);
     if (cmd == "loudness") return loudness(argc >= 3 ? std::atof(argv[2]) : 0.25);
-    if (cmd == "bench" && argc >= 3) return bench(std::atof(argv[2]));
+    if (cmd == "bench") return benchmark(argc >= 3 ? std::atoi(argv[2]) : 5, !modelGiven);
     std::fprintf(stderr, "bad arguments\n");
     return 2;
 }

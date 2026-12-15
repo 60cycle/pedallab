@@ -22,6 +22,15 @@
       "icon": { "id": "star-full", "color": "terminal.ansiMagenta" }
     },
     {
+      "label": "$(pulse) Benchmark",
+      "detail": "CPU and solver work of every model (about 2 min), then the report; Record adds the run to bench/history.csv",
+      "type": "shell",
+      "command": "python3 tools/bench.py --open $([ '${input:benchmark}' = Record ] && echo --record)",
+      "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "/bin/bash", "args": ["-c"] } },
+      "problemMatcher": [],
+      "icon": { "id": "pulse", "color": "terminal.ansiGreen" }
+    },
+    {
       "label": "$(github) Repo",
       "type": "shell",
       "command": "xdg-open 'https://github.com/patrickiel/pedallab'",
@@ -43,6 +52,13 @@
       "description": "Which pedal?",
       "options": ["WahLab", "FuzzLab", "PhaseLab", "All"],
       "default": "WahLab"
+    },
+    {
+      "id": "benchmark",
+      "type": "pickString",
+      "description": "Record the run in bench/history.csv?",
+      "options": ["Run", "Record"],
+      "default": "Run"
     }
   ]
 }

@@ -1,0 +1,103 @@
+// The CPU benchmark of the labs' offline tools (wahtool bench, fuzztool bench, phasetool bench):
+// every model plays the same signal with its controls moving, at the circuit rates of both
+// Quality settings. tools/bench.py runs it, keeps the history and draws the report.
+//
+// Per model and rate it prints one tab-separated line (after a header):
+//   lab, model, rate, cpu % of one core, peak % (the slowest block against its real-time
+//   budget; a block is a DAW's 64-sample buffer at 48 kHz, 1.33 ms, see blockFor), Newton iterations per sample (mean, max), fallbacks (samples whose
+//   Newton solve did not converge, DKCircuit::lastFellBack).
+// The times are the best of the runs (the least disturbed by the rest of the machine); the
+// iterations and fallbacks are a count, the same on any machine, which is what bench.py --check
+// compares.
+#pragma once
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <numbers>
+#include <vector>
+
+#include "Loudness.h"
+
+namespace bench {
+
+// The circuit samples in one block: what a DAW's 64-sample buffer at 48 kHz becomes oversampled.
+inline int blockFor(double fs) { return (int)std::lround(64.0 * fs / 48000.0); }
+inline constexpr double kRates[] = {96000.0, 192000.0};  // the circuit at Quality Normal, High
+
+// What every model plays: 3 s of a plucked riff at 0.3 V peak (a single coil played
+// normally), then 1 s of it at 1.5 V (dug in hard, a hot humbucker): the transients that
+// make the solver work hardest.
+inline std::vector<double> signal(double fs) {
+    const std::vector<double> riff = lufs::guitarRiff(fs);
+    const size_t soft = (size_t)(3.0 * fs), hard = (size_t)(1.0 * fs);
+    std::vector<double> x(soft + hard);
+    for (size_t k = 0; k < soft; ++k) x[k] = 0.3 * riff[k];
+    for (size_t k = 0; k < hard; ++k) x[soft + k] = 1.5 * riff[k];
+    return x;
+}
+
+// A control's position at time t (s), 0..1: a 0.5 Hz sweep, control k a quarter cycle on from
+// control k - 1. The tools set every control (knobs, the wah's pedal) once a block.
+inline double sweep(double t, int k) {
+    return 0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * (0.5 * t + 0.25 * k));
+}
+
+struct Result {
+    double cpuPct = 0, peakPct = 0, iterMean = 0;
+    int iterMax = 0;
+    long fallbacks = 0;
+};
+
+// make(): a new engine prepared at fs, with
+//   double process(double vin), void move(double seconds) (sets the controls),
+//   int iterations() and bool fellBack() (of the last sample).
+template <class Make>
+Result run(Make make, double fs, int runs) {
+    using Clock = std::chrono::steady_clock;
+    const std::vector<double> x = signal(fs);
+    const int block = blockFor(fs);
+    const double blockBudget = block / fs;
+    Result r;
+    r.cpuPct = r.peakPct = std::numeric_limits<double>::infinity();
+    for (int run = 0; run < std::max(1, runs); ++run) {
+        auto e = make();
+        long iters = 0, fallbacks = 0;
+        int iterMax = 0;
+        double sink = 0, slowest = 0;
+        const auto start = Clock::now();
+        for (size_t b = 0; b < x.size(); b += (size_t)block) {
+            const auto t0 = Clock::now();
+            e.move((double)b / fs);
+            const size_t end = std::min(x.size(), b + (size_t)block);
+            for (size_t k = b; k < end; ++k) {
+                sink += e.process(x[k]);
+                const int it = e.iterations();
+                iters += it;
+                iterMax = std::max(iterMax, it);
+                fallbacks += e.fellBack();
+            }
+            slowest = std::max(slowest, std::chrono::duration<double>(Clock::now() - t0).count());
+        }
+        const double secs = std::chrono::duration<double>(Clock::now() - start).count();
+        if (!std::isfinite(sink)) std::fprintf(stderr, "warning: the output is not finite\n");
+        r.cpuPct = std::min(r.cpuPct, 100.0 * secs * fs / (double)x.size());
+        r.peakPct = std::min(r.peakPct, 100.0 * slowest / blockBudget);
+        r.iterMean = (double)iters / (double)x.size();
+        r.iterMax = iterMax;
+        r.fallbacks = fallbacks;
+    }
+    return r;
+}
+
+inline void header() { std::printf("lab\tmodel\trate\tcpu_pct\tpeak_pct\titer_mean\titer_max\tfallbacks\n"); }
+
+inline void print(const char* lab, const char* model, double fs, const Result& r) {
+    std::printf("%s\t%s\t%.0f\t%.2f\t%.1f\t%.4f\t%d\t%ld\n", lab, model, fs, r.cpuPct, r.peakPct, r.iterMean,
+                r.iterMax, r.fallbacks);
+    std::fflush(stdout);
+}
+
+}  // namespace bench

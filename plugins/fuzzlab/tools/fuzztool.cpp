@@ -15,9 +15,9 @@
 //       model's knob order; <guitar volume>: 0..1. [volts]: input volts at digital full scale
 //       (default 1, a hot single coil). [oversampling]: factor (default 4). Writes 32-bit
 //       float, the circuit's volts as samples (full scale = 1 V).
-//   bench <fs>
-//       CPU cost of 10 s of audio (single coil, 0.5 V input).
-#include <chrono>
+//   bench [runs]
+//       CPU cost and Newton iterations of every model (or --model's) at both Quality rates,
+//       the knobs sweeping (core/tools/Bench.h; tools/bench.py runs it).
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "Args.h"
+#include "Bench.h"
 #include "Fuzz.h"
 #include "Wav.h"
 #include "models/Models.h"
@@ -82,21 +83,32 @@ int op() {
     return 0;
 }
 
-int bench(double fs) {
+// The fuzz for core/tools/Bench.h, the guitar's volume full up.
+struct BenchFuzz {
     Fuzz f;
-    f.prepare(*gModel, fs, {.source = Source::SingleCoil});
-    const int n = (int)(10 * fs);
-    double sink = 0;
-    long iters = 0;
-    const auto t0 = std::chrono::steady_clock::now();
-    for (int k = 0; k < n; ++k) {
-        sink += f.process(0.5 * std::sin(2.0 * kPi * 196.0 * k / fs));
-        iters += f.circuit().lastIterations();
+    double process(double vin) { return f.process(vin); }
+    void move(double t) {
+        std::array<double, kMaxKnobs> r{};
+        for (int k = 0; k < kMaxKnobs; ++k) r[(size_t)k] = bench::sweep(t, k);
+        f.setControls(r, 1.0);
     }
-    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    std::printf("10 s of audio at %.0f Hz (0.5 V input): %.3f s CPU = %.1f%% of one core, "
-                "%.2f Newton iterations/sample (%g)\n",
-                fs, secs, 100.0 * secs / 10.0, (double)iters / n, sink * 0);
+    int iterations() const { return f.circuit().lastIterations(); }
+    bool fellBack() const { return f.circuit().lastFellBack(); }
+};
+
+int benchmark(int runs, bool every) {
+    bench::header();
+    for (const FuzzModel* m : models::all()) {
+        if (!every && m != gModel) continue;
+        for (const double fs : bench::kRates) {
+            const auto make = [&] {
+                BenchFuzz b;
+                b.f.prepare(*m, fs, {.source = Source::SingleCoil});
+                return b;
+            };
+            bench::print("fuzzlab", m->id, fs, bench::run(make, fs, runs));
+        }
+    }
     return 0;
 }
 
@@ -130,7 +142,9 @@ int render(const char* in, const char* out, const std::string& source, const std
 
 int main(int argc, char** argv) {
     gModel = models::all()[0];
+    bool modelGiven = false;
     if (argc >= 3 && std::strcmp(argv[1], "--model") == 0) {
+        modelGiven = true;
         gModel = models::find(argv[2]);
         if (gModel == nullptr) { std::fprintf(stderr, "unknown model %s (see: fuzztool models)\n", argv[2]); return 2; }
         argc -= 2;
@@ -153,7 +167,7 @@ int main(int argc, char** argv) {
     if (cmd == "render" && argc >= 7)
         return render(argv[2], argv[3], argv[4], argv[5], std::atof(argv[6]), argc >= 8 ? std::atof(argv[7]) : 1.0,
                       argc >= 9 ? std::atoi(argv[8]) : 4);
-    if (cmd == "bench" && argc >= 3) return bench(std::atof(argv[2]));
+    if (cmd == "bench") return benchmark(argc >= 3 ? std::atoi(argv[2]) : 5, !modelGiven);
     if (cmd == "op") return op();
     std::fprintf(stderr, "bad arguments\n");
     return 2;
