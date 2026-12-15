@@ -80,6 +80,21 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 - Left out: Boss TR-2 (its VCA chip is a black box), brownface harmonic tremolo (tubes),
   Mu-Tron Bi-Phase (too many controls). Later, maybe: Maestro PS-1 (six JFET stages).
 
+## Every lab
+
+Built once in `core/plugin`, so every lab gets them.
+
+- [ ] Presets: a few factory settings per model ("Shaft-style funk", "Muff doom wall"), and
+      saving your own.
+- [ ] A/B snapshots: two slots to flip between with one click (the models are level-matched,
+      so the comparison is fair). A blind mode that hides which slot plays, for dialing models
+      in by ear.
+- [ ] Expression pedal and MIDI learn in every lab, as WahLab has: the Uni-Vibe's speed (the
+      real one came with a speed pedal), FuzzLab's GUITAR knob for volume swells.
+- [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing
+      hits the circuit at a real pickup's level (full scale about 1 V). Today the level is a
+      guess, and the circuits react strongly to it.
+
 ## Next labs
 
 - [ ] CompLab.
