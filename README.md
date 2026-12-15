@@ -118,6 +118,7 @@ docs/           development notes and model research
 |---|---|
 | [docs/development.md](docs/development.md) | Source layout, editor art, validation tools, adding a model |
 | [docs/models.md](docs/models.md) | The research behind every wah model |
+| [bench/README.md](bench/README.md) | The CPU use of every model (tools/bench.py) |
 | [TODO.md](TODO.md) | What is next |
 
 ### Build from source

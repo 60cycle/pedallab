@@ -72,8 +72,9 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     collected/          third-party wah schematics, unmodified (see its README)
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
 plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
-bench/history.csv       the recorded CPU benchmark runs (see CPU benchmark); report.html beside it
-                        is written by bench.py, not tracked
+bench/history.csv       the recorded CPU benchmark runs (see CPU benchmark); bench.py writes the
+                        rest: README.md and cpu-*.svg (CPU use for GitHub, tracked) and
+                        report.html (not tracked)
 tools/
   bench.py              the CPU benchmark of every model: table, history, report, CI check
   bench-report.html     the report's page, bench.py fills in the data
@@ -204,6 +205,11 @@ circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
 The report (`bench/report.html`, opens from disk) shows the run against the last recorded one
 on this machine, then a chart per model over the recorded runs; a run not recorded yet is a
 hollow point. Record a run after a change that moves the figures, so the history says where.
+
+`bench/README.md`, with its chart (`cpu-dark.svg`, `cpu-light.svg`), is the same figures for the
+plugins' users: the CPU use of every model at the latest recorded run. bench.py writes it with
+the report, so it changes only when a run is recorded; commit it with the history. The lab
+READMEs link to it.
 
 CI runs `--check` on Linux: it fails when a model's mean iterations rise more than 5 % above
 its last recorded run (from any machine), or its fallbacks rise. When the rise is intended (a

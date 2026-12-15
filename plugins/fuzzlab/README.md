@@ -134,7 +134,7 @@ measures them, and saves the values with your project. Copy puts them on the cli
 
 **How much CPU does it use?**
 More than a wah, as a fuzz runs at High quality by default. Running many copies? Set Quality to
-*Normal* in the gear.
+*Normal* in the gear. Every model's figure: [CPU use](../../bench/README.md).
 
 **Does it add latency?**
 A tiny amount, which FuzzLab reports to your DAW so it is compensated automatically.

@@ -11,7 +11,10 @@
 It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
 `bench` command (core/tools/Bench.h), pinned to one core where taskset exists. Times compare
 only with runs on the same machine; the iteration counts compare with any.
-Standard library only.
+
+Every run but --check also writes bench/README.md and its chart (bench/cpu-dark.svg and
+cpu-light.svg) from the latest recorded run: the CPU use of every model for GitHub's readers.
+They change only when the history does. Standard library only.
 """
 
 import argparse
@@ -30,6 +33,7 @@ BUILD = ROOT / "build" / "bench"
 HISTORY = ROOT / "bench" / "history.csv"
 REPORT = ROOT / "bench" / "report.html"
 TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
+SUMMARY = ROOT / "bench" / "README.md"
 LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool")]
 FIELDS = ["date", "commit", "dirty", "machine", "lab", "model", "rate",
           "cpu_pct", "peak_pct", "iter_mean", "iter_max", "fallbacks"]
@@ -183,6 +187,127 @@ def report(history, current, names):
     REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text(page)
     print(f"report: {REPORT}")
+    summary(history, names)
+
+
+LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
+# The chart's inks: dark ink for GitHub's light theme, light ink for its dark theme (as the
+# logos in docs/images/), the series in the report's colours.
+INKS = {
+    "dark": {"text": "#191919", "dim": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2",
+             "normal": "#257de0", "high": "#f47230"},
+    "light": {"text": "#efefef", "dim": "#9c9c9c", "grid": "#303030", "axis": "#474747",
+              "normal": "#338ced", "high": "#e76624"},
+}
+
+
+def latest_run(history):
+    """The rows of the latest recorded run, in the order the tools printed them."""
+    if not history:
+        return []
+    last = max(history, key=lambda r: r["date"])
+    return [r for r in history if r["date"] == last["date"] and r["machine"] == last["machine"]]
+
+
+def models_of(rows, names):
+    """(lab, model name, Normal %, High %) per model."""
+    out, by = [], {key(r): float(r["cpu_pct"]) for r in rows}
+    for r in rows:
+        if r["rate"] == "96000":
+            out.append((r["lab"], names.get(f"{r['lab']}/{r['model']}", r["model"]), by[key(r)],
+                        by.get((r["lab"], r["model"], "192000"), 0.0)))
+    return out
+
+
+def esc(text):
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def chart(models, ink):
+    """Horizontal bars: % of one core per model, Normal over High, 0..100 %."""
+    c = INKS[ink]
+    W, x0, x1, top = 760, 176, 690, 36
+    rows = []
+    y, lab = top, None
+    for m in models:
+        if m[0] != lab:
+            lab = m[0]
+            rows.append(("lab", y, LAB_NAMES.get(lab, lab)))
+            y += 28
+        rows.append(("model", y, m))
+        y += 34
+    H = y + 26
+    sx = lambda v: x0 + (x1 - x0) * min(v, 100.0) / 100.0
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+           f'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">']
+    # legend
+    for i, (label, col) in enumerate([("Normal (circuit at 96 kHz)", c["normal"]), ("High (192 kHz)", c["high"])]):
+        lx = x0 + i * 210
+        out.append(f'<rect x="{lx}" y="8" width="14" height="10" rx="2" fill="{col}"/>')
+        out.append(f'<text x="{lx + 20}" y="17" fill="{c["dim"]}">{label}</text>')
+    # grid: 0, 25, 50, 75, 100 % of one core
+    for v in (0, 25, 50, 75, 100):
+        out.append(f'<line x1="{sx(v)}" x2="{sx(v)}" y1="{top}" y2="{y}" stroke="{c["axis"] if v == 0 else c["grid"]}"/>')
+        out.append(f'<text x="{sx(v)}" y="{y + 16}" text-anchor="middle" font-size="11" fill="{c["dim"]}">{v} %</text>')
+    for kind, ry, m in rows:
+        if kind == "lab":
+            out.append(f'<text x="0" y="{ry + 19}" font-size="11.5" font-weight="600" letter-spacing="0.5" '
+                       f'fill="{c["dim"]}">{esc(m.upper())}</text>')
+            continue
+        _, name, normal, high = m
+        out.append(f'<text x="{x0 - 12}" y="{ry + 21}" text-anchor="end" fill="{c["text"]}">{esc(name)}</text>')
+        for by, v, col in ((ry + 6, normal, c["normal"]), (ry + 19, high, c["high"])):
+            w, r = max(sx(v) - x0, 2.0), 3
+            if w > r:
+                out.append(f'<path d="M{x0} {by}h{w - r:.1f}a{r} {r} 0 0 1 {r} {r}v{9 - 2 * r}a{r} {r} 0 0 1 -{r} {r}'
+                           f'h-{w - r:.1f}z" fill="{col}"/>')
+            else:
+                out.append(f'<rect x="{x0}" y="{by}" width="{w:.1f}" height="9" fill="{col}"/>')
+            out.append(f'<text x="{x0 + w + 6:.1f}" y="{by + 8.5}" font-size="11.5" fill="{c["dim"]}">{v:.1f} %</text>')
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+def summary(history, names):
+    """bench/README.md and its chart, from the latest recorded run."""
+    rows = latest_run(history)
+    if not rows:
+        return
+    models = models_of(rows, names)
+    for ink in INKS:
+        (SUMMARY.parent / f"cpu-{ink}.svg").write_text(chart(models, ink))
+    r = rows[0]
+    system, _, cpu = r["machine"].partition(" · ")
+    table = "\n".join(f"| {LAB_NAMES.get(lab, lab)} | {name} | {n:.1f} % | {h:.1f} % |" for lab, name, n, h in models)
+    SUMMARY.write_text(f"""<!-- Written by tools/bench.py from bench/history.csv: change the script, not this file. -->
+# CPU use
+
+How much of one CPU core each model takes while you play. Lower is lighter.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="cpu-light.svg">
+  <img src="cpu-dark.svg" alt="Bar chart: the % of one CPU core every model takes, at Normal and High quality" width="760">
+</picture>
+
+- **Per channel.** A mono guitar on a stereo track runs one channel; a stereo source runs two,
+  twice the figure.
+- **Quality**, in the gear ⚙: *Normal* runs the circuit at 88-96 kHz, *High* at 176-192 kHz for
+  about twice the CPU. WahLab and FuzzLab start at High, PhaseLab at Normal. Running many copies?
+  Pick Normal.
+- **Measured** on an {cpu or system} ({system}), {r["date"][:10]}, at commit {r["commit"]}{" with changes" if r["dirty"] == "1" else ""}:
+  every model plays the same plucked riff, softly then hard, with its knobs moving. A slower
+  computer needs more.
+
+<details>
+<summary>The figures as a table</summary>
+
+| Pedal | Model | Normal | High |
+|---|---|---:|---:|
+{table}
+
+</details>
+""")
+    print(f"summary: {SUMMARY}")
 
 
 def main():
