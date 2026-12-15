@@ -76,7 +76,11 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
       - Tremulator: the trimmer's factory setting (the model takes its middle); the cell's
         traps (a cell lit from the dark starts slower than the model's), if a real unit's
         sound asks for them.
-- [ ] Uni-Vibe: 36 % of a core at 96 kHz, the labs' costliest: look for more to save.
+- [ ] Uni-Vibe and Small Stone: 30 % and 28 % of a core at 96 kHz, the labs' costliest, and at
+      192 kHz their slowest blocks near the budget (hard picking, and the Small Stone's LFO
+      flipping fast). What is left: fewer Newton iterations on hard transients (a better
+      predictor, or the step's factors reused across samples), which changes the output at
+      the solver's tolerance and needs the bench to count full and reused steps apart.
 - Left out: Boss TR-2 (its VCA chip is a black box), brownface harmonic tremolo (tubes),
   Mu-Tron Bi-Phase (too many controls). Later, maybe: Maestro PS-1 (six JFET stages).
 

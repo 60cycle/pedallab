@@ -232,8 +232,10 @@ private:
     // and the low-rank factors that move them to their values now: K = K0 - L dG W Pr.
     detail::Mat K0, K, L, Pr, M0, W;
 
-    // State-space matrices, and the state, the ports' voltages, currents and Newton step.
-    detail::Mat A, B, C, D, E, F, Dy, Ey, Fy;
+    // State-space matrices, and the state, the ports' voltages, currents and Newton step. The
+    // per-sample products are each one matrix against z = [x u i], so that a row is one long sum:
+    // P = [D E] (on [x u]), S = [A B C; Dy Ey Fy] (the next state, then the outputs).
+    detail::Mat P, F, S;
     std::vector<double> x, p, v, i, g, vPrev;
     detail::Mat J;  // the ports' current Jacobian: block diagonal, only the blocks are written
     // Scratch for updateMatrices() and process(), sized by prepare(): they run on the audio
@@ -241,9 +243,20 @@ private:
     detail::Mat potA, LW, newtonWork;
     std::vector<int> livePorts;  // newtonSolve(): the ports in the elimination, and per port
     std::vector<char> portLive;  // whether it is one
+    std::vector<int> stepRow;    // and where its row starts in the step's matrix
+    struct PortBlock { int start, size; };
+    std::vector<PortBlock> blocks;  // per port, blockStart() and blockSize(), set by prepare()
+    // How limitPort() limits a port's step: a junction's (with its sign: +1, or -1 reversed), an
+    // antiparallel pair's, a clamp's (towards whichever rail it heads), within a window (vt: its
+    // half width), or not at all.
+    struct PortLimit {
+        enum Kind : unsigned char { kNone, kJunction, kPair, kClamp, kWindow } kind = kNone;
+        double sign = 1.0, vt = 0.0, vcrit = 0.0, high = 0.0, low = 0.0;
+    };
+    std::vector<PortLimit> limits;  // per port, limitOf(), set by prepare()
     std::vector<double> step;
     std::vector<double> potDG;  // per variable resistor: 1/R - 1/base
-    std::vector<double> xNext;
+    std::vector<double> z, next;  // process(): [x u i], and S z
     std::vector<double> dcVoltages;
     int iterations = 0;
     bool fellBack = false;  // process(): see lastFellBack()
@@ -298,6 +311,7 @@ private:
         if (k < nTwoPorts()) return 2;
         return k < firstOtaPort() || otaOf(k).abc < 0 ? 1 : 2;
     }
+    PortLimit limitOf(int k) const;
     double limitPort(int k, double target, double old) const;
     // Size m, or m + the inductors for DC.
     void stampSystem(detail::Mat& M, bool dc) const;
