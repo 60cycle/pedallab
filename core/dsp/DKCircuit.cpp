@@ -360,10 +360,10 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
         jac(r, r) = o.p.gain * bias / (ch * ch * twoVt);  // 1 - t^2, without losing it to rounding
         if (o.abc >= 0) jac(r, r - 1) = o.p.gain * dBias * t;
     }
-    if (shunt > 0.0)  // solveShunted(): every junction port (not a conductance's, nor an OTA's inputs)
+    if (shunt > 0.0)  // solveShunted(), solveFlip(): every junction port (not a conductance's, nor an OTA's inputs)
         for (int k = 0; k < nv; ++k)
             if (k < firstConductancePort() || (k >= firstOtaPort() && otaPortOf(k).pin)) {
-                ij[k] += shunt * vj[k];
+                ij[k] += shunt * (vj[k] - (shuntToFlip ? flipFrom[(size_t)k] : 0.0));
                 jac(k, k) += shunt;
             }
 }
@@ -512,6 +512,9 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     livePorts.assign(nv, 0);
     portLive.assign(nv, 1);
     step.assign(nv, 0.0);
+    flipFrom.assign(nv, 0.0);
+    jumps.assign(2, nv);
+    numJumps = lastJump = 0;
     xNext.assign(nx, 0.0);
 
     buildBase();
@@ -712,11 +715,9 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     currents(v.data(), i.data(), J);
 }
 
-// When Newton's method finds no solution near the last one: a comparator flipping (two
-// transistors feeding each other back, whose solution folds over and jumps), or a DC point it
-// cannot reach. With every junction shunted the solution is unique; continued from there as the
-// shunt is taken away a decade at a time (SPICE's gmin stepping), it ends at the one past the
-// fold. iterations: all of them.
+// A DC point Newton's method cannot reach: with every junction shunted the solution is unique;
+// continued from there as the shunt is taken away a decade at a time (SPICE's gmin stepping),
+// it ends at the circuit's. iterations: all of them.
 bool DKCircuit::solveShunted(const double* pp, const Mat& FF, int maxIterations) {
     int total = 0;
     bool ok = true;
@@ -727,6 +728,72 @@ bool DKCircuit::solveShunted(const double* pp, const Mat& FF, int maxIterations)
     shunt = 0.0;
     ok = ok && newtonSolve(pp, FF, maxIterations);
     iterations += total;
+    return ok;
+}
+
+// A step whose Newton solve found no solution near the last one (process(): vPrev the last
+// step's, p this one's). Its solution has folded over: a latch (a comparator, two transistors
+// feeding each other back) flips, the state it was in is gone, and the circuit jumps to the
+// other. Its transistors' capacitances make the jump in a fraction of a microsecond, inside
+// the step; finding where it lands:
+//  - a latch flips between the same states, so first Newton from the last step's solution plus
+//    each of the last two jumps it made, the older first (a latch's flips alternate);
+//  - else the jump followed in pseudo-time: a conductance across every junction pulls it toward
+//    its voltage at the last pseudo-step, as a capacitance would, so each pseudo-step has a
+//    solution near the last. Each one solved, the conductance halves; where one fails, it is
+//    four times as strong. Where a pseudo-step hardly moves, Newton on the step itself
+//    (pseudo-transient continuation).
+// Gmin stepping (solveShunted), which pulls toward 0 V, ends on the fold here: the Small
+// Stone's LFO was left on an unconverged state for up to a dozen steps at each turn of its sweep.
+// iterations: all of them. Returns false where neither finds a solution (v the last tried).
+bool DKCircuit::solveFlip() {
+    constexpr int kJumpIterations = 10, kPseudoIterations = 8, kPseudoSteps = 300;
+    int total = iterations;
+    bool ok = false;
+    int used = -1;  // the jump that found it
+    for (int t = 0; t < numJumps && !ok; ++t) {
+        const int j = numJumps == 2 ? (lastJump + 1 + t) % 2 : t;
+        const double* d = jumps.row(j);
+        for (int k = 0; k < nv; ++k) v[k] = vPrev[k] + d[k];
+        ok = newtonSolve(p.data(), F, kJumpIterations);
+        total += iterations;
+        if (ok) used = j;
+    }
+    if (!ok) {
+        std::copy(vPrev.begin(), vPrev.end(), v.begin());
+        std::copy(vPrev.begin(), vPrev.end(), flipFrom.begin());
+        shuntToFlip = true;
+        double g0 = 1e-4;
+        for (int s = 0; s < kPseudoSteps && !ok; ++s) {
+            shunt = g0;
+            const bool stepped = newtonSolve(p.data(), F, kPseudoIterations);
+            total += iterations;
+            if (!stepped) {
+                std::copy(flipFrom.begin(), flipFrom.end(), v.begin());
+                g0 *= 4.0;
+                continue;
+            }
+            double moved = 0.0;
+            for (int k = 0; k < nv; ++k) moved = std::max(moved, std::abs(v[k] - flipFrom[(size_t)k]));
+            std::copy(v.begin(), v.end(), flipFrom.begin());
+            g0 *= 0.5;
+            if (moved < 1e-4) {
+                shunt = 0.0;
+                ok = newtonSolve(p.data(), F, 60);
+                total += iterations;
+                if (!ok) std::copy(flipFrom.begin(), flipFrom.end(), v.begin());
+            }
+        }
+        shunt = 0.0;
+        shuntToFlip = false;
+        if (!ok) currents(v.data(), i.data(), J);  // the currents of the state it stops on
+    }
+    if (ok) {  // keep the jump: in the row it came from, else in place of the older
+        lastJump = used >= 0 ? used : numJumps < 2 ? numJumps++ : 1 - lastJump;
+        double* d = jumps.row(lastJump);
+        for (int k = 0; k < nv; ++k) d[k] = v[k] - vPrev[k];
+    }
+    iterations = total;
     return ok;
 }
 
@@ -815,7 +882,7 @@ void DKCircuit::process(const double* u, double* y) {
             vPrev[k] = now;
         }
         fellBack = !newtonSolve(p.data(), F, 60);
-        if (fellBack) solveShunted(p.data(), F, 60);
+        if (fellBack) solveFlip();
         for (auto& q : bjts) {  // the charges move on to this step
             if (!q.charged) continue;
             q.qbe2 = q.qbeLast;

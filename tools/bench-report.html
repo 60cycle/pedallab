@@ -29,6 +29,7 @@
   .note { color: var(--ink-2); font-size: 12.5px; margin: 0 0 8px; text-align: center; }
   .key { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .lkey { display: inline-block; width: 14px; height: 2px; border-radius: 1px; margin-right: 6px; vertical-align: 3px; }
+  .budget-key { width: 18px; background: repeating-linear-gradient(to right, var(--red) 0 4px, transparent 4px 7px); }
   select { font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
            background: var(--page); color: var(--ink); }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -40,6 +41,13 @@
   .bars { width: 100%; min-width: 260px; }
   .bar { display: flex; align-items: center; gap: 8px; height: 13px; margin: 2px 0; white-space: nowrap; font-size: 12.5px; }
   .fill { height: 10px; border-radius: 0 4px 4px 0; min-width: 2px; }
+  /* The slowest block: a meter from 0 to 150 % of the real-time budget, the budget marked. */
+  .meter { position: relative; flex: none; width: 150px; height: 10px; border-radius: 0 4px 4px 0;
+           background: rgba(233,228,216,0.06); }
+  .meter .fill { position: absolute; left: 0; top: 0; }
+  .meter .budget { position: absolute; left: calc(100% / 1.5); top: -2px; width: 1px; height: 14px;
+                   background: var(--ink-2); }
+  td.peaks { width: 1%; }
   .delta { color: var(--ink-2); }
   .worse { color: var(--ink); font-weight: 600; }
   .worse::before { content: "▲ "; color: var(--red); }
@@ -97,8 +105,15 @@
 </section>
 
 <section class="panel">
-  <h2 class="caps">History · % of one core, every recorded run</h2>
-  <p class="note">One chart per model, each on its own scale from 0; click one to enlarge it. A hollow point is a run not recorded yet.</p>
+  <h2 class="caps">History · every recorded run</h2>
+  <div class="controls">
+    <label>Chart <select id="metric">
+      <option value="cpu_pct">% of one core</option>
+      <option value="peak_pct">Slowest block</option>
+    </select></label>
+  </div>
+  <p class="note">One chart per model, each on its own scale from 0; click one to enlarge it. A hollow point is a run not recorded yet.
+    The slowest block moves by about 10 % between runs; the dashed line is its budget.</p>
   <div id="history"></div>
 </section>
 <div id="zoom" hidden>
@@ -108,6 +123,7 @@
       <div class="legend">
         <span><span class="key" style="background:var(--normal)"></span>Normal (96 kHz)</span>
         <span><span class="key" style="background:var(--high)"></span>High (192 kHz)</span>
+        <span id="budgetKey" hidden><span class="lkey budget-key"></span>Real-time budget</span>
       </div>
       <button id="zoomClose">Close</button>
     </div>
@@ -166,7 +182,7 @@ function render(machine) {
       ? `Change against the run recorded ${when(before.date)} (${before.commit}) on this machine, ▲ past +${Math.round(DATA.cpuSlower * 100)} %. `
       : "No earlier recorded run on this machine to compare with. ") +
     "Columns with two figures: Normal / High. Slowest block: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) " +
-    "against its real-time budget, over 100 % a dropout. Fallbacks: samples whose solver did not converge.";
+    "against its real-time budget (the line), past it a dropout. Fallbacks: samples whose solver did not converge.";
   drawNow(now, before);
   drawHistory(runs, now);
 }
@@ -179,7 +195,7 @@ function drawNow(now, before) {
   t.replaceChildren();
   if (!now) { t.append(el("caption", "empty", "No runs yet: tools/bench.py")); return; }
   const head = el("tr");
-  for (const [h, c] of [["Model", ""], ["% of one core", ""], ["Slowest block", "num"],
+  for (const [h, c] of [["Model", ""], ["% of one core", ""], ["Slowest block", ""],
                         ["Iterations / sample", "num"], ["Fallbacks", "num"]]) {
     const th = el("th", c, h);
     if (c) th.style.textAlign = "right";
@@ -221,13 +237,35 @@ function drawNow(now, before) {
     });
     tr.append(bars);
     const pair = (f, d, unit = "") => rows.map((r) => (r ? fmt(num(r, f), d) : "–")).join(" / ") + unit;
-    const peak = Math.max(...rows.map((r) => (r ? num(r, "peak_pct") : 0)));
-    tr.append(el("td", "num" + (peak >= 100 ? " alarm" : ""), pair("peak_pct", 0, " %")));
+    tr.append(peakMeters(rows));
     tr.append(el("td", "num", pair("iter_mean", 2)));
     const fb = rows.reduce((s, r) => s + (r ? num(r, "fallbacks") : 0), 0);
     tr.append(el("td", "num" + (fb > 0 ? " alarm" : " dim"), pair("fallbacks", 0)));
     t.append(tr);
   }
+}
+
+// The slowest block of each rate as a meter, 0 to 150 % of the budget: past the budget red, a
+// longer one cut at the meter's end (its figure is the whole).
+const PEAK_SCALE = 150;
+function peakMeters(rows) {
+  const td = el("td", "bars peaks");
+  rows.forEach((r, i) => {
+    if (!r) return;
+    const v = num(r, "peak_pct"), shown = Math.min(v, PEAK_SCALE);
+    const line = el("div", "bar");
+    line.title = `${LABEL[i]}: the slowest block took ${fmt(v, 0)} % of its real-time budget`;
+    const meter = el("div", "meter"), fill = el("div", "fill");
+    fill.style.width = `${(shown / PEAK_SCALE) * 100}%`;
+    const ok = Math.min(100, (100 / shown) * 100);  // the share of the fill within the budget
+    fill.style.background = v > 100
+      ? `linear-gradient(to right, var(${SERIES[i]}) ${ok}%, var(--red) ${ok}%)`
+      : `var(${SERIES[i]})`;
+    meter.append(fill, el("div", "budget"));
+    line.append(meter, el("span", v >= 100 ? "alarm" : "", `${fmt(v, 0)} %`));
+    td.append(line);
+  });
+  return td;
 }
 
 function drawHistory(runs, now) {
@@ -255,17 +293,21 @@ function drawHistory(runs, now) {
   }
 }
 
-// A model's % of one core over the runs: small in its tile, or large in the enlarged view.
+// What the history charts show (the select above them): % of one core, or the slowest block.
+let metric = "cpu_pct";
+const METRIC_NAME = { cpu_pct: "% of one core", peak_pct: "the slowest block, % of its budget" };
+
+// A model's metric over the runs: small in its tile, or large in the enlarged view.
 function chartSvg(m, runs, big) {
   const W = big ? 880 : 240, H = big ? 340 : 92, L = big ? 44 : 30, R = big ? 16 : 8, T = big ? 14 : 8, B = big ? 28 : 16;
   const fs = big ? 12 : 10.5;
   const x = (i) => (runs.length === 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (runs.length - 1));
   const top = niceMax(Math.max(...runs.flatMap((r) => RATES.map((rate) => r.rows.get(`${m}/${rate}`)))
-                                     .filter(Boolean).map((r) => num(r, "cpu_pct"))));
+                                     .filter(Boolean).map((r) => num(r, metric))));
   const y = (v) => T + (1 - v / top) * (H - T - B);
   const [l, model] = m.split("/");
   const svg = SVG("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img",
-                           "aria-label": `${nameOf(l, model)}: % of one core over the recorded runs` });
+                           "aria-label": `${nameOf(l, model)}: ${METRIC_NAME[metric]} over the recorded runs` });
   const label = (x0, y0, text, anchor = "start") => {
     const t = SVG("text", { x: x0, y: y0, "text-anchor": anchor, "font-size": fs });
     t.textContent = text;
@@ -278,6 +320,10 @@ function chartSvg(m, runs, big) {
     svg.append(SVG("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
     label(L - 6, y(v) + fs / 3, `${fmt(v, digits)}${big ? " %" : ""}`, "end");
   }
+  if (metric === "peak_pct" && top >= 100) {  // the real-time budget
+    svg.append(SVG("line", { x1: L, x2: W - R, y1: y(100), y2: y(100), stroke: "var(--red)", "stroke-opacity": 0.7,
+                             "stroke-width": 1, "stroke-dasharray": "4 3" }));
+  }
   // Dates under the axis: every run's when they fit, else the first and the last.
   const every = big && runs.length <= 8;
   runs.forEach((r, i) => {
@@ -289,13 +335,13 @@ function chartSvg(m, runs, big) {
   RATES.forEach((rate, s) => {
     const pts = runs.map((r, i) => [i, r.rows.get(`${m}/${rate}`)]).filter(([, r]) => r);
     if (pts.length > 1)
-      svg.append(SVG("polyline", { points: pts.map(([i, r]) => `${x(i)},${y(num(r, "cpu_pct"))}`).join(" "),
+      svg.append(SVG("polyline", { points: pts.map(([i, r]) => `${x(i)},${y(num(r, metric))}`).join(" "),
                                    fill: "none", stroke: `var(${SERIES[s]})`, "stroke-width": 2,
                                    "stroke-linejoin": "round", "stroke-linecap": "round" }));
     pts.forEach(([i, r], k) => {
       if (!big && k !== pts.length - 1) return;  // a tile marks only the latest run
       const open = !runs[i].recorded;
-      svg.append(SVG("circle", { cx: x(i), cy: y(num(r, "cpu_pct")), r: 4, "stroke-width": 2,
+      svg.append(SVG("circle", { cx: x(i), cy: y(num(r, metric)), r: 4, "stroke-width": 2,
                                  fill: open ? "var(--surface)" : `var(${SERIES[s]})`,
                                  stroke: open ? `var(${SERIES[s]})` : "var(--surface)" }));
     });
@@ -322,6 +368,7 @@ function openZoom(m, runs) {
   const [l, model] = m.split("/");
   $("zoomTitle").replaceChildren(el("span", "name", nameOf(l, model)), el("span", "lab", LABS[l] || l));
   $("zoomChart").replaceChildren(chartSvg(m, runs, true));
+  $("budgetKey").hidden = metric !== "peak_pct";
   $("zoom").hidden = false;
   $("zoomClose").focus();
 }
@@ -348,7 +395,8 @@ function showTip(e, run, m) {
     const k = el("span", "lkey");
     k.style.background = `var(${SERIES[s]})`;
     row.append(k, el("span", "v", `${fmt(num(r, "cpu_pct"))} %`),
-               el("span", "s", `${LABEL[s]} · ${fmt(num(r, "iter_mean"), 2)} iterations/sample`));
+               el("span", "s", `${LABEL[s]} · slowest block ${fmt(num(r, "peak_pct"), 0)} % · ` +
+                               `${fmt(num(r, "iter_mean"), 2)} iterations/sample`));
     tip.append(row);
   });
   tip.style.display = "block";
@@ -366,6 +414,7 @@ for (const m of machines) pick.append(new Option(m, m));
 $("pick").hidden = machines.length < 2;
 pick.value = current ? current.machine : machines[machines.length - 1];
 pick.addEventListener("change", () => render(pick.value));
+$("metric").addEventListener("change", (e) => { metric = e.target.value; render(pick.value); });
 render(pick.value);
 </script>
 </body>
