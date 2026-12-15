@@ -32,9 +32,7 @@ namespace phase::models {
 namespace {
 
 constexpr double kVcc = 9.0;
-constexpr int gnd = DKCircuit::ground;
-// LF442, LF351, TL061 on 9 V: the output about 1.4 V from either rail.
-constexpr ClampParams kSwing{.vHigh = kVcc - 2.0, .vLow = 2.0, .Is = 1e-14};
+constexpr ClampParams kSwing = opAmpSwing(kVcc);  // LF442, LF351, TL061
 // IC2A's gain-bandwidth (core/dsp/OpAmp.h): a tenth of the LF442's 1 MHz. Its flip has one
 // solution in every sample: its loop, 10k times the 0.07 of its output that R7, R8 and R4 return,
 // through R1's 10k, is 0.07 S, against the pole's capacitor's 2 C fs, 0.28 S at 88.2 kHz. It
@@ -132,7 +130,7 @@ const PhaseModel tremulator{
     // both linear, as the layouts give them (B500k, B50k)
     .knobs = {{{.name = "Speed", .ohms = 500e3, .taper = kLinear, .rotation = 0.5},
                {.name = "Depth", .ohms = 50e3, .taper = kLinear, .rotation = 0.7}}},
-    .levelTrimDb = -0.2,  // phasetool loudness: a plucked riff, K-weighted, against the Phase 90's two modes
+    .levelTrimDb = -0.2,
     .build = build,
     .buildLfo = buildLfo,
     // the trimmer from its end stop (a few tens of ohms: the panel's scale is log) to 5k

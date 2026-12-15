@@ -22,9 +22,7 @@ namespace phase::models {
 namespace {
 
 constexpr double kVcc = 9.0;
-// TL072 on 9 V: the output swings to about 1.4 V from either rail (the clamp's diodes add
-// their drop to these).
-constexpr ClampParams kTL072{.vHigh = kVcc - 2.0, .vLow = 2.0, .Is = 1e-14};
+constexpr ClampParams kTL072 = opAmpSwing(kVcc);
 
 // Part values the Guts panel may change (PhaseModel::parts), in this order.
 enum { kTrim, kVp, kIdss, kSpread, kVb };
@@ -32,13 +30,13 @@ enum { kTrim, kVp, kIdss, kSpread, kVb };
 // The bias line: D1 and R16, an ideal source that follows the supply.
 int addBiasLine(DKCircuit& dk, int vcc, const PartValues& parts) {
     const int vb = dk.addNode();
-    dk.addVcvs(vb, DKCircuit::ground, vcc, DKCircuit::ground, parts[kVb] / kVcc);  // D1, R16, C7
+    dk.addVcvs(vb, gnd, vcc, gnd, parts[kVb] / kVcc);  // D1, R16, C7
     return vb;
 }
 
 void build(AudioPath& path, int in, const PartValues& parts) {
     DKCircuit& dk = path.dk();
-    const int gnd = DKCircuit::ground, vcc = path.vcc();
+    const int vcc = path.vcc();
     auto node = [&dk] { return dk.addNode(); };
     const int vb = addBiasLine(dk, vcc, parts), g = node();
 
@@ -59,9 +57,8 @@ void build(AudioPath& path, int in, const PartValues& parts) {
     // pair, spread by parts[kSpread] pinch-off volts.
     int x = x1;
     for (int k = 0; k < 2; ++k) {
-        const double vp = parts[kVp] + parts[kSpread] * (k == 0 ? -0.5 : 0.5);
-        const JfetParams q{.Vto = -vp, .Beta = parts[kIdss] * 1e-3 / (vp * vp), .Lambda = jfet::N2N5952.Lambda,
-                           .Is = jfet::N2N5952.Is};
+        const JfetParams q =
+            withPinchOff(jfet::N2N5952, parts[kVp] + parts[kSpread] * (k == 0 ? -0.5 : 0.5), parts[kIdss] * 1e-3);
         const int inn = node(), inp = node(), y = node(), half = node(), gate = node();
         dk.addResistor(x, inn, 10e3);        // R5, R7
         dk.addResistor(inn, y, 10e3);        // R6, R8
@@ -93,7 +90,6 @@ void build(AudioPath& path, int in, const PartValues& parts) {
 // AC ground. The audio circuit's gate networks (R17 and C5, R18 and C6) load the line, so
 // they are here too, their capacitors to the bias line: where they sit at the LFO's rates.
 LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
-    const int gnd = DKCircuit::ground;
     auto node = [&dk] { return dk.addNode(); };
     const int vb = addBiasLine(dk, vcc, parts);
     const int p = node(), n = node(), nk = node(), o = node(), w24 = node(), m = node(), lug = node();
@@ -110,8 +106,7 @@ LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
     dk.addCapacitor(m, gnd, 10e-6);      // C10
 
     const int trim = node(), g = node();
-    dk.addResistor(vb, trim, 250e3 - parts[kTrim] + 1.0);  // R26 trimmer, upper leg
-    dk.addResistor(trim, gnd, parts[kTrim] + 1.0);         // R26, wiper to ground
+    addTrimmer(dk, vb, trim, gnd, 250e3, parts[kTrim]);  // R26
     dk.addResistor(trim, g, 1e6);        // R19
     dk.addResistor(m, g, 3.9e6);         // R25
     dk.addCapacitor(g, vb, 47e-9);       // C8
@@ -131,7 +126,7 @@ const PhaseModel phase45{
     .vcc = kVcc,
     // SPEED, rotation 1 fully clockwise: wiper at the unconnected lug, C10 through R24 alone
     .knobs = {{{.name = "Speed", .ohms = 500e3, .taper = kReverseAudio, .rotation = 0.5}}},
-    .levelTrimDb = 2.8,  // phasetool loudness: a plucked riff, K-weighted, against the Phase 90's two modes
+    .levelTrimDb = 2.8,
     .build = build,
     .buildLfo = buildLfo,
     .parts = {{{.name = "R26 trim, wiper to ground", .value = 59e3, .min = 5e3, .max = 245e3, .unit = "ohm"},

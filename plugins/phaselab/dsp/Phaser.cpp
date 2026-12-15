@@ -12,7 +12,6 @@ constexpr double kAmpLoad = 1e6;   // amp input impedance at the output jack
 constexpr double kKickVolts = 1.0;  // LfoCircuit::kick, for the first sample
 // A photocell's fixed part (DKCircuit::addConductance): what it is at the DC solve's start.
 constexpr double kCellBaseOhms = 100e3;
-constexpr int gnd = DKCircuit::ground;
 
 bool inCircuit(const Pot& p) { return p.wiperToA >= 0 || p.wiperToB >= 0; }
 }  // namespace

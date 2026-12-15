@@ -8,6 +8,10 @@
 
 namespace pedal {
 
+// The output swing of the pedals' op-amps (LM741, TL07x, LF4xx) on a single supply of `vcc`: the
+// clamp's diodes go to 2 V from either rail, so the output reaches about 1.3 .. 1.4 V from them.
+constexpr ClampParams opAmpSwing(double vcc) { return {.vHigh = vcc - 2.0, .vLow = 2.0}; }
+
 // A section with its own feedback network: open-loop gain 10k into the clamp through 10k,
 // then a buffer and 50 ohm out. Not more gain: at 10k the diodes already take the clipped
 // output's current through 10k, and a stiffer loop only makes the solver work harder.

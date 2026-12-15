@@ -39,6 +39,13 @@ inline Pot addRheostat(DKCircuit& dk, int wiper, int endB, double ohms) {
     return p;
 }
 
+// A trimmer: a pot set once, as the circuit is built, `toB` ohms from the wiper to end B and the
+// rest of the track to end A (+1 ohm each, as setPot).
+inline void addTrimmer(DKCircuit& dk, int endA, int wiper, int endB, double ohms, double toB) {
+    dk.addResistor(endA, wiper, ohms - toB + 1.0);
+    dk.addResistor(wiper, endB, toB + 1.0);
+}
+
 // Moves a pot to position t; the matrices follow at the next DKCircuit::updateMatrices().
 // +1 ohm keeps both halves non-zero at the end stops (as in the SPICE references).
 inline void setPot(DKCircuit& dk, const Pot& p, double ohms, double t) {

@@ -49,9 +49,6 @@ namespace phase::models {
 namespace {
 
 constexpr double kVcc = 17.0, kLfoVcc = 21.0;
-constexpr double kClosed = 1e-3;  // the Mode switch's closed contact (ohms)
-constexpr int gnd = DKCircuit::ground;
-constexpr double kHold = 1e9;  // addDarlington
 constexpr double kDecay = 0.005;  // the LDRs' release (s): CdS cells lose conductance fast
 
 // Part values the Guts panel may change (PhaseModel::parts), in this order.
@@ -81,9 +78,8 @@ void addInputCopy(DKCircuit& dk, int vcc, int base) {
     dk.addVcvs(e, gnd, base, gnd, 0.9846);
 }
 // A Darlington of two transistors: the first's emitter drives the second's base, a node that
-// touches nothing but junctions, which the circuit's linear part must not leave floating. A
-// gigohm across the second's base and emitter holds it (SPICE puts its gmin, a picosiemens,
-// across every junction); 0.6 nA, against microamps of base current.
+// touches nothing but junctions. kHold across the second's base and emitter holds it: 0.6 nA,
+// against microamps of base current.
 void addDarlington(DKCircuit& dk, int c1, int c2, int b, int e) {
     const int m = dk.addNode();
     dk.addNpn(c1, b, m, npn::N2N3904);
@@ -114,10 +110,10 @@ int addMixer(AudioPath& path, int wet, int dry) {
     dk.addResistor(wet, mv, 47e3);     // R37
     dk.addResistor(mv, gnd, 220e3);    // R38
     const int chorus = dk.addResistor(mc, out, kClosed, true);
-    const int vibrato = dk.addResistor(mv, out, DKCircuit::kOpen, true);
+    const int vibrato = dk.addResistor(mv, out, kOpen, true);
     dk.addResistor(out, gnd, 100e3);   // Volume, at full
-    path.addMode(chorus, kClosed, DKCircuit::kOpen);
-    path.addMode(vibrato, DKCircuit::kOpen, kClosed);
+    path.addMode(chorus, kClosed, kOpen);
+    path.addMode(vibrato, kOpen, kClosed);
     return out;
 }
 
@@ -256,7 +252,7 @@ const PhaseModel univibe{
     .knobs = {{{.name = "Speed", .ohms = 100e3, .taper = kReverseAudio, .rotation = 0.5},
                {.name = "Intensity", .ohms = 50e3, .taper = kLinear, .rotation = 0.7}}},
     .modes = {"CHORUS", "VIBRATO"},
-    .levelTrimDb = 1.5,  // phasetool loudness: a plucked riff, K-weighted, against the Phase 90's two modes
+    .levelTrimDb = 1.5,
     .lfoVcc = kLfoVcc,
     .build = build,
     .buildLfo = buildLfo,

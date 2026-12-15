@@ -26,8 +26,7 @@ constexpr std::array<PartSpec, kMaxParts> kParts{{
 }};
 // LDR2 exponential in pedal travel between its ends (see the models below).
 double ldrTaper(const PartValues& v) { return std::max(1.0001, v[kLdrHi] / v[kLdrLo]); }
-// TL074 output clamp: diodes to vcc - 2 V and to 2 V (V- is ground).
-constexpr ClampParams kClamp{.vHigh = kVcc - 2.0, .vLow = 2.0, .Is = 1e-14};
+constexpr ClampParams kClamp = opAmpSwing(kVcc);  // TL074, V- at ground
 
 constexpr double kContourOhms = 50e3;  // P1 B50K CONTOUR
 

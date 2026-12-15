@@ -42,9 +42,6 @@ namespace phase::models {
 namespace {
 
 constexpr double kVcc = 9.0;
-constexpr double kClosed = 1e-3;  // the switch's closed contact (ohms)
-constexpr double kHold = 1e9;     // addDarlington
-constexpr int gnd = DKCircuit::ground;
 
 // Part values the Guts panel may change (PhaseModel::parts), in this order.
 enum { kGm, kR18, kC12, kR10 };
@@ -58,8 +55,8 @@ OtaParams otaOf(const PartValues& parts) {
 
 // A CA3094's Darlington: Q12 from pin 1 to Q13's base, its collector through the chip's R1
 // (2k) from pin 7; Q13 from pin 8 to pin 6, R2 (47k) across its base and emitter. Pin 1 is
-// held by a gigohm: the OTA's output resistance is left out, and the capacitors alone leave it
-// no DC path (the engine's linear network must have one at every node).
+// held by kHold: the OTA's output resistance is left out, and the capacitors alone leave it no
+// DC path.
 void addDarlington(DKCircuit& dk, int p1, int p6, int p7, int p8) {
     const int c12 = dk.addNode(), e12 = dk.addNode();
     dk.addResistor(p1, gnd, kHold);
@@ -142,8 +139,8 @@ void build(AudioPath& path, int in, const PartValues& parts) {
     dk.addResistor(f, g, parts[kR10]);   // R10
     dk.addCapacitor(g, h, 0.1e-6);       // C6
     dk.addResistor(n1, h, 270e3);        // R9
-    path.addMode(dk.addResistor(h, n1, kClosed, true), DKCircuit::kOpen, kClosed);
-    path.addMode(dk.addResistor(h, gnd, kClosed, true), kClosed, DKCircuit::kOpen);
+    path.addMode(dk.addResistor(h, n1, kClosed, true), kOpen, kClosed);
+    path.addMode(dk.addResistor(h, gnd, kClosed, true), kClosed, kOpen);
     path.setOutput(out);
 }
 
@@ -187,8 +184,7 @@ LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
     return {.knobs = {rate},
             .kick = kick,
             .bias = {.a = p6, .b = bus, .ohms = 100.0},
-            .contacts = {{{.id = on, .up = DKCircuit::kOpen, .down = kClosed},
-                          {.id = off, .up = kClosed, .down = DKCircuit::kOpen}}},
+            .contacts = {{{.id = on, .up = kOpen, .down = kClosed}, {.id = off, .up = kClosed, .down = kOpen}}},
             .probes = {{{"C12", p1}, {"Q4 B", x}}}};
 }
 
@@ -201,7 +197,7 @@ const PhaseModel smallstone{
     // RATE, rotation 1 fully clockwise: no resistance, IC5's bias the divider's alone
     .knobs = {{{.name = "Rate", .ohms = 1e6, .taper = kReverseAudio, .rotation = 0.5}}},
     .modes = {"NORMAL", "COLOR"},
-    .levelTrimDb = 6.6,  // phasetool loudness: a plucked riff, K-weighted, against the Phase 90's two modes
+    .levelTrimDb = 6.6,
     .build = build,
     .buildLfo = buildLfo,
     .parts = {{{.name = "CA3094 gm at 100 uA", .value = ota::kCA3094Gm * 1e3, .min = 1.65, .max = 2.75, .unit = "mS"},

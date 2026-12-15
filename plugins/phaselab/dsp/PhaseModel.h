@@ -27,6 +27,14 @@ namespace phase {
 // The circuit simulator and its parts (core/dsp), used throughout the phaser code.
 using namespace pedal;
 
+// In the models' netlists: ground; a switch's contact closed and open, as a variable resistor
+// (AudioPath::addMode); a gigohm that holds a node touching nothing but junctions or capacitors,
+// which the circuit's linear part must not leave floating (SPICE puts its gmin, a picosiemens,
+// across every junction).
+inline constexpr int gnd = DKCircuit::ground;
+inline constexpr double kClosed = 1e-3, kOpen = DKCircuit::kOpen;
+inline constexpr double kHold = 1e9;
+
 // The pedal's knobs by role, in this order: SPEED, DEPTH (the Uni-Vibe's Intensity). A model
 // without one leaves its name nullptr: the plugin's knob then does nothing.
 inline constexpr int kMaxKnobs = 2;
@@ -96,7 +104,7 @@ public:
     // A knob's pot (addPot or addRheostat), by role.
     virtual void setKnob(int role, const Pot& pot) = 0;
     // A contact of the Mode switch: a variable resistor (DKCircuit id) and its resistance with
-    // the switch up and down (DKCircuit::kOpen: open). Four at most (a changeover, and a copy
+    // the switch up and down (kClosed, kOpen). Four at most (a changeover, and a copy
     // of it in an earlier circuit).
     virtual void addMode(int resistor, double up, double down) = 0;
     virtual void addProbe(const char* name, int node) = 0;
@@ -150,8 +158,9 @@ struct PhaseModel {
     // them; AudioPath::addMode adds the switch). No names: the model has no switch.
     std::array<const char*, 2> modes{};
 
-    // Gain after the circuit, so every model plays about as loud as the first. Applied by the
-    // plugin, not by Phaser (which stays the circuit that SPICE validates).
+    // Gain after the circuit, so every model plays about as loud as the first (phasetool loudness:
+    // a plucked riff, K-weighted, against the Phase 90's two modes). Applied by the plugin, not
+    // by Phaser (which stays the circuit that SPICE validates).
     double levelTrimDb = 0.0;
 
     double lfoVcc = 0.0;  // the LFO circuit's supply, if not vcc

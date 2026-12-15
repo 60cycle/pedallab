@@ -120,6 +120,14 @@ constexpr NpnParams withFt(NpnParams p, double hz) {
     return p;
 }
 
+// A JFET's pinch-off |Vp| (V) and Idss (A), as data sheets give them: its threshold and its
+// transconductance parameter set to match.
+constexpr JfetParams withPinchOff(JfetParams p, double vp, double idss) {
+    p.Vto = -vp;
+    p.Beta = idss / (vp * vp);
+    return p;
+}
+
 // Emission coefficient n, with Is moved so the forward voltage at 1 mA stays the card's: a
 // softer (n > 1) or harder knee around the same conduction point.
 inline DiodeParams withKnee(DiodeParams d, double n) {

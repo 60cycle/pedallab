@@ -18,9 +18,7 @@ namespace phase::models {
 namespace {
 
 constexpr double kVcc = 9.0, kVb = 5.0;
-// LM741 on 9 V: the output swings to about 1.3 V from either rail (the clamp's diodes add
-// their drop to these).
-constexpr ClampParams k741{.vHigh = kVcc - 2.0, .vLow = 2.0, .Is = 1e-14};
+constexpr ClampParams k741 = opAmpSwing(kVcc);  // LM741
 
 // Part values the Guts panel may change (PhaseModel::parts), in this order.
 enum { kTrim, kVp, kIdss, kSpread, kQ5Gain, kR15 };
@@ -28,13 +26,13 @@ enum { kTrim, kVp, kIdss, kSpread, kQ5Gain, kR15 };
 // The bias line: D2 and R16, an ideal source that follows the supply.
 int addBiasLine(DKCircuit& dk, int vcc) {
     const int vb = dk.addNode();
-    dk.addVcvs(vb, DKCircuit::ground, vcc, DKCircuit::ground, kVb / kVcc);  // D2, R16, C6
+    dk.addVcvs(vb, gnd, vcc, gnd, kVb / kVcc);  // D2, R16, C6
     return vb;
 }
 
 void build(AudioPath& path, int in, const PartValues& parts) {
     DKCircuit& dk = path.dk();
-    const int gnd = DKCircuit::ground, vcc = path.vcc();
+    const int vcc = path.vcc();
     auto node = [&dk] { return dk.addNode(); };
     const int vb = addBiasLine(dk, vcc), gate = node();
 
@@ -52,9 +50,7 @@ void build(AudioPath& path, int in, const PartValues& parts) {
     const double spread[4] = {-0.5, -1.0 / 6.0, 1.0 / 6.0, 0.5};
     int x = x1, inn2 = -1;
     for (int k = 0; k < 4; ++k) {
-        const double vp = parts[kVp] + parts[kSpread] * spread[k];
-        const JfetParams q{.Vto = -vp, .Beta = parts[kIdss] * 1e-3 / (vp * vp), .Lambda = jfet::N2N5952.Lambda,
-                           .Is = jfet::N2N5952.Is};
+        const JfetParams q = withPinchOff(jfet::N2N5952, parts[kVp] + parts[kSpread] * spread[k], parts[kIdss] * 1e-3);
         const int inn = node(), inp = node(), y = node();
         dk.addResistor(x, inn, 10e3);    // R7..R10
         dk.addResistor(inn, y, 10e3);    // R11..R14
@@ -67,7 +63,7 @@ void build(AudioPath& path, int in, const PartValues& parts) {
     }
     const int x4 = x;
     // R15: Block feedback, from the last stage into the second's inverting input (the switch)
-    const int r15 = dk.addResistor(x4, inn2, DKCircuit::kOpen, true);
+    const int r15 = dk.addResistor(x4, inn2, kOpen, true);
 
     // Q5: inverting summing stage, the emitter on the bias line: the dry signal through R27
     // and the phase-shifted one through R24, R26 from the collector back to the base
@@ -82,7 +78,7 @@ void build(AudioPath& path, int in, const PartValues& parts) {
     dk.addResistor(o1, out, 10e3);       // R30
     path.setOutput(out);
     path.addControl(gate);
-    path.addMode(r15, DKCircuit::kOpen, parts[kR15]);
+    path.addMode(r15, kOpen, parts[kR15]);
     path.addProbe("Q5 C", c5);
 }
 
@@ -93,7 +89,6 @@ void build(AudioPath& path, int in, const PartValues& parts) {
 // AC ground. C7 charges and discharges exponentially, towards rails that sit at different
 // distances from the bias line: the curved, uneven sweep Eichas et al. measured.
 LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
-    const int gnd = DKCircuit::ground;
     auto node = [&dk] { return dk.addNode(); };
     const int vb = addBiasLine(dk, vcc);
     const int p = node(), n = node(), nk = node(), o = node(), w20 = node(), m = node(), lug = node();
@@ -109,8 +104,7 @@ LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
     dk.addCapacitor(m, gnd, 15e-6);      // C7
 
     const int trim = node(), g = node();
-    dk.addResistor(vb, trim, 250e3 - parts[kTrim] + 1.0);  // R22 trimmer, upper leg
-    dk.addResistor(trim, gnd, parts[kTrim] + 1.0);         // R22, wiper to ground
+    addTrimmer(dk, vb, trim, gnd, 250e3, parts[kTrim]);  // R22
     dk.addResistor(trim, g, 1e6);        // R17
     dk.addResistor(m, g, 3.9e6);         // R18
     dk.addCapacitor(g, vb, 47e-9);       // C10
