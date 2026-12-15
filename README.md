@@ -10,7 +10,7 @@
 <h3>Classic guitar pedals as free plugins,<br>each one rebuilt from its real circuit.</h3>
 
 <p>
-  <a href="https://github.com/patrickiel/pedallab/releases"><img src="https://img.shields.io/badge/Download-free-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
+  <a href="https://github.com/60cycle/pedallab/releases"><img src="https://img.shields.io/badge/Download-free-2ea44f?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
 </p>
 
 <p>
@@ -51,7 +51,7 @@
 
 One zip per system holds every plugin.
 
-1. Download yours from the [Releases page](https://github.com/patrickiel/pedallab/releases) and unzip it.
+1. Download yours from the [Releases page](https://github.com/60cycle/pedallab/releases) and unzip it.
 2. Copy the plugins you want into your plugin folder:
 
    | System | Copy | Into |

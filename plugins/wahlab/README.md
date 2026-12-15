@@ -66,7 +66,7 @@ other is part of it (the SOURCE switch).
 
 ## Download
 
-Download the PedalLab zip for your system from the [Releases page](https://github.com/patrickiel/pedallab/releases),
+Download the PedalLab zip for your system from the [Releases page](https://github.com/60cycle/pedallab/releases),
 unzip it, and copy WahLab into your plugin folder:
 
 | System | Copy | Into |
