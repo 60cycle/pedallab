@@ -6,8 +6,8 @@ import bmesh
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets/pedal"))
-from pedal import (Layout, MODEL_RANGE, MODEL_STEPS, Nodes, assign, label, main,
-                   mat_plain, mat_rubber, mesh_obj, mm, print_line, rounded_box)
+from pedal import (Layout, MODEL_RANGE, MODEL_STEPS, Nodes, assign, main,
+                   mat_plain, mat_rubber, mesh_obj, mm, rounded_box, tread_wordmark)
 
 
 def grip_layer(name, x, y, z, inset, height, bevel, material):
@@ -35,20 +35,6 @@ def grip_layer(name, x, y, z, inset, height, bevel, material):
     mod.harden_normals = True
     assign(ob, material)
     return ob
-
-
-def wordmark(y, z, paint):
-    mark = label("FuzzLab", 0, y, z, 10.5 * mm, paint)
-    mark.data.shear = 0.21
-    mark.data.space_character = 1.0
-    mark.data.offset = 0.21 * mm
-    bpy.context.view_layer.update()
-    mark.scale.x = 45 * mm / mark.dimensions.x
-    for side in (-1, 1):
-        for row in (-1, 0, 1):
-            y0 = y + row * 1.45 * mm
-            x0 = row * 0.35 * mm
-            print_line(x0 + side * 24 * mm, y0, x0 + side * (32 - abs(row)) * mm, y0, z, 0.72 * mm, paint)
 
 
 def switch_plate(x, y, z, paint):
@@ -99,7 +85,7 @@ def switch_plate(x, y, z, paint):
         band.location = (cx, y + cy, z + 1.25 * mm)
         assign(band, rubber)
     surface = z + 3.05 * mm
-    wordmark(y + bands[0][1], surface, paint)
+    tread_wordmark("FuzzLab", y + bands[0][1], surface, paint)
     return surface
 
 

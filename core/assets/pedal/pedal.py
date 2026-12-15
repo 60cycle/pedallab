@@ -509,6 +509,21 @@ def build(layout):
         assign(h, M["feet"])
 
     controls = build_controls(layout, M, deck_top)
+    # Recess the side jacks into the cast shoulders.
+    for sx in (-1, 1):
+        pocket = rounded_box("recess_cutter", 22 * mm, 23 * mm, 25 * mm, 3 * mm, 2 * mm)
+        pocket.location = (sx * (edge[sx] + 10 * mm), JACK_Y, FEET + 1 * mm)
+        pocket.hide_render = True
+        pocket.display_type = "WIRE"
+        cut = deck.modifiers.new("Jack pocket", "BOOLEAN")
+        cut.operation = "DIFFERENCE"
+        cut.object = pocket
+    bevel = deck.modifiers.new("Pocket lip", "BEVEL")
+    bevel.width = 0.6 * mm
+    bevel.segments = 3
+    bevel.harden_normals = True
+    deck.modifiers.new("Casting normals", "WEIGHTED_NORMAL")
+
     for sx in (-1, 1):
         guitar_cable(sx, edge[sx], JACK_Y, FEET + 13 * mm, M)
 
@@ -531,6 +546,20 @@ def label(text, x, y, z, size, mat, rot=0.0):
     ob.rotation_euler = (0, 0, rot)
     ob.data.materials.append(mat)
     return ob
+
+
+def tread_wordmark(text, y, z, paint):
+    mark = label(text, 0, y, z, 10.5 * mm, paint)
+    mark.data.shear = 0.21
+    mark.data.space_character = 1.0
+    mark.data.offset = 0.21 * mm
+    bpy.context.view_layer.update()
+    mark.scale.x = 45 * mm / mark.dimensions.x
+    for side in (-1, 1):
+        for row in (-1, 0, 1):
+            y0 = y + row * 1.45 * mm
+            x0 = row * 0.35 * mm
+            print_line(x0 + side * 24 * mm, y0, x0 + side * (32 - abs(row)) * mm, y0, z, 0.72 * mm, paint)
 
 
 def print_ticks(x, y, z, r, n, a0, a1, mat, dots=False):
@@ -947,11 +976,11 @@ def build_controls(layout, M, deck_top):
             label(t, x + 22.5 * mm * math.sin(ar), y + 22.5 * mm * math.cos(ar) - 1.0 * mm + layout.label_lift, z, END, paint)
         title(text, x, y)
 
-    def step_knob(name, text, x, y, steps, rng, names=None):
-        """Stepped knob: a dot per position, optionally named."""
+    def step_knob(name, text, x, y, steps, rng, names=None, *, dots=True):
+        """Stepped knob: one mark per position, optionally named."""
         stepped.append((name, steps, rng))
         knob(name, x, y, z, KNOB_R, -rng, M)
-        print_ticks(x, y, z, TICK_R, steps, -rng, rng, paint, dots=True)
+        print_ticks(x, y, z, TICK_R, steps, -rng, rng, paint, dots=dots)
         for i, t in enumerate(names or ()):
             a = math.radians(-rng + 2 * rng * i / (steps - 1))
             label(t, x + 23.5 * mm * math.sin(a), y + 23.5 * mm * math.cos(a) - 0.8 * mm, z, END, paint)
