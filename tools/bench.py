@@ -6,6 +6,7 @@
     tools/bench.py --check      Newton iterations and fallbacks against the history: exit 1
                                 on a rise (one run; the counts are the same on any machine)
     tools/bench.py --open       ... and open the report in the browser
+    tools/bench.py --report     no run: write the report from the history only (with --open to show it)
 
 It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
 `bench` command (core/tools/Bench.h), pinned to one core where taskset exists. Times compare
@@ -80,15 +81,22 @@ def measure(runs):
              "commit": git("rev-parse", "--short", "HEAD"),
              "dirty": "1" if git("status", "--porcelain", "--", ".", ":!bench") else "0",
              "machine": machine()}
-    rows, names = [], {}
+    rows = []
     for lab, exe in LABS:
         print(f"{lab}...", file=sys.stderr, flush=True)
         out = run([*pin, tool(exe), "bench", str(runs)], capture_output=True).stdout
         rows += [{**stamp, **r} for r in csv.DictReader(out.splitlines(), delimiter="\t")]
+    return rows
+
+
+def model_names():
+    """Display name of every model, keyed lab/model."""
+    names = {}
+    for lab, exe in LABS:
         for line in run([tool(exe), "models"], capture_output=True).stdout.splitlines():
             parts = line.split("\t")
             names[f"{lab}/{parts[0]}"] = parts[1]
-    return rows, names
+    return names
 
 
 def read_history():
@@ -182,18 +190,23 @@ def main():
     ap.add_argument("--record", action="store_true", help="add the run to bench/history.csv")
     ap.add_argument("--check", action="store_true", help="iterations and fallbacks against the history")
     ap.add_argument("--open", action="store_true", help="open the report")
+    ap.add_argument("--report", action="store_true", help="no run: the report from the history only")
     ap.add_argument("--runs", type=int, default=5, help="runs per model, the best time kept (default 5)")
     a = ap.parse_args()
 
     build()
     history = read_history()
-    rows, names = measure(1 if a.check else a.runs)
-    if a.check:
-        return check(rows, history)
-    table(rows, history, names)
-    if a.record:
-        record(rows)
-        history = read_history()
+    names = model_names()
+    if a.report:
+        rows = []
+    else:
+        rows = measure(1 if a.check else a.runs)
+        if a.check:
+            return check(rows, history)
+        table(rows, history, names)
+        if a.record:
+            record(rows)
+            history = read_history()
     report(history, [] if a.record else rows, names)
     if a.open:
         webbrowser.open(REPORT.as_uri())

@@ -23,9 +23,9 @@
     },
     {
       "label": "$(pulse) Benchmark",
-      "detail": "CPU and solver work of every model (about 2 min), then the report; Record adds the run to bench/history.csv",
+      "detail": "CPU and solver work of every model (about 2 min), then the report; Record adds the run to bench/history.csv; Show record opens the report of the history without a run",
       "type": "shell",
-      "command": "python3 tools/bench.py --open $([ '${input:benchmark}' = Record ] && echo --record)",
+      "command": "case '${input:benchmark}' in Run) f=;; Record) f=--record;; *) f=--report;; esac; python3 tools/bench.py --open $f",
       "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "/bin/bash", "args": ["-c"] } },
       "problemMatcher": [],
       "icon": { "id": "pulse", "color": "terminal.ansiGreen" }
@@ -56,8 +56,8 @@
     {
       "id": "benchmark",
       "type": "pickString",
-      "description": "Record the run in bench/history.csv?",
-      "options": ["Run", "Record"],
+      "description": "Run, Record (adds the run to bench/history.csv), or Show record (the report of the history, no run)?",
+      "options": ["Run", "Record", "Show record"],
       "default": "Run"
     }
   ]
