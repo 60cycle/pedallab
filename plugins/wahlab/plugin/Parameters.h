@@ -1,24 +1,19 @@
-// The plugin's parameters: the layout (IDs, names, ranges, value text), their IDs as constants,
-// and lock-free access to their values for the audio thread.
+// WahLab's parameters: those every lab has (LabParameters.h) and its own; the layout (IDs, names,
+// ranges, value text), their IDs as constants, and lock-free access to their values for the
+// audio thread.
 //
 // IDs, names and the order are what hosts automate and projects save: never change them.
 #pragma once
 
-#include <juce_audio_processors/juce_audio_processors.h>
-
 #include <atomic>
 
-#include "Source.h"
+#include "LabParameters.h"
 
 namespace params {
 
 namespace id {
 inline constexpr const char* pedal = "pedal";
 inline constexpr const char* expression = "expression";
-inline constexpr const char* source = "source";
-inline constexpr const char* drive = "input";  // shown as "Drive"; the ID stays "input"
-inline constexpr const char* output = "output";
-inline constexpr const char* quality = "quality";
 inline constexpr const char* response = "response";
 inline constexpr const char* q = "q";
 inline constexpr const char* range = "range";
@@ -71,12 +66,6 @@ struct Values {
     std::atomic<float>* midiChannel;
     std::atomic<float>* midiCc;
 };
-
-// A bool parameter, or a two-way choice, is on.
-inline bool isOn(const std::atomic<float>* value) { return value->load() > 0.5f; }
-
-// The Source parameter's choice as the engine's source.
-pedal::Source toSource(int choice);
 
 // Sets a parameter as one gesture, telling the host (message thread).
 void set(juce::AudioProcessorValueTreeState& apvts, const char* id, float value);

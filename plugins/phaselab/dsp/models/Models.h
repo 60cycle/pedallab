@@ -20,7 +20,4 @@ std::span<const PhaseModel* const> all();
 // nullptr if unknown.
 const PhaseModel* find(std::string_view id);
 
-// Position of a model in all(); 0 if it is not one of them.
-int indexOf(const PhaseModel& model);
-
 }  // namespace phase::models

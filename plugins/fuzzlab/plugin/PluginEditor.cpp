@@ -1,7 +1,5 @@
 #include "PluginEditor.h"
 
-#include <algorithm>
-
 #include "PartsPanel.h"
 #include "QualitySettings.h"
 #include "Screen.h"
@@ -29,23 +27,10 @@ const KnobArt kKnobs[] = {
     {"knob_output", params::id::output, "LEVEL", "Output level, after the pedal."},
 };
 
-const char* const kSourceNames[] = {"BUFFERED", "SINGLE COIL", "HUMBUCKER"};  // the Source choices, short
-
-juce::StringArray fuzzNames() {
-    juce::StringArray names;
-    for (const auto* m : fuzz::models::all()) names.add(juce::String::fromUTF8(m->name));
-    return names;
-}
-
-// A parameter's value as the display shows it, with its unit.
-juce::String displayText(juce::RangedAudioParameter& prm) {
-    const auto unit = prm.getLabel();
-    return prm.getCurrentValueAsText() + (unit.isEmpty() ? "" : " " + unit);
-}
 }  // namespace
 
 FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
-    : PedalEditor(p, fuzzNames()), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)) {
+    : PedalEditor(p, p.modelNames()), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)) {
     modelKnob.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the fuzz circuit.");
     gear.setTooltip("Quality, and the Guts: the circuit's parts");
@@ -68,13 +53,6 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
     start();
 }
 
-int FuzzLabEditor::modelIndex() const { return fuzz::models::indexOf(proc.model()); }
-
-void FuzzLabEditor::chooseModel(int index) {
-    const auto all = fuzz::models::all();
-    if (index >= 0 && index < (int)all.size()) proc.setModel(*all[(size_t)index]);
-}
-
 std::unique_ptr<juce::Component> FuzzLabEditor::createSettings() {
     auto panel = createSettingsCallout(proc);
     panel->settings.onGuts = [this] { openGuts(); };
@@ -92,36 +70,22 @@ std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() { return createGuts
 // The Guts panel: the current model's part values, and the DC bias they give, what a builder
 // measures to set a pedal up.
 std::unique_ptr<juce::Component> FuzzLabEditor::createGutsPanel(FuzzLabProcessor& p) {
-    auto& dev = p.dev();
     return std::make_unique<ui::PartsPanel>(
-        dev.tweaks, "FuzzLab Guts",
+        p.tweaks(), "FuzzLab Guts",
         "Part values rebuild the circuit when the slider stops (a short click). Leakage is Icbo, the "
         "collector-base leakage with the emitter open; a base-open tester reads about (gain + 1) times "
         "that. Bias: the DC voltages at the operating point. Copy, and paste the values back to have "
         "them put in the model.",
-        [&dev] { return dev.biasText(); },
-        [&dev] {
-            juce::String s;
-            if (!dev.biasValid()) return s;
-            s << "  bias:";
-            for (const auto& b : dev.bias())
-                if (b.name != nullptr) s << "  " << b.name << " " << juce::String(b.volts, 2) << " V";
-            return s + "\n";
-        });
+        [&p] { return p.biasText(); });
 }
 
 // The pedal's own knobs by the model's names; the source by short names.
 void FuzzLabEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
-    if (param.paramID == params::id::source) {
-        showValue(label, kSourceNames[juce::jlimit(0, 2, juce::roundToInt(param.convertFrom0to1(param.getValue())))]);
-        return;
-    }
-    const auto& ids = params::knobIds;
-    const int role = (int)(std::find(ids.begin(), ids.end(), param.paramID.toStdString()) - ids.begin());
-    const auto& m = proc.model();
-    if (role == (int)ids.size()) showValue(label, displayText(param));  // not the pedal's
-    else if (role >= m.numKnobs()) showValue(label, "NO EFFECT");      // a knob this model doesn't have
-    else showValue(juce::String(m.knobs[(size_t)role].name).toUpperCase(), displayText(param));
+    if (param.paramID == params::id::source)
+        showValue(label, params::sourceName(juce::roundToInt(param.convertFrom0to1(param.getValue()))));
+    else if (const int role = proc.knobRole(param.paramID); role >= 0)
+        showKnob(label, proc.model().knobs[(size_t)role].name, param);
+    else showValue(label, withUnit(param));
 }
 
 void FuzzLabEditor::modelChanged() { tone.setVisible(hasTone()); }
@@ -168,23 +132,7 @@ void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
     ui::paintGlass(g, glassArea, glassCorner(), amber, display.isMouseOver(true));
 
     const auto rows = displayRows();
-    auto top = rows.top;
-    if (showingValue()) {
-        ui::glowText(g, valueLabel(), top.removeFromLeft(top.getWidth() * 0.42f), 24.0f, false,
-                     juce::Justification::centredLeft, dim);
-        ui::glowText(g, valueText(), top, 32.0f, true, juce::Justification::centredRight, amber);
-    } else {
-        juce::Path arrow;  // ▾: the display is a menu
-        const auto ab = top.removeFromRight(20.0f).withSizeKeepingCentre(14.0f, 9.0f);
-        arrow.addTriangle(ab.getX(), ab.getY(), ab.getRight(), ab.getY(), ab.getCentreX(), ab.getBottom());
-        g.setColour(hover ? amber : dim);
-        g.fillPath(arrow);
-        top.removeFromRight(8.0f);
-        if (!shownOn)
-            ui::glowText(g, "BYPASS", top.removeFromRight(92.0f), 22.0f, true, juce::Justification::centredRight, dim);
-        ui::glowText(g, juce::String::fromUTF8(proc.model().name).toUpperCase(), top, 44.0f, false,
-                     juce::Justification::centredLeft, shownOn ? amber : dim);
-    }
+    paintTitle(g, rows.top, 44.0f, shownOn, hover, amber, dim);
     if (hasTone()) {
         ui::paintSlider(g, rows.tone, 70.0f, juce::String(proc.model().knobs[2].name).toUpperCase(),
                         (float)tone.valueToProportionOfLength(tone.getValue()), tone.isMouseOverOrDragging(), amber, dim);

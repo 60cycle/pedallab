@@ -5,8 +5,8 @@
 namespace ui {
 
 PartsPanel::PartsPanel(PartTweaks& t, const juce::String& h, const juce::String& hintText,
-                       std::function<juce::String()> readout, std::function<juce::String()> more)
-    : GutsPanel(hintText, 200, 74), tweaks(t), heading(h), readoutText(std::move(readout)), extra(std::move(more)) {
+                       std::function<juce::String()> readout)
+    : GutsPanel(hintText, 200, 74), tweaks(t), heading(h), readoutText(std::move(readout)) {
     start();
 }
 

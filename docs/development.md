@@ -21,6 +21,10 @@ core/                   shared by every plugin, no framework dependencies (libra
   spice/opamps.lib      the op-amp macros, the SPICE side of dsp/OpAmp.h
   plugin/               JUCE code every plugin shares (library pedalplugin):
     LabProcessor.*      the processor's base: buses, state, the model's id, the meters
+    LabParameters.*     the parameters every lab has (Source, Drive, Output, Quality) and a knob's
+    ModelLab.h          the processor of a lab whose models are an engine with knobs by role and
+                        Guts part values (FuzzLab, PhaseLab): the model, its bias, the rebuilds,
+                        the oversampled circuit behind the footswitch
     StereoCircuit.h     the circuit oversampled, an engine per channel (one for a mono source)
     Bypass.h            the on/off footswitch's crossfade with the delayed dry signal, the level
     PedalEditor.*       the editor's base: the pedal art, its knobs, toggles and switches, the
@@ -203,9 +207,9 @@ plugins/fuzzlab/
   dsp/Fuzz.*            runs any model: guitar (with its volume knob) or line -> model -> amp input
   dsp/models/           a file per circuit (FuzzFace.cpp: silicon and germanium), and the list of
                         all models (Models.cpp)
-  plugin/               JUCE plugin: processor, parameters, the editor (its knobs and display,
-                        the gear's settings and the Guts panel, core's PartsPanel) and the Guts
-                        values with the bias they give (DevTuning.*)
+  plugin/               JUCE plugin: processor (core's ModelLab, with the guitar's volume and a
+                        DC blocker), parameters, the editor (its knobs and display, the gear's
+                        settings and the Guts panel, core's PartsPanel)
   tools/fuzztool.cpp    offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/fuzzplugintest)
   reference/fuzzes.py   the models that have a SPICE reference (Python side of dsp/models/)
@@ -291,8 +295,9 @@ plugins/phaselab/
                         its lamp or a vactrol's LED, or OTAs biased by its current
   dsp/models/           a file per circuit (Phase90.cpp, Phase45.cpp, UniVibe.cpp,
                         SmallStone.cpp, Tremulator.cpp), and the list of all models (Models.cpp)
-  plugin/               JUCE plugin: processor (with the sweep meter the display shows),
-                        parameters, the editor (its knobs, the Mode names, the display)
+  plugin/               JUCE plugin: processor (core's ModelLab, with the Mode switch), the
+                        sweep meter the display shows (SweepMeter.*), parameters, the editor
+                        (its knobs, the Mode names, the display)
   tools/phasetool.cpp   offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/phaseplugintest)
   reference/phasers.py  the models that have a SPICE reference (Python side of dsp/models/)

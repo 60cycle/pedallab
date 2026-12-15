@@ -1,5 +1,6 @@
 // A Guts panel (GutsPanel) for a lab whose models offer part values (PartTweaks): a row per part
-// of the current model, and a readout the lab gives, such as the DC bias the values give.
+// of the current model, and a readout the lab gives, such as the DC bias the values give. Copy
+// puts the values on the clipboard, and the readout after them.
 #pragma once
 
 #include <functional>
@@ -11,10 +12,9 @@ namespace ui {
 
 class PartsPanel : public GutsPanel {
 public:
-    // `readout`: what the values give, a line; `extra`: more of the summary Copy puts on the
-    // clipboard, after the values (the readout again, in the lab's words).
+    // `readout`: what the values give, a line.
     PartsPanel(PartTweaks& tweaks, const juce::String& heading, const juce::String& hint,
-               std::function<juce::String()> readout, std::function<juce::String()> extra);
+               std::function<juce::String()> readout);
 
 private:
     bool modelChanged() const override { return tweaks.modelId() != shownModel; }
@@ -24,11 +24,11 @@ private:
     void setValue(int row, double value) override { tweaks.setValue(row, value); }
     void resetAll() override { tweaks.resetAll(); }
     juce::String readout() const override { return readoutText(); }
-    juce::String summary() const override { return tweaks.summary(heading) + extra(); }
+    juce::String summary() const override { return tweaks.summary(heading) + "  " + readoutText() + "\n"; }
 
     PartTweaks& tweaks;
     const juce::String heading;
-    std::function<juce::String()> readoutText, extra;
+    std::function<juce::String()> readoutText;
     const char* shownModel = nullptr;
 };
 

@@ -21,7 +21,4 @@ std::span<const FuzzModel* const> all();
 // nullptr if unknown.
 const FuzzModel* find(std::string_view id);
 
-// Position of a model in all(); 0 if it is not one of them.
-int indexOf(const FuzzModel& model);
-
 }  // namespace fuzz::models

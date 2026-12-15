@@ -15,11 +15,4 @@ const PhaseModel* find(std::string_view id) {
     return nullptr;
 }
 
-int indexOf(const PhaseModel& model) {
-    const auto list = all();
-    for (size_t k = 0; k < list.size(); ++k)
-        if (list[k] == &model) return (int)k;
-    return 0;
-}
-
 }  // namespace phase::models

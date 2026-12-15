@@ -180,7 +180,36 @@ void PedalEditor::showValue(const juce::String& label, const juce::String& value
     repaintDisplay();
 }
 
+void PedalEditor::showKnob(const juce::String& label, const char* name, juce::RangedAudioParameter& param) {
+    if (name == nullptr) showValue(label, "NO EFFECT");
+    else showValue(juce::String(name).toUpperCase(), withUnit(param));
+}
+
+juce::String PedalEditor::withUnit(juce::RangedAudioParameter& param) {
+    const auto unit = param.getLabel();
+    return param.getCurrentValueAsText() + (unit.isEmpty() ? "" : " " + unit);
+}
+
 void PedalEditor::repaintDisplay() { repaint(toScreen(displayArt)); }
+
+void PedalEditor::paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
+                             juce::Colour amber, juce::Colour dim) const {
+    if (showingValue()) {
+        glowText(g, valueLabel(), row.removeFromLeft(row.getWidth() * 0.42f), 24.0f, false,
+                 juce::Justification::centredLeft, dim);
+        glowText(g, valueText(), row, 32.0f, true, juce::Justification::centredRight, amber);
+        return;
+    }
+    juce::Path arrow;  // ▾
+    const auto ab = row.removeFromRight(20.0f).withSizeKeepingCentre(14.0f, 9.0f);
+    arrow.addTriangle(ab.getX(), ab.getY(), ab.getRight(), ab.getY(), ab.getCentreX(), ab.getBottom());
+    g.setColour(hover ? amber : dim);
+    g.fillPath(arrow);
+    row.removeFromRight(8.0f);
+    if (!on) glowText(g, "BYPASS", row.removeFromRight(92.0f), 22.0f, true, juce::Justification::centredRight, dim);
+    glowText(g, modelNames[modelIndex()].toUpperCase(), row, nameHeight, false, juce::Justification::centredLeft,
+             on ? amber : dim);
+}
 
 void PedalEditor::timerCallback() {
     if (const int m = modelIndex(); m != shownModel) {  // also after the host restored a project

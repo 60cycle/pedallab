@@ -5,8 +5,6 @@
 namespace params {
 
 namespace {
-const juce::StringArray kSources{"Buffered / line", "Vintage + single coil", "Vintage + humbucker"};
-const juce::StringArray kQualities{"Normal (88-96 kHz)", "High (176-192 kHz)"};
 // Order matches wah::Response.
 const juce::StringArray kResponses{"Original", "Even sweep", "Linear", "Fast heel", "Fast toe"};
 // Order matches AutoWah::Mode.
@@ -32,17 +30,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
         ParameterID{id::expression, 1}, "Expression", NormalisableRange<float>(0.0f, 1.0f), 0.0f,
         AudioParameterFloatAttributes().withLabel("MIDI learn").withStringFromValueFunction(
             [](float v, int) { return String(roundToInt(v * 127.0f)); })));
-    layout.add(std::make_unique<AudioParameterChoice>(
-        ParameterID{id::source, 1}, "Source", kSources, 1, AudioParameterChoiceAttributes().withAutomatable(false)));
-    layout.add(std::make_unique<AudioParameterFloat>(
-        // Drive: volts at digital full scale, 0 dB = 1 V (a hot single coil).
-        ParameterID{id::drive, 1}, "Drive", NormalisableRange<float>(0.0f, 36.0f, 0.1f), 0.0f,
-        AudioParameterFloatAttributes().withLabel("dB")));
-    layout.add(std::make_unique<AudioParameterFloat>(
-        ParameterID{id::output, 1}, "Output", NormalisableRange<float>(-36.0f, 12.0f, 0.1f), 0.0f,
-        AudioParameterFloatAttributes().withLabel("dB")));
-    layout.add(std::make_unique<AudioParameterChoice>(
-        ParameterID{id::quality, 1}, "Quality", kQualities, 1, AudioParameterChoiceAttributes().withAutomatable(false)));
+    layout.add(sourceParameter());
+    layout.add(driveParameter(0.0f, 36.0f));
+    layout.add(outputParameter(-36.0f, 12.0f));
+    layout.add(qualityParameter(true));
     layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::response, 1}, "Pedal response", kResponses, 0,
                                                       AudioParameterChoiceAttributes().withAutomatable(false)));
 
@@ -141,14 +132,6 @@ Values::Values(juce::AudioProcessorValueTreeState& apvts)
       invert(apvts.getRawParameterValue(id::invert)),
       midiChannel(apvts.getRawParameterValue(id::midiChannel)),
       midiCc(apvts.getRawParameterValue(id::midiCc)) {}
-
-pedal::Source toSource(int choice) {
-    switch (choice) {
-        case 0: return pedal::Source::Line;
-        case 2: return pedal::Source::Humbucker;
-        default: return pedal::Source::SingleCoil;
-    }
-}
 
 void set(juce::AudioProcessorValueTreeState& apvts, const char* paramId, float value) {
     auto* prm = apvts.getParameter(paramId);

@@ -81,7 +81,16 @@ protected:
     void openGuts();
     // Shows a control's name and value on the display for a moment.
     void showValue(const juce::String& label, const juce::String& value);
+    // A knob of the pedal's, by the name the model gives it (`name`): its value; nullptr, a knob
+    // the model doesn't have: NO EFFECT, by its printed `label`.
+    void showKnob(const juce::String& label, const char* name, juce::RangedAudioParameter& param);
+    static juce::String withUnit(juce::RangedAudioParameter& param);  // its value as the display shows it
     void repaintDisplay();
+    // The display's top row, in layout units: the control being turned and its value (showValue),
+    // or else the model's name, BYPASS while the pedal is off (`on` false), and ▾, the display
+    // being the model menu, lit while `hover`.
+    void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
+                    juce::Colour amber, juce::Colour dim) const;
 
     juce::Rectangle<int> toScreen(juce::Rectangle<int> art) const;     // art pixels -> editor
     juce::Rectangle<int> toScreen(juce::Rectangle<float> layout) const;  // layout units -> editor

@@ -1,7 +1,5 @@
 #include "PluginEditor.h"
 
-#include <algorithm>
-
 #include "PartsPanel.h"
 #include "Screen.h"
 #include "Theme.h"
@@ -25,26 +23,12 @@ const KnobArt kKnobs[] = {
     {"knob_output", params::id::output, "LEVEL", "Output level, after the pedal."},
 };
 
-const char* const kSourceNames[] = {"BUFFERED", "SINGLE COIL", "HUMBUCKER"};  // the Source choices, short
-
 // Where the Mode switch's names are printed: right of its LEDs, in layout units (the 3840-wide
 // release art's pixels / 1.62), on the LEDs' centres, as high as the SOURCE names.
 constexpr float kModeNameX = 1388.0f, kModeNameW = 120.0f;
 constexpr float kModeNameY[] = {441.5f, 525.0f};
 constexpr float kPrintHeight = 28.0f;
 const juce::Colour kPrint{0xffd5d3d1};  // the pedal's printing
-
-juce::StringArray phaserNames() {
-    juce::StringArray names;
-    for (const auto* m : phase::models::all()) names.add(juce::String::fromUTF8(m->name));
-    return names;
-}
-
-// A parameter's value as the display shows it, with its unit.
-juce::String displayText(juce::RangedAudioParameter& prm) {
-    const auto unit = prm.getLabel();
-    return prm.getCurrentValueAsText() + (unit.isEmpty() ? "" : " " + unit);
-}
 
 juce::String rateText(float hz) {
     if (hz <= 0.0f) return juce::String::fromUTF8("–");
@@ -53,7 +37,7 @@ juce::String rateText(float hz) {
 }  // namespace
 
 PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
-    : PedalEditor(p, phaserNames()), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)) {
+    : PedalEditor(p, p.modelNames()), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)) {
     modelKnob.setTooltip("Which phaser circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the phaser circuit.");
     gear.setTooltip("Quality, and the Guts: the circuit's parts");
@@ -66,13 +50,6 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
               "Mode: the model's switch, named beside it (the Phase 90's Script and Block). Drag or click.");
     addSwitch("footswitch_phase", params::id::phaseOn, "PHASE", "Phase on / off. Off is a clean bypass.");
     start();
-}
-
-int PhaseLabEditor::modelIndex() const { return phase::models::indexOf(proc.model()); }
-
-void PhaseLabEditor::chooseModel(int index) {
-    const auto all = phase::models::all();
-    if (index >= 0 && index < (int)all.size()) proc.setModel(*all[(size_t)index]);
 }
 
 std::unique_ptr<juce::Component> PhaseLabEditor::createSettings() {
@@ -98,7 +75,7 @@ std::unique_ptr<juce::Component> PhaseLabEditor::createGutsPanel(PhaseLabProcess
         "Stone, R18 sets where the sweep turns over; on the Tremulator, the trimmer sets how bright its LED "
         "gets. Bias: the DC voltages at the operating point (a JFET's "
         "gate at the middle of its swing). Copy, and paste the values back to have them put in the model.",
-        [&p] { return p.biasText(); }, [&p] { return "  " + p.biasText() + "\n"; });
+        [&p] { return p.biasText(); });
 }
 
 juce::String PhaseLabEditor::modeName(int position) const {
@@ -109,21 +86,13 @@ juce::String PhaseLabEditor::modeName(int position) const {
 
 // The pedal's own knobs and switch by the model's names; the source by short names.
 void PhaseLabEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
-    const auto position = [&param] { return juce::roundToInt(param.convertFrom0to1(param.getValue())); };
-    if (param.paramID == params::id::source) {
-        showValue(label, kSourceNames[juce::jlimit(0, 2, position())]);
-        return;
-    }
-    if (param.paramID == params::id::mode) {
-        showValue(label, proc.model().hasModes() ? modeName(juce::jlimit(0, 1, position())) : "NO EFFECT");
-        return;
-    }
-    const auto& ids = params::knobIds;
-    const int role = (int)(std::find(ids.begin(), ids.end(), param.paramID.toStdString()) - ids.begin());
-    const auto& m = proc.model();
-    if (role == (int)ids.size()) showValue(label, displayText(param));  // not the pedal's
-    else if (!m.hasKnob(role)) showValue(label, "NO EFFECT");          // a knob this model doesn't have
-    else showValue(juce::String(m.knobs[(size_t)role].name).toUpperCase(), displayText(param));
+    const int position = juce::roundToInt(param.convertFrom0to1(param.getValue()));
+    if (param.paramID == params::id::source) showValue(label, params::sourceName(position));
+    else if (param.paramID == params::id::mode)
+        showValue(label, proc.model().hasModes() ? modeName(juce::jlimit(0, 1, position)) : "NO EFFECT");
+    else if (const int role = proc.knobRole(param.paramID); role >= 0)
+        showKnob(label, proc.model().knobs[(size_t)role].name, param);
+    else showValue(label, withUnit(param));
 }
 
 void PhaseLabEditor::modelChanged() { repaint(); }  // the Mode names too
@@ -180,23 +149,7 @@ void PhaseLabEditor::paintDisplay(juce::Graphics& g) {
     ui::paintGlass(g, glassArea, glassCorner(), amber, hover);
 
     const auto rows = displayRows();
-    auto top = rows.top;
-    if (showingValue()) {
-        ui::glowText(g, valueLabel(), top.removeFromLeft(top.getWidth() * 0.42f), 24.0f, false,
-                     juce::Justification::centredLeft, dim);
-        ui::glowText(g, valueText(), top, 32.0f, true, juce::Justification::centredRight, amber);
-    } else {
-        juce::Path arrow;  // ▾: the display is a menu
-        const auto ab = top.removeFromRight(20.0f).withSizeKeepingCentre(14.0f, 9.0f);
-        arrow.addTriangle(ab.getX(), ab.getY(), ab.getRight(), ab.getY(), ab.getCentreX(), ab.getBottom());
-        g.setColour(hover ? amber : dim);
-        g.fillPath(arrow);
-        top.removeFromRight(8.0f);
-        if (!shownOn)
-            ui::glowText(g, "BYPASS", top.removeFromRight(92.0f), 22.0f, true, juce::Justification::centredRight, dim);
-        ui::glowText(g, juce::String::fromUTF8(proc.model().name).toUpperCase(), top, 38.0f, false,
-                     juce::Justification::centredLeft, shownOn ? amber : dim);
-    }
+    paintTitle(g, rows.top, 38.0f, shownOn, hover, amber, dim);
     const auto& sweep = proc.sweep();
     ui::paintSweep(g, rows.sweep, 84.0f, "SWEEP", sweep.position(), rateText(sweep.hz()), amber, dim);
     ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, 12, 25.0f);
