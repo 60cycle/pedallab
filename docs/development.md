@@ -72,9 +72,9 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     collected/          third-party wah schematics, unmodified (see its README)
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
 plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
-bench/history.csv       the recorded CPU benchmark runs (see CPU benchmark); bench.py writes the
-                        rest: README.md and cpu.svg (CPU use for GitHub, tracked) and
-                        report.html (not tracked)
+bench/baseline.csv      the CPU benchmark's recorded run (see CPU benchmark); bench.py writes the
+                        rest: README.md and cpu.svg (CPU use for GitHub, tracked), history.csv
+                        and report.html (this machine's, not tracked)
 tools/
   bench.py              the CPU benchmark of every model: table, history, report, CI check
   bench-report.html     the report's page, bench.py fills in the data
@@ -193,8 +193,8 @@ in the time domain at up to 2 V input, harmonics within about 0.5 dB.
 ```sh
 tools/bench.py              # every model, best of 5: a table and bench/report.html (about 2 min)
 tools/bench.py --open       # ... and open the report
-tools/bench.py --record     # ... and add the run to bench/history.csv: commit it
-tools/bench.py --check      # Newton iterations and fallbacks against the history (CI)
+tools/bench.py --record     # ... and make it the baseline (bench/baseline.csv): commit it
+tools/bench.py --check      # Newton iterations and fallbacks against the baseline (CI)
 ```
 
 It builds wahtool, fuzztool and phasetool into `build/bench/` (Release, no JUCE) and runs
@@ -209,19 +209,25 @@ circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
   converge in 60 iterations and fell back to finding a latch's flip, many times the cost). These
   are counts: the same on any machine, run to run.
 
+`--record` writes the run to two files. `bench/baseline.csv` is committed and holds only the
+latest recorded run: the counts CI checks, and the CPU use for GitHub's readers; git log keeps
+the earlier ones. `bench/history.csv` keeps every run recorded on this machine, for comparing
+times, which mean something only on the machine that measured them; it is not tracked.
+
 The report (`bench/report.html`, opens from disk) shows the run against the last recorded one
-on this machine, each model's slowest block as a meter against its budget, then a chart per
-model over the recorded runs, of its % of one core or of its slowest block (the budget a dashed
+on this machine, its iterations and fallbacks against the baseline (▲ where `--check` would
+fail), each model's slowest block as a meter against its budget, then a chart per model over
+this machine's recorded runs, of its % of one core or of its slowest block (the budget a dashed
 line); a run not recorded yet is a hollow point. Record a run after a change that moves the
 figures, so the history says where.
 
 `bench/README.md`, with its chart (`cpu.svg`, in the plugins' panel look), is the same figures for the
-plugins' users: the CPU use of every model at the latest recorded run. bench.py writes it with
-the report, so it changes only when a run is recorded; commit it with the history. The lab
+plugins' users: the CPU use of every model in the baseline. bench.py writes it with
+the report, so it changes only when a run is recorded; commit it with the baseline. The lab
 READMEs link to it.
 
 CI runs `--check` on Linux: it fails when a model's mean iterations rise more than 5 % above
-its last recorded run (from any machine), or its fallbacks rise. When the rise is intended (a
+the baseline (recorded on any machine), or its fallbacks rise. When the rise is intended (a
 more faithful circuit that costs more), record a run and commit it with the change.
 
 ## Adding a wah model

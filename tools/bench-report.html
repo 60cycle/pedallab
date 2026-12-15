@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<!-- The benchmark's report: tools/bench.py fills in the data (bench/history.csv and the run it
-     made) and writes bench/report.html, to open from disk. No server, no network. -->
+<!-- The benchmark's report: tools/bench.py fills in the data (this machine's bench/history.csv,
+     bench/baseline.csv and the run it made) and writes bench/report.html, to open from disk.
+     No server, no network. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -98,14 +99,13 @@
   <div class="controls">
     <span><span class="key" style="background:var(--normal)"></span>Normal (circuit at 96 kHz)</span>
     <span><span class="key" style="background:var(--high)"></span>High (192 kHz)</span>
-    <label id="pick" hidden>Machine <select id="machine"></select></label>
   </div>
   <p class="note" id="nowNote"></p>
   <table id="now"></table>
 </section>
 
 <section class="panel">
-  <h2 class="caps">History · every recorded run</h2>
+  <h2 class="caps">History · the runs recorded on this machine</h2>
   <div class="controls">
     <label>Chart <select id="metric">
       <option value="cpu_pct">% of one core</option>
@@ -166,21 +166,26 @@ function runsOf(rows, recorded) {
 }
 const recorded = runsOf(DATA.history, true);
 const current = runsOf(DATA.current, false)[0];
-const machines = [...new Set([...recorded.map((r) => r.machine), ...(current ? [current.machine] : [])])];
+const baseline = runsOf(DATA.baseline, true)[0];
 
-function render(machine) {
-  const runs = recorded.filter((r) => r.machine === machine);
-  if (current && current.machine === machine) runs.push(current);
+function render() {
+  // The times compare only on one machine: the runs of the latest one's.
+  const last = current || recorded[recorded.length - 1];
+  const runs = last ? recorded.filter((r) => r.machine === last.machine) : [];
+  if (current) runs.push(current);
   const now = runs[runs.length - 1];
   const before = runs.filter((r) => r.recorded && r !== now).pop();
   $("sub").textContent = now
-    ? `${machine} · ${now.commit}${now.dirty ? " (uncommitted changes)" : ""} · ${when(now.date)}` +
+    ? `${now.machine} · ${now.commit}${now.dirty ? " (uncommitted changes)" : ""} · ${when(now.date)}` +
       (now.recorded ? "" : " · not recorded")
-    : machine;
+    : "no runs yet";
   $("nowNote").textContent =
     (before
       ? `Change against the run recorded ${when(before.date)} (${before.commit}) on this machine, ▲ past +${Math.round(DATA.cpuSlower * 100)} %. `
       : "No earlier recorded run on this machine to compare with. ") +
+    (baseline
+      ? `Iterations and fallbacks against the baseline (${baseline.commit}, the same on any machine), ▲ past +${Math.round(DATA.iterRise * 100)} % or on any more fallbacks: what CI checks. `
+      : "No baseline (bench/baseline.csv) to check the iterations against. ") +
     "Columns with two figures: Normal / High. Slowest block: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) " +
     "against its real-time budget (the line), past it a dropout. Fallbacks: samples whose solver did not converge.";
   drawNow(now, before);
@@ -238,9 +243,18 @@ function drawNow(now, before) {
     tr.append(bars);
     const pair = (f, d, unit = "") => rows.map((r) => (r ? fmt(num(r, f), d) : "–")).join(" / ") + unit;
     tr.append(peakMeters(rows));
-    tr.append(el("td", "num", pair("iter_mean", 2)));
+    // Against the baseline, as --check: more mean iterations than ITER_RISE, or more fallbacks.
+    const base = RATES.map((rate) => baseline && baseline.rows.get(`${m}/${rate}`));
+    const rise = rows.some((r, i) => r && base[i] && num(r, "iter_mean") / num(base[i], "iter_mean") - 1 > DATA.iterRise);
+    const more = rows.some((r, i) => r && base[i] && num(r, "fallbacks") > num(base[i], "fallbacks"));
+    const iter = el("td", "num", pair("iter_mean", 2));
+    if (rise) iter.append(el("span", "worse", ""));
+    if (base.some(Boolean)) iter.title = `Baseline (${baseline.commit}): ` + base.map((r) => (r ? fmt(num(r, "iter_mean"), 2) : "–")).join(" / ");
+    tr.append(iter);
     const fb = rows.reduce((s, r) => s + (r ? num(r, "fallbacks") : 0), 0);
-    tr.append(el("td", "num" + (fb > 0 ? " alarm" : " dim"), pair("fallbacks", 0)));
+    const fall = el("td", "num" + (fb > 0 ? " alarm" : " dim"), pair("fallbacks", 0));
+    if (more) fall.append(el("span", "worse", ""));
+    tr.append(fall);
     t.append(tr);
   }
 }
@@ -409,13 +423,8 @@ $("zoomClose").addEventListener("click", closeZoom);
 $("zoom").addEventListener("click", (e) => { if (e.target === $("zoom")) closeZoom(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("zoom").hidden) closeZoom(); });
 
-const pick = $("machine");
-for (const m of machines) pick.append(new Option(m, m));
-$("pick").hidden = machines.length < 2;
-pick.value = current ? current.machine : machines[machines.length - 1];
-pick.addEventListener("change", () => render(pick.value));
-$("metric").addEventListener("change", (e) => { metric = e.target.value; render(pick.value); });
-render(pick.value);
+$("metric").addEventListener("change", (e) => { metric = e.target.value; render(); });
+render();
 </script>
 </body>
 </html>

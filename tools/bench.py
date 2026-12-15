@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""CPU benchmark of every model of every lab, with a history and a report.
+"""CPU benchmark of every model of every lab, with a baseline, a local history and a report.
 
     tools/bench.py              run (best of 5), print the table, write bench/report.html
-    tools/bench.py --record     ... and add the run to bench/history.csv (commit it)
-    tools/bench.py --check      Newton iterations and fallbacks against the history: exit 1
+    tools/bench.py --record     ... and make the run the baseline (bench/baseline.csv: commit it)
+                                and add it to this machine's history (bench/history.csv)
+    tools/bench.py --check      Newton iterations and fallbacks against the baseline: exit 1
                                 on a rise (one run; the counts are the same on any machine)
     tools/bench.py --open       ... and open the report in the browser
     tools/bench.py --report     no run: write the report from the history only (with --open to show it)
 
 It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
-`bench` command (core/tools/Bench.h), pinned to one core where taskset exists. Times compare
-only with runs on the same machine; the iteration counts compare with any.
+`bench` command (core/tools/Bench.h), pinned to one core where taskset exists.
 
-Every run but --check also writes bench/README.md and its chart (bench/cpu.svg) from the
-latest recorded run: the CPU use of every model for GitHub's readers.
-They change only when the history does. Standard library only.
+Only the baseline is committed: the counts for --check, the same on any machine, and the CPU
+use for bench/README.md and its chart (bench/cpu.svg), which it writes for GitHub's readers.
+Times compare only with runs on the same machine, so the history of them stays on the machine
+that measured them (not tracked, like the report). Standard library only.
 """
 
 import argparse
@@ -30,6 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "build" / "bench"
+BASELINE = ROOT / "bench" / "baseline.csv"
 HISTORY = ROOT / "bench" / "history.csv"
 REPORT = ROOT / "bench" / "report.html"
 TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
@@ -38,7 +40,7 @@ LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool"
 FIELDS = ["date", "commit", "dirty", "machine", "lab", "model", "rate",
           "cpu_pct", "peak_pct", "iter_mean", "iter_max", "fallbacks"]
 CPU_SLOWER = 0.10  # a time this much above the last recorded on this machine is flagged
-ITER_RISE = 0.05   # --check fails on mean iterations this much above the last recorded
+ITER_RISE = 0.05   # --check fails on mean iterations this much above the baseline
 
 
 def run(cmd, **kw):
@@ -103,21 +105,26 @@ def model_names():
     return names
 
 
-def read_history():
-    if not HISTORY.exists():
+def read(path):
+    if not path.exists():
         return []
-    with HISTORY.open(newline="") as f:
+    with path.open(newline="") as f:
         return list(csv.DictReader(f))
 
 
-def record(rows):
-    new = not HISTORY.exists()
-    HISTORY.parent.mkdir(exist_ok=True)
-    with HISTORY.open("a", newline="") as f:
+def write(path, rows, append=False):
+    new = not append or not path.exists()
+    path.parent.mkdir(exist_ok=True)
+    with path.open("a" if append else "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
         if new:
             w.writeheader()
         w.writerows({k: r[k] for k in FIELDS} for r in rows)
+
+
+def record(rows):
+    write(BASELINE, rows)
+    write(HISTORY, rows, append=True)
 
 
 def key(r):
@@ -156,14 +163,14 @@ def table(rows, history, names):
           " recorded run on this machine; slowest: at High, the slowest\n1.33 ms (a 64-sample buffer at 48 kHz) against its real-time budget, over 100 % a dropout.")
 
 
-def check(rows, history):
-    last = last_by_key(history)
+def check(rows, baseline):
+    last = last_by_key(baseline)
     failed = False
     for r in rows:
         b = last.get(key(r))
         name = f"{r['lab']}/{r['model']} at {int(r['rate']) // 1000} kHz"
         if b is None:
-            print(f"  new   {name}: {float(r['iter_mean']):.3f} iterations/sample (no recorded run)")
+            print(f"  new   {name}: {float(r['iter_mean']):.3f} iterations/sample (not in the baseline)")
             continue
         rise = float(r["iter_mean"]) / float(b["iter_mean"]) - 1
         more = int(r["fallbacks"]) - int(b["fallbacks"])
@@ -173,21 +180,21 @@ def check(rows, history):
             print(f"  {'FAIL' if bad else 'ok  '}  {name}: {float(r['iter_mean']):.3f} iterations/sample"
                   f" ({rise:+.1%} on {b['commit']}), fallbacks {r['fallbacks']} (was {b['fallbacks']})")
     if failed:
-        print(f"\nThe solver works harder than in the recorded history (more than {ITER_RISE:.0%} more"
+        print(f"\nThe solver works harder than in the baseline (more than {ITER_RISE:.0%} more"
               " iterations, or more fallbacks). If that is intended, record a run: tools/bench.py --record")
     else:
-        print("Newton iterations and fallbacks: no rise against the recorded history.")
+        print("Newton iterations and fallbacks: no rise against the baseline.")
     return 1 if failed else 0
 
 
 def report(history, current, names):
-    data = {"history": history, "current": current, "names": names,
-            "cpuSlower": CPU_SLOWER}
+    data = {"history": history, "current": current, "baseline": read(BASELINE), "names": names,
+            "cpuSlower": CPU_SLOWER, "iterRise": ITER_RISE}
     page = TEMPLATE.read_text().replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
     REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text(page)
     print(f"report: {REPORT}")
-    summary(history, names)
+    summary(read(BASELINE), names)
 
 
 LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
@@ -195,14 +202,6 @@ LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
 LOOK = {"panel": "#222224", "inset": "#1b1b1d", "text": "#e9e4d8", "dim": "#8f8f94", "grid": "#333336",
         "axis": "#4a4a4e", "normal": "#4a8bd8", "high": "#eaa03c"}
 FONT = "system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"
-
-
-def latest_run(history):
-    """The rows of the latest recorded run, in the order the tools printed them."""
-    if not history:
-        return []
-    last = max(history, key=lambda r: r["date"])
-    return [r for r in history if r["date"] == last["date"] and r["machine"] == last["machine"]]
 
 
 def models_of(rows, names):
@@ -268,16 +267,15 @@ def chart(models):
     return "\n".join(head + body + ["</svg>"]) + "\n"
 
 
-def summary(history, names):
-    """bench/README.md and its chart, from the latest recorded run."""
-    rows = latest_run(history)
+def summary(rows, names):
+    """bench/README.md and its chart, from the baseline."""
     if not rows:
         return
     models = models_of(rows, names)
     (SUMMARY.parent / "cpu.svg").write_text(chart(models))
     r = rows[0]
     system, _, cpu = r["machine"].partition(" · ")
-    SUMMARY.write_text(f"""<!-- Written by tools/bench.py from bench/history.csv: change the script, not this file. -->
+    SUMMARY.write_text(f"""<!-- Written by tools/bench.py from bench/baseline.csv: change the script, not this file. -->
 # CPU use
 
 How much of one CPU core each model takes while you play. Lower is lighter.
@@ -298,26 +296,26 @@ How much of one CPU core each model takes while you play. Lower is lighter.
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--record", action="store_true", help="add the run to bench/history.csv")
-    ap.add_argument("--check", action="store_true", help="iterations and fallbacks against the history")
+    ap.add_argument("--record", action="store_true", help="make the run the baseline and add it to the history")
+    ap.add_argument("--check", action="store_true", help="iterations and fallbacks against the baseline")
     ap.add_argument("--open", action="store_true", help="open the report")
     ap.add_argument("--report", action="store_true", help="no run: the report from the history only")
     ap.add_argument("--runs", type=int, default=5, help="runs per model, the best time kept (default 5)")
     a = ap.parse_args()
 
     build()
-    history = read_history()
+    history = read(HISTORY)
     names = model_names()
     if a.report:
         rows = []
     else:
         rows = measure(1 if a.check else a.runs)
         if a.check:
-            return check(rows, history)
+            return check(rows, read(BASELINE))
         table(rows, history, names)
         if a.record:
             record(rows)
-            history = read_history()
+            history = read(HISTORY)
     report(history, [] if a.record else rows, names)
     if a.open:
         webbrowser.open(REPORT.as_uri())
