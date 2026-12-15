@@ -193,7 +193,7 @@ def report(history, current, names):
 LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
 # The chart in the plugins' look (core/plugin/Theme.h): dark panels, cream text, amber.
 LOOK = {"panel": "#222224", "inset": "#1b1b1d", "text": "#e9e4d8", "dim": "#8f8f94", "grid": "#333336",
-        "axis": "#4a4a4e", "normal": "#96703a", "high": "#eaa03c"}
+        "axis": "#4a4a4e", "normal": "#4a8bd8", "high": "#eaa03c"}
 FONT = "system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"
 
 
