@@ -62,40 +62,21 @@ Phasers and an optical tremolo, picked where the circuit is the sound: parts tha
 playing (the JFETs), the circuit's own LFO shape, controls that pull on each other (the
 Uni-Vibe's Speed and Intensity) and the lag of a lamp or LED and its LDRs.
 
-- [x] Pedal art: one layout for every model (branch `phaselab-art`). The pedal prints SPEED
-      and DEPTH by role and the display names them as the model does; the editor draws the
-      Mode switch's names. A control a model doesn't have stays dark.
-- [ ] Models, in this order (each brings the part the next ones reuse):
-      1. [x] Phase 90: the JFET. Mode = Script (1974, no feedback) / Block. Validated against
-         SPICE, audio path and LFO (docs/models.md). Open:
-         - Check it against recordings of a real unit: the sweep's range (the JFETs are the
-           data sheet's middle, the trimmer set by hand) and the LFO's shape, which rises
-           over 52-60 % of its cycle where Eichas et al. (DAFx-14) measured the falling edge
-           as the longer one.
-      2. [x] Phase 45: the Phase 90's two-stage sibling, its JFETs linearized. Validated against
-         SPICE (docs/models.md). Open: a real unit's sweep range, as for the Phase 90.
-      3. [x] Uni-Vibe: the lamp and LDR model. Mode = Chorus / Vibrato, Depth = Intensity, its
-         Volume is Output Level. Validated against SPICE, the LDRs fitted to Darabundit et
-         al.'s measurements (DAFx-19; docs/models.md). Split in two circuits, not at the
-         stages' high-impedance inputs: their Darlington's leakage distorts there. Open:
-         - Check it against recordings of a real unit, and other units' LDRs and lamps.
-         - 36 % of a core at 96 kHz, the labs' costliest: look for more to save.
-      4. [x] Small Stone (Issue J): the OTA (CA3094 / EH1048), reused by CompLab. Mode =
-         Color. Validated against SPICE (docs/models.md); the stages' Darlingtons each one
-         fitted transistor. Open:
-         - Check it against recordings of a real unit; no measurements found. RATE's taper
-           (the parts list says log, not which way round).
-         - Issues other than J: their values and parts, not yet compared.
-      5. [x] Demeter Tremulator: an optical tremolo, its LED lighting a VTL5C1's cell, fitted
-         to the data sheet. Validated against SPICE (docs/models.md). Its comparator, a latch,
-         needed a pole in its op-amp, and its DC point a solve at the full supply. Open:
-         - Check it against recordings of a real unit; no measurements found. The trimmer's
-           factory setting (the model takes its middle).
-         - The cell's traps (a cell lit from the dark starts slower than the model's), if a
-           real unit's sound asks for them.
-- [x] Each LFO is its own small circuit, at the audio rate (a lower one would leave the
-      Phase 90's fast op-amp feedback ringing, and saves little). No tempo sync (the real LFOs
-      drift); the display shows the sweep and its rate in Hz, measured from the circuit.
+All five models are validated against SPICE (docs/models.md); what is open is a real unit.
+
+- [ ] Check each model against recordings of a real unit (none found yet for the Small Stone
+      and the Tremulator):
+      - Phase 90: the sweep's range (the JFETs are the data sheet's middle, the trimmer set by
+        hand) and the LFO's shape, which rises over 52-60 % of its cycle where Eichas et al.
+        (DAFx-14) measured the falling edge as the longer one.
+      - Phase 45: the sweep's range, as for the Phase 90.
+      - Uni-Vibe: other units' LDRs and lamps.
+      - Small Stone: RATE's taper (the parts list says log, not which way round); Issues other
+        than J, their values and parts not yet compared.
+      - Tremulator: the trimmer's factory setting (the model takes its middle); the cell's
+        traps (a cell lit from the dark starts slower than the model's), if a real unit's
+        sound asks for them.
+- [ ] Uni-Vibe: 36 % of a core at 96 kHz, the labs' costliest: look for more to save.
 - Left out: Boss TR-2 (its VCA chip is a black box), brownface harmonic tremolo (tubes),
   Mu-Tron Bi-Phase (too many controls). Later, maybe: Maestro PS-1 (six JFET stages).
 
