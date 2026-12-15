@@ -81,11 +81,8 @@ public:
         c.vactrol = true;
         c.vparams = params;
     }
-    void setKnob(int role, const Pot& pot) override { ph.knobs[(size_t)role] = {current, pot}; }
-    void addMode(int resistor, double up, double down) override {
-        if (ph.numContacts >= (int)ph.contacts.size()) throw std::logic_error("too many switch contacts");
-        ph.contacts[(size_t)ph.numContacts++] = {current, resistor, {up, down}};
-    }
+    void setKnob(int role, const Pot& pot) override { ph.addPot(role, current, pot); }
+    void addMode(int resistor, double up, double down) override { ph.addContact(current, resistor, up, down); }
     void addProbe(const char* name, int node) override {
         if (ph.numProbes >= kMaxProbes) throw std::logic_error("too many probes");
         ph.probes[(size_t)ph.numProbes++] = {name, node, current};
@@ -132,30 +129,54 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
     model_ = &model;
     prepared = false;
     const PartValues parts = cfg.parts.value_or(model.defaultParts());
+    numPots = numContacts = 0;
+    buildLfo(parts);
+    buildAudioPath(parts, cfg.source);
+    Moved moved{};  // nothing solved yet: no matrices to update
+    for (int k = 0; k < kMaxKnobs; ++k) movePots(k, pos[(size_t)k], moved);
+    moveSwitch(moved);
 
-    // The LFO: its supply, then the kick if the model has one (LfoCircuit::kick).
+    settleLfo(fs);
+    settleStages(fs, model.vcc);
+    if (sweep.kick >= 0) lfoU[(size_t)sweep.kick] = kKickVolts;
+    prepared = true;
+    readProbes();
+
+    useComp = cfg.source != Source::Line && cfg.diCompensation;
+    if (useComp) comp.design(fs, pickup(cfg.source));
+}
+
+// The LFO: its supply, then the kick if the model has one (LfoCircuit::kick); as its outputs, the
+// voltages it gives the audio path; its knobs' pots and its switch's contacts.
+void Phaser::buildLfo(const PartValues& parts) {
     lfo = DKCircuit();
-    const int lvcc = lfo.addNode();
-    lfo.addVoltageSource(lvcc, gnd);
-    sweep = model.buildLfo(lfo, lvcc, parts);
+    const int vcc = lfo.addNode();
+    lfo.addVoltageSource(vcc, gnd);
+    sweep = model_->buildLfo(lfo, vcc, parts);
     if (lfo.numInputs() > (int)lfoU.size()) throw std::logic_error("an LFO has a supply and a kick, no more inputs");
     numLfoOutputs = 0;
     while (numLfoOutputs < kMaxControls && sweep.outputs[(size_t)numLfoOutputs] > 0) ++numLfoOutputs;
     for (int k = 0; k < numLfoOutputs; ++k) lfo.addOutput(sweep.outputs[(size_t)k], gnd);
     biasOutput = sweep.bias.a >= 0 ? lfo.addOutput(sweep.bias.a, sweep.bias.b) : -1;
     ledOutput = sweep.led.a >= 0 ? lfo.addOutput(sweep.led.a, sweep.led.b) : -1;
+    for (int k = 0; k < kMaxKnobs; ++k)
+        if (inCircuit(sweep.knobs[(size_t)k])) addPot(k, kLfo, sweep.knobs[(size_t)k]);
+    for (const auto& c : sweep.contacts)
+        if (c.id >= 0) addContact(kLfo, c.id, c.up, c.down);
+}
 
-    // The audio path: the guitar into the first circuit, the amp on the output.
-    numStages_ = numControls_ = numCells_ = numOtas_ = numContacts = numProbes = 0;
-    knobs = {};
+// The audio path: the guitar into the first circuit, the model's circuits, the amp on the output;
+// then the checks that it meets the LFO as the model says.
+void Phaser::buildAudioPath(const PartValues& parts, Source source) {
+    numStages_ = numControls_ = numCells_ = numOtas_ = numProbes = 0;
     probes = {};
     outNode = -1;
     {
         Builder path(*this);
         const int src = path.dk().addNode();
         path.addSignal(src);
-        const Guitar guitar = addGuitar(path.dk(), src, cfg.source);
-        model.build(path, guitar.jack, parts);
+        const Guitar guitar = addGuitar(path.dk(), src, source);
+        model_->build(path, guitar.jack, parts);
     }
     if (numControls_ != numLfoOutputs) throw std::logic_error("the audio path's controls are not the LFO's outputs");
     if ((numOtas_ > 0) != (biasOutput >= 0)) throw std::logic_error("OTAs without the LFO's bias current, or it without them");
@@ -170,27 +191,36 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
     DKCircuit& last = stages[(size_t)outStage].dk;
     last.addResistor(outNode, gnd, kAmpLoad);
     outIndex = last.addOutput(outNode, gnd);
-    applyPots();
+}
 
-    // The LFO's operating point, the lamp at the temperature it keeps there (or the LED's
-    // current), the cells in its light.
-    lfoU = {model.lfoSupply(), 0.0};
+void Phaser::addPot(int role, int c, const Pot& pot) {
+    if (role < 0 || role >= kMaxKnobs || !model_->hasKnob(role)) throw std::logic_error("a pot for a knob the model doesn't have");
+    if (numPots >= (int)pots.size()) throw std::logic_error("too many pots");
+    pots[(size_t)numPots++] = {role, c, pot};
+}
+
+void Phaser::addContact(int c, int id, double up, double down) {
+    if (numContacts >= (int)contacts.size()) throw std::logic_error("too many switch contacts");
+    contacts[(size_t)numContacts++] = {c, id, {up, down}};
+}
+
+// The LFO's operating point, the lamp at the temperature it keeps there (or the LED's current),
+// the cells in its light; the control voltages and the OTAs' bias it gives the audio path.
+void Phaser::settleLfo(double fs) {
+    lfoU = {model_->lfoSupply(), 0.0};
     const std::vector<double> lfoDc(lfoU.begin(), lfoU.begin() + lfo.numInputs());
     lfo.prepare(fs, lfoDc);
-    if (sweep.lamp >= 0) {
+    if (hasLamp()) {
         lamp.prepare(sweep.lampParams, fs);
         settleLamp();
     }
-    for (int k = 0; k < numLfoOutputs; ++k) lfoY[(size_t)k] = lfo.dcNodeVoltages()[(size_t)sweep.outputs[(size_t)k]];
+    const auto& dc = lfo.dcNodeVoltages();
+    // the current through one of its resistors (LfoCircuit::Current)
+    const auto through = [&dc](const LfoCircuit::Current& r) { return (dc[(size_t)r.a] - dc[(size_t)r.b]) / r.ohms; };
+    for (int k = 0; k < numLfoOutputs; ++k) lfoY[(size_t)k] = dc[(size_t)sweep.outputs[(size_t)k]];
     for (int k = 0; k < numControls_; ++k) controlVolts[(size_t)k] = held ? held->volts[(size_t)k] : lfoY[(size_t)k];
-    if (biasOutput >= 0) {
-        const auto& dc = lfo.dcNodeVoltages();
-        setBias(held ? held->biasAmps : (dc[(size_t)sweep.bias.a] - dc[(size_t)sweep.bias.b]) / sweep.bias.ohms);
-    }
-    if (ledOutput >= 0) {
-        const auto& dc = lfo.dcNodeVoltages();
-        ledAmps_ = (dc[(size_t)sweep.led.a] - dc[(size_t)sweep.led.b]) / sweep.led.ohms;
-    }
+    if (biasOutput >= 0) setBias(held ? held->biasAmps : through(sweep.bias));
+    if (ledOutput >= 0) ledAmps_ = through(sweep.led);
     for (int k = 0; k < numCells_; ++k) {
         Cell& c = cells[(size_t)k];
         if (c.vactrol)
@@ -200,11 +230,10 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
         c.settle(hasLamp() ? lamp.light() : 0.0, ledAmps_);
         stages[(size_t)c.stage].dk.setConductance(c.id, held ? 1.0 / held->cellOhms[(size_t)k] : c.conductance());
     }
+}
 
-    prepareStages(fs, model.vcc);
-    if (sweep.kick >= 0) lfoU[(size_t)sweep.kick] = kKickVolts;
-    prepared = true;
-
+// The probes' voltages at the operating points: the audio path's, then the LFO's.
+void Phaser::readProbes() {
     bias_ = {};
     for (size_t k = 0; k < kMaxProbes; ++k) {
         if (const Probe& p = probes[k]; p.name != nullptr)
@@ -212,15 +241,12 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
         if (const Probe& p = sweep.probes[k]; p.name != nullptr)
             bias_[kMaxProbes + k] = {p.name, lfo.dcNodeVoltages()[(size_t)p.node]};
     }
-
-    useComp = cfg.source != Source::Line && cfg.diCompensation;
-    if (useComp) comp.design(fs, pickup(cfg.source));
 }
 
 // The audio path's circuits in order, each one's carried nodes at the earlier ones' DC. A node
 // returned from a later circuit starts at 0 V; while that circuit's DC differs, again (a few
 // rounds: the coupling is weak).
-void Phaser::prepareStages(double fs, double vcc) {
+void Phaser::settleStages(double fs, double vcc) {
     for (int round = 0; round < 20; ++round) {
         bool settled = true;
         for (int s = 0; s < numStages_; ++s) {
@@ -277,20 +303,26 @@ void Phaser::setBias(double amps) {
     }
 }
 
-// The pots and the switch, into the circuits' variable resistors (no matrix update).
-void Phaser::applyPots() {
-    for (int k = 0; k < kMaxKnobs; ++k) {
-        if (!model_->hasKnob(k)) continue;
-        const double ohms = model_->knobs[(size_t)k].ohms;
-        if (knobs[(size_t)k].stage >= 0) setPot(stages[(size_t)knobs[(size_t)k].stage].dk, knobs[(size_t)k].pot, ohms, pos[(size_t)k]);
-        setPot(lfo, sweep.knobs[(size_t)k], ohms, pos[(size_t)k]);
+void Phaser::movePots(int role, double t, Moved& moved) {
+    for (int i = 0; i < numPots; ++i)
+        if (const KnobPot& p = pots[(size_t)i]; p.role == role) {
+            setPot(circuit(p.circuit), p.pot, model_->knobs[(size_t)role].ohms, t);
+            moved[(size_t)p.circuit] = true;
+        }
+}
+
+void Phaser::moveSwitch(Moved& moved) {
+    for (int i = 0; i < numContacts; ++i) {
+        const Contact& c = contacts[(size_t)i];
+        circuit(c.circuit).setResistor(c.id, c.ohms[(size_t)mode_]);
+        moved[(size_t)c.circuit] = true;
     }
-    for (int k = 0; k < numContacts; ++k) {
-        const Contact& c = contacts[(size_t)k];
-        stages[(size_t)c.stage].dk.setResistor(c.id, c.ohms[(size_t)mode_]);
-    }
-    for (const auto& c : sweep.contacts)
-        if (c.id >= 0) lfo.setResistor(c.id, mode_ == 0 ? c.up : c.down);
+}
+
+void Phaser::updateMoved(const Moved& moved) {
+    for (int s = 0; s < numStages_; ++s)
+        if (moved[(size_t)s]) stages[(size_t)s].dk.updateMatrices();
+    if (moved[kLfo]) lfo.updateMatrices();
 }
 
 void Phaser::setControls(const std::array<double, kMaxKnobs>& rotations) {
@@ -298,26 +330,15 @@ void Phaser::setControls(const std::array<double, kMaxKnobs>& rotations) {
 }
 
 void Phaser::setPositions(const Positions& t) {
-    std::array<bool, kMaxStages> moved{};
-    bool lfoMoved = false;
+    Moved moved{};
     for (size_t k = 0; k < pos.size(); ++k) {
         const double v = std::clamp(t[k], 0.0, 1.0);
         if (v == pos[k]) continue;
         pos[k] = v;
-        if (model_ == nullptr || !model_->hasKnob((int)k)) continue;
-        const double ohms = model_->knobs[k].ohms;
-        if (const Knob& kn = knobs[k]; kn.stage >= 0 && inCircuit(kn.pot)) {
-            setPot(stages[(size_t)kn.stage].dk, kn.pot, ohms, v);
-            moved[(size_t)kn.stage] = true;
-        }
-        setPot(lfo, sweep.knobs[k], ohms, v);
-        lfoMoved |= inCircuit(sweep.knobs[k]);
+        movePots((int)k, v, moved);
     }
     positionsSet = true;
-    if (!prepared) return;
-    for (int s = 0; s < numStages_; ++s)
-        if (moved[(size_t)s]) stages[(size_t)s].dk.updateMatrices();
-    if (lfoMoved) lfo.updateMatrices();
+    if (prepared) updateMoved(moved);
 }
 
 void Phaser::setMode(int position) {
@@ -325,21 +346,9 @@ void Phaser::setMode(int position) {
     if (position == mode_) return;
     mode_ = position;
     if (!prepared) return;
-    std::array<bool, kMaxStages> moved{};
-    for (int k = 0; k < numContacts; ++k) {
-        const Contact& c = contacts[(size_t)k];
-        stages[(size_t)c.stage].dk.setResistor(c.id, c.ohms[(size_t)mode_]);
-        moved[(size_t)c.stage] = true;
-    }
-    for (int s = 0; s < numStages_; ++s)
-        if (moved[(size_t)s]) stages[(size_t)s].dk.updateMatrices();
-    bool lfoMoved = false;
-    for (const auto& c : sweep.contacts)
-        if (c.id >= 0) {
-            lfo.setResistor(c.id, mode_ == 0 ? c.up : c.down);
-            lfoMoved = true;
-        }
-    if (lfoMoved) lfo.updateMatrices();
+    Moved moved{};
+    moveSwitch(moved);
+    updateMoved(moved);
 }
 
 void Phaser::hold(std::optional<Held> values) {

@@ -104,6 +104,9 @@ public:
 private:
     class Builder;  // the AudioPath a model builds
     static constexpr int kMaxInputs = 8, kMaxOutputs = 8;
+    // A circuit: the audio path's 0, 1, ..., or the LFO.
+    static constexpr int kLfo = kMaxStages;
+    using Moved = std::array<bool, kMaxStages + 1>;  // by circuit: its variable resistors changed
     // What a circuit's input source holds: the signal, its supply, a node of an earlier circuit
     // (circuit a's output b, node `node` there), control a, or a node of a later circuit as it
     // was (kReturn, the same fields; key a until returnFrom() names the node: b -1).
@@ -130,22 +133,35 @@ private:
         void step(double light, double ledAmps) { vactrol ? vcell.step(ledAmps) : cell.step(light); }
         double conductance() const { return vactrol ? vcell.conductance() : cell.conductance(); }
     };
-    struct Knob {
-        int stage = -1;  // -1: not in the audio path
+    // A knob's pot, in the audio path or the LFO: a knob may have one in each.
+    struct KnobPot {
+        int role = 0, circuit = kLfo;
         Pot pot;
     };
+    // A contact of the Mode switch, in the audio path or the LFO: its resistance up and down.
     struct Contact {
-        int stage = 0, id = -1;
+        int circuit = kLfo, id = -1;
         std::array<double, 2> ohms{};
     };
     struct Ota {
         int stage = 0, id = -1;
     };
 
-    void applyPots();
+    void buildLfo(const PartValues& parts);
+    void buildAudioPath(const PartValues& parts, Source source);
+    void addPot(int role, int circuit, const Pot& pot);
+    void addContact(int circuit, int id, double up, double down);
+    DKCircuit& circuit(int c) { return c == kLfo ? lfo : stages[(size_t)c].dk; }
+    // Role k's pots to position t, the switch's contacts to mode(): the circuits they are in
+    // marked in `moved`, whose matrices updateMoved() then updates.
+    void movePots(int role, double t, Moved& moved);
+    void moveSwitch(Moved& moved);
+    void updateMoved(const Moved& moved);
+    void settleLfo(double fs);
     void settleLamp();
+    void settleStages(double fs, double vcc);
+    void readProbes();
     void setBias(double amps);
-    void prepareStages(double fs, double vcc);
     void fillInputs(Stage& s, double vin);
 
     const PhaseModel* model_ = nullptr;
@@ -153,8 +169,9 @@ private:
     LfoCircuit sweep;
     std::array<Stage, kMaxStages> stages;
     int numStages_ = 0, outStage = 0, outIndex = 0, outNode = -1;
-    std::array<Knob, kMaxKnobs> knobs{};
-    std::array<Contact, 4> contacts{};
+    std::array<KnobPot, 2 * kMaxKnobs> pots{};
+    int numPots = 0;
+    std::array<Contact, 6> contacts{};  // four in the audio path (AudioPath::addMode), two in the LFO
     int numContacts = 0;
     std::array<Probe, kMaxProbes> probes{};
     int numProbes = 0;
