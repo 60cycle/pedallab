@@ -12,7 +12,8 @@
 It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
 `bench` command (core/tools/Bench.h), pinned to one core where taskset exists.
 
-The history keeps only the counts, Newton iterations and fallbacks: the same on any machine.
+The history keeps only the counts, the same on any machine: Newton iterations per sample (mean,
+max, and in the busiest block: what makes the slowest block slow) and fallbacks.
 The times mean something only on the machine that measured them, so the report shows the
 current run's and nothing keeps them, but for GitHub's readers bench/README.md and its chart
 (bench/cpu.svg): the CPU use of every model at the latest recorded run, on the machine named
@@ -37,8 +38,8 @@ REPORT = ROOT / "bench" / "report.html"
 TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
 SUMMARY = ROOT / "bench" / "README.md"
 LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool")]
-FIELDS = ["date", "commit", "dirty", "lab", "model", "rate", "iter_mean", "iter_max", "fallbacks"]
-ITER_RISE = 0.05   # --check fails on mean iterations this much above the last recorded
+FIELDS = ["date", "commit", "dirty", "lab", "model", "rate", "iter_mean", "iter_max", "iter_peak", "fallbacks"]
+ITER_RISE = 0.05   # --check fails on mean or busiest-block iterations this much above the last recorded
 
 
 def run(cmd, **kw):
@@ -163,15 +164,17 @@ def check(rows, history):
             print(f"  new   {name}: {float(r['iter_mean']):.3f} iterations/sample (no recorded run)")
             continue
         rise = float(r["iter_mean"]) / float(b["iter_mean"]) - 1
+        peak = float(r["iter_peak"]) / float(b["iter_peak"]) - 1 if b.get("iter_peak") else 0.0
         more = int(r["fallbacks"]) - int(b["fallbacks"])
-        bad = rise > ITER_RISE or more > 0
+        bad = rise > ITER_RISE or peak > ITER_RISE or more > 0
         failed |= bad
-        if bad or abs(rise) > 0.005 or int(r["fallbacks"]) != int(b["fallbacks"]):
+        if bad or abs(rise) > 0.005 or abs(peak) > 0.005 or more:
             print(f"  {'FAIL' if bad else 'ok  '}  {name}: {float(r['iter_mean']):.3f} iterations/sample"
-                  f" ({rise:+.1%} on {b['commit']}), fallbacks {r['fallbacks']} (was {b['fallbacks']})")
+                  f" ({rise:+.1%} on {b['commit']}), busiest block {float(r['iter_peak']):.2f} ({peak:+.1%}),"
+                  f" fallbacks {r['fallbacks']} (was {b['fallbacks']})")
     if failed:
         print(f"\nThe solver works harder than in the recorded history (more than {ITER_RISE:.0%} more"
-              " iterations, or more fallbacks). If that is intended, record a run: tools/bench.py --record")
+              " iterations, on average or in the busiest block, or more fallbacks). If that is intended, record a run: tools/bench.py --record")
     else:
         print("Newton iterations and fallbacks: no rise against the recorded history.")
     return 1 if failed else 0

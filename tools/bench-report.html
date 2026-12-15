@@ -106,11 +106,13 @@
   <h2 class="caps">History · the solver's work over the recorded runs</h2>
   <div class="controls">
     <label>Chart <select id="metric">
+      <option value="iter_peak">Busiest block</option>
       <option value="iter_mean">Iterations / sample</option>
       <option value="fallbacks">Fallbacks</option>
     </select></label>
   </div>
-  <p class="note">Counts, the same on any machine: fewer is less work. One chart per model, each on its own scale
+  <p class="note">Counts, the same on any machine: fewer is less work. Busiest block: the Newton iterations per sample
+    in the block that needs the most, what makes the slowest block slow. One chart per model, each on its own scale
     from 0; click one to enlarge it. A hollow point is the current run, not recorded.</p>
   <div id="history"></div>
 </section>
@@ -299,8 +301,9 @@ function drawHistory(runs) {
 }
 
 // What the history charts show (the select above them): Newton iterations or fallbacks.
-let metric = "iter_mean";
-const METRIC_NAME = { iter_mean: "Newton iterations per sample", fallbacks: "fallbacks" };
+let metric = "iter_peak";
+const METRIC_NAME = { iter_peak: "Newton iterations per sample in the busiest block",
+                      iter_mean: "Newton iterations per sample", fallbacks: "fallbacks" };
 
 // A model's metric over the runs: small in its tile, or large in the enlarged view.
 function chartSvg(m, runs, big) {
@@ -395,7 +398,7 @@ function showTip(e, run, m) {
     const k = el("span", "lkey");
     k.style.background = `var(${SERIES[s]})`;
     row.append(k, el("span", "v", `${fmt(num(r, "iter_mean"), 2)} iterations/sample`),
-               el("span", "s", `${LABEL[s]} · at most ${r.iter_max} · ${r.fallbacks} fallbacks`));
+               el("span", "s", `${LABEL[s]} · busiest block ${r.iter_peak} · at most ${r.iter_max} · ${r.fallbacks} fallbacks`));
     tip.append(row);
   });
   tip.style.display = "block";
