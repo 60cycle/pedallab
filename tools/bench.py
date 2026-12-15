@@ -12,8 +12,8 @@ It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE),
 `bench` command (core/tools/Bench.h), pinned to one core where taskset exists. Times compare
 only with runs on the same machine; the iteration counts compare with any.
 
-Every run but --check also writes bench/README.md and its chart (bench/cpu-dark.svg and
-cpu-light.svg) from the latest recorded run: the CPU use of every model for GitHub's readers.
+Every run but --check also writes bench/README.md and its chart (bench/cpu.svg) from the
+latest recorded run: the CPU use of every model for GitHub's readers.
 They change only when the history does. Standard library only.
 """
 
@@ -191,14 +191,10 @@ def report(history, current, names):
 
 
 LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
-# The chart's inks: dark ink for GitHub's light theme, light ink for its dark theme (as the
-# logos in docs/images/), the series in the report's colours.
-INKS = {
-    "dark": {"text": "#191919", "dim": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2",
-             "normal": "#257de0", "high": "#f47230"},
-    "light": {"text": "#efefef", "dim": "#9c9c9c", "grid": "#303030", "axis": "#474747",
-              "normal": "#338ced", "high": "#e76624"},
-}
+# The chart in the plugins' look (core/plugin/Theme.h): dark panels, cream text, amber.
+LOOK = {"panel": "#222224", "inset": "#1b1b1d", "text": "#e9e4d8", "dim": "#8f8f94", "grid": "#333336",
+        "axis": "#4a4a4e", "normal": "#96703a", "high": "#eaa03c"}
+FONT = "system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"
 
 
 def latest_run(history):
@@ -223,49 +219,53 @@ def esc(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-def chart(models, ink):
-    """Horizontal bars: % of one core per model, Normal over High, 0..100 %."""
-    c = INKS[ink]
-    W, x0, x1, top = 760, 176, 690, 36
-    rows = []
-    y, lab = top, None
-    for m in models:
-        if m[0] != lab:
-            lab = m[0]
-            rows.append(("lab", y, LAB_NAMES.get(lab, lab)))
-            y += 28
-        rows.append(("model", y, m))
-        y += 34
-    H = y + 26
+def chart(models):
+    """% of one core per model, Normal over High, 0..100 %: a panel per pedal, as in the plugins."""
+    c = LOOK
+    W, pad, x0, x1 = 780, 16, 190, 700
     sx = lambda v: x0 + (x1 - x0) * min(v, 100.0) / 100.0
-    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
-           f'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">']
-    # legend
+    labs = []
+    for m in models:
+        if not labs or labs[-1][0] != m[0]:
+            labs.append((m[0], []))
+        labs[-1][1].append(m)
+    caps = f'font-weight="600" letter-spacing="1.6" font-size="11.5"'
+    body, y = [], 70
+    for lab, rows in labs:
+        h = 34 + 30 * len(rows) + 26
+        body.append(f'<rect x="{pad}" y="{y}" width="{W - 2 * pad}" height="{h}" rx="10" fill="{c["inset"]}" '
+                    f'stroke="{c["text"]}" stroke-opacity="0.14"/>')
+        body.append(f'<text x="{W / 2}" y="{y + 22}" text-anchor="middle" {caps} fill="{c["text"]}">'
+                    f'{esc(LAB_NAMES.get(lab, lab).upper())}</text>')
+        top, bottom = y + 34, y + 34 + 30 * len(rows)
+        for v in (0, 25, 50, 75, 100):
+            body.append(f'<line x1="{sx(v)}" x2="{sx(v)}" y1="{top}" y2="{bottom}" '
+                        f'stroke="{c["axis"] if v == 0 else c["grid"]}"/>')
+            body.append(f'<text x="{sx(v)}" y="{bottom + 16}" text-anchor="middle" font-size="10.5" '
+                        f'fill="{c["dim"]}">{v} %</text>')
+        for i, (_, name, normal, high) in enumerate(rows):
+            ry = top + 30 * i
+            body.append(f'<text x="{x0 - 14}" y="{ry + 19}" text-anchor="end" fill="{c["text"]}">{esc(name)}</text>')
+            for by, v, col in ((ry + 6, normal, c["normal"]), (ry + 17, high, c["high"])):
+                w, r = max(sx(v) - x0, 2.0), 3
+                if w > r:
+                    body.append(f'<path d="M{x0} {by}h{w - r:.1f}a{r} {r} 0 0 1 {r} {r}v{8 - 2 * r}a{r} {r} 0 0 1 -{r} {r}'
+                                f'h-{w - r:.1f}z" fill="{col}"/>')
+                else:
+                    body.append(f'<rect x="{x0}" y="{by}" width="{w:.1f}" height="8" fill="{col}"/>')
+                body.append(f'<text x="{x0 + w + 6:.1f}" y="{by + 8}" font-size="11" fill="{c["dim"]}">{v:.1f} %</text>')
+        y += h + 12
+    H = y + 4
+    head = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+            f'font-family="{FONT}" font-size="13">',
+            f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="14" fill="{c["panel"]}" '
+            f'stroke="{c["text"]}" stroke-opacity="0.14"/>',
+            f'<text x="{W / 2}" y="30" text-anchor="middle" {caps} fill="{c["text"]}">CPU · % OF ONE CORE PER CHANNEL</text>']
     for i, (label, col) in enumerate([("Normal (circuit at 96 kHz)", c["normal"]), ("High (192 kHz)", c["high"])]):
-        lx = x0 + i * 210
-        out.append(f'<rect x="{lx}" y="8" width="14" height="10" rx="2" fill="{col}"/>')
-        out.append(f'<text x="{lx + 20}" y="17" fill="{c["dim"]}">{label}</text>')
-    # grid: 0, 25, 50, 75, 100 % of one core
-    for v in (0, 25, 50, 75, 100):
-        out.append(f'<line x1="{sx(v)}" x2="{sx(v)}" y1="{top}" y2="{y}" stroke="{c["axis"] if v == 0 else c["grid"]}"/>')
-        out.append(f'<text x="{sx(v)}" y="{y + 16}" text-anchor="middle" font-size="11" fill="{c["dim"]}">{v} %</text>')
-    for kind, ry, m in rows:
-        if kind == "lab":
-            out.append(f'<text x="0" y="{ry + 19}" font-size="11.5" font-weight="600" letter-spacing="0.5" '
-                       f'fill="{c["dim"]}">{esc(m.upper())}</text>')
-            continue
-        _, name, normal, high = m
-        out.append(f'<text x="{x0 - 12}" y="{ry + 21}" text-anchor="end" fill="{c["text"]}">{esc(name)}</text>')
-        for by, v, col in ((ry + 6, normal, c["normal"]), (ry + 19, high, c["high"])):
-            w, r = max(sx(v) - x0, 2.0), 3
-            if w > r:
-                out.append(f'<path d="M{x0} {by}h{w - r:.1f}a{r} {r} 0 0 1 {r} {r}v{9 - 2 * r}a{r} {r} 0 0 1 -{r} {r}'
-                           f'h-{w - r:.1f}z" fill="{col}"/>')
-            else:
-                out.append(f'<rect x="{x0}" y="{by}" width="{w:.1f}" height="9" fill="{col}"/>')
-            out.append(f'<text x="{x0 + w + 6:.1f}" y="{by + 8.5}" font-size="11.5" fill="{c["dim"]}">{v:.1f} %</text>')
-    out.append("</svg>")
-    return "\n".join(out) + "\n"
+        lx = W / 2 - 170 + i * 200
+        head.append(f'<rect x="{lx}" y="43" width="14" height="10" rx="2" fill="{col}"/>')
+        head.append(f'<text x="{lx + 20}" y="52" font-size="12" fill="{c["dim"]}">{label}</text>')
+    return "\n".join(head + body + ["</svg>"]) + "\n"
 
 
 def summary(history, names):
@@ -274,8 +274,7 @@ def summary(history, names):
     if not rows:
         return
     models = models_of(rows, names)
-    for ink in INKS:
-        (SUMMARY.parent / f"cpu-{ink}.svg").write_text(chart(models, ink))
+    (SUMMARY.parent / "cpu.svg").write_text(chart(models))
     r = rows[0]
     system, _, cpu = r["machine"].partition(" · ")
     SUMMARY.write_text(f"""<!-- Written by tools/bench.py from bench/history.csv: change the script, not this file. -->
@@ -283,10 +282,7 @@ def summary(history, names):
 
 How much of one CPU core each model takes while you play. Lower is lighter.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="cpu-light.svg">
-  <img src="cpu-dark.svg" alt="Bar chart: the % of one CPU core every model takes, at Normal and High quality" width="760">
-</picture>
+<img src="cpu.svg" alt="Bar chart: the % of one CPU core every model takes, at Normal and High quality" width="780">
 
 - **Per channel.** A mono guitar on a stereo track runs one channel; a stereo source runs two,
   twice the figure.

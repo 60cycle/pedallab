@@ -7,42 +7,39 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PedalLab benchmark</title>
 <style>
+  /* The plugins' look (core/plugin/Theme.h): dark panels, cream text, amber lit display. */
   :root {
-    color-scheme: light;
-    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
-    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
-    --normal: #257de0; --high: #f47230;
-    --better: #006c10; --serious: #f18a59; --critical: #dc3c3d;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
-      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
-      --normal: #338ced; --high: #e76624;
-      --better: #53c556;
-    }
+    color-scheme: dark;
+    --page: #141415; --surface: #222224; --screen: #0b0a09; --ink: #e9e4d8; --ink-2: #8f8f94;
+    --grid: #333336; --axis: #4a4a4e; --border: rgba(233,228,216,0.14);
+    --normal: #96703a; --high: #eaa03c; --amber: #eaa03c; --red: #ff5a3c;
   }
   * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 1180px; padding: 28px 32px 48px; background: var(--page); color: var(--ink);
+  body { margin: 0 auto; max-width: 1180px; padding: 32px 32px 48px; background: var(--page); color: var(--ink);
          font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
-  h2 { font-size: 15px; font-weight: 600; margin: 32px 0 4px; }
-  .sub, .note { color: var(--ink-2); }
-  .note { font-size: 12.5px; margin: 0 0 12px; }
-  .bar-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
-  .badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--ink-2); }
-  .legend { display: flex; gap: 16px; color: var(--ink-2); font-size: 13px; }
+  header { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
+  header img { height: 34px; display: block; }
+  .caps { text-transform: uppercase; letter-spacing: .14em; font-size: 11.5px; font-weight: 600; }
+  header .caps { color: var(--ink-2); }
+  .screen { margin-left: auto; background: var(--screen); color: var(--amber); border: 1px solid #2c2a27;
+            border-radius: 6px; padding: 7px 14px; font: 600 12px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+            letter-spacing: .06em; text-transform: uppercase; box-shadow: inset 0 1px 6px rgba(0,0,0,.6); }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px 16px;
+           margin-top: 18px; box-shadow: 0 1px 0 rgba(255,255,255,.04) inset; }
+  .panel > h2 { margin: 0 0 4px; text-align: center; color: var(--ink); }
+  .controls { display: flex; gap: 20px; align-items: center; justify-content: center; flex-wrap: wrap;
+              color: var(--ink-2); font-size: 12.5px; margin-bottom: 6px; }
+  .note { color: var(--ink-2); font-size: 12.5px; margin: 0 0 8px; text-align: center; }
   .key { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
   .lkey { display: inline-block; width: 14px; height: 2px; border-radius: 1px; margin-right: 6px; vertical-align: 3px; }
-  select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border);
-           background: var(--surface); color: var(--ink); }
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px 16px 10px; }
+  select { font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
+           background: var(--page); color: var(--ink); }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 12.5px; padding: 10px 8px 6px; }
+  th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 11px; padding: 10px 8px 6px;
+       text-transform: uppercase; letter-spacing: .1em; }
   td { padding: 5px 8px; vertical-align: middle; border-top: 1px solid var(--grid); }
-  tr.lab td { border-top: none; padding-top: 16px; font-weight: 600; font-size: 12.5px; color: var(--ink-2);
-              text-transform: uppercase; letter-spacing: .04em; }
+  tr.lab td { border-top: none; padding-top: 18px; font-weight: 600; font-size: 11.5px; color: var(--ink-2);
+              text-transform: uppercase; letter-spacing: .14em; }
   td.num { text-align: right; white-space: nowrap; }
   td.model { white-space: nowrap; }
   .bars { width: 100%; min-width: 260px; }
@@ -50,19 +47,21 @@
   .fill { height: 10px; border-radius: 0 4px 4px 0; min-width: 2px; }
   .delta { color: var(--ink-2); }
   .worse { color: var(--ink); font-weight: 600; }
-  .worse::before { content: "▲ "; color: var(--serious); }
-  .better { color: var(--better); }
+  .worse::before { content: "▲ "; color: var(--red); }
+  .better { color: var(--ink); }
+  .better::before { content: "▼ "; color: var(--ink-2); }
   .alarm { font-weight: 600; }
-  .alarm::before { content: "⚠ "; color: var(--critical); }
+  .alarm::before { content: "⚠ "; color: var(--red); }
   .dim { color: var(--ink-2); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
-  .mini { padding: 10px 12px 6px; }
-  .mini .name { font-weight: 600; font-size: 13px; }
-  .mini .lab { color: var(--ink-2); font-size: 12px; margin-left: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 10px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .mini { padding: 10px 12px 6px; background: #1b1b1d; }
+  .mini .name { font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .1em; }
+  .mini .lab { color: var(--ink-2); font-size: 11px; margin-left: 8px; text-transform: uppercase; letter-spacing: .1em; }
   svg text { fill: var(--ink-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-  #tip { position: fixed; pointer-events: none; display: none; background: var(--surface); color: var(--ink);
-         border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
-         box-shadow: 0 4px 16px rgba(0,0,0,.12); font-variant-numeric: tabular-nums; z-index: 1; }
+  #tip { position: fixed; pointer-events: none; display: none; background: var(--screen); color: var(--amber);
+         border: 1px solid #2c2a27; border-radius: 6px; padding: 8px 11px; font-size: 12.5px;
+         box-shadow: 0 6px 20px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; z-index: 1; }
   #tip .h { color: var(--ink-2); margin-bottom: 4px; }
   #tip .v { font-weight: 600; margin-right: 6px; }
   #tip .s { color: var(--ink-2); }
@@ -70,23 +69,28 @@
 </style>
 </head>
 <body>
-<h1>PedalLab benchmark</h1>
-<div class="sub" id="sub"></div>
-<div class="bar-row">
-  <div class="legend">
+<header>
+  <img src="../docs/images/pedallab-logo-light.svg" alt="PedalLab">
+  <span class="caps">Benchmark</span>
+  <div class="screen" id="sub"></div>
+</header>
+
+<section class="panel">
+  <h2 class="caps">Now · % of one core per channel</h2>
+  <div class="controls">
     <span><span class="key" style="background:var(--normal)"></span>Normal (circuit at 96 kHz)</span>
     <span><span class="key" style="background:var(--high)"></span>High (192 kHz)</span>
+    <label id="pick" hidden>Machine <select id="machine"></select></label>
   </div>
-  <label id="pick" hidden><span class="dim">Machine </span><select id="machine"></select></label>
-</div>
+  <p class="note" id="nowNote"></p>
+  <table id="now"></table>
+</section>
 
-<h2>Now: % of one core per channel</h2>
-<p class="note" id="nowNote"></p>
-<div class="card"><table id="now"></table></div>
-
-<h2>History: % of one core, every recorded run</h2>
-<p class="note">One chart per model, each on its own scale from 0. A hollow point is a run not recorded yet.</p>
-<div class="grid" id="history"></div>
+<section class="panel">
+  <h2 class="caps">History · % of one core, every recorded run</h2>
+  <p class="note">One chart per model, each on its own scale from 0. A hollow point is a run not recorded yet.</p>
+  <div class="grid" id="history"></div>
+</section>
 <div id="tip"></div>
 
 <script>
@@ -187,7 +191,8 @@ function drawNow(now, before) {
       if (prev[i]) {
         const d = num(r, "cpu_pct") / num(prev[i], "cpu_pct") - 1;
         const cls = d > DATA.cpuSlower ? "worse" : d < -DATA.cpuSlower ? "better" : "delta";
-        line.append(el("span", cls, `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d * 100))} %`));
+        const pct = Math.round(d * 100);
+        line.append(el("span", cls, pct === 0 ? "±0 %" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)} %`));
       }
       bars.append(line);
     });
