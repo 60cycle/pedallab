@@ -24,7 +24,7 @@ set_target_properties(phasetool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINA
 
 if(PEDALLAB_BUILD_PLUGINS)
   juce_add_plugin(PhaseLab
-    COMPANY_NAME "PedalLab"
+    COMPANY_NAME "60 Cycle"
     PRODUCT_NAME "PhaseLab"
     PLUGIN_MANUFACTURER_CODE Crwh  # WahLab's: one manufacturer for the family
     PLUGIN_CODE Phlb  # with the manufacturer code, how hosts identify the plugin: never change
