@@ -34,6 +34,7 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
     layers = manifest["layers"];
     const auto size = manifest["size"];
     artSize = {size.isArray() ? (int)size[0] : 3840, size.isArray() ? (int)size[1] : 2576};
+    heightMm = (double)manifest.getProperty("height_mm", 0.0);
     scale = (float)artSize.x / kLayoutWidth;
     backgroundImage = loadImage("background.jpg");
     displayArt = rectOf(layers["display"]);
@@ -73,7 +74,11 @@ void PedalEditor::start() {
     setResizable(true, true);
     const double aspect = (double)artSize.x / (double)artSize.y;
     getConstrainer()->setFixedAspectRatio(aspect);
-    constexpr int minHeight = 477, initialHeight = 795;
+    // Every pedal opens at the same scale, WahLab's 363.6 mm tall frame at 795 px, so a smaller
+    // pedal (and its floor) gets a smaller window. Art without height_mm opens at 795 px.
+    constexpr double pxPerMm = 795.0 / 363.6;
+    const int initialHeight = heightMm > 0.0 ? juce::roundToInt(heightMm * pxPerMm) : 795;
+    const int minHeight = juce::roundToInt(initialHeight * 0.6);
     setResizeLimits(juce::roundToInt(minHeight * aspect), minHeight, artSize.x, artSize.y);
     setSize(juce::roundToInt(initialHeight * aspect), initialHeight);
     startTimerHz(30);

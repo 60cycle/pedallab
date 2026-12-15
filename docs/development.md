@@ -118,7 +118,9 @@ FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's 
 slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode
 switch whose position names the editor prints, as each model names them. The
 manifest's `display` gives the glass inside its bezel: its rectangle and its corner radius, so
-that the editor draws the same shape over it.
+that the editor draws the same shape over it. Its `height_mm` is the frame's real height. The
+editor opens every pedal at the same scale (WahLab's 363.6 mm at 795 px), so FuzzLab and
+PhaseLab, the smaller pedals, open in smaller windows, and the floor's boards match across labs.
 
 `art` does nothing when that quality's art was already rendered from the current pedal (the
 manifest records the sha256 of each file it was made from), and `art release` picks up where an

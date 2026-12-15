@@ -422,16 +422,17 @@ def mat_led():
 
 
 def mat_floor():
-    """Wooden floor boards from tex_floor.jpg (2336 x 1752 px, 10.5 boards top to bottom),
-    scaled to FLOOR_BOARD_W a board, boards running across the window."""
+    """Wooden floor boards from tex_floor.jpg (Poly Haven's wood_floor, CC0, turned so the boards
+    run across the window; 8192 px square, 9 boards top to bottom), scaled to FLOOR_BOARD_W a board."""
     m = bpy.data.materials.new("floor")
     n = Nodes(m)
     tc = n.new("ShaderNodeTexCoord")
     mp = n.new("ShaderNodeMapping")
-    h = FLOOR_BOARDS * FLOOR_BOARD_W           # texture height in metres
-    mp.inputs["Scale"].default_value = (1 / (h * 2336 / 1752), 1 / h, 1)
     tex = n.new("ShaderNodeTexImage")
     tex.image = bpy.data.images.load(os.path.join(HERE, "tex_floor.jpg"))
+    w, h_px = tex.image.size
+    h = FLOOR_BOARDS * FLOOR_BOARD_W           # texture height in metres
+    mp.inputs["Scale"].default_value = (1 / (h * w / h_px), 1 / h, 1)
     tex.extension = "REPEAT"
     n.link(tc.outputs["Object"], mp.inputs["Vector"])
     n.link(mp.outputs["Vector"], tex.inputs["Vector"])
@@ -445,7 +446,7 @@ def mat_floor():
     return m
 
 
-FLOOR_BOARDS = 10.5
+FLOOR_BOARDS = 9
 FLOOR_BOARD_W = 0.075    # m
 FLOOR_VALUE = 0.26
 FLOOR_SAT = 0.85
@@ -1423,7 +1424,9 @@ def art(layout, quality):
         sc.display.render_aa = "FXAA"
     cam_dist = (sc.camera.location - layout.target).length
     px_per_mm = sc.render.resolution_y / (36 / 200 * cam_dist * 1000)   # at deck height
-    man = {"size": [sc.render.resolution_x, sc.render.resolution_y], "quality": quality, "inputs": inputs,
+    # height_mm: the frame's real height, so the editor opens every pedal at the same scale
+    man = {"size": [sc.render.resolution_x, sc.render.resolution_y],
+           "height_mm": round(sc.render.resolution_y / px_per_mm, 1), "quality": quality, "inputs": inputs,
            "layers": {}}
     sweep_frames = cfg["sweep_frames"]
 

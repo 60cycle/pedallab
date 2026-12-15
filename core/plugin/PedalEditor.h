@@ -120,6 +120,7 @@ private:
     juce::var layers;  // the art's manifest: where every patch is
     juce::Image backgroundImage;
     juce::Point<int> artSize;
+    double heightMm = 0.0;  // the art's real height, from the manifest; 0 in older art
     float scale = 1.0f;
     juce::Rectangle<int> displayArt;
     float corner = 0.0f;
