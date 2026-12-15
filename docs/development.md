@@ -203,8 +203,10 @@ circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
   are counts: the same on any machine, run to run.
 
 The report (`bench/report.html`, opens from disk) shows the run against the last recorded one
-on this machine, then a chart per model over the recorded runs; a run not recorded yet is a
-hollow point. Record a run after a change that moves the figures, so the history says where.
+on this machine, each model's slowest block as a meter against its budget, then a chart per
+model over the recorded runs, of its % of one core or of its slowest block (the budget a dashed
+line); a run not recorded yet is a hollow point. Record a run after a change that moves the
+figures, so the history says where.
 
 `bench/README.md`, with its chart (`cpu.svg`, in the plugins' panel look), is the same figures for the
 plugins' users: the CPU use of every model at the latest recorded run. bench.py writes it with
