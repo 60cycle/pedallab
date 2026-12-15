@@ -45,6 +45,8 @@ FIELDS = ["date", "commit", "dirty", "compiler", "lab", "model", "rate", "instr"
           "iter_mean", "iter_max", "iter_peak", "fallbacks"]
 ITER_RISE = 0.05   # --check fails on mean or busiest-block iterations this much above the last recorded
 INSTR_RISE = 0.02  # instructions this much above the last recorded are flagged in the table
+NOISE = 0.005      # a count that moves less than this has not changed: --check does not print it, the report's
+                   # history leaves out a run with no count moved past it (nor a fallback more or less)
 PARANOID = Path("/proc/sys/kernel/perf_event_paranoid")
 COUNTER_HELP = """The benchmark counts instructions with the CPU's counter (Linux perf events), and this
 system does not let it. Allow it for this boot, and to keep it, from every boot:
@@ -198,7 +200,7 @@ def check(rows, history):
         more = int(r["fallbacks"]) - int(b["fallbacks"])
         bad = rise > ITER_RISE or peak > ITER_RISE or more > 0
         failed |= bad
-        if bad or abs(rise) > 0.005 or abs(peak) > 0.005 or more:
+        if bad or abs(rise) > NOISE or abs(peak) > NOISE or more:
             print(f"  {'FAIL' if bad else 'ok  '}  {name}: {float(r['iter_mean']):.3f} iterations/sample"
                   f" ({rise:+.1%} on {b['commit']}), busiest block {float(r['iter_peak']):.2f} ({peak:+.1%}),"
                   f" fallbacks {r['fallbacks']} (was {b['fallbacks']})")
@@ -212,7 +214,7 @@ def check(rows, history):
 
 def report(history, current, recorded, names):
     data = {"history": history, "current": current, "recorded": recorded, "names": names,
-            "iterRise": ITER_RISE, "instrRise": INSTR_RISE}
+            "iterRise": ITER_RISE, "instrRise": INSTR_RISE, "noise": NOISE}
     page = TEMPLATE.read_text().replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
     REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text(page)

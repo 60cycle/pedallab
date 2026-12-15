@@ -117,7 +117,8 @@
   <p class="note">Counts, the same on any machine for the same build (a new compiler moves the instructions): fewer is
     less work. Instructions: the CPU's, all the work; iterations: the solver's. Busiest block: the block that needs the
     most, what makes the slowest block slow. One chart per model, each on its own scale from 0; click one to enlarge
-    it. A hollow point is the current run, not recorded.</p>
+    it. A hollow point is the current run, not recorded. A recorded run that moves no count by more than
+    <span id="noise"></span> against the one shown before it is left out.</p>
   <div id="history"></div>
 </section>
 <div id="zoom" hidden>
@@ -168,11 +169,29 @@ function runsOf(rows, recorded) {
   return [...by.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 const recorded = runsOf(DATA.history, true);
+
+// Whether a run changed a count against another: past the noise margin, or a fallback more or less.
+const COUNTS = ["instr", "instr_peak", "iter_mean", "iter_max", "iter_peak"];
+function changed(run, from) {
+  for (const [k, r] of run.rows) {
+    const b = from.rows.get(k);
+    if (!b) return true;  // a new model or rate
+    if (num(r, "fallbacks") !== num(b, "fallbacks")) return true;
+    for (const f of COUNTS) {
+      if (!r[f] !== !b[f]) return true;  // a count one of them did not have
+      if (r[f] && Math.abs(num(r, f) / num(b, f) - 1) > DATA.noise) return true;
+    }
+  }
+  return false;
+}
+// The runs the history charts show: the first, then each that changed a count against the last shown,
+// so a slow drift still shows once it adds up.
+const shown = recorded.reduce((kept, r) => (!kept.length || changed(r, kept[kept.length - 1]) ? [...kept, r] : kept), []);
 // The run bench.py just made, with its times: shown here, never kept.
 const current = runsOf(DATA.current, DATA.recorded)[0];
 
 function render() {
-  const runs = current && !current.recorded ? [...recorded, current] : recorded;
+  const runs = current && !current.recorded ? [...shown, current] : shown;
   const before = recorded.filter((r) => !current || r.date !== current.date).pop();
   $("sub").textContent = current
     ? `${current.machine} · ${current.commit}${current.dirty ? " (uncommitted changes)" : ""} · ${when(current.date)}` +
@@ -185,6 +204,7 @@ function render() {
       : "No recorded run to compare the iterations with. ") +
     "Columns with two figures: Normal / High. Slowest block: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) " +
     "against its real-time budget (the line), past it a dropout. Fallbacks: samples whose solver did not converge.";
+  $("noise").textContent = `${fmt(DATA.noise * 100)} %`;
   drawNow(current, before);
   drawHistory(runs);
 }
