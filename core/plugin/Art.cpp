@@ -87,4 +87,111 @@ const juce::Image& Layer::frame(int index) {
     return cache[index] = img;
 }
 
+// Work in the release art's pixels (48 mm across a knob patch, 44 mm across a toggle).
+// The photo already contains the controls at rest, including the switch's retaining ring.
+juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image* switchUp) {
+    if (rect.isEmpty() || background.isNull()) return {};
+    juce::Image img(juce::Image::ARGB, rect.getWidth(), rect.getHeight(), true);
+    juce::Graphics g(img);
+    const float scale = (float)rect.getWidth() / (switchUp ? 425.0f : 464.0f);
+    const auto centre = rect.withZeroOrigin().toFloat().getCentre();
+    const auto shaft = switchUp ? centre.translated(-19.5f * scale, 6.0f * scale) : centre;
+    const auto toImage = juce::AffineTransform::scale(scale).translated(shaft);
+
+    if (switchUp != nullptr) {
+        // Borrow only the lower lever area and unlit lower lamp from the up pose.
+        // Feather each into the original panel so differences in lighting stay local.
+        juce::Image mask(juce::Image::ARGB, rect.getWidth(), rect.getHeight(), true);
+        {
+            juce::Graphics m(mask);
+            m.addTransform(toImage);
+            const auto spot = [&](float x, float y, float inner, float outer) {
+                juce::ColourGradient fade(juce::Colours::white, x, y, juce::Colours::transparentWhite,
+                                          x + outer, y, true);
+                fade.addColour(inner / outer, juce::Colours::white);
+                m.setGradientFill(fade);
+                m.fillEllipse(x - outer, y - outer, 2 * outer, 2 * outer);
+            };
+            spot(0, 49, 45, 70);
+            spot(150, 67, 25, 50);
+        }
+        juce::Graphics::ScopedSaveState save(g);
+        g.reduceClipRegion(mask, {});
+        g.drawImageAt(*switchUp, 0, 0);
+    }
+
+    g.addTransform(toImage);
+    if (switchUp == nullptr) {
+        // Blend back into the panel just inside the scale marks.
+        const auto panel = background.getPixelAt(rect.getCentreX(), rect.getCentreY() - juce::roundToInt(137 * scale));
+        juce::ColourGradient blend(panel, 0, 0, panel.withAlpha(0.0f), 150, 0, true);
+        blend.addColour(0.79, panel);
+        g.setGradientFill(blend);
+        g.fillEllipse(-150, -150, 300, 300);
+        g.setColour(panel.brighter(0.22f));
+        g.fillEllipse(-67, -67, 134, 134);
+        g.setColour(juce::Colour(0xff100f10));
+        g.fillEllipse(-65, -65, 130, 130);
+    }
+
+    g.addTransform(juce::AffineTransform::rotation(switchUp ? -0.084f : -0.065f));
+    juce::Random random(rect.getX() + rect.getY());
+    juce::Path strip;
+    strip.startNewSubPath(-112, -61);
+    for (int side : {1, -1})
+        for (int i = -61; i <= 61; ++i)
+            strip.lineTo((float)side * (110.0f + random.nextFloat() * 5.0f + 2.0f * std::sin((float)i * 0.1f)),
+                         (float)(i * side));
+    strip.closeSubPath();
+    juce::DropShadow(juce::Colours::black.withAlpha(0.24f), 2, {0, 1}).drawForPath(g, strip);
+    g.reduceClipRegion(strip);
+    juce::Image paper(juce::Image::RGB, 234, 124, false);
+    // Separate pen strokes with different pressure, slight bends and overlapping tips.
+    // Vary the handwriting a little per control, keeping it stable across repaints.
+    juce::Image ink(juce::Image::SingleChannel, paper.getWidth(), paper.getHeight(), true);
+    {
+        juce::Graphics pen(ink);
+        pen.setColour(juce::Colours::white);
+        pen.addTransform(juce::AffineTransform::rotation(0.03f + random.nextFloat() * 0.06f)
+                             .translated(117, 62));
+        const auto stroke = [&](float x, float y, float cx, float cy, float endX, float endY, float width) {
+            juce::Path line;
+            line.startNewSubPath(x, y);
+            line.quadraticTo(cx, cy, endX, endY);
+            pen.strokePath(line, juce::PathStrokeType(width, juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
+        };
+        const float lean = random.nextFloat() * 4.0f;
+        stroke(-48, 19, -45, 4, -42 + lean, -17, 6.7f);
+        stroke(-42 + lean, -17, -31, 5, -21, 17, 6.0f);
+        stroke(-21, 17, -18, 1, -14 + lean, -22, 6.5f);
+        stroke(-13, 30, -1, 0, 15 + lean, -32, 6.3f);
+        stroke(11, 20, 19, -2, 31 + lean, -20, 6.6f);
+        stroke(31 + lean, -20, 38 + lean, -12, 42, 18, 7.0f);
+        stroke(12, 9, 26, 4, 45, 3, 5.4f);
+    }
+    // The paper dips into a knob hole and rises over the switch collar. Light from
+    // the upper right catches opposite sides of those two circular edges.
+    const float radius = switchUp ? 76.0f : 65.0f;
+    for (int x = 0; x < paper.getWidth(); ++x) {
+        const int fibre = random.nextInt(13) - 6;
+        for (int y = 0; y < paper.getHeight(); ++y) {
+            const float dx = (float)x - 117.0f, dy = (float)y - 62.0f;
+            const float distance = std::sqrt(dx * dx + dy * dy);
+            const float edge = (distance - radius) / 6.0f;
+            const float slope = (dx - dy) / radius * std::exp(-edge * edge);
+            const int relief = juce::roundToInt((switchUp ? 14.0f : -16.0f) * slope);
+            const int grain = juce::jmin(37, fibre + random.nextInt(29) - 14 + (x - y) / 12 + relief);
+            const auto kraft = juce::Colour::fromRGB((juce::uint8)(218 + grain), (juce::uint8)(194 + grain),
+                                                     (juce::uint8)(150 + grain));
+            const float coverage = ink.getPixelAt(x, y).getFloatAlpha();
+            const float density = 0.82f + random.nextFloat() * 0.18f;
+            paper.setPixelAt(x, y, kraft.interpolatedWith(juce::Colour(0xff211917), coverage * density));
+        }
+    }
+    g.setOpacity(0.89f);
+    g.drawImageAt(paper, -117, -62);
+    return img;
+}
+
 }  // namespace ui

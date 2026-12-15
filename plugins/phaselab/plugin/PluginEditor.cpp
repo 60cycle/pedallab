@@ -88,11 +88,15 @@ juce::String PhaseLabEditor::modeName(int position) const {
 void PhaseLabEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
     const int position = juce::roundToInt(param.convertFrom0to1(param.getValue()));
     if (param.paramID == params::id::source) showValue(label, params::sourceName(position));
-    else if (param.paramID == params::id::mode)
-        showValue(label, proc.model().hasModes() ? modeName(juce::jlimit(0, 1, position)) : "NO EFFECT");
-    else if (const int role = proc.knobRole(param.paramID); role >= 0)
-        showKnob(label, proc.model().knobs[(size_t)role].name, param);
+    else if (param.paramID == params::id::mode) {
+        if (proc.model().hasModes()) showValue(label, modeName(juce::jlimit(0, 1, position)));
+    } else if (const auto* knob = proc.knobFor(param.paramID)) showKnob(knob->name, param);
     else showValue(label, withUnit(param));
+}
+
+bool PhaseLabEditor::controlAvailable(const juce::String& id) const {
+    if (id == params::id::mode) return proc.model().hasModes();
+    return proc.knobAvailable(id);
 }
 
 void PhaseLabEditor::modelChanged() { repaint(); }  // the Mode names too

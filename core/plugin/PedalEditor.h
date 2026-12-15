@@ -48,6 +48,7 @@ protected:
     virtual void controlMoved(const juce::String& label, juce::RangedAudioParameter& param);
     // Print over the art, in layout units, that changes with the model (PhaseLab's Mode names).
     virtual void paintOverArt(juce::Graphics&) {}
+    virtual bool controlAvailable(const juce::String&) const { return true; }
     virtual void modelChanged() {}  // the model changed, here or because the host restored a project
     virtual void update() {}        // each frame: repaint what changed
     virtual void layOut() {}        // the lab's own controls' bounds
@@ -61,6 +62,8 @@ protected:
         std::function<int(int frames)> frameNow;
         juce::Component* control = nullptr;
         juce::Rectangle<int> hit;
+        juce::String paramId;
+        juce::Image tape;
         int shown = -1;  // on screen now
         void cover(juce::Component& c, juce::Rectangle<int> area) {
             control = &c;
@@ -81,9 +84,8 @@ protected:
     void openGuts();
     // Shows a control's name and value on the display for a moment.
     void showValue(const juce::String& label, const juce::String& value);
-    // A knob of the pedal's, by the name the model gives it (`name`): its value; nullptr, a knob
-    // the model doesn't have: NO EFFECT, by its printed `label`.
-    void showKnob(const juce::String& label, const char* name, juce::RangedAudioParameter& param);
+    // Show an available knob by the name the model gives it.
+    void showKnob(const char* name, juce::RangedAudioParameter& param);
     static juce::String withUnit(juce::RangedAudioParameter& param);  // its value as the display shows it
     void repaintDisplay();
     // The display's top row, in layout units: the control being turned and its value (showValue),

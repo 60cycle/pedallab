@@ -1,6 +1,6 @@
 // Rangemaster treble booster (1966): one germanium PNP (OC44) on a positive-ground 9 V
 // battery. The Boost pot is the collector load, the output its wiper; the small input cap
-// makes it a treble booster. One knob: the plugin's FUZZ knob does nothing on this model.
+// makes it a treble booster. The editor tapes over FUZZ on this one-knob model.
 //
 // SPICE reference: reference/spice/rangemaster.lib (same designators), after R.G. Keen's trace
 // of two original units. The OC44 is a measured card (Transistors.h).

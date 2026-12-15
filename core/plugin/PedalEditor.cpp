@@ -104,6 +104,7 @@ HiddenSlider& PedalEditor::addKnob(const char* layerId, const char* paramId, con
     auto& patch = addPatch(layerId, [&sl](int frames) {
         return frameFor((float)sl.valueToProportionOfLength(sl.getValue()), frames);
     });
+    patch.paramId = paramId;
     patch.cover(sl, patch.layer.rect.reduced(patch.layer.rect.getWidth() / 5));
     sl.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     sl.setMouseDragSensitivity(drag);
@@ -128,6 +129,7 @@ Toggle& PedalEditor::addToggle(const char* layerId, const char* paramId, const j
     auto& t = *owned;
     auto& patch = addPatch(layerId, [&t](int) { return t.index(); });
     // the toggle's patch also holds its LEDs and names, all clickable
+    patch.paramId = paramId;
     patch.cover(t, patch.layer.rect.reduced(patch.layer.rect.getHeight() / 8));
     t.setTooltip(tooltip);
     t.onMoved = [this, &patch, prm, label](bool byUser) {
@@ -185,9 +187,8 @@ void PedalEditor::showValue(const juce::String& label, const juce::String& value
     repaintDisplay();
 }
 
-void PedalEditor::showKnob(const juce::String& label, const char* name, juce::RangedAudioParameter& param) {
-    if (name == nullptr) showValue(label, "NO EFFECT");
-    else showValue(juce::String(name).toUpperCase(), withUnit(param));
+void PedalEditor::showKnob(const char* name, juce::RangedAudioParameter& param) {
+    if (name != nullptr) showValue(juce::String(name).toUpperCase(), withUnit(param));
 }
 
 juce::String PedalEditor::withUnit(juce::RangedAudioParameter& param) {
@@ -220,11 +221,24 @@ void PedalEditor::timerCallback() {
     if (const int m = modelIndex(); m != shownModel) {  // also after the host restored a project
         shownModel = m;
         modelKnob.setValue(m, juce::dontSendNotification);
+        valueUntil = 0;
         modelChanged();
         resized();
         repaintDisplay();
     }
     for (auto& p : patches) {
+        if (p->paramId.isNotEmpty()) {
+            const bool available = controlAvailable(p->paramId);
+            if (available != p->control->isVisible()) {
+                p->control->setVisible(available);
+                if (!available && p->tape.isNull()) {
+                    const auto* switchUp = dynamic_cast<Toggle*>(p->control) ? &p->layer.frame(0) : nullptr;
+                    p->tape = tapedControl(backgroundImage, p->layer.rect, switchUp);
+                }
+                repaint(toScreen(p->layer.rect));
+            }
+            if (!available) continue;
+        }
         const int now = p->frameNow(p->layer.frames);
         if (now != p->shown) {
             p->shown = now;
@@ -252,9 +266,13 @@ void PedalEditor::paint(juce::Graphics& g) {
     g.addTransform(juce::AffineTransform::scale(s));
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     if (backgroundImage.isValid()) g.drawImageAt(backgroundImage, 0, 0);
-    for (auto& p : patches)
-        if (p->layer.frames > 0 && p->shown >= 0)
-            g.drawImageAt(p->layer.frame(p->shown), p->layer.rect.getX(), p->layer.rect.getY());
+    for (auto& p : patches) {
+        const auto pos = p->layer.rect.getPosition();
+        if (p->tape.isValid() && !p->control->isVisible())
+            g.drawImageAt(p->tape, pos.x, pos.y);
+        else if (p->layer.frames > 0 && p->shown >= 0)
+            g.drawImageAt(p->layer.frame(p->shown), pos.x, pos.y);
+    }
 
     // Vector overlays use the original layout units, independent of the render resolution.
     g.addTransform(juce::AffineTransform::scale(scale));

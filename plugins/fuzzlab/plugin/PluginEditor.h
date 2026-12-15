@@ -31,6 +31,7 @@ private:
     std::unique_ptr<juce::Component> createSettings() override;
     std::unique_ptr<juce::Component> createGuts() override;
     void controlMoved(const juce::String& label, juce::RangedAudioParameter& param) override;
+    bool controlAvailable(const juce::String& id) const override;
     void modelChanged() override;
     void update() override;
     void layOut() override;
@@ -40,6 +41,7 @@ private:
 
     FuzzLabProcessor& proc;
     std::atomic<float>* fuzzOn;
+    std::atomic<float>* source;
     ui::HiddenSlider tone;  // on the display's TONE row
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> toneAttachment;
 

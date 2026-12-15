@@ -1,6 +1,7 @@
 // Renders the plugin editor to PNG files, one per fuzz model, the same with the fuzz off
 // (<id>-off.png), the Guts panel per model (dev-<id>.png), the gear's settings (settings.png) and
-// the tooltips (tip-<n>.png), for checking the layout without a host (EditorShot.h):
+// the tooltips (tip-<n>.png). The buffered source (buffered.png) shows the taped guitar knob.
+// Check the layout without a host (EditorShot.h) with
 //
 //   fuzzeditorshot <out-dir> [--native]
 #include <cstdio>
@@ -20,6 +21,11 @@ int main(int argc, char** argv) {
 
     FuzzLabProcessor processor;
     auto editor = editorshot::openEditor(processor, argc > 2 && juce::String(argv[2]) == "--native");
+    // Check the taped guitar knob and its return when a passive source is selected.
+    auto* source = processor.apvts.getParameter(params::id::source);
+    source->setValueNotifyingHost(0.0f);
+    editorshot::shoot(*editor, dir.getChildFile("buffered.png"));
+    source->setValueNotifyingHost(source->getDefaultValue());
     auto* on = processor.apvts.getParameter(params::id::fuzzOn);
     for (const fuzz::FuzzModel* m : fuzz::models::all()) {
         processor.setModel(*m);

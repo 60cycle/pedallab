@@ -36,7 +36,7 @@ inline constexpr double kClosed = 1e-3, kOpen = DKCircuit::kOpen;
 inline constexpr double kHold = 1e9;
 
 // The pedal's knobs by role, in this order: SPEED, DEPTH (the Uni-Vibe's Intensity). A model
-// without one leaves its name nullptr: the plugin's knob then does nothing.
+// without one leaves its name nullptr: the editor tapes over that knob.
 inline constexpr int kMaxKnobs = 2;
 inline constexpr int kSpeed = 0, kDepth = 1;
 

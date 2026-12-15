@@ -94,11 +94,17 @@ public:
     void setModel(int index) {
         if (index >= 0 && index < (int)models.size()) setModel(*models[(size_t)index]);
     }
-    // The knob a parameter is (its role), or -1 if it is not one of the pedal's knobs.
-    int knobRole(const juce::String& paramId) const {
+    // A model knob can have an empty slot (name == nullptr). Shared controls like
+    // Drive have no model slot at all and keep their printed label.
+    using Knob = typename decltype(Model::knobs)::value_type;
+    const Knob* knobFor(const juce::String& paramId) const {
         for (size_t i = 0; i < kKnobs; ++i)
-            if (paramId == knobIds[i]) return (int)i;
-        return -1;
+            if (paramId == knobIds[i]) return &model().knobs[i];
+        return nullptr;
+    }
+    bool knobAvailable(const juce::String& paramId) const {
+        const auto* knob = knobFor(paramId);
+        return knob == nullptr || knob->name != nullptr;
     }
 
     // The Guts panel's part values for the current model. Message thread.

@@ -18,6 +18,9 @@ juce::Rectangle<int> rectOf(const juce::var& layer);  // a manifest layer's rect
 float radiusOf(const juce::var& layer);  // its corner radius (the display glass's), in art pixels; 0 if none
 int frameFor(float proportion, int frames);           // the frame for a control at 0..1
 
+// Replacement for the hardware baked into the background when a control is unavailable.
+juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image* switchUp);
+
 // One animated patch: `frames` JPEGs of `rect` (art pixels), decoded on demand.
 class Layer {
 public:

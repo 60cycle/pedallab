@@ -20,8 +20,7 @@ const KnobArt kKnobs[] = {
      "Drive: the level into the pedal. 0 dB takes full scale as 1 V, a hot single coil; turn it up for hotter "
      "pickups or a boost in front."},
     {"knob_guitarvol", params::id::guitarVolume, "GUITAR",
-     "Your guitar's volume knob, in front of the pedal: turn it down to clean the fuzz up. With SOURCE on BUF there "
-     "is no guitar in front, so it does nothing."},
+     "Your guitar's volume knob, in front of the pedal: turn it down to clean the fuzz up."},
     {"knob_volume", params::id::volume, "VOLUME", "The pedal's volume."},
     {"knob_fuzz", params::id::fuzz, "FUZZ", "The pedal's fuzz: how much gain."},
     {"knob_output", params::id::output, "LEVEL", "Output level, after the pedal."},
@@ -30,7 +29,8 @@ const KnobArt kKnobs[] = {
 }  // namespace
 
 FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
-    : PedalEditor(p, p.modelNames()), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)) {
+    : PedalEditor(p, p.modelNames()), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)),
+      source(p.apvts.getRawParameterValue(params::id::source)) {
     modelKnob.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the fuzz circuit.");
     gear.setTooltip("Quality, and the Guts: the circuit's parts");
@@ -83,9 +83,13 @@ std::unique_ptr<juce::Component> FuzzLabEditor::createGutsPanel(FuzzLabProcessor
 void FuzzLabEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
     if (param.paramID == params::id::source)
         showValue(label, params::sourceName(juce::roundToInt(param.convertFrom0to1(param.getValue()))));
-    else if (const int role = proc.knobRole(param.paramID); role >= 0)
-        showKnob(label, proc.model().knobs[(size_t)role].name, param);
+    else if (const auto* knob = proc.knobFor(param.paramID)) showKnob(knob->name, param);
     else showValue(label, withUnit(param));
+}
+
+bool FuzzLabEditor::controlAvailable(const juce::String& id) const {
+    if (id == params::id::guitarVolume) return params::isOn(source);  // SC or HB
+    return proc.knobAvailable(id);
 }
 
 void FuzzLabEditor::modelChanged() { tone.setVisible(hasTone()); }

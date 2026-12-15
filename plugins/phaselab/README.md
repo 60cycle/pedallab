@@ -24,14 +24,14 @@ pedal is still being checked by ear.
   from the circuit's own LFO, which is not a clean triangle: there is no tempo sync, as on the
   real pedal.
 - **Depth**: on models that have one: the Uni-Vibe's Intensity, how much of its LFO swings the
-  lamp, and the Tremulator's Depth, how far the level dips. The Phase 90, the Phase 45 and the
-  Small Stone have none: it does nothing there.
+  lamp, and the Tremulator's Depth, how far the level dips. The knob is taped over on the Phase 90,
+  Phase 45 and Small Stone.
 - **Mode**: the model's switch, its positions named beside it. On the Phase 90, Script is the
   1974 circuit and Block adds the later version's feedback resistor, which makes the sweep
   resonate. On the Uni-Vibe, Chorus mixes the shifted signal with the dry one (the notches),
   Vibrato plays it alone (the pitch wobble). On the Small Stone, Color feeds the output back
   to the input, which peaks the sound between the notches, and widens and slows the sweep.
-  The Phase 45 and the Tremulator have none.
+  The switch is taped over on the Phase 45 and Tremulator.
 - **Source**: what plays into the pedal (a passive single coil or humbucker, or a buffer).
 - **Drive**: how hard the recording hits the pedal, in volts at full scale (0 dB = 1 V).
 - **Output**: level after the pedal. **Quality**: the circuit at 88-96 or 176-192 kHz. Normal
