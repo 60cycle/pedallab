@@ -1,4 +1,4 @@
-<!-- Written by tools/bench.py from bench/history.csv: change the script, not this file. -->
+<!-- Written by tools/bench.py --record: change the script, not this file. -->
 # CPU use
 
 How much of one CPU core each model takes while you play. Lower is lighter.
@@ -10,6 +10,6 @@ How much of one CPU core each model takes while you play. Lower is lighter.
 - **Quality**, in the gear ⚙: *Normal* runs the circuit at 88-96 kHz, *High* at 176-192 kHz for
   about twice the CPU. WahLab and FuzzLab start at High, PhaseLab at Normal. Running many copies?
   Pick Normal.
-- **Measured** on an AMD Ryzen 7 7700X 8-Core Processor (Linux), 2026-12-15, at commit 1d798b7:
+- **Measured** on an AMD Ryzen 7 7700X 8-Core Processor (Linux), 2026-12-15, at commit a67d4cc:
   every model plays the same plucked riff, softly then hard, with its knobs moving. A slower
   computer needs more.

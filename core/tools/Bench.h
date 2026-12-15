@@ -4,11 +4,14 @@
 //
 // Per model and rate it prints one tab-separated line (after a header):
 //   lab, model, rate, cpu % of one core, peak % (the slowest block against its real-time
-//   budget; a block is a DAW's 64-sample buffer at 48 kHz, 1.33 ms, see blockFor), Newton iterations per sample (mean, max), fallbacks (samples whose
-//   Newton solve did not converge, DKCircuit::lastFellBack).
-// The times are the best of the runs (the least disturbed by the rest of the machine); the
-// iterations and fallbacks are a count, the same on any machine, which is what bench.py --check
-// compares.
+//   budget; a block is a DAW's 64-sample buffer at 48 kHz, 1.33 ms, see blockFor), instructions
+//   per sample (mean, and in the busiest block: the count behind the slowest one; empty where
+//   the kernel does not count them, see Instructions), Newton iterations per sample (mean, max,
+//   busiest block), fallbacks (samples whose Newton solve did not converge,
+//   DKCircuit::lastFellBack).
+// The times are the best of the runs (the least disturbed by the rest of the machine). The
+// instructions, iterations and fallbacks are counts: the same on any machine for the same build,
+// which is what bench.py keeps; --check compares the iterations and fallbacks.
 #pragma once
 
 #include <algorithm>
@@ -19,9 +22,51 @@
 #include <numbers>
 #include <vector>
 
+#if defined(__linux__)
+#include <linux/perf_event.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+
 #include "Loudness.h"
 
 namespace bench {
+
+// The instructions this thread retires in user space, from the CPU's counter (Linux perf events).
+// Not valid elsewhere, nor where the kernel refuses: kernel.perf_event_paranoid above 2, or a
+// virtual machine without the counter.
+class Instructions {
+public:
+    Instructions() {
+#if defined(__linux__)
+        perf_event_attr a{};
+        a.type = PERF_TYPE_HARDWARE;
+        a.size = sizeof a;
+        a.config = PERF_COUNT_HW_INSTRUCTIONS;
+        a.exclude_kernel = 1;
+        a.exclude_hv = 1;
+        fd = (int)syscall(SYS_perf_event_open, &a, 0, -1, -1, 0);
+#endif
+    }
+    ~Instructions() {
+#if defined(__linux__)
+        if (fd >= 0) close(fd);
+#endif
+    }
+    Instructions(const Instructions&) = delete;
+    Instructions& operator=(const Instructions&) = delete;
+    bool valid() const { return fd >= 0; }
+    long long count() const {
+        long long v = 0;
+#if defined(__linux__)
+        if (fd >= 0 && ::read(fd, &v, sizeof v) != (ssize_t)sizeof v) v = 0;
+#endif
+        return v;
+    }
+
+private:
+    int fd = -1;
+};
 
 // The circuit samples in one block: what a DAW's 64-sample buffer at 48 kHz becomes oversampled.
 inline int blockFor(double fs) { return (int)std::lround(64.0 * fs / 48000.0); }
@@ -46,7 +91,8 @@ inline double sweep(double t, int k) {
 }
 
 struct Result {
-    double cpuPct = 0, peakPct = 0, iterMean = 0;
+    double cpuPct = 0, peakPct = 0, iterMean = 0, iterPeak = 0;
+    double instr = -1, instrPeak = -1;  // -1: not counted
     int iterMax = 0;
     long fallbacks = 0;
 };
@@ -64,7 +110,7 @@ Result run(Make make, double fs, int runs) {
     r.cpuPct = r.peakPct = std::numeric_limits<double>::infinity();
     for (int run = 0; run < std::max(1, runs); ++run) {
         auto e = make();
-        long iters = 0, fallbacks = 0;
+        long iters = 0, fallbacks = 0, busiest = 0;
         int iterMax = 0;
         double sink = 0, slowest = 0;
         const auto start = Clock::now();
@@ -72,6 +118,7 @@ Result run(Make make, double fs, int runs) {
             const auto t0 = Clock::now();
             e.move((double)b / fs);
             const size_t end = std::min(x.size(), b + (size_t)block);
+            const long before = iters;
             for (size_t k = b; k < end; ++k) {
                 sink += e.process(x[k]);
                 const int it = e.iterations();
@@ -80,6 +127,7 @@ Result run(Make make, double fs, int runs) {
                 fallbacks += e.fellBack();
             }
             slowest = std::max(slowest, std::chrono::duration<double>(Clock::now() - t0).count());
+            busiest = std::max(busiest, iters - before);
         }
         const double secs = std::chrono::duration<double>(Clock::now() - start).count();
         if (!std::isfinite(sink)) std::fprintf(stderr, "warning: the output is not finite\n");
@@ -87,16 +135,40 @@ Result run(Make make, double fs, int runs) {
         r.peakPct = std::min(r.peakPct, 100.0 * slowest / blockBudget);
         r.iterMean = (double)iters / (double)x.size();
         r.iterMax = iterMax;
+        r.iterPeak = (double)busiest / (double)block;
         r.fallbacks = fallbacks;
+    }
+    // The instructions in one more pass, untimed, so that reading the counter around every block
+    // does not slow the timed ones.
+    const Instructions counter;
+    if (counter.valid()) {
+        auto e = make();
+        long long total = 0, busiest = 0;
+        double sink = 0;
+        for (size_t b = 0; b < x.size(); b += (size_t)block) {
+            const long long c0 = counter.count();
+            e.move((double)b / fs);
+            const size_t end = std::min(x.size(), b + (size_t)block);
+            for (size_t k = b; k < end; ++k) sink += e.process(x[k]);
+            const long long n = counter.count() - c0;
+            total += n;
+            busiest = std::max(busiest, n);
+        }
+        if (std::isfinite(sink)) {
+            r.instr = (double)total / (double)x.size();
+            r.instrPeak = (double)busiest / (double)block;
+        }
     }
     return r;
 }
 
-inline void header() { std::printf("lab\tmodel\trate\tcpu_pct\tpeak_pct\titer_mean\titer_max\tfallbacks\n"); }
+inline void header() { std::printf("lab\tmodel\trate\tcpu_pct\tpeak_pct\tinstr\tinstr_peak\titer_mean\titer_max\titer_peak\tfallbacks\n"); }
 
 inline void print(const char* lab, const char* model, double fs, const Result& r) {
-    std::printf("%s\t%s\t%.0f\t%.2f\t%.1f\t%.4f\t%d\t%ld\n", lab, model, fs, r.cpuPct, r.peakPct, r.iterMean,
-                r.iterMax, r.fallbacks);
+    std::printf("%s\t%s\t%.0f\t%.2f\t%.1f\t", lab, model, fs, r.cpuPct, r.peakPct);
+    if (r.instr >= 0) std::printf("%.0f\t%.0f\t", r.instr, r.instrPeak);
+    else std::printf("\t\t");
+    std::printf("%.4f\t%d\t%.2f\t%ld\n", r.iterMean, r.iterMax, r.iterPeak, r.fallbacks);
     std::fflush(stdout);
 }
 

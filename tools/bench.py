@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""CPU benchmark of every model of every lab, with a history and a report.
+"""CPU benchmark of every model of every lab, with a history of the solver's work and a report.
 
     tools/bench.py              run (best of 5), print the table, write bench/report.html
-    tools/bench.py --record     ... and add the run to bench/history.csv (commit it)
+    tools/bench.py --record     ... and add the run's counts to bench/history.csv (commit it)
+                                and write bench/README.md and bench/cpu.svg from its times
     tools/bench.py --check      Newton iterations and fallbacks against the history: exit 1
-                                on a rise (one run; the counts are the same on any machine)
+                                on a rise (one run)
     tools/bench.py --open       ... and open the report in the browser
     tools/bench.py --report     no run: write the report from the history only (with --open to show it)
 
 It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
-`bench` command (core/tools/Bench.h), pinned to one core where taskset exists. Times compare
-only with runs on the same machine; the iteration counts compare with any.
+`bench` command (core/tools/Bench.h), pinned to one core where taskset exists.
 
-Every run but --check also writes bench/README.md and its chart (bench/cpu.svg) from the
-latest recorded run: the CPU use of every model for GitHub's readers.
-They change only when the history does. Standard library only.
+The history keeps only the counts, the same on any machine for the same build: instructions per
+sample (mean, and in the busiest block: what makes the slowest block slow), Newton iterations
+per sample (mean, max, busiest block) and fallbacks. The instructions come from the CPU's counter
+through Linux perf events, which a run needs: kernel.perf_event_paranoid at 2 or less (see
+COUNTER_HELP). --check needs only the iterations and fallbacks, so CI runs it without.
+The times mean something only on the machine that measured them, so the report shows the
+current run's and nothing keeps them, but for GitHub's readers bench/README.md and its chart
+(bench/cpu.svg): the CPU use of every model at the latest recorded run, on the machine named
+there. Standard library only.
 """
 
 import argparse
@@ -35,10 +41,16 @@ REPORT = ROOT / "bench" / "report.html"
 TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
 SUMMARY = ROOT / "bench" / "README.md"
 LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool")]
-FIELDS = ["date", "commit", "dirty", "machine", "lab", "model", "rate",
-          "cpu_pct", "peak_pct", "iter_mean", "iter_max", "fallbacks"]
-CPU_SLOWER = 0.10  # a time this much above the last recorded on this machine is flagged
-ITER_RISE = 0.05   # --check fails on mean iterations this much above the last recorded
+FIELDS = ["date", "commit", "dirty", "compiler", "lab", "model", "rate", "instr", "instr_peak",
+          "iter_mean", "iter_max", "iter_peak", "fallbacks"]
+ITER_RISE = 0.05   # --check fails on mean or busiest-block iterations this much above the last recorded
+INSTR_RISE = 0.02  # instructions this much above the last recorded are flagged in the table
+PARANOID = Path("/proc/sys/kernel/perf_event_paranoid")
+COUNTER_HELP = """The benchmark counts instructions with the CPU's counter (Linux perf events), and this
+system does not let it. Allow it for this boot, and to keep it, from every boot:
+
+    sudo sysctl kernel.perf_event_paranoid=2
+    echo kernel.perf_event_paranoid=2 | sudo tee /etc/sysctl.d/60-perf.conf"""
 
 
 def run(cmd, **kw):
@@ -78,13 +90,30 @@ def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, text=True, capture_output=True).stdout.strip()
 
 
+def counter_allowed():
+    """Whether this system lets a program count its own instructions (Linux perf events)."""
+    try:
+        return int(PARANOID.read_text()) <= 2
+    except (OSError, ValueError):
+        return False
+
+
+def compiler():
+    """The compiler of the bench build, as CMake found it: the instructions depend on it."""
+    for f in BUILD.glob("CMakeFiles/*/CMakeCXXCompiler.cmake"):
+        text = f.read_text()
+        get = lambda k: text.split(f'set({k} "', 1)[1].split('"', 1)[0] if f'set({k} "' in text else ""
+        return f"{get('CMAKE_CXX_COMPILER_ID')} {get('CMAKE_CXX_COMPILER_VERSION')}".strip()
+    return ""
+
+
 def measure(runs):
-    """Every model's line from the three tools, as dicts of FIELDS (date..machine filled in)."""
+    """Every model's line from the three tools, with the date, commit, machine and compiler of the run."""
     pin = ["taskset", "-c", "2"] if shutil.which("taskset") else []
     stamp = {"date": datetime.datetime.now().isoformat(timespec="seconds"),
              "commit": git("rev-parse", "--short", "HEAD"),
              "dirty": "1" if git("status", "--porcelain", "--", ".", ":!bench") else "0",
-             "machine": machine()}
+             "machine": machine(), "compiler": compiler()}
     rows = []
     for lab, exe in LABS:
         print(f"{lab}...", file=sys.stderr, flush=True)
@@ -111,6 +140,7 @@ def read_history():
 
 
 def record(rows):
+    """The run's counts onto the history; its times only into bench/README.md (summary)."""
     new = not HISTORY.exists()
     HISTORY.parent.mkdir(exist_ok=True)
     with HISTORY.open("a", newline="") as f:
@@ -124,36 +154,34 @@ def key(r):
     return (r["lab"], r["model"], r["rate"])
 
 
-def last_by_key(history, same_machine=None):
-    last = {}
-    for r in history:
-        if same_machine is None or r["machine"] == same_machine:
-            last[key(r)] = r
-    return last
+def last_by_key(history):
+    return {key(r): r for r in history}
 
 
-def change(now, before, field):
-    if before is None or float(before[field]) == 0:
+def change(now, before, field, rise):
+    if before is None or not before.get(field) or float(before[field]) == 0:
         return ""
     d = float(now[field]) / float(before[field]) - 1
-    return f"{d:+.0%}" + (" ▲" if d > CPU_SLOWER else "")
+    return f"{d:+.1%}" + (" ▲" if d > rise else "")
 
 
 def table(rows, history, names):
-    before = last_by_key(history, rows[0]["machine"])
+    before = last_by_key(history)
     by = {key(r): r for r in rows}
-    print(f"\n{'model':<26}{'Normal':>9}{'':>7}{'High':>9}{'':>7}{'slowest':>9}{'iter/sample':>13}{'fallbacks':>11}")
+    print(f"\n{'model':<26}{'Normal':>9}{'High':>9}{'slowest':>9}{'instr/sample':>14}{'':>9}"
+          f"{'busiest':>9}{'iter/sample':>13}{'fallbacks':>11}")
     for r in rows:
         if r["rate"] != "96000":
             continue
         hi = by.get((r["lab"], r["model"], "192000"), r)
-        k = key(r)
         name = names.get(f"{r['lab']}/{r['model']}", r["model"])
-        print(f"{name:<26}{float(r['cpu_pct']):8.1f}%{change(r, before.get(k), 'cpu_pct'):>7}"
-              f"{float(hi['cpu_pct']):8.1f}%{change(hi, before.get(key(hi)), 'cpu_pct'):>7}"
-              f"{float(hi['peak_pct']):8.0f}%{float(r['iter_mean']):13.2f}{int(r['fallbacks']) + int(hi['fallbacks']):11d}")
-    print("\n% of one core per channel (Normal: circuit at 96 kHz, High: 192 kHz); change against the last"
-          " recorded run on this machine; slowest: at High, the slowest\n1.33 ms (a 64-sample buffer at 48 kHz) against its real-time budget, over 100 % a dropout.")
+        print(f"{name:<26}{float(r['cpu_pct']):8.1f}%{float(hi['cpu_pct']):8.1f}%{float(hi['peak_pct']):8.0f}%"
+              f"{float(r['instr']):14,.0f}{change(r, before.get(key(r)), 'instr', INSTR_RISE):>9}"
+              f"{float(r['instr_peak']):9,.0f}{float(r['iter_mean']):13.2f}"
+              f"{int(r['fallbacks']) + int(hi['fallbacks']):11d}")
+    print("\n% of one core per channel (Normal: circuit at 96 kHz, High: 192 kHz); slowest: at High, the slowest"
+          " 1.33 ms (a 64-sample buffer at 48 kHz)\nagainst its real-time budget, over 100 % a dropout. Instructions"
+          " per sample at Normal, the change against the last recorded run, and in the busiest block.")
 
 
 def check(rows, history):
@@ -166,28 +194,29 @@ def check(rows, history):
             print(f"  new   {name}: {float(r['iter_mean']):.3f} iterations/sample (no recorded run)")
             continue
         rise = float(r["iter_mean"]) / float(b["iter_mean"]) - 1
+        peak = float(r["iter_peak"]) / float(b["iter_peak"]) - 1 if b.get("iter_peak") else 0.0
         more = int(r["fallbacks"]) - int(b["fallbacks"])
-        bad = rise > ITER_RISE or more > 0
+        bad = rise > ITER_RISE or peak > ITER_RISE or more > 0
         failed |= bad
-        if bad or abs(rise) > 0.005 or int(r["fallbacks"]) != int(b["fallbacks"]):
+        if bad or abs(rise) > 0.005 or abs(peak) > 0.005 or more:
             print(f"  {'FAIL' if bad else 'ok  '}  {name}: {float(r['iter_mean']):.3f} iterations/sample"
-                  f" ({rise:+.1%} on {b['commit']}), fallbacks {r['fallbacks']} (was {b['fallbacks']})")
+                  f" ({rise:+.1%} on {b['commit']}), busiest block {float(r['iter_peak']):.2f} ({peak:+.1%}),"
+                  f" fallbacks {r['fallbacks']} (was {b['fallbacks']})")
     if failed:
         print(f"\nThe solver works harder than in the recorded history (more than {ITER_RISE:.0%} more"
-              " iterations, or more fallbacks). If that is intended, record a run: tools/bench.py --record")
+              " iterations, on average or in the busiest block, or more fallbacks). If that is intended, record a run: tools/bench.py --record")
     else:
         print("Newton iterations and fallbacks: no rise against the recorded history.")
     return 1 if failed else 0
 
 
-def report(history, current, names):
-    data = {"history": history, "current": current, "names": names,
-            "cpuSlower": CPU_SLOWER}
+def report(history, current, recorded, names):
+    data = {"history": history, "current": current, "recorded": recorded, "names": names,
+            "iterRise": ITER_RISE, "instrRise": INSTR_RISE}
     page = TEMPLATE.read_text().replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
     REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text(page)
     print(f"report: {REPORT}")
-    summary(history, names)
 
 
 LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
@@ -195,14 +224,6 @@ LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
 LOOK = {"panel": "#222224", "inset": "#1b1b1d", "text": "#e9e4d8", "dim": "#8f8f94", "grid": "#333336",
         "axis": "#4a4a4e", "normal": "#4a8bd8", "high": "#eaa03c"}
 FONT = "system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"
-
-
-def latest_run(history):
-    """The rows of the latest recorded run, in the order the tools printed them."""
-    if not history:
-        return []
-    last = max(history, key=lambda r: r["date"])
-    return [r for r in history if r["date"] == last["date"] and r["machine"] == last["machine"]]
 
 
 def models_of(rows, names):
@@ -268,16 +289,13 @@ def chart(models):
     return "\n".join(head + body + ["</svg>"]) + "\n"
 
 
-def summary(history, names):
-    """bench/README.md and its chart, from the latest recorded run."""
-    rows = latest_run(history)
-    if not rows:
-        return
+def summary(rows, names):
+    """bench/README.md and its chart, from a recorded run's times."""
     models = models_of(rows, names)
     (SUMMARY.parent / "cpu.svg").write_text(chart(models))
     r = rows[0]
     system, _, cpu = r["machine"].partition(" · ")
-    SUMMARY.write_text(f"""<!-- Written by tools/bench.py from bench/history.csv: change the script, not this file. -->
+    SUMMARY.write_text(f"""<!-- Written by tools/bench.py --record: change the script, not this file. -->
 # CPU use
 
 How much of one CPU core each model takes while you play. Lower is lighter.
@@ -298,12 +316,14 @@ How much of one CPU core each model takes while you play. Lower is lighter.
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--record", action="store_true", help="add the run to bench/history.csv")
+    ap.add_argument("--record", action="store_true", help="add the run's counts to bench/history.csv")
     ap.add_argument("--check", action="store_true", help="iterations and fallbacks against the history")
     ap.add_argument("--open", action="store_true", help="open the report")
     ap.add_argument("--report", action="store_true", help="no run: the report from the history only")
     ap.add_argument("--runs", type=int, default=5, help="runs per model, the best time kept (default 5)")
     a = ap.parse_args()
+    if not (a.check or a.report) and not counter_allowed():
+        sys.exit(COUNTER_HELP)
 
     build()
     history = read_history()
@@ -314,11 +334,14 @@ def main():
         rows = measure(1 if a.check else a.runs)
         if a.check:
             return check(rows, history)
+        if any(not r["instr"] for r in rows):
+            sys.exit("The CPU's counter counted no instructions (a virtual machine without it?).\n" + COUNTER_HELP)
         table(rows, history, names)
         if a.record:
             record(rows)
+            summary(rows, names)
             history = read_history()
-    report(history, [] if a.record else rows, names)
+    report(history, rows, a.record, names)
     if a.open:
         webbrowser.open(REPORT.as_uri())
     return 0

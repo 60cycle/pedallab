@@ -37,5 +37,5 @@ plugins/wahlab/reference/collected/jorgelandiars-fuzzwah/
 # Claude Code worktrees (each is a checkout of its own)
 .claude/worktrees/
 
-# The benchmark's report, written by tools/bench.py from bench/history.csv
+# The benchmark's report, written by tools/bench.py
 bench/report.html
