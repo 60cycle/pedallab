@@ -12,7 +12,7 @@
 namespace ui {
 
 namespace {
-constexpr float kMaxWidth = 330.0f;  // the box, at most
+constexpr float kMaxWidth = 370.0f;  // the box, at most
 constexpr float kPadX = 13.0f, kPadTop = 10.0f, kPadBottom = 11.0f, kCorner = 7.0f;
 constexpr int kShadow = 12;  // room around the box for its shadow
 const juce::Colour kBezel{0xff4a4640}, kRing{0xff1a1917}, kRule{0xff2a2724};
@@ -123,8 +123,8 @@ juce::TextLayout textLayout(const juce::String& text, const juce::FontOptions& f
 
 Laid layOut(const Tip& tip) {
     const float width = kMaxWidth - 2.0f * kPadX;
-    const juce::FontOptions body(12.5f), bold(12.5f, juce::Font::bold),
-        title = juce::FontOptions(12.0f, juce::Font::bold).withKerningFactor(0.09f), hint(11.5f);
+    const juce::FontOptions body(14.0f), bold(14.0f, juce::Font::bold),
+        title = juce::FontOptions(13.5f, juce::Font::bold).withKerningFactor(0.09f), hint(13.0f);
     Laid laid;
     float y = kPadTop, right = 0.0f;
     auto place = [&](juce::TextLayout layout, float x) {  // at y; its height
