@@ -3,12 +3,13 @@
     3840,
     2560
   ],
+  "height_mm": 265.5,
   "quality": "release",
   "inputs": {
     "build_pedal.py": "1cce5ea686c79bddb8c614bf6a1198774fbb1caedc0ec46921cf3a4fb166b718",
-    "../../../../core/assets/pedal/pedal.py": "bb2a4a94b98f1ee2873e5a0d4c8b88442fa69be28eecec8128d7a41207186ab5",
+    "../../../../core/assets/pedal/pedal.py": "77a4dcf0b92a03070d5b7434344a041234f211888dead63b992d81aaaa1b2205",
     "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
-    "../../../../core/assets/pedal/tex_floor.jpg": "bbe09cd109f8ffdcbfada824c65eb240d3f3437d2e1ec97cb6e326668dd00413",
+    "../../../../core/assets/pedal/tex_floor.jpg": "c472fc29d226e2eca5ad82b30a7ab997d12dcf5cb096c9673396914b930d54cf",
     "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92"
   },
   "layers": {
