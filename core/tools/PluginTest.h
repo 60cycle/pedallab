@@ -1,4 +1,4 @@
-// What every lab's plugintest does with the built VST3: load it the way a host does, find its
+// What every lab's plugintest does with the built VST3 or LV2: load it the way a host does, find its
 // parameters by name, read and write the state it saves, measure a tone in what it plays, and
 // count the checks that failed.
 #pragma once
@@ -9,6 +9,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -30,16 +31,21 @@ inline int finish() {
     return failures == 0 ? 0 : 1;
 }
 
-// The plugin in a VST3 bundle, as a host finds it (check: the bundle holds one plugin). Outlives
-// the instances it makes.
+// The plugin in a VST3 or (on Linux) LV2 bundle, as a host finds it (check: the bundle holds one
+// plugin). Outlives the instances it makes.
 class Host {
 public:
     explicit Host(const char* path) {
-        formats.addFormat(std::make_unique<juce::VST3PluginFormat>());
+        const juce::File bundle{juce::String(path)};
+#if JUCE_PLUGINHOST_LV2
+        if (bundle.hasFileExtension("lv2")) formats.addFormat(std::make_unique<juce::LV2PluginFormat>());
+#endif
+        if (formats.getNumFormats() == 0) formats.addFormat(std::make_unique<juce::VST3PluginFormat>());
+        auto& format = *formats.getFormat(0);
         juce::OwnedArray<juce::PluginDescription> found;
-        juce::VST3PluginFormat().findAllTypesForFile(found, juce::File(juce::String(path)).getFullPathName());
+        format.findAllTypesForFile(found, bundle.getFullPathName());
         std::printf("Loading %s\n", path);
-        check(found.size() == 1, "VST3 bundle contains one plugin");
+        check(found.size() == 1, format.getName() + " bundle contains one plugin");
         if (found.isEmpty()) return;
         description = *found[0];
         std::printf("  %s by %s, category %s\n", description->name.toRawUTF8(),
@@ -85,26 +91,53 @@ inline void set(juce::AudioPluginInstance& p, const juce::String& name, float no
     if (auto* prm = param(p, name)) prm->setValueNotifyingHost(normalised);
 }
 
-// The plugin's own state XML inside a JUCE VST3 host's state (a "VST3PluginState" element
-// holding the plugin's component state, base64-encoded).
-inline std::unique_ptr<juce::XmlElement> pluginStateXml(juce::AudioPluginInstance& p) {
+// The plugin's own state, base64-encoded, inside the state a JUCE host keeps for it: for a VST3
+// the "IComponent" of a "VST3PluginState" element, for an LV2 the StateString literal of a Turtle
+// preset.
+inline bool isLv2(juce::AudioPluginInstance& p) { return p.getPluginDescription().pluginFormatName == "LV2"; }
+
+inline constexpr const char* kLv2StateString = ":StateString> \"";
+
+inline juce::String pluginStateBase64(juce::AudioPluginInstance& p) {
     juce::MemoryBlock st;
     p.getStateInformation(st);
+    if (isLv2(p))
+        return st.toString().fromFirstOccurrenceOf(kLv2StateString, false, false).upToFirstOccurrenceOf("\"", false, false);
     auto head = juce::AudioProcessor::getXmlFromBinary(st.getData(), (int)st.getSize());
     auto* comp = head ? head->getChildByName("IComponent") : nullptr;
-    if (comp == nullptr) return nullptr;
+    return comp ? comp->getAllSubText() : juce::String();
+}
+
+inline void setPluginStateBase64(juce::AudioPluginInstance& p, const juce::String& base64) {
+    if (isLv2(p)) {  // the host's current preset, with the plugin's state swapped
+        juce::MemoryBlock st;
+        p.getStateInformation(st);
+        const auto text = st.toString();
+        const int start = text.indexOf(kLv2StateString);
+        if (start < 0) return;
+        const int from = start + (int)std::strlen(kLv2StateString), to = text.indexOf(from, "\"");
+        const auto state = text.replaceSection(from, to - from, base64);
+        p.setStateInformation(state.toRawUTF8(), (int)state.getNumBytesAsUTF8());
+        return;
+    }
+    juce::MemoryBlock outer;
+    juce::XmlElement head("VST3PluginState");
+    head.createNewChildElement("IComponent")->addTextElement(base64);
+    juce::AudioProcessor::copyXmlToBinary(head, outer);
+    p.setStateInformation(outer.getData(), (int)outer.getSize());
+}
+
+// The plugin's own state XML.
+inline std::unique_ptr<juce::XmlElement> pluginStateXml(juce::AudioPluginInstance& p) {
     juce::MemoryBlock inner;
-    if (!inner.fromBase64Encoding(comp->getAllSubText())) return nullptr;
+    if (!inner.fromBase64Encoding(pluginStateBase64(p))) return nullptr;
     return juce::AudioProcessor::getXmlFromBinary(inner.getData(), (int)inner.getSize());
 }
 
 inline void setPluginStateXml(juce::AudioPluginInstance& p, const juce::XmlElement& xml) {
-    juce::MemoryBlock inner, outer;
+    juce::MemoryBlock inner;
     juce::AudioProcessor::copyXmlToBinary(xml, inner);
-    juce::XmlElement head("VST3PluginState");
-    head.createNewChildElement("IComponent")->addTextElement(inner.toBase64Encoding());
-    juce::AudioProcessor::copyXmlToBinary(head, outer);
-    p.setStateInformation(outer.getData(), (int)outer.getSize());
+    setPluginStateBase64(p, inner.toBase64Encoding());
 }
 
 // Level (dB) of a sine at freq in a signal, over whole periods at the end of the buffer.

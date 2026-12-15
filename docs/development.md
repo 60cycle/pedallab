@@ -60,7 +60,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   assets/pedal/         the Blender pedal the art is rendered from
   tools/
     wahtool.cpp         offline engine checks (responses, transients, CPU), used by compare.py
-    plugintest.cpp      loads the built VST3 like a DAW and checks it end to end
+    plugintest.cpp      loads the built VST3 or LV2 like a DAW and checks it end to end
     editorshot.cpp      renders the editor to PNGs, one per model, and its panels (layout checks)
   reference/
     wahs.py             the models that have a SPICE reference (Python side of dsp/models/)
@@ -255,7 +255,7 @@ plugins/fuzzlab/
                         DC blocker), parameters, the editor (its knobs and display, the gear's
                         settings and the Guts panel, core's PartsPanel)
   tools/fuzztool.cpp    offline engine checks and renders, used by compare.py
-  tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/fuzzplugintest)
+  tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/fuzzplugintest)
   reference/fuzzes.py   the models that have a SPICE reference (Python side of dsp/models/)
   reference/spice/      each model's circuit as a SPICE subcircuit
   reference/compare.py  engine vs SPICE, time domain -> out/<id>/validation.txt
@@ -343,7 +343,7 @@ plugins/phaselab/
                         sweep meter the display shows (SweepMeter.*), parameters, the editor
                         (its knobs, the Mode names, the display)
   tools/phasetool.cpp   offline engine checks and renders, used by compare.py
-  tools/plugintest.cpp  loads the built VST3 like a DAW and checks it (build/tools/phaseplugintest)
+  tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/phaseplugintest)
   reference/phasers.py  the models that have a SPICE reference (Python side of dsp/models/)
   reference/spice/      each model's audio path and LFO (and lamp-lit LDRs, a vactrol's cell, or
                         OTA bias pins) as SPICE subcircuits

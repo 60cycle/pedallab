@@ -30,7 +30,9 @@ if(PEDALLAB_BUILD_PLUGINS)
     PRODUCT_NAME "WahLab"
     PLUGIN_MANUFACTURER_CODE Crwh
     PLUGIN_CODE Gcb9  # with the manufacturer code, how hosts identify the plugin: never change
-    FORMATS VST3 AU  # AU exists on macOS only; JUCE leaves it out elsewhere
+    FORMATS ${PEDALLAB_FORMATS}
+    LV2URI urn:60cycle:WahLab  # how LV2 hosts identify the plugin: never change
+    LV2_PLUGIN_CLASS FilterPlugin
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE

@@ -11,7 +11,7 @@
 
 <img src="../../docs/images/wahlab.jpg" alt="The WahLab plugin: a wah pedal with knobs for input, wah, output and auto-wah, a display, two footswitches and the rocker pedal" width="760">
 
-VST3 for Windows, macOS and Linux · Audio Unit for macOS · Free and open source
+VST3 for Windows, macOS and Linux · Audio Unit for macOS · LV2 for Linux · Free and open source
 
 [The wahs](#the-wahs) · [How it works](#how-it-works) · [Download](#download) · [Quick start](#quick-start) · [Controls](#controls) · [For developers](#for-developers)
 
@@ -75,6 +75,7 @@ unzip it, and copy WahLab into your plugin folder:
 | macOS 10.15 or later (Apple Silicon and Intel) | `WahLab.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
 | | `WahLab.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
 | Linux (x86-64, Ubuntu 22.04 or newer) | `WahLab.vst3` | `~/.vst3/` |
+| | `WahLab.lv2` (for Ardour, Carla, Qtractor) | `~/.lv2/` |
 
 Then let your DAW or plugin host rescan its plugins.
 
@@ -160,11 +161,11 @@ sample by sample with the nodal DK method and non-linear transistor models.
 
 ### Build from source
 
-The [PedalLab README](../../README.md#build-from-source) builds every plugin. WahLab's
-artefacts are in `build/wahlab/WahLab_artefacts/Release/` (`VST3/WahLab.vst3`, and on macOS
-`AU/WahLab.component`). `-DWAHLAB_ART=preview` builds with the quick greybox art (see
-[Editor art](../../docs/development.md#editor-art)); `-DWAHLAB_LTO=ON` turns on link-time
-optimisation (slow links, no measurable gain).
+The [PedalLab README](../../README.md#build-from-source) builds every plugin. WahLab's artefacts
+are in `build/wahlab/WahLab_artefacts/Release/` (`VST3/WahLab.vst3`, on macOS
+`AU/WahLab.component`, on Linux `LV2/WahLab.lv2`). `-DWAHLAB_ART=preview` builds with the quick
+greybox art (see [Editor art](../../docs/development.md#editor-art)); `-DWAHLAB_LTO=ON` turns on
+link-time optimisation (slow links, no measurable gain).
 
 ### How the models were made
 

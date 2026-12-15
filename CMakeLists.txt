@@ -48,6 +48,13 @@ if(PEDALLAB_BUILD_PLUGINS)
 
   include(core/assets/pedal/Art.cmake)
 
+  # The formats every lab is built in: VST3 everywhere, the Audio Unit on macOS (JUCE leaves it
+  # out elsewhere) and LV2 on Linux, the format of Linux's own hosts (Ardour, Carla, Qtractor).
+  set(PEDALLAB_FORMATS VST3 AU)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND PEDALLAB_FORMATS LV2)
+  endif()
+
   # The rest of a lab's plugin, after its juce_add_plugin and pedallab_add_art: its own sources
   # (also built into its editorshot), the settings every lab's plugin is built with, and its two
   # test tools in build/tools/ (helpers in core/tools/): <plugintest> loads the built VST3 like a
@@ -75,6 +82,9 @@ if(PEDALLAB_BUILD_PLUGINS)
     juce_add_console_app(${LAB_PLUGINTEST} PRODUCT_NAME "${LAB_PLUGINTEST}")
     target_sources(${LAB_PLUGINTEST} PRIVATE tools/plugintest.cpp)
     target_compile_definitions(${LAB_PLUGINTEST} PRIVATE JUCE_PLUGINHOST_VST3=1 ${no_web} JUCE_MODAL_LOOPS_PERMITTED=1)
+    if(LV2 IN_LIST PEDALLAB_FORMATS)
+      target_compile_definitions(${LAB_PLUGINTEST} PRIVATE JUCE_PLUGINHOST_LV2=1)
+    endif()
     target_link_libraries(${LAB_PLUGINTEST}
       PRIVATE ${LAB_DSP} juce::juce_audio_processors juce::juce_audio_utils
       PUBLIC juce::juce_recommended_config_flags)

@@ -119,6 +119,9 @@ int main(int argc, char** argv) {
             for (size_t i = 0; i < rot.size(); ++i) set(*plugin, names[i], (float)rot[i]);
             set(*plugin, "Mode", (float)mode);
             prepare(*plugin, fs, 256);
+            render(*plugin, fs, 256, f, amp, 0.01);  // an LV2 host passes the settings on with the audio;
+            plugin->releaseResources();              // then the circuit starts over with them, as the engine does
+            prepare(*plugin, fs, 256);
             const auto out = render(*plugin, fs, 256, f, amp, seconds);
             plugin->releaseResources();
             return toneLevelDb(out.getReadPointer(0), out.getNumSamples() - plugin->getLatencySamples(), f, fs);

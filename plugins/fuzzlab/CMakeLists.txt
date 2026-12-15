@@ -29,7 +29,9 @@ if(PEDALLAB_BUILD_PLUGINS)
     PRODUCT_NAME "FuzzLab"
     PLUGIN_MANUFACTURER_CODE Crwh  # WahLab's: one manufacturer for the family
     PLUGIN_CODE Fzlb  # with the manufacturer code, how hosts identify the plugin: never change
-    FORMATS VST3 AU  # AU exists on macOS only; JUCE leaves it out elsewhere
+    FORMATS ${PEDALLAB_FORMATS}
+    LV2URI urn:60cycle:FuzzLab  # how LV2 hosts identify the plugin: never change
+    LV2_PLUGIN_CLASS DistortionPlugin
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE

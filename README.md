@@ -14,7 +14,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/VST3%20%C2%B7%20Audio%20Unit-30363d?style=flat-square" alt="VST3 and Audio Unit">
+  <img src="https://img.shields.io/badge/VST3%20%C2%B7%20Audio%20Unit%20%C2%B7%20LV2-30363d?style=flat-square" alt="VST3, Audio Unit and LV2">
   <img src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-30363d?style=flat-square" alt="Windows, macOS and Linux">
   <img src="https://img.shields.io/badge/license-GPL--3.0-30363d?style=flat-square" alt="GPL-3.0 license">
 </p>
@@ -60,6 +60,7 @@ One zip per system holds every plugin.
    | **macOS** 10.15 or later (Apple Silicon and Intel) | `*.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
    | | `*.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
    | **Linux** (x86-64, Ubuntu 22.04 or newer) | `*.vst3` | `~/.vst3/` |
+   | | `*.lv2` (for Ardour, Carla, Qtractor) | `~/.lv2/` |
 
 3. Let your DAW or plugin host rescan its plugins. Each plugin's page says how to use it.
 
@@ -134,12 +135,12 @@ cp -r "build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3" ~/.vst3/
 ```
 
 Each plugin's artefacts are in `build/<name>/<Name>_artefacts/Release/` (on macOS also the
-Audio Unit, in `AU/`). `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` builds one binary for Apple
+Audio Unit, in `AU/`; on Linux also the LV2, in `LV2/`). `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` builds one binary for Apple
 Silicon and Intel; `-DPEDALLAB_BUILD_PLUGINS=OFF` builds only the simulator and its command-line
 tools, without JUCE. Plugin-specific options are on each plugin's page.
 
 GitHub Actions (`.github/workflows/build.yml`) builds every platform on each push, runs
-plugintest on the VST3 and auval on the Audio Unit, and keeps a `PedalLab-<platform>.zip`,
+plugintest on the VST3 and the LV2 and auval on the Audio Unit, and keeps a `PedalLab-<platform>.zip`,
 with its licences, as the run's artifacts.
 
 ## License

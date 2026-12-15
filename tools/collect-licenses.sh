@@ -33,5 +33,9 @@ put zlib-LICENSE.txt "$mods/juce_core/zip/zlib/LICENSE"
 if [ "$(uname)" = "Darwin" ]; then
 	put AudioUnitSDK-LICENSE.txt "$mods/juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt"
 fi
+# Linux builds have the LV2 plugin, which is built on the LV2 headers
+if [ "$(uname)" = "Linux" ]; then
+	put LV2-COPYING.txt "$mods/juce_audio_processors_headless/format_types/LV2_SDK/lv2/COPYING"
+fi
 
 echo "licences collected in $out"
