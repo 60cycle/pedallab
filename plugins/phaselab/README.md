@@ -115,9 +115,9 @@ range, the Tremulator's LED and light cell, and the LFOs' timing. The panel show
 voltages they give and saves the values with your project.
 
 **How much CPU does it use?**
-At 96 kHz, per channel: the Tremulator about 4 % of one core, the Phase 45 about 6 %, the
-Phase 90 about 15 %, the Uni-Vibe and the Small Stone about 36 %. A mono guitar on a stereo
-track runs one channel.
+The Tremulator and the Phase 45 little; the Uni-Vibe and the Small Stone the most, about ten
+times as much. A mono guitar on a stereo track runs one channel. Every model's figure:
+[CPU use](../../bench/README.md).
 
 **Does it add latency?**
 A tiny amount, which PhaseLab reports to your DAW so it is compensated automatically.

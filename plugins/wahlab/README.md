@@ -132,8 +132,9 @@ Classic 95. It's the sound most people mean when they say "wah".
 No. Drag the pedal on screen, automate it in your DAW, or let AUTO move it.
 
 **How much CPU does it use?**
-Little, for a full circuit simulation. The two Wild Horso models use about three times as much
-as the others. Running many copies? Set Quality to *Normal* in the gear.
+Little, for a full circuit simulation. The two Wild Horso models use about twice as much as the
+others. Running many copies? Set Quality to *Normal* in the gear. Every model's figure:
+[CPU use](../../bench/README.md).
 
 **Does it add latency?**
 A tiny amount, which WahLab reports to your DAW so it is compensated automatically.
