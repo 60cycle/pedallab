@@ -7,25 +7,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PedalLab benchmark</title>
 <style>
-  /* The plugins' look (core/plugin/Theme.h): dark panels, cream text, amber lit display. */
+  /* The plugins' colours (core/plugin/Theme.h): dark panels, cream text, amber. */
   :root {
     color-scheme: dark;
-    --page: #141415; --surface: #222224; --screen: #0b0a09; --ink: #e9e4d8; --ink-2: #8f8f94;
+    --page: #141415; --surface: #222224; --ink: #e9e4d8; --ink-2: #8f8f94;
     --grid: #333336; --axis: #4a4a4e; --border: rgba(233,228,216,0.14);
-    --normal: #96703a; --high: #eaa03c; --amber: #eaa03c; --red: #ff5a3c;
+    --normal: #4a8bd8; --high: #eaa03c; --red: #ff5a3c;
   }
   * { box-sizing: border-box; }
   body { margin: 0 auto; max-width: 1180px; padding: 32px 32px 48px; background: var(--page); color: var(--ink);
          font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; margin-bottom: 24px; }
-  header img { height: 34px; display: block; }
-  .caps { text-transform: uppercase; letter-spacing: .14em; font-size: 11.5px; font-weight: 600; }
-  header .caps { color: var(--ink-2); }
-  .screen { margin-left: auto; background: var(--screen); color: var(--amber); border: 1px solid #2c2a27;
-            border-radius: 6px; padding: 7px 14px; font: 600 12px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-            letter-spacing: .06em; text-transform: uppercase; box-shadow: inset 0 1px 6px rgba(0,0,0,.6); }
+  header { margin-bottom: 20px; }
+  header img { height: 30px; display: block; margin-bottom: 8px; }
+  .caps { text-transform: uppercase; letter-spacing: .12em; font-size: 11.5px; font-weight: 600; }
+  .meta { color: var(--ink-2); font-size: 13px; }
   .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px 16px;
-           margin-top: 18px; box-shadow: 0 1px 0 rgba(255,255,255,.04) inset; }
+           margin-top: 18px; }
   .panel > h2 { margin: 0 0 4px; text-align: center; color: var(--ink); }
   .controls { display: flex; gap: 20px; align-items: center; justify-content: center; flex-wrap: wrap;
               color: var(--ink-2); font-size: 12.5px; margin-bottom: 6px; }
@@ -35,11 +32,9 @@
   select { font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
            background: var(--page); color: var(--ink); }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 11px; padding: 10px 8px 6px;
-       text-transform: uppercase; letter-spacing: .1em; }
+  th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 12.5px; padding: 10px 8px 6px; }
   td { padding: 5px 8px; vertical-align: middle; border-top: 1px solid var(--grid); }
-  tr.lab td { border-top: none; padding-top: 18px; font-weight: 600; font-size: 11.5px; color: var(--ink-2);
-              text-transform: uppercase; letter-spacing: .14em; }
+  tr.lab td { border-top: none; padding-top: 18px; font-weight: 600; font-size: 13px; color: var(--ink-2); }
   td.num { text-align: right; white-space: nowrap; }
   td.model { white-space: nowrap; }
   .bars { width: 100%; min-width: 260px; }
@@ -53,15 +48,31 @@
   .alarm { font-weight: 600; }
   .alarm::before { content: "⚠ "; color: var(--red); }
   .dim { color: var(--ink-2); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .lab-head { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 16px 0 8px; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
   .mini { padding: 10px 12px 6px; background: #1b1b1d; }
-  .mini .name { font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .1em; }
-  .mini .lab { color: var(--ink-2); font-size: 11px; margin-left: 8px; text-transform: uppercase; letter-spacing: .1em; }
+  .mini { cursor: zoom-in; }
+  .mini:hover { border-color: rgba(233,228,216,0.3); }
+  .mini-head { display: flex; align-items: baseline; }
+  .name { font-weight: 600; font-size: 13px; }
+  .lab { color: var(--ink-2); font-size: 12px; margin-left: 6px; }
+  .grow { margin-left: auto; background: none; border: none; color: var(--ink-2); font-size: 14px;
+          cursor: pointer; padding: 0 2px; line-height: 1; }
+  .mini:hover .grow, .grow:focus-visible { color: var(--ink); }
+  #zoom { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center;
+          justify-content: center; padding: 24px; z-index: 2; }
+  #zoom[hidden] { display: none; }
+  .zoom-box { width: min(960px, 100%); background: var(--surface); border: 1px solid var(--border);
+              border-radius: 12px; padding: 14px 20px 18px; }
+  .zoom-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; }
+  .zoom-head .legend { color: var(--ink-2); font-size: 12.5px; display: flex; gap: 16px; }
+  #zoomClose { margin-left: auto; background: none; border: 1px solid var(--border); color: var(--ink);
+               border-radius: 6px; padding: 2px 10px; font: inherit; cursor: pointer; }
   svg text { fill: var(--ink-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
-  #tip { position: fixed; pointer-events: none; display: none; background: var(--screen); color: var(--amber);
-         border: 1px solid #2c2a27; border-radius: 6px; padding: 8px 11px; font-size: 12.5px;
-         box-shadow: 0 6px 20px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; z-index: 1; }
+  #tip { position: fixed; z-index: 3; pointer-events: none; display: none; background: var(--page); color: var(--ink);
+         border: 1px solid var(--border); border-radius: 6px; padding: 8px 11px; font-size: 12.5px;
+         box-shadow: 0 6px 20px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; }
   #tip .h { color: var(--ink-2); margin-bottom: 4px; }
   #tip .v { font-weight: 600; margin-right: 6px; }
   #tip .s { color: var(--ink-2); }
@@ -71,8 +82,7 @@
 <body>
 <header>
   <img src="../docs/images/pedallab-logo-light.svg" alt="PedalLab">
-  <span class="caps">Benchmark</span>
-  <div class="screen" id="sub"></div>
+  <div class="meta">Benchmark · <span id="sub"></span></div>
 </header>
 
 <section class="panel">
@@ -88,9 +98,22 @@
 
 <section class="panel">
   <h2 class="caps">History · % of one core, every recorded run</h2>
-  <p class="note">One chart per model, each on its own scale from 0. A hollow point is a run not recorded yet.</p>
-  <div class="grid" id="history"></div>
+  <p class="note">One chart per model, each on its own scale from 0; click one to enlarge it. A hollow point is a run not recorded yet.</p>
+  <div id="history"></div>
 </section>
+<div id="zoom" hidden>
+  <div class="zoom-box" role="dialog" aria-modal="true" aria-labelledby="zoomTitle">
+    <div class="zoom-head">
+      <div id="zoomTitle"></div>
+      <div class="legend">
+        <span><span class="key" style="background:var(--normal)"></span>Normal (96 kHz)</span>
+        <span><span class="key" style="background:var(--high)"></span>High (192 kHz)</span>
+      </div>
+      <button id="zoomClose">Close</button>
+    </div>
+    <div id="zoomChart"></div>
+  </div>
+</div>
 <div id="tip"></div>
 
 <script>
@@ -211,60 +234,101 @@ function drawHistory(runs, now) {
   const g = $("history");
   g.replaceChildren();
   if (!now) return;
-  const W = 240, H = 92, L = 30, R = 8, T = 8, B = 16;
-  const x = (i) => (runs.length === 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (runs.length - 1));
+  let grid = null, lab = null;
   for (const m of modelsOf(now)) {
     const [l, model] = m.split("/");
-    const top = niceMax(Math.max(...runs.flatMap((r) => RATES.map((rate) => r.rows.get(`${m}/${rate}`)))
-                                       .filter(Boolean).map((r) => num(r, "cpu_pct"))));
-    const y = (v) => T + (1 - v / top) * (H - T - B);
-    const card = el("div", "card mini");
-    const title = el("div");
-    title.append(el("span", "name", nameOf(l, model)), el("span", "lab", LABS[l] || l));
-    const svg = SVG("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img",
-                             "aria-label": `${nameOf(l, model)}: % of one core over the recorded runs` });
-    for (const v of [0, top / 2, top]) {
-      svg.append(SVG("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
-      const tx = SVG("text", { x: L - 5, y: y(v) + 3.5, "text-anchor": "end" });
-      tx.textContent = fmt(v, top < 10 ? 1 : 0);
-      svg.append(tx);
+    if (l !== lab) {  // a heading and a grid per pedal
+      lab = l;
+      g.append(el("h3", "lab-head", LABS[l] || l));
+      grid = el("div", "grid");
+      g.append(grid);
     }
-    const first = SVG("text", { x: L, y: H - 3 }), last = SVG("text", { x: W - R, y: H - 3, "text-anchor": "end" });
-    first.textContent = runs[0].date.slice(0, 10);
-    last.textContent = runs.length > 1 ? runs[runs.length - 1].date.slice(0, 10) : "";
-    svg.append(first, last);
-    RATES.forEach((rate, s) => {
-      const pts = runs.map((r, i) => [i, r.rows.get(`${m}/${rate}`)]).filter(([, r]) => r);
-      if (pts.length > 1)
-        svg.append(SVG("polyline", { points: pts.map(([i, r]) => `${x(i)},${y(num(r, "cpu_pct"))}`).join(" "),
-                                     fill: "none", stroke: `var(${SERIES[s]})`, "stroke-width": 2,
-                                     "stroke-linejoin": "round", "stroke-linecap": "round" }));
-      const [i, r] = pts[pts.length - 1] || [];
-      if (r) {
-        const open = !runs[i].recorded;
-        svg.append(SVG("circle", { cx: x(i), cy: y(num(r, "cpu_pct")), r: 4, "stroke-width": 2,
-                                   fill: open ? "var(--surface)" : `var(${SERIES[s]})`,
-                                   stroke: open ? `var(${SERIES[s]})` : "var(--surface)" }));
-      }
-    });
-    const cross = SVG("line", { y1: T, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
-    svg.append(cross);
-    const hit = SVG("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" });
-    svg.append(hit);
-    hit.addEventListener("pointermove", (e) => {
-      const box = svg.getBoundingClientRect();
-      const px = ((e.clientX - box.left) / box.width) * W;
-      let best = 0;
-      runs.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
-      cross.setAttribute("x1", x(best));
-      cross.setAttribute("x2", x(best));
-      cross.setAttribute("visibility", "visible");
-      showTip(e, runs[best], m);
-    });
-    hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); $("tip").style.display = "none"; });
-    card.append(title, svg);
-    g.append(card);
+    const card = el("div", "card mini");
+    card.title = "Click to enlarge";
+    const title = el("div", "mini-head");
+    const grow = el("button", "grow", "⤢");
+    grow.setAttribute("aria-label", `Enlarge ${nameOf(l, model)}`);
+    title.append(el("span", "name", nameOf(l, model)), grow);
+    card.append(title, chartSvg(m, runs, false));
+    card.addEventListener("click", () => openZoom(m, runs));
+    grid.append(card);
   }
+}
+
+// A model's % of one core over the runs: small in its tile, or large in the enlarged view.
+function chartSvg(m, runs, big) {
+  const W = big ? 880 : 240, H = big ? 340 : 92, L = big ? 44 : 30, R = big ? 16 : 8, T = big ? 14 : 8, B = big ? 28 : 16;
+  const fs = big ? 12 : 10.5;
+  const x = (i) => (runs.length === 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (runs.length - 1));
+  const top = niceMax(Math.max(...runs.flatMap((r) => RATES.map((rate) => r.rows.get(`${m}/${rate}`)))
+                                     .filter(Boolean).map((r) => num(r, "cpu_pct"))));
+  const y = (v) => T + (1 - v / top) * (H - T - B);
+  const [l, model] = m.split("/");
+  const svg = SVG("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img",
+                           "aria-label": `${nameOf(l, model)}: % of one core over the recorded runs` });
+  const label = (x0, y0, text, anchor = "start") => {
+    const t = SVG("text", { x: x0, y: y0, "text-anchor": anchor, "font-size": fs });
+    t.textContent = text;
+    svg.append(t);
+  };
+  // Ticks: niceMax's tops (1, 2, 2.5, 5 x 10^n) split into 5 round steps, or 2 in a tile.
+  const steps = big ? 5 : 2, digits = Number.isInteger(top / steps) ? 0 : 1;
+  for (let k = 0; k <= steps; ++k) {
+    const v = (top * k) / steps;
+    svg.append(SVG("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
+    label(L - 6, y(v) + fs / 3, `${fmt(v, digits)}${big ? " %" : ""}`, "end");
+  }
+  // Dates under the axis: every run's when they fit, else the first and the last.
+  const every = big && runs.length <= 8;
+  runs.forEach((r, i) => {
+    if (every || i === 0 || i === runs.length - 1) {
+      const anchor = runs.length === 1 ? "middle" : i === 0 ? "start" : i === runs.length - 1 ? "end" : "middle";
+      label(x(i), H - (big ? 8 : 3), big ? `${r.date.slice(5, 10)} · ${r.commit}` : r.date.slice(0, 10), anchor);
+    }
+  });
+  RATES.forEach((rate, s) => {
+    const pts = runs.map((r, i) => [i, r.rows.get(`${m}/${rate}`)]).filter(([, r]) => r);
+    if (pts.length > 1)
+      svg.append(SVG("polyline", { points: pts.map(([i, r]) => `${x(i)},${y(num(r, "cpu_pct"))}`).join(" "),
+                                   fill: "none", stroke: `var(${SERIES[s]})`, "stroke-width": 2,
+                                   "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    pts.forEach(([i, r], k) => {
+      if (!big && k !== pts.length - 1) return;  // a tile marks only the latest run
+      const open = !runs[i].recorded;
+      svg.append(SVG("circle", { cx: x(i), cy: y(num(r, "cpu_pct")), r: 4, "stroke-width": 2,
+                                 fill: open ? "var(--surface)" : `var(${SERIES[s]})`,
+                                 stroke: open ? `var(${SERIES[s]})` : "var(--surface)" }));
+    });
+  });
+  const cross = SVG("line", { y1: T, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+  svg.append(cross);
+  const hit = SVG("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" });
+  svg.append(hit);
+  hit.addEventListener("pointermove", (e) => {
+    const box = svg.getBoundingClientRect();
+    const px = ((e.clientX - box.left) / box.width) * W;
+    let best = 0;
+    runs.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
+    cross.setAttribute("x1", x(best));
+    cross.setAttribute("x2", x(best));
+    cross.setAttribute("visibility", "visible");
+    showTip(e, runs[best], m);
+  });
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); $("tip").style.display = "none"; });
+  return svg;
+}
+
+function openZoom(m, runs) {
+  const [l, model] = m.split("/");
+  $("zoomTitle").replaceChildren(el("span", "name", nameOf(l, model)), el("span", "lab", LABS[l] || l));
+  $("zoomChart").replaceChildren(chartSvg(m, runs, true));
+  $("zoom").hidden = false;
+  $("zoomClose").focus();
+}
+
+function closeZoom() {
+  $("zoom").hidden = true;
+  $("tip").style.display = "none";
 }
 
 function niceMax(v) {
@@ -292,6 +356,10 @@ function showTip(e, run, m) {
   tip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - w - 8)}px`;
   tip.style.top = `${e.clientY + 14}px`;
 }
+
+$("zoomClose").addEventListener("click", closeZoom);
+$("zoom").addEventListener("click", (e) => { if (e.target === $("zoom")) closeZoom(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("zoom").hidden) closeZoom(); });
 
 const pick = $("machine");
 for (const m of machines) pick.append(new Option(m, m));
