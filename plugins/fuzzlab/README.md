@@ -107,10 +107,10 @@ Then restart your DAW.
 |---|---|---|
 | **Input** | SOURCE | What feeds the fuzz: **BUF** (a buffer or line signal), **SC** (single coils) or **HB** (humbuckers). |
 | | DRIVE | How hard your recording hits the circuit: at 0 dB a full-scale signal is 1 V, a hot pickup. |
-| | GUITAR | The volume knob of a passive guitar, in front of the pedal. Turning it down cleans the fuzz up. With SOURCE on **BUF** it does nothing, as a buffer stops the cleanup on the real pedal too. |
+| | GUITAR | The volume knob of a passive guitar, in front of the pedal. Turning it down cleans the fuzz up. With SOURCE on **BUF** the knob is taped over: a buffer stops the cleanup on the real pedal too. |
 | **Fuzz** | MODEL | Which of the six fuzzes. |
 | | VOLUME | The pedal's volume (Level on the Bender II; Boost on the Range 66, its only knob). |
-| | FUZZ | The pedal's gain (Attack on the Bender II, Sustain on the Muff 77, Boost on the Octavia). Does nothing on the Range 66. |
+| | FUZZ | The pedal's gain (Attack on the Bender II, Sustain on the Muff 77, Boost on the Octavia). Taped over on the Range 66. |
 | | TONE | *Muff 77 only*, on the display: drag it. |
 | **Output** | LEVEL | Output volume, after the pedal. |
 | **Footswitch** | FUZZ ON/OFF | The fuzz on or off. |

@@ -91,9 +91,9 @@ Then let your DAW or plugin host rescan its plugins.
 | **Input** | SOURCE | What feeds the pedal: **BUF** (a buffer or line signal), **SC** (single coils) or **HB** (humbuckers). |
 | | DRIVE | How hard your recording hits the circuit: at 0 dB a full-scale signal is 1 V, a hot pickup. |
 | **Phase** | MODEL | Which of the five pedals. |
-| | MODE | The model's switch: **SCRIPT** / **BLOCK** on the Phase 90, **CHORUS** / **VIBRATO** on the Uni-Vibe, **NORMAL** / **COLOR** on the Small Stone. The Phase 45 and the Tremulator have none. |
+| | MODE | The model's switch: **SCRIPT** / **BLOCK** on the Phase 90, **CHORUS** / **VIBRATO** on the Uni-Vibe, **NORMAL** / **COLOR** on the Small Stone. Taped over on the Phase 45 and the Tremulator, which have none. |
 | | SPEED | How fast it sweeps (the Small Stone's Rate). |
-| | DEPTH | The Uni-Vibe's Intensity (how much of its LFO swings the lamp) and the Tremulator's Depth (how far the level dips). The Phase 90, the Phase 45 and the Small Stone have none: it does nothing there. |
+| | DEPTH | The Uni-Vibe's Intensity (how much of its LFO swings the lamp) and the Tremulator's Depth (how far the level dips). Taped over on the Phase 90, the Phase 45 and the Small Stone, which have none. |
 | **Output** | LEVEL | Output volume, after the pedal. |
 | **Footswitch** | PHASE ON/OFF | The effect on or off. Bypassed, the LFO keeps running. |
 | **Gear ⚙** | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |
