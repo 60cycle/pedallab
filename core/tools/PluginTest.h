@@ -1,18 +1,23 @@
 // What every lab's plugintest does with the built VST3 or LV2: load it the way a host does, find its
-// parameters by name, read and write the state it saves, measure a tone in what it plays, and
-// count the checks that failed.
+// parameters by name, read and write the state it saves, play it, measure a tone in what it
+// plays, and count the checks that failed. Then the checks every lab makes, each given what is the
+// lab's own (its parameters, models and engine), and those every lab with an expression pedal makes.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "Sandbox.h"
 
@@ -72,7 +77,6 @@ private:
     std::optional<juce::PluginDescription> description;
 };
 
-// The editor opens (if there is a display to open it on).
 // Every model's parts have keys, what their values are saved by: each a valid XML name, and its
 // own in its model.
 template <typename Models>
@@ -91,6 +95,7 @@ void checkPartKeys(const Models& models) {
           "every part has a key of its own" + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString(", ")));
 }
 
+// The editor opens (if there is a display to open it on).
 inline void checkEditor(juce::AudioPluginInstance& p) {
     if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr) {
         std::printf("  [skip] editor (no display)\n");
@@ -109,6 +114,12 @@ inline juce::AudioProcessorParameter* param(juce::AudioPluginInstance& p, const 
 // Sets a parameter, 0..1.
 inline void set(juce::AudioPluginInstance& p, const juce::String& name, float normalised) {
     if (auto* prm = param(p, name)) prm->setValueNotifyingHost(normalised);
+}
+
+// Sets a parameter from text in the plugin's own units ("6", "Envelope", "On"; an LV2 host takes
+// a toggle's label, not "1").
+inline void setText(juce::AudioPluginInstance& p, const juce::String& name, const juce::String& text) {
+    if (auto* prm = param(p, name)) prm->setValueNotifyingHost(prm->getValueForText(text));
 }
 
 // The plugin's own state, base64-encoded, inside the state a JUCE host keeps for it: for a VST3
@@ -160,6 +171,92 @@ inline void setPluginStateXml(juce::AudioPluginInstance& p, const juce::XmlEleme
     setPluginStateBase64(p, inner.toBase64Encoding());
 }
 
+// Chooses a model through the saved state, the way a host restores a project; returns the
+// model id the plugin then saves.
+inline juce::String withModel(juce::AudioPluginInstance& p, const char* id) {
+    auto xml = pluginStateXml(p);
+    if (xml == nullptr) return "(no state)";
+    xml->setAttribute("model", id);
+    setPluginStateXml(p, *xml);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    xml = pluginStateXml(p);
+    return xml ? xml->getStringAttribute("model") : juce::String("(no state)");
+}
+
+// Stereo at this rate and block size, as a host sets the plugin up to play.
+inline void prepare(juce::AudioPluginInstance& p, double fs, int block) {
+    p.setPlayConfigDetails(2, 2, fs, block);
+    p.prepareToPlay(fs, block);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+}
+
+// Plays a sine through the plugin (both channels) in blocks, `firstBlockMidi` with the first;
+// returns what it played.
+inline juce::AudioBuffer<float> render(juce::AudioPluginInstance& p, double fs, int block, double freq, double amp,
+                                       double seconds, const juce::MidiBuffer* firstBlockMidi = nullptr) {
+    const int n = (int)(seconds * fs);
+    juce::AudioBuffer<float> all(2, n);
+    for (int c = 0; c < 2; ++c)
+        for (int k = 0; k < n; ++k) all.setSample(c, k, (float)(amp * std::sin(2.0 * kPi * freq * k / fs)));
+    juce::MidiBuffer empty;
+    for (int pos = 0; pos < n; pos += block) {
+        const int len = std::min(block, n - pos);
+        juce::AudioBuffer<float> view(all.getArrayOfWritePointers(), 2, pos, len);
+        juce::MidiBuffer midi = pos == 0 && firstBlockMidi != nullptr ? *firstBlockMidi : empty;
+        p.processBlock(view, midi);
+    }
+    return all;
+}
+
+// Level (dB) of a sine at freq in a signal, over whole periods at the end of the buffer.
+inline double toneLevelDb(const float* y, int n, double freq, double fs) {
+    const double periods = std::max(1.0, std::floor(0.25 * freq));  // ~0.25 s of whole periods
+    const int len = std::min(n, (int)std::lround(periods * fs / freq));
+    std::complex<double> acc = 0;
+    for (int k = n - len; k < n; ++k) acc += (double)y[k] * std::polar(1.0, -2.0 * kPi * freq * k / fs);
+    return 20.0 * std::log10(2.0 * std::abs(acc) / len);
+}
+
+// ---- the checks every lab makes ----
+
+// Robustness and CPU across rates and block sizes: `seconds` of a tone at each, `automate`
+// moving the lab's controls before every block (`pos` samples in, at `fs`). At 37 samples the
+// channels differ (true stereo), at 512 they are the same (mono in stereo).
+inline void checkRendering(juce::AudioPluginInstance& p, double seconds,
+                           const std::function<void(int pos, double fs)>& automate) {
+    for (double fs : {44100.0, 48000.0, 96000.0}) {
+        for (int block : {37, 512}) {
+            prepare(p, fs, block);
+            const int n = (int)(seconds * fs);
+            juce::AudioBuffer<float> buf(2, block);
+            juce::MidiBuffer midi;
+            double peak = 0.0, cpu = 0.0;
+            bool finite = true;
+            for (int pos = 0; pos < n; pos += block) {
+                automate(pos, fs);
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < block; ++k)
+                        buf.setSample(c, k, (float)(0.25 * std::sin(2.0 * kPi * 196.0 * (pos + k) / fs +
+                                                            (block == 37 ? 0.7 * c : 0.0))));
+                const auto t0 = std::chrono::steady_clock::now();
+                p.processBlock(buf, midi);
+                cpu += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < block; ++k) {
+                        const float v = buf.getSample(c, k);
+                        finite &= std::isfinite(v);
+                        peak = std::max(peak, (double)std::abs(v));
+                    }
+            }
+            check(finite && peak > 0.01 && peak < 8.0,
+                  juce::String::formatted("%6.0f Hz, block %3d, %s: finite, peak %.2f, latency %d, CPU %.1f%% of a core",
+                                          fs, block, block == 37 ? "true stereo  " : "mono in stereo", peak,
+                                          p.getLatencySamples(), 100.0 * cpu / seconds));
+            p.releaseResources();
+        }
+    }
+}
+
 // A block larger than the plugin was prepared for, as an LV2 host may send one (JUCE's VST3 wrapper
 // refuses it): the plugin plays what an instance prepared for that size plays. Two fresh
 // instances, prepared for 37 and 512 samples, get the same true-stereo tone in blocks of 512.
@@ -206,13 +303,273 @@ inline void checkOversizedBlocks(Host& host) {
                                   block, small, block, most));
 }
 
-// Level (dB) of a sine at freq in a signal, over whole periods at the end of the buffer.
-inline double toneLevelDb(const float* y, int n, double freq, double fs) {
-    const double periods = std::max(1.0, std::floor(0.25 * freq));  // ~0.25 s of whole periods
-    const int len = std::min(n, (int)std::lround(periods * fs / freq));
-    std::complex<double> acc = 0;
-    for (int k = n - len; k < n; ++k) acc += (double)y[k] * std::polar(1.0, -2.0 * kPi * freq * k / fs);
-    return 20.0 * std::log10(2.0 * std::abs(acc) / len);
+// The effect off by its footswitch (`on`, the parameter): the dry signal, delayed by the
+// oversampling's latency. `what` names it ("fuzz off").
+inline void checkDry(juce::AudioPluginInstance& p, const char* on, const char* what) {
+    set(p, on, 0.0f);
+    prepare(p, 48000.0, 256);
+    const auto out = render(p, 48000.0, 256, 440.0, 0.25, 0.5);
+    const int lat = p.getLatencySamples();
+    double maxErr = 0.0;
+    for (int k = out.getNumSamples() / 2; k < out.getNumSamples(); ++k)  // the second half
+        maxErr = std::max(maxErr, std::abs(out.getSample(0, k) - 0.25 * std::sin(2.0 * kPi * 440.0 * (k - lat) / 48000.0)));
+    check(maxErr < 1e-4, juce::String::formatted("%s passes the dry signal (max error %.1e)", what, maxErr));
+    set(p, on, 1.0f);
+    p.releaseResources();
+}
+
+// The Output knob: at -6 dB a tone comes out 6 dB quieter, whatever the circuit does to it (the
+// level is after the circuit).
+inline void checkOutputLevel(juce::AudioPluginInstance& p) {
+    auto level = [&] {
+        prepare(p, 48000.0, 256);
+        const auto out = render(p, 48000.0, 256, 1000.0, 0.01, 1.0);
+        p.releaseResources();
+        return toneLevelDb(out.getReadPointer(0), out.getNumSamples() - p.getLatencySamples(), 1000.0, 48000.0);
+    };
+    setText(p, "Output", "0");
+    const double unity = level();
+    setText(p, "Output", "-6");
+    const double quieter = level();
+    setText(p, "Output", "0");
+    check(std::abs(quieter - unity + 6.0) < 0.05, juce::String::formatted("level -6 dB %+.2f dB", quieter - unity));
+}
+
+// Parameters by name, each with a value (0..1).
+using ParameterValues = std::vector<std::pair<const char*, float>>;
+
+// The state a host saves brings the parameters back: each of `saved` set in turn, the state
+// taken, `changed` set, the state restored. Audio plays after every step, as in a host (an LV2 host
+// passes parameter changes on with the audio, both ways). Returns the state.
+inline juce::MemoryBlock checkStateRoundTrip(juce::AudioPluginInstance& p, const ParameterValues& saved,
+                                             const ParameterValues& changed) {
+    prepare(p, 48000.0, 256);
+    auto play = [&] {
+        render(p, 48000.0, 256, 1000.0, 0.01, 0.01);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    };
+    for (const auto& [name, v] : saved) {
+        set(p, name, v);
+        play();
+    }
+    juce::MemoryBlock state;
+    p.getStateInformation(state);
+    for (const auto& [name, v] : changed) set(p, name, v);
+    play();
+    p.setStateInformation(state.getData(), (int)state.getSize());
+    play();
+    juce::StringArray wrong;
+    for (const auto& [name, v] : saved)
+        if (auto* prm = param(p, name); prm == nullptr || std::abs(prm->getValue() - v) > 1e-4f) wrong.add(name);
+    check(wrong.isEmpty(), "state save and restore" + (wrong.isEmpty() ? juce::String() : ": not " + wrong.joinIntoString(", ")));
+    return state;
+}
+
+// A model's Guts values by key: its parts' (or another value the lab saves with them).
+using GutsValues = std::vector<std::pair<juce::String, double>>;
+
+// Guts values restored with a project (the state's "dev" node, one model's values at a time):
+// `values` for model `id`. True when the plugin then saves exactly `saved` for it: every key,
+// each value as given.
+inline bool restoreGuts(juce::AudioPluginInstance& p, const char* id, const GutsValues& values,
+                        const GutsValues& saved) {
+    auto xml = pluginStateXml(p);
+    if (xml == nullptr) return false;
+    xml->deleteAllChildElementsWithTagName("dev");
+    auto* node = xml->createNewChildElement("dev")->createNewChildElement(id);
+    for (const auto& [key, v] : values) node->setAttribute(key, v);
+    setPluginStateXml(p, *xml);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    xml = pluginStateXml(p);
+    const auto* dev = xml ? xml->getChildByName("dev") : nullptr;
+    const auto* back = dev != nullptr ? dev->getChildByName(id) : nullptr;
+    if (back == nullptr || back->getNumAttributes() != (int)saved.size()) return false;
+    for (const auto& [key, v] : saved)
+        if (!back->hasAttribute(key) || std::abs(back->getDoubleAttribute(key) - v) > 1e-9 * std::abs(v)) return false;
+    return true;
+}
+
+// Back to the models' own values: no Guts values in the state.
+inline void clearGuts(juce::AudioPluginInstance& p) {
+    if (auto xml = pluginStateXml(p)) {
+        xml->deleteAllChildElementsWithTagName("dev");
+        setPluginStateXml(p, *xml);
+    }
+}
+
+// The Guts panel's part values (by part index), restored with the project, in a lab that saves
+// every part's value (PartTweaks): the project then saves each, the plugin plays the engine built
+// with them (`pluginTone()` against `engineTone(parts)`, both in dB), and they move the sound
+// (against `engineTone(std::nullopt)`, the model's own).
+template <typename Model, typename PluginTone, typename EngineTone>
+void checkGutsTone(juce::AudioPluginInstance& p, const Model& m, const std::vector<std::pair<int, double>>& changes,
+                   const char* what, PluginTone pluginTone, EngineTone engineTone) {
+    withModel(p, m.id);
+    auto parts = m.defaultParts();
+    GutsValues values, saved;
+    for (const auto& [i, v] : changes) {
+        values.emplace_back(m.parts[(size_t)i].key, v);
+        parts[(size_t)i] = v;
+    }
+    for (int i = 0; i < m.numParts(); ++i) saved.emplace_back(m.parts[(size_t)i].key, parts[(size_t)i]);
+    const bool kept = restoreGuts(p, m.id, values, saved);
+    const double tuned = pluginTone(), want = engineTone(std::optional(parts)), stock = engineTone(std::nullopt);
+    check(kept && std::abs(tuned - want) < 0.5 && std::abs(tuned - stock) > 1.0,
+          juce::String::formatted("Guts values: %s  %.2f dB (engine %.2f, stock %.2f)", what, tuned, want, stock));
+    clearGuts(p);
+}
+
+// ---- the checks every lab with an expression pedal makes ----
+
+// Where a lab's expression pedal is, as the lab shows it: WahLab's wah by a tone's gain (dB),
+// PhaseLab's speed by its Speed knob (the pedal is the knob).
+struct PedalProbe {
+    const char* pedal;  // the parameter the screen's pedal is ("Pedal", "Speed")
+    const char* unit;   // what a reading is in (" dB", or "")
+    double tolerance;   // readings this close are the same position
+    // A fresh instance, set up as the lab's checks want it and prepared to play.
+    std::function<void(juce::AudioPluginInstance&)> setUp;
+    // Plays `seconds`, `midi` (if any) with the first block; the reading after.
+    std::function<double(juce::AudioPluginInstance&, const juce::MidiBuffer* midi, double seconds)> play;
+};
+
+// How the pedal is found, calibrated and set up, against `heel` and `toe`, the readings at its
+// ends. `p` has seen CC 11, the standard expression controller; `folder` is the run's 60 Cycle
+// folder (tools::Sandbox).
+inline void checkExpressionPedal(Host& host, juce::AudioPluginInstance& p, const PedalProbe& probe, double heel,
+                                 double toe, const juce::File& folder) {
+    const double tol = probe.tolerance;
+    const char* unit = probe.unit;
+    auto send = [&](juce::AudioPluginInstance& q, int channel, int cc, int value, double seconds) {
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::controllerEvent(channel, cc, value), 0);
+        return probe.play(q, &midi, seconds);
+    };
+    auto text = [](juce::AudioPluginInstance& q, const char* name) { return param(q, name)->getCurrentValueAsText(); };
+
+    // Once CC 11 was seen, other controllers (a keyboard's mod wheel) don't take over.
+    {
+        for (int v : {10, 30, 50, 70, 90, 110}) send(p, 1, 1, v, 0.1);
+        const double now = probe.play(p, nullptr, 1.0);
+        check(std::abs(now - toe) < tol,
+              juce::String::formatted("mod wheel (CC 1) ignored after CC 11: %.2f%s change", now - toe, unit));
+    }
+
+    // A cheap pedal on CC 7, channel 1, sending only 0..29 (a real user's pedal): picked up and
+    // calibrated automatically on a fresh instance.
+    {
+        auto fresh = host.create(48000.0, 256);
+        probe.setUp(*fresh);
+        for (int v : {2, 10, 20, 29, 20, 7, 0, 7, 18, 29}) send(*fresh, 1, 7, v, 0.05);
+        const double h = send(*fresh, 1, 7, 0, 1.0);
+        const double t = send(*fresh, 1, 7, 29, 1.0);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+        const auto cc = text(*fresh, "MIDI CC"), channel = text(*fresh, "MIDI channel");
+        check(std::abs(h - heel) < tol && std::abs(t - toe) < tol && cc == "7" && channel == "1",
+              juce::String::formatted("CC 7 pedal (0..29) auto-adopted: heel %+.2f%s (full heel %+.2f), "
+                                      "toe %+.2f%s (full toe %+.2f); saved as CC %s, channel %s, range high %s",
+                                      h, unit, heel, t, unit, toe, cc.toRawUTF8(), channel.toRawUTF8(),
+                                      text(*fresh, "Pedal range high").toRawUTF8()));
+        fresh->releaseResources();
+    }
+
+    // The same kind of pedal in another mode: CC 0 (bank select) on channel 11, 0..84. Adopted
+    // too: a run of changing values is not a bank change.
+    {
+        auto fresh = host.create(48000.0, 256);
+        probe.setUp(*fresh);
+        for (int v : {20, 41, 59, 74, 84, 60, 22, 0, 41, 77, 84}) send(*fresh, 11, 0, v, 0.05);
+        const double h = send(*fresh, 11, 0, 0, 1.0);
+        const double t = send(*fresh, 11, 0, 84, 1.0);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+        const auto cc = text(*fresh, "MIDI CC"), channel = text(*fresh, "MIDI channel");
+        check(std::abs(h - heel) < tol && std::abs(t - toe) < tol && cc == "0" && channel == "11",
+              juce::String::formatted("CC 0 pedal on channel 11 (0..84) auto-adopted: heel %+.2f%s, toe %+.2f%s; "
+                                      "saved as CC %s, channel %s",
+                                      h, unit, t, unit, cc.toRawUTF8(), channel.toRawUTF8()));
+        fresh->releaseResources();
+    }
+
+    // A new instance starts from the setup Learn, Invert or Reset last left in any lab
+    // (ExpressionPedal.settings, here in the run's own folder); without it, automatic.
+    {
+        const auto file = folder.getChildFile("ExpressionPedal.settings");
+        {
+            juce::PropertiesFile::Options options;
+            options.storageFormat = juce::PropertiesFile::storeAsXML;
+            juce::PropertiesFile rig(file, options);
+            rig.setValue("midichannel", 3);
+            rig.setValue("midicc", 4);
+            rig.setValue("autorange", 0);
+            rig.setValue("rangelow", 0.2);
+            rig.setValue("rangehigh", 0.8);
+            rig.setValue("invert", 1);
+            rig.saveIfNeeded();
+        }
+        auto setup = [&] {
+            auto fresh = host.create(48000.0, 256);
+            juce::StringArray t;
+            for (const auto* name : {"MIDI channel", "MIDI CC", "Pedal auto range", "Pedal range low",
+                                     "Pedal range high", "Pedal invert"})
+                t.add(text(*fresh, name));
+            return t.joinIntoString(", ");
+        };
+        const auto remembered = setup();
+        file.deleteFile();
+        const auto automatic = setup();
+        check(remembered.startsWith("3, 4, Off") && remembered.endsWith("On") && automatic.endsWith("Off") &&
+                  automatic != remembered,
+              "a new instance starts from the remembered pedal setup (" + remembered +
+                  "), and without one from automatic (" + automatic + ")");
+    }
+
+    // The host's MIDI learn (Plectrify's): the same pedal arrives as value/127 on the Expression
+    // parameter; auto range makes 0..29 sweep fully.
+    {
+        auto fresh = host.create(48000.0, 256);
+        probe.setUp(*fresh);
+        for (int v : {20, 17, 7, 0, 11, 21, 29, 19, 8}) {
+            set(*fresh, "Expression", (float)v / 127.0f);
+            probe.play(*fresh, nullptr, 0.05);
+        }
+        set(*fresh, "Expression", 0.0f);
+        const double h = probe.play(*fresh, nullptr, 1.0);
+        set(*fresh, "Expression", 29.0f / 127.0f);
+        const double t = probe.play(*fresh, nullptr, 1.0);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+        check(std::abs(h - heel) < tol && std::abs(t - toe) < tol,
+              juce::String::formatted("Expression parameter at 0..29/127 (host MIDI learn): heel %+.2f%s (full %+.2f), "
+                                      "toe %+.2f%s (full %+.2f), saved range high %s",
+                                      h, unit, heel, t, unit, toe, text(*fresh, "Pedal range high").toRawUTF8()));
+        fresh->releaseResources();
+    }
+
+    // A set range and invert apply to the Expression input: with a 20..80 % range, 80 % is full
+    // toe; inverted, 20 % is. The screen's pedal stays unscaled.
+    {
+        set(p, probe.pedal, 1.0f);
+        const double fullToe = probe.play(p, nullptr, 1.0);
+        set(p, "Pedal auto range", 0.0f);
+        set(p, "Pedal range low", 0.2f);
+        set(p, "Pedal range high", 0.8f);
+        set(p, "Expression", 0.8f);
+        const double calibrated = probe.play(p, nullptr, 1.0);
+        set(p, "Pedal invert", 1.0f);
+        set(p, "Expression", 0.2f);
+        const double inverted = probe.play(p, nullptr, 1.0);
+        set(p, probe.pedal, 0.999f);
+        set(p, probe.pedal, 1.0f);
+        const double screen = probe.play(p, nullptr, 1.0);
+        set(p, "Pedal invert", 0.0f);
+        set(p, "Pedal auto range", 1.0f);
+        set(p, "Pedal range low", 0.0f);
+        set(p, "Pedal range high", 1.0f);
+        check(std::abs(calibrated - fullToe) < tol && std::abs(inverted - fullToe) < tol &&
+                  std::abs(screen - fullToe) < tol,
+              juce::String::formatted("range: Expression 80 %% of 20..80 %% %.2f%s, inverted 20 %% %.2f%s, "
+                                      "%s 100 %% unscaled %.2f%s, full toe %.2f%s",
+                                      calibrated, unit, inverted, unit, probe.pedal, screen, unit, fullToe, unit));
+    }
 }
 
 }  // namespace plugintest
