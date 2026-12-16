@@ -7,8 +7,8 @@ Everything still open after the refactoring of 2026-12-16 (see
 ## To do now
 
 - [ ] **Re-render the release art of all three labs** (the plan's 10b). The `pedal.py` split
-  changed what the art is made from, so the build warns that it is out of date. The images should
-  come out the same, but for FuzzLab's grip (see below). The previews are already done.
+  changed what the art is made from, so it is out of date: a build with Blender renders it.
+  The images should come out the same, but for FuzzLab's grip (see below).
   ```sh
   blender -b -P plugins/wahlab/assets/pedal/build_pedal.py -- art release
   blender -b -P plugins/fuzzlab/assets/pedal/build_pedal.py -- art release
