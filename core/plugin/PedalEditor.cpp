@@ -299,9 +299,12 @@ void PedalEditor::paint(juce::Graphics& g) {
     if (backgroundImage.isValid()) g.drawImageAt(backgroundImage, 0, 0);
     for (auto& p : patches) {
         const auto pos = p->layer.rect.getPosition();
-        if (p->tape.isValid() && !p->control->isVisible())
+        if (p->tape.isValid() && !p->control->isVisible()) {
+            // Over the control's own frame, not the bare background: the art renders the two a
+            // pixel or two apart, and the scale and label would jump when the tape goes on.
+            if (p->layer.frames > 0) g.drawImageAt(p->layer.frame(juce::jmax(0, p->shown)), pos.x, pos.y);
             g.drawImageAt(p->tape, pos.x, pos.y);
-        else if (p->layer.frames > 0 && p->shown >= 0)
+        } else if (p->layer.frames > 0 && p->shown >= 0)
             g.drawImageAt(p->layer.frame(p->shown), pos.x, pos.y);
     }
 

@@ -450,11 +450,9 @@ juce::String TopBar::getTooltip() {
         }
         case Hit::blind:
             return "Blind mode: hides which of A and B plays, and the pedal with it, to choose between them by ear.";
-        case Hit::prev: return "Previous preset.";
-        case Hit::next: return "Next preset.";
+        case Hit::prev:
         case Hit::name:
-            return "Presets: the factory's and yours. EDITED: changed since it was loaded. Click for the list, to "
-                   "save, import or export, or scroll to step through them.";
+        case Hit::next: break;  // the preset window explains itself
         case Hit::gear: return settingsTip;
         case Hit::none: break;
     }
