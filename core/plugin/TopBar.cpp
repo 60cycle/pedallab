@@ -1,14 +1,16 @@
 #include "TopBar.h"
 
+#include <utility>
+
 #include "Screen.h"
 #include "Theme.h"
 
 namespace ui {
 
 namespace {
-enum MenuId { kSave = 10001, kSaveAs, kRename, kDelete, kImport, kExportOne, kExportAll };
+enum MenuId { kList = 10000, kSave, kSaveAs, kRename, kDelete, kImport, kExportOne, kExportAll };
+constexpr int kListRows = 15;  // the preset list's rows before it scrolls
 const juce::Colour kGlassEdge{0xff4a4238}, kBlindOn{0xff3a2c17};
-const juce::Rectangle<float> kGlass{380, 6, 440, 38};
 
 // The icons, drawn in a 16-unit square placed on `box`.
 juce::AffineTransform place(juce::Rectangle<float> box) {
@@ -141,6 +143,140 @@ void MenuLook::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& 
     g.drawText(text, r, juce::Justification::centredLeft, true);
 }
 
+// The presets in the menu, factory then yours: at most kListRows rows tall, scrolling past that,
+// so the actions under it stay in view however many presets there are. Opens with the one
+// playing in view.
+class PresetList final : public juce::PopupMenu::CustomComponent {
+public:
+    struct Row {
+        juce::String text, tag;
+        int preset = -1;  // in Presets::list(); -1 for a section's header
+        bool ticked = false;
+    };
+
+    PresetList(MenuLook& l, std::vector<Row> r, std::function<void(int)> chosen)
+        : CustomComponent(false), look(l), rows(std::move(r)), onChosen(std::move(chosen)), content(*this) {
+        int w = 0;
+        look.getIdealPopupMenuItemSize("Ag", false, -1, w, rowH);
+        view.setViewedComponent(&content, false);
+        view.setScrollBarsShown(true, false);
+        view.setScrollBarThickness(8);
+        view.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, kDim.withAlpha(0.5f));
+        addAndMakeVisible(view);
+    }
+
+    void getIdealSize(int& width, int& height) override {
+        const auto textFont = look.getPopupMenuFont();
+        float widest = 0.0f;
+        for (const auto& r : rows) {
+            const auto tagFont = r.tag == r.tag.toUpperCase() ? font(10.0f, true, 0.1f) : font(12.0f, false);
+            widest = juce::jmax(widest, juce::GlyphArrangement::getStringWidth(textFont, r.text) +
+                                            juce::GlyphArrangement::getStringWidth(tagFont, r.tag));
+        }
+        const bool scrolls = (int)rows.size() > kListRows;
+        width = juce::roundToInt(widest) + 56 + (scrolls ? 10 : 0);  // drawPopupMenuItem's margins
+        height = rowH * juce::jmin((int)rows.size(), kListRows);
+    }
+
+    void resized() override {
+        view.setBounds(getLocalBounds());
+        const int total = rowH * (int)rows.size();
+        content.setSize(getWidth(), total);
+        content.setSize(view.getMaximumVisibleWidth(), total);
+        if (std::exchange(placed, true)) return;
+        for (size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].ticked) view.setViewPosition(0, juce::jmax(0, (int)i * rowH - (getHeight() - rowH) / 2));
+    }
+
+private:
+    struct Content : juce::Component {
+        explicit Content(PresetList& l) : list(l) {}
+        int rowAt(juce::Point<float> p) const {
+            const int i = (int)p.y / list.rowH;
+            return i >= 0 && i < (int)list.rows.size() && list.rows[(size_t)i].preset >= 0 ? i : -1;
+        }
+        void paint(juce::Graphics& g) override {
+            const auto clip = g.getClipBounds();
+            const int n = (int)list.rows.size();
+            for (int i = clip.getY() / list.rowH; i < n && i * list.rowH < clip.getBottom(); ++i) {
+                const auto& r = list.rows[(size_t)i];
+                const juce::Rectangle<int> area(0, i * list.rowH, getWidth(), list.rowH);
+                if (r.preset < 0) list.look.drawPopupMenuSectionHeader(g, area, r.text);
+                else
+                    list.look.drawPopupMenuItem(g, area, false, true, i == hover, r.ticked, false, r.text, r.tag,
+                                                nullptr, r.ticked ? &kAmber : nullptr);
+            }
+        }
+        void mouseMove(const juce::MouseEvent& e) override { setHover(rowAt(e.position)); }
+        void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
+        void mouseUp(const juce::MouseEvent& e) override {
+            const int i = rowAt(e.position);
+            if (!e.mouseWasClicked() || i < 0) return;
+            if (list.onChosen) list.onChosen(list.rows[(size_t)i].preset);
+            list.triggerMenuItem();
+        }
+        void setHover(int i) {
+            if (i == hover) return;
+            hover = i;
+            repaint();
+        }
+        PresetList& list;
+        int hover = -1;
+    };
+
+    MenuLook& look;
+    std::vector<Row> rows;
+    std::function<void(int)> onChosen;
+    int rowH = 24;
+    bool placed = false;
+    juce::Viewport view;
+    Content content;
+};
+
+// Asks before the slot playing replaces the other, under the copy button.
+class ConfirmCopy final : public juce::Component {
+public:
+    ConfirmCopy(int from, std::function<void()> copy) : onCopy(std::move(copy)) {
+        const auto a = slotName(from), b = slotName(1 - from);
+        title.setText("Copy " + a + " to " + b + "?", juce::dontSendNotification);
+        title.setFont(font(14.0f, true));
+        title.setColour(juce::Label::textColourId, kText);
+        text.setText(b + "'s settings are replaced by " + a + "'s.", juce::dontSendNotification);
+        text.setFont(font(13.0f, false));
+        text.setColour(juce::Label::textColourId, kDim);
+        styleButton(cancel);
+        styleButton(ok);
+        ok.setToggleState(true, juce::dontSendNotification);  // amber: the one to press
+        cancel.onClick = [this] { close(); };
+        ok.onClick = [this] {
+            const auto run = onCopy;
+            close();
+            if (run) run();
+        };
+        for (auto* c : std::initializer_list<juce::Component*>{&title, &text, &cancel, &ok}) addAndMakeVisible(c);
+        setSize(300, 112);
+    }
+    void paint(juce::Graphics& g) override { g.fillAll(kPanel); }
+    void resized() override {
+        auto r = getLocalBounds().reduced(16, 14);
+        title.setBounds(r.removeFromTop(20));
+        r.removeFromTop(2);
+        text.setBounds(r.removeFromTop(20));
+        auto buttons = r.removeFromBottom(30);
+        ok.setBounds(buttons.removeFromRight(84));
+        buttons.removeFromRight(8);
+        cancel.setBounds(buttons.removeFromRight(84));
+    }
+
+private:
+    void close() {
+        if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+    }
+    std::function<void()> onCopy;
+    juce::Label title, text;
+    juce::TextButton cancel{"Cancel"}, ok{"Copy"};
+};
+
 // ---- the bar
 
 TopBar::TopBar(LabProcessor& l, BlindTest& b) : lab(l), presets(l.presets()), blind(b) {
@@ -153,27 +289,34 @@ TopBar::~TopBar() {
     if (menuOpen) juce::PopupMenu::dismissAllActiveMenus();
 }
 
-juce::Rectangle<float> TopBar::area(Hit h) {
+// Centred, up to 440 wide, between the left group (to 227) and the gear, 16 clear of each.
+juce::Rectangle<float> TopBar::glassArea() const {
+    const float wide = (float)getWidth(), from = 243.0f, to = wide - 68.0f;
+    const float w = juce::jlimit(120.0f, 440.0f, to - from);
+    return {juce::jlimit(from, juce::jmax(from, to - w), (wide - w) / 2.0f), 6.0f, w, 38.0f};
+}
+
+juce::Rectangle<float> TopBar::area(Hit h) const {
+    const auto glass = glassArea();
     switch (h) {
         case Hit::slotA: return {17, 12, 38, 28};
         case Hit::slotB: return {58, 12, 38, 28};
         case Hit::copy: return {107, 8, 76, 36};
         case Hit::blind: return {191, 8, 36, 36};
-        case Hit::prev: return {380, 6, 32, 38};
-        case Hit::name: return {412, 6, 376, 38};
-        case Hit::next: return {788, 6, 32, 38};
-        case Hit::gear: return {1148, 6, 40, 40};
+        case Hit::prev: return glass.withWidth(32.0f);
+        case Hit::name: return glass.reduced(32.0f, 0.0f);
+        case Hit::next: return glass.withTrimmedLeft(glass.getWidth() - 32.0f);
+        case Hit::gear: return {(float)getWidth() - 52.0f, 6, 40, 40};
         case Hit::none: break;
     }
     return {};
 }
 
-juce::Rectangle<int> TopBar::gearBounds() const { return (area(Hit::gear) * scale()).toNearestInt(); }
+juce::Rectangle<int> TopBar::gearBounds() const { return area(Hit::gear).toNearestInt(); }
 
 TopBar::Hit TopBar::hitAt(juce::Point<float> p) const {
-    const auto q = p / scale();
     for (auto h : {Hit::slotA, Hit::slotB, Hit::copy, Hit::blind, Hit::prev, Hit::name, Hit::next, Hit::gear})
-        if (area(h).contains(q)) return h;
+        if (area(h).contains(p)) return h;
     return Hit::none;
 }
 
@@ -216,6 +359,24 @@ void TopBar::mouseUp(const juce::MouseEvent& e) {
     if (e.mouseWasClicked() && enabled(h)) click(h);
 }
 
+// Over the preset window: wheel up for the previous preset, one per notch.
+void TopBar::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+    const auto h = hitAt(e.position);
+    if (!enabled(h) || (h != Hit::prev && h != Hit::name && h != Hit::next)) return;
+    const float dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
+    if (juce::exactlyEqual(dy, 0.0f)) return;
+    if (wheel.isSmooth) {
+        if ((dy > 0.0f) != (wheelAccum > 0.0f)) wheelAccum = 0.0f;  // direction changed
+        wheelAccum += dy;
+        constexpr float stepSize = 0.25f;
+        if (std::abs(wheelAccum) < stepSize) return;
+    }
+    step((wheel.isSmooth ? wheelAccum : dy) > 0.0f ? -1 : 1);
+    wheelAccum = 0.0f;
+    frame = 2;
+    update();
+}
+
 void TopBar::click(Hit h) {
     switch (h) {
         case Hit::slotA:
@@ -225,16 +386,14 @@ void TopBar::click(Hit h) {
             if (blind.on && onBlind) onBlind();
             break;
         }
-        case Hit::copy: {
-            const int a = presets.active();
-            presets.copyToOther();
-            if (notify) notify("Copied " + slotName(a) + " to " + slotName(1 - a));
-            break;
-        }
+        case Hit::copy: confirmCopy(); break;
         case Hit::blind: toggleBlind(); break;
         case Hit::prev: step(-1); break;
         case Hit::next: step(1); break;
-        case Hit::name: showMenu(); break;
+        case Hit::name:
+            // The click that closed the list (outside it, on the window) lands here too: closed it stays.
+            if (juce::Time::getMillisecondCounter() - menuClosedAt > 400) showMenu();
+            break;
         case Hit::gear:
             if (onSettings) onSettings();
             break;
@@ -243,6 +402,20 @@ void TopBar::click(Hit h) {
     frame = 2;  // shows it now
     update();
     repaint();
+}
+
+void TopBar::confirmCopy() {
+    auto* parent = getParentComponent();
+    if (parent == nullptr) return;
+    const int from = presets.active();
+    auto copy = [safe = SafePointer<TopBar>(this), from] {
+        if (safe == nullptr || safe->presets.active() != from || safe->blind.on) return;  // changed meanwhile
+        safe->presets.copyToOther();
+        if (safe->notify) safe->notify("Copied " + slotName(from) + " to " + slotName(1 - from));
+        safe->repaint();
+    };
+    const auto button = area(Hit::copy).toNearestInt() + getPosition();
+    juce::CallOutBox::launchAsynchronously(std::make_unique<ConfirmCopy>(from, copy), button, parent);
 }
 
 void TopBar::toggleBlind() {
@@ -273,7 +446,7 @@ juce::String TopBar::getTooltip() {
             if (blind.on) return "Copy: off while blind.";
             const int a = presets.active();
             return "Copy: puts " + slotName(a) + ", the slot playing, into " + slotName(1 - a) +
-                   ", to change one of them from the same start.";
+                   ", to change one of them from the same start. Asks first.";
         }
         case Hit::blind:
             return "Blind mode: hides which of A and B plays, and the pedal with it, to choose between them by ear.";
@@ -281,7 +454,7 @@ juce::String TopBar::getTooltip() {
         case Hit::next: return "Next preset.";
         case Hit::name:
             return "Presets: the factory's and yours. EDITED: changed since it was loaded. Click for the list, to "
-                   "save, import or export.";
+                   "save, import or export, or scroll to step through them.";
         case Hit::gear: return settingsTip;
         case Hit::none: break;
     }
@@ -294,23 +467,20 @@ void TopBar::showMenu(juce::Component* parent) {
     presets.rescan();
     const auto s = presets.slot(presets.active());
     const auto& list = presets.list();
-    juce::PopupMenu menu;
-    menu.setLookAndFeel(&look);
-    menu.addSectionHeader("Factory");
-    bool yours = false;
+    std::vector<PresetList::Row> rows{{"Factory", {}}};
     for (size_t i = 0; i < list.size(); ++i) {
         const auto& p = list[i];
-        if (p.user && !yours) {
-            menu.addSectionHeader("Yours");
-            yours = true;
-        }
-        juce::PopupMenu::Item item(p.name);
-        item.itemID = (int)i + 1;
-        item.isTicked = p.name == s.name && p.user == s.user;
-        if (item.isTicked) item.colour = kAmber;
-        item.shortcutKeyDescription = presets.modelName(p.sound.getProperty("model")).toUpperCase();
-        menu.addItem(item);
+        if (p.user && (i == 0 || !list[i - 1].user)) rows.push_back({"Yours", {}});
+        const auto model = presets.modelName(p.sound.getProperty("model")).toUpperCase();
+        rows.push_back({p.name, model, (int)i, p.name == s.name && p.user == s.user});
     }
+    juce::PopupMenu menu;
+    menu.setLookAndFeel(&look);
+    listChoice = -1;
+    auto chosen = [safe = SafePointer<TopBar>(this)](int i) {
+        if (safe != nullptr) safe->listChoice = i;
+    };
+    menu.addCustomItem(kList, std::make_unique<PresetList>(look, std::move(rows), chosen));
     auto action = [&menu](int id, const juce::String& text, const juce::String& hint, bool enabled) {
         juce::PopupMenu::Item item(text);
         item.itemID = id;
@@ -336,7 +506,7 @@ void TopBar::showMenu(juce::Component* parent) {
     const auto count = juce::String(numYours) + (numYours == 1 ? " preset" : " presets");
     action(kExportAll, "Export all yours", numYours == 0 ? juce::String("None saved yet") : count, numYours > 0);
 
-    const auto glass = (kGlass * scale()).toNearestInt();
+    const auto glass = glassArea().toNearestInt();
     menuOpen = true;
     repaint();
     menu.showMenuAsync(juce::PopupMenu::Options()
@@ -350,6 +520,7 @@ void TopBar::showMenu(juce::Component* parent) {
                        [safe = SafePointer<TopBar>(this)](int id) {
                            if (safe == nullptr) return;
                            safe->menuOpen = false;
+                           if (id == 0) safe->menuClosedAt = juce::Time::getMillisecondCounter();
                            safe->menuChosen(id);
                            safe->repaint();
                        });
@@ -358,7 +529,7 @@ void TopBar::showMenu(juce::Component* parent) {
 void TopBar::menuChosen(int id) {
     const auto s = presets.slot(presets.active());
     const auto& list = presets.list();
-    if (id >= 1 && id <= (int)list.size()) presets.load(list[(size_t)id - 1]);
+    if (id == kList && listChoice >= 0 && listChoice < (int)list.size()) presets.load(list[(size_t)listChoice]);
     else if (id == kSave) report(presets.save(), "Saved " + s.name);
     else if (id == kSaveAs) openSaveBox(false);
     else if (id == kRename) openSaveBox(true);
@@ -385,7 +556,7 @@ void TopBar::openSaveBox(bool rename) {
         if (rename) safe->report(safe->presets.rename(name), "Renamed to " + name.trim());
         else safe->report(safe->presets.saveAsNew(name, withInput), "Saved " + name.trim());
     };
-    const auto glass = (kGlass * scale()).toNearestInt() + getPosition();
+    const auto glass = glassArea().toNearestInt() + getPosition();
     juce::CallOutBox::launchAsynchronously(std::move(box), glass, parent);
 }
 
@@ -434,7 +605,6 @@ void TopBar::paint(juce::Graphics& g) {
     g.fillAll(kInk);
     g.setColour(juce::Colours::black);
     g.fillRect(0, getHeight() - 1, getWidth(), 1);
-    g.addTransform(juce::AffineTransform::scale(scale()));
     paintSlots(g);
     paintCopy(g);
     paintBlind(g);
@@ -489,12 +659,13 @@ void TopBar::paintBlind(juce::Graphics& g) const {
 
 void TopBar::paintWindow(juce::Graphics& g) const {
     g.setColour(kScreen);
-    g.fillRoundedRectangle(kGlass, 6.0f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.8f), 0.0f, kGlass.getY(),
-                                           juce::Colours::black.withAlpha(0.0f), 0.0f, kGlass.getY() + 8.0f, false));
-    g.fillRoundedRectangle(kGlass, 6.0f);
+    const auto glass = glassArea();
+    g.fillRoundedRectangle(glass, 6.0f);
+    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.8f), 0.0f, glass.getY(),
+                                           juce::Colours::black.withAlpha(0.0f), 0.0f, glass.getY() + 8.0f, false));
+    g.fillRoundedRectangle(glass, 6.0f);
     g.setColour(menuOpen ? kAmber : hover == Hit::name ? kAmber.withAlpha(0.6f) : kGlassEdge);
-    g.drawRoundedRectangle(kGlass.reduced(0.5f), 6.0f, 1.0f);
+    g.drawRoundedRectangle(glass.reduced(0.5f), 6.0f, 1.0f);
 
     for (auto h : {Hit::prev, Hit::next}) {
         const auto b = area(h).withSizeKeepingCentre(10.0f, 10.0f);
@@ -669,21 +840,20 @@ void Toast::timerCallback() {
 }
 
 void Toast::paint(juce::Graphics& g) {
-    const float s = (float)getWidth() / TopBar::kWidth;
-    const auto f = font(13.0f * s, false);
+    const auto f = font(13.0f, false);
     const float textW = juce::GlyphArrangement::getStringWidth(f, text);
-    const float w = juce::jmin((float)getWidth() - 20.0f * s, textW + 36.0f * s);
-    const float h = 36.0f * s;
-    const auto r = juce::Rectangle<float>(((float)getWidth() - w) / 2.0f, (float)getHeight() - h - 4.0f * s, w, h);
+    const float w = juce::jmin((float)getWidth() - 20.0f, textW + 36.0f);
+    const float h = 36.0f;
+    const auto r = juce::Rectangle<float>(((float)getWidth() - w) / 2.0f, (float)getHeight() - h - 4.0f, w, h);
     g.setColour(juce::Colours::black.withAlpha(0.4f));
-    g.fillRoundedRectangle(r.translated(0.0f, 3.0f * s), h / 2.0f);
+    g.fillRoundedRectangle(r.translated(0.0f, 3.0f), h / 2.0f);
     g.setColour(kRaised);
     g.fillRoundedRectangle(r, h / 2.0f);
     g.setColour(kLine);
     g.drawRoundedRectangle(r.reduced(0.5f), h / 2.0f, 1.0f);
     g.setColour(kText);
     g.setFont(f);
-    g.drawText(text, r.reduced(18.0f * s, 0.0f), juce::Justification::centred, true);
+    g.drawText(text, r.reduced(18.0f, 0.0f), juce::Justification::centred, true);
 }
 
 }  // namespace ui

@@ -76,20 +76,21 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
 PedalEditor::~PedalEditor() = default;
 
 void PedalEditor::start() {
-    setResizable(true, true);
-    // The art's own aspect, with the bar over it: the bar's height follows the width.
-    const double artAspect = (double)artSize.x / (double)artSize.y;
-    const double barPerWidth = TopBar::kHeight / TopBar::kWidth;
-    const double aspect = 1.0 / (1.0 / artAspect + barPerWidth);
-    getConstrainer()->setFixedAspectRatio(aspect);
     // Every pedal opens at the same scale, WahLab's 363.6 mm tall frame at 795 px, so a smaller
     // pedal (and its floor) gets a smaller window. Art without height_mm opens at 795 px.
     constexpr double pxPerMm = 795.0 / 363.6;
+    const double artAspect = (double)artSize.x / (double)artSize.y;
     const int initialHeight = heightMm > 0.0 ? juce::roundToInt(heightMm * pxPerMm) : 795;
     const int minWidth = juce::roundToInt(initialHeight * 0.6 * artAspect);
     const int width = juce::roundToInt(initialHeight * artAspect);
-    setResizeLimits(minWidth, juce::roundToInt(minWidth / aspect), artSize.x, juce::roundToInt(artSize.x / aspect));
-    setSize(width, juce::roundToInt(width / aspect));
+    // The art's own aspect under the bar, whose height stays: dragging the corner keeps that shape.
+    // A host resizing it (VST3 reads only a fixed ratio, that of this size) gets the art fitted.
+    shape.artAspect = artAspect;
+    shape.setSizeLimits(minWidth, shape.heightFor(minWidth), artSize.x, shape.heightFor(artSize.x));
+    shape.setFixedAspectRatio((double)width / shape.heightFor(width));
+    setConstrainer(&shape);
+    setResizable(true, true);
+    setSize(width, shape.heightFor(width));
     startTimerHz(30);
     timerCallback();
 }
@@ -170,13 +171,27 @@ void PedalEditor::controlMoved(const juce::String& label, juce::RangedAudioParam
     showValue(label, param.getCurrentValueAsText());
 }
 
-int PedalEditor::barHeight() const { return juce::roundToInt((float)getWidth() * TopBar::kHeight / TopBar::kWidth); }
+void PedalEditor::Shape::checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& previous,
+                                     const juce::Rectangle<int>&, bool top, bool left, bool bottom, bool right) {
+    const bool sideways = left || right, upDown = top || bottom;
+    const bool byHeight = upDown ? !sideways
+                                 : !sideways && bounds.getWidth() == previous.getWidth() &&
+                                       bounds.getHeight() != previous.getHeight();
+    int w = byHeight ? juce::roundToInt((bounds.getHeight() - TopBar::kHeight) * artAspect) : bounds.getWidth();
+    w = juce::jlimit(getMinimumWidth(), getMaximumWidth(), w);
+    const int h = heightFor(w);
+    bounds = {left ? bounds.getRight() - w : bounds.getX(), top ? bounds.getBottom() - h : bounds.getY(), w, h};
+}
+
+juce::AffineTransform PedalEditor::artTransform() const {
+    const auto area = getLocalBounds().withTrimmedTop(barHeight()).toFloat();
+    const float s = juce::jmin(area.getWidth() / (float)artSize.x, area.getHeight() / (float)artSize.y);
+    return juce::AffineTransform::scale(s).translated(area.getX() + (area.getWidth() - s * (float)artSize.x) / 2.0f,
+                                                      area.getY() + (area.getHeight() - s * (float)artSize.y) / 2.0f);
+}
 
 juce::Rectangle<int> PedalEditor::toScreen(juce::Rectangle<int> art) const {
-    const float s = (float)getWidth() / (float)artSize.x;
-    return art.toFloat()
-        .transformedBy(juce::AffineTransform::scale(s).translated(0.0f, (float)barHeight()))
-        .getSmallestIntegerContainer();
+    return art.toFloat().transformedBy(artTransform()).getSmallestIntegerContainer();
 }
 
 juce::Rectangle<int> PedalEditor::toScreen(juce::Rectangle<float> layout) const {
@@ -192,7 +207,7 @@ void PedalEditor::resized() {
     bar.setBounds(0, 0, getWidth(), barHeight());
     auto art = getLocalBounds().withTrimmedTop(barHeight());
     veil.setBounds(art);
-    toast.setBounds(art.removeFromBottom(juce::roundToInt((float)getWidth() * 60.0f / TopBar::kWidth)));
+    toast.setBounds(art.removeFromBottom(60));
     layOut();
 }
 
@@ -279,9 +294,7 @@ void PedalEditor::timerCallback() {
 
 void PedalEditor::paint(juce::Graphics& g) {
     g.fillAll(kBackdrop);
-    g.setOrigin(0, barHeight());  // the art, under the bar
-    const float s = (float)getWidth() / (float)artSize.x;
-    g.addTransform(juce::AffineTransform::scale(s));
+    g.addTransform(artTransform());
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     if (backgroundImage.isValid()) g.drawImageAt(backgroundImage, 0, 0);
     for (auto& p : patches) {

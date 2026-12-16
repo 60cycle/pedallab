@@ -1,9 +1,10 @@
 // The bar over every lab's pedal, the same on each: the A/B slots, copying one into the other and
 // blind mode on the left; the preset window in the middle (the preset playing, EDITED once
-// changed, its model; the arrows step through the list, a click opens it with saving, import and
-// export); the settings gear on the right. Presets.h does the work, BlindTest.h the blind mode.
+// changed, its model; the arrows or the wheel step through the list, a click opens it with saving,
+// import and export); the settings gear on the right. Presets.h does the work, BlindTest.h the blind mode.
 //
-// It draws itself in units of a 1200 x 52 bar, scaled to the editor's width.
+// The same size on every lab and at any window size, 52 px high: the left group and the gear keep
+// to the ends, the preset window centres between them, narrower if the window is.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -32,7 +33,7 @@ struct MenuLook : juce::LookAndFeel_V4 {
 
 class TopBar : public juce::Component, public juce::TooltipClient {
 public:
-    static constexpr float kWidth = 1200.0f, kHeight = 52.0f;  // its units
+    static constexpr int kHeight = 52;
 
     TopBar(LabProcessor& lab, BlindTest& blind);
     ~TopBar() override;
@@ -53,16 +54,18 @@ public:
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
     juce::String getTooltip() override;
 
 private:
     enum class Hit { none, slotA, slotB, copy, blind, prev, name, next, gear };
-    float scale() const { return (float)getWidth() / kWidth; }
-    static juce::Rectangle<float> area(Hit h);  // in bar units
+    juce::Rectangle<float> glassArea() const;  // the preset window
+    juce::Rectangle<float> area(Hit h) const;
     Hit hitAt(juce::Point<float> p) const;
     bool enabled(Hit h) const;
     void click(Hit h);
     void step(int by);
+    void confirmCopy();  // asks, then copies the slot playing into the other
     void menuChosen(int id);
     void openSaveBox(bool rename);
     void importPresets();
@@ -82,6 +85,9 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     Hit hover = Hit::none;
     bool menuOpen = false;
+    juce::uint32 menuClosedAt = 0;  // when a click outside closed the list: the click on the window too
+    int listChoice = -1;            // the preset clicked in the list
+    float wheelAccum = 0.0f;        // smooth (trackpad) scrolling adds up to one step
 
     // What it shows, to repaint only on change.
     Presets::Slot shown;

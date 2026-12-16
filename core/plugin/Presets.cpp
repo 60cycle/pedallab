@@ -96,10 +96,17 @@ juce::String Presets::modelName(const juce::String& modelId) const {
 }
 
 juce::String Presets::freeName(const juce::String& base) const {
-    const auto stem = base.trim().isEmpty() ? juce::String("Preset") : base.trim();
+    auto stem = base.trim().isEmpty() ? juce::String("Preset") : base.trim();
     if (find(stem, true) == nullptr) return stem;
-    for (int n = 2;; ++n)
-        if (find(stem + " " + juce::String(n), true) == nullptr) return stem + " " + juce::String(n);
+    // "Funk 2" taken: "Funk 3", not "Funk 2 2".
+    int n = 1;
+    const auto last = stem.fromLastOccurrenceOf(" ", false, false);
+    if (stem.containsChar(' ') && last.isNotEmpty() && last.containsOnly("0123456789") && last.length() < 9) {
+        n = last.getIntValue();
+        stem = stem.upToLastOccurrenceOf(" ", false, false).trimEnd();
+    }
+    for (int i = juce::jmax(2, n + 1);; ++i)
+        if (find(stem + " " + juce::String(i), true) == nullptr) return stem + " " + juce::String(i);
 }
 
 // ---- sounds
@@ -204,13 +211,14 @@ juce::ValueTree Presets::readFile(const juce::File& file, juce::String& error) c
 juce::Result Presets::write(const juce::ValueTree& sound, const juce::File& file) const {
     if (!file.getParentDirectory().createDirectory())
         return juce::Result::fail("Couldn't make the folder " + file.getParentDirectory().getFullPathName());
-    // Each value as the shortest text that reads back as the same float: 0.7, not 0.699999988.
+    // Each value to six significant digits: 0.15, not the 0.14999998 its round trip through 0..1 left.
     auto copy = sound.createCopy();
     auto values = copy.getChildWithName(kParams);
     for (int i = 0; i < values.getNumProperties(); ++i) {
         const auto key = values.getPropertyName(i);
         char text[32];
-        const auto end = std::to_chars(text, text + sizeof(text), (float)values[key]).ptr;
+        const auto end =
+            std::to_chars(text, text + sizeof(text), (float)values[key], std::chars_format::general, 6).ptr;
         values.setProperty(key, juce::String(text, (size_t)(end - text)), nullptr);
     }
     const auto xml = copy.createXml();

@@ -105,7 +105,7 @@ Then restart your DAW.
 | | DEPTH | The Uni-Vibe's Intensity (how much of its LFO swings the lamp) and the Tremulator's Depth (how far the level dips). Taped over on the Phase 90, the Phase 45 and the Small Stone, which have none. |
 | **Output** | LEVEL | Output volume, after the pedal. |
 | **Footswitch** | PHASE ON/OFF | The effect on or off. Bypassed, the LFO keeps running. |
-| **Top bar** | Presets | Factory presets for each model, and your own. The arrows step through them; a click opens the list, with Save, Import and Export. EDITED: changed since it was loaded. A preset leaves SOURCE and DRIVE alone, unless you saved it with the input. |
+| **Top bar** | Presets | Factory presets for each model, and your own. The arrows, or the wheel over it, step through them; a click opens the list, with Save, Import and Export. EDITED: changed since it was loaded. A preset leaves SOURCE and DRIVE alone, unless you saved it with the input. |
 | | A/B | Two settings to flip between with one click, saved with the project. The copy button puts the one playing into the other. |
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
 | **Gear ⚙** | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |

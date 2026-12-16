@@ -22,6 +22,10 @@ void BlindVeil::cover(const juce::Image& pedal) {
     repaint();
 }
 
+float BlindVeil::scale() const {
+    return juce::jmin(1.0f, ((float)getWidth() - 32.0f) / kCardW, ((float)getHeight() - 32.0f) / kListenH);
+}
+
 juce::Rectangle<float> BlindVeil::card() const {
     const float s = scale();
     return getLocalBounds().toFloat().withSizeKeepingCentre(kCardW * s, (test.revealed ? kRevealH : kListenH) * s);
@@ -145,20 +149,30 @@ void BlindVeil::paint(juce::Graphics& g) {
         g.setColour(kText);
         g.setFont(font(22.0f * s, true));
         g.drawText(resultLine(), in(20, 64, kCardW - 40, 32), juce::Justification::centred);
+        const int n = (int)test.picks.size(), a = (int)std::count(test.picks.begin(), test.picks.end(), 0);
+        const int won = 2 * a > n ? 0 : 2 * a < n ? 1 : -1;  // none on a tie
         for (int i = 0; i < 2; ++i) {
             const auto row = in(40, 120.0f + 52.0f * (float)i, 440, 44);
             const auto slot = presets.slot(i);
+            const bool preferred = i == won;
             g.setColour(kScreen);
             g.fillRoundedRectangle(row, 6.0f * s);
+            if (preferred) {
+                g.setColour(kAmber.withAlpha(0.08f));
+                g.fillRoundedRectangle(row, 6.0f * s);
+                g.setColour(kAmber);
+                g.drawRoundedRectangle(row.reduced(0.75f * s), 6.0f * s, 1.5f * s);
+            }
             const auto letter = in(52, 130.0f + 52.0f * (float)i, 24, 24);
-            g.setColour(kHover);
+            g.setColour(preferred ? kAmber : kHover);
             g.fillRoundedRectangle(letter, 4.0f * s);
-            g.setColour(kText);
+            g.setColour(preferred ? kInk : kText);
             g.setFont(font(13.0f * s, true));
             g.drawText(i == 0 ? "A" : "B", letter, juce::Justification::centred);
             const auto name =
                 (slot.name.isEmpty() ? juce::String("No preset") : slot.name) + (slot.edited ? " (edited)" : "");
-            g.setFont(font(14.0f * s, false));
+            g.setColour(preferred ? kAmber : kText);
+            g.setFont(font(14.0f * s, preferred));
             g.drawText(name, in(88, 120.0f + 52.0f * (float)i, 260, 44), juce::Justification::centredLeft, true);
             g.setColour(kDim);
             g.setFont(font(11.0f * s, true, 0.12f));

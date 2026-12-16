@@ -49,6 +49,7 @@ public:
     void reveal();
     void again();
     void done();
+    int xyOf(int slot) const { return test.xyFor(slot); }  // which of X and Y the slot is now
 
     void paint(juce::Graphics& g) override;
     void mouseMove(const juce::MouseEvent& e) override;
@@ -57,8 +58,8 @@ public:
 
 private:
     enum class Hit { none, x, y, preferX, preferY, reveal, again, done };
-    // Its layout, in units of a 1200-wide editor (the bar's).
-    float scale() const { return (float)getWidth() / 1200.0f; }
+    // The card's size, the same at any window size but smaller if the window is.
+    float scale() const;
     juce::Rectangle<float> card() const;
     juce::Rectangle<float> area(Hit h) const;
     Hit hitAt(juce::Point<float> p) const;

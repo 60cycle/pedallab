@@ -62,7 +62,7 @@ inline void shootTips(juce::Component& editor, const juce::File& dir) {
 
 // The top bar's presets and A/B, and blind mode, without touching your presets' folder: a factory
 // preset loaded (preset.png), changed (preset-edited.png, the bar), slot B with another (slot-b.png,
-// the bar), blind (blind.png) and revealed after two picks (blind-reveal.png), the preset list's
+// the bar), blind (blind.png) and revealed after three picks (blind-reveal.png), the preset list's
 // look (menu.png) and the box for saving one (savebox.png). Leaves slot A playing its preset.
 inline void shootPresets(juce::Component& editor, LabProcessor& lab, const juce::File& dir) {
     ui::TopBar* bar = nullptr;
@@ -89,8 +89,7 @@ inline void shootPresets(juce::Component& editor, LabProcessor& lab, const juce:
     presets.select(0);
     bar->toggleBlind();
     shoot(editor, dir.getChildFile("blind.png"));
-    veil->prefer(0);
-    veil->prefer(1);
+    for (int slot : {0, 0, 1}) veil->prefer(veil->xyOf(slot));  // A preferred, 2 of 3
     veil->reveal();
     shoot(editor, dir.getChildFile("blind-reveal.png"));
     veil->done();
