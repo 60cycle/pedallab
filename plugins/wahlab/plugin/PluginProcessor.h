@@ -57,8 +57,10 @@ public:
     // The model as it plays: with the Guts panel's pedal travel (DevTuning::tuned).
     const wah::WahModel& tunedModel() const { return devTuning.tuned(); }
 
-    // The expression pedal's setup (settings panel) and the Guts panel's tuning. Message thread.
+    // The expression pedal's setup (settings panel), and the Guts panel's part values and
+    // tuning. Message thread.
     PedalSetup& pedal() { return pedalSetup; }
+    PartTweaks& tweaks() { return partTweaks; }
     DevTuning& dev() { return devTuning; }
 
 private:
@@ -67,7 +69,7 @@ private:
     void stateRestored() override;
     void configure();  // rebuilds circuits and oversampling; never on the audio thread while it runs
     void resetSmoothers(double circuitRate, double q, double range, double knob);
-    void devPartsSettled();
+    void partsSettled();
     void setActiveModel(const wah::WahModel& m);
     const wah::WahModel& modelFromState() const;
     float outputGain() const;  // level, and the boost footswitch's on top
@@ -79,7 +81,8 @@ private:
 
     params::Values values;  // after apvts
     PedalSetup pedalSetup;
-    DevTuning devTuning;
+    PartTweaks partTweaks;  // its values live in the state
+    DevTuning devTuning;    // after partTweaks, which it reads
 
     const wah::WahModel* activeModel = wah::models::all()[0];  // message thread
     std::atomic<bool> needsConfigure{false};
