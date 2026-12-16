@@ -28,6 +28,7 @@ put PlutoVG-LICENSE.txt "$mods/juce_graphics/drawables/lunasvg/plutovg/LICENSE"
 put libpng-LICENSE.txt "$mods/juce_graphics/image_formats/pnglib/LICENSE"
 put IJG-JPEG-README.txt "$mods/juce_graphics/image_formats/jpglib/README"
 put zlib-LICENSE.txt "$mods/juce_core/zip/zlib/LICENSE"
+put MrsSaintDelafield-OFL.txt "$root/core/assets/signature-OFL.txt"
 
 # macOS builds have the Audio Unit, which is built on Apple's Audio Unit SDK
 if [ "$(uname)" = "Darwin" ]; then

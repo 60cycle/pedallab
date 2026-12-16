@@ -2,6 +2,7 @@
 
 #include <BinaryData.h>
 
+#include "SupportAsk.h"
 #include "Theme.h"
 #include "UpdateCheck.h"
 
@@ -51,7 +52,7 @@ AboutPanel::AboutPanel(const juce::String& labName, const juce::String& what) : 
         {"Check for updates", "Releases", UpdateCheck::kReleases, false},
         {"Report a bug", "Issues", site + "/issues", false},
         {"More from 60 Cycle", "github.com/60cycle", "https://github.com/60cycle", false},
-        {"Support on Ko-fi", "ko-fi.com/patrickiel", "https://ko-fi.com/patrickiel", true},
+        {"Support on Ko-fi", "ko-fi.com/patrickiel", kKofi, true},
     };
     for (const auto& row : rows) {
         links.push_back(std::make_unique<Link>(row.name, row.shown, row.url, row.lit));

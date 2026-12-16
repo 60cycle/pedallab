@@ -1,13 +1,10 @@
 #include "Settings.h"
 
 #include "Icons.h"
+#include "SupportAsk.h"
 #include "Theme.h"
 
 namespace ui {
-
-namespace {
-constexpr const char* kKofi = "https://ko-fi.com/patrickiel";
-}
 
 // ---- a row
 

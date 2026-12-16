@@ -57,13 +57,15 @@ Presets::Presets(LabProcessor& l) : lab(l) {
 
 // ---- the list
 
-juce::File Presets::folder() const {
+juce::File Presets::makerFolder() {
     auto base = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
 #if JUCE_MAC
     base = base.getChildFile("Application Support");
 #endif
-    return base.getChildFile("60 Cycle").getChildFile(lab.getName()).getChildFile("Presets");
+    return base.getChildFile("60 Cycle");
 }
+
+juce::File Presets::folder() const { return makerFolder().getChildFile(lab.getName()).getChildFile("Presets"); }
 
 void Presets::rescan() {
     all.resize(numFactory);

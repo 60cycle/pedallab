@@ -74,6 +74,17 @@ inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     shoot(*pedal->createAbout(), dir.getChildFile("about.png"));
 }
 
+// The card asking for a coffee over the pedal, 24 sessions in (support.png). Writes nothing: the
+// sessions are made up and the card is closed unanswered.
+inline void shootSupport(juce::Component& editor, const juce::File& dir) {
+    auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
+    if (pedal == nullptr) return;
+    pedal->askForSupport(24);
+    shoot(editor, dir.getChildFile("support.png"));
+    pedal->closeSupport();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+}
+
 // The top bar's presets and A/B, and blind mode, without touching your presets' folder: a factory
 // preset loaded (preset.png), changed (preset-edited.png, the bar), slot B with another (slot-b.png,
 // the bar), blind (blind.png) and revealed after three picks (blind-reveal.png), the preset list's
