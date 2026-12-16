@@ -1,7 +1,8 @@
-// What every lab's Guts panel is, for dialing a model in by ear: a title, a row per value (its
-// name, a slider, and a button back to the model's value; the name amber while changed), a
-// readout of what the values give, Copy (the values as text, to paste back into the model) and
-// Reset all, and a hint. The lab says what the rows are and where their values live.
+// What every lab's Guts panel is, for dialing a model in by ear, in the top bar's look: the model
+// on glass (EDITED while a value differs), a row per value (its name and unit, a slider, the value
+// to type in, a button back to the model's; amber while changed), a readout on glass of what the
+// values give, Reset all and Copy (the values as text, to paste back into the model), and a hint.
+// The lab says what the rows are and where their values live.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -13,18 +14,19 @@ namespace ui {
 
 class GutsPanel : public juce::Component, private juce::Timer {
 public:
+    ~GutsPanel() override;
     void paint(juce::Graphics&) override;
     void resized() override;
 
 protected:
-    // `nameWidth`: the rows' name column; `hintHeight`: room for the hint.
-    GutsPanel(const juce::String& hint, int nameWidth, int hintHeight);
+    // `readoutName`: what the readout is ("Bias"), its label on the glass.
+    GutsPanel(const juce::String& hint, const juce::String& readoutName);
     // Once the lab's panel is constructed: the rows, then updating them.
     void start();
 
     // ---- what the lab provides
     virtual bool modelChanged() const = 0;  // the rows are another model's: rebuild()
-    // Sets the rows for the current model: setTitle, addRow for each, then sizes the panel.
+    // Sets the rows for the current model: clearRows, addRow for each, then fitRows.
     virtual void rebuild() = 0;
     virtual double value(int row) const = 0;  // in effect
     virtual bool changed(int row) const = 0;  // differs from the model's
@@ -34,21 +36,27 @@ protected:
     virtual juce::String summary() const = 0;  // the values in effect, as text to paste back
 
     // ---- for rebuild()
-    void clearRows(const juce::String& title);
-    void addRow(const juce::String& name, juce::NormalisableRange<double> range, double modelValue,
-                const juce::String& tip);
+    // `model`: its name; `id`: its id in the code, dim beside it.
+    void clearRows(const juce::String& model, const juce::String& id);
+    // `unit` may be empty.
+    void addRow(const juce::String& name, const juce::String& unit, juce::NormalisableRange<double> range,
+                double modelValue, const juce::String& tip);
     void fitRows();  // sizes the panel to its rows
 
 private:
-    struct Row {
-        juce::Label name;
-        juce::Slider slider{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
-        juce::TextButton reset{"model"};
-    };
+    struct Look;
+    struct Row;
     void timerCallback() override;
+    juce::Rectangle<int> headerArea() const;
+    juce::Rectangle<int> readoutArea() const;
 
-    const int nameWidth, hintHeight;
-    juce::Label title, readoutLabel, hint;
+    std::unique_ptr<Look> look;  // outlives the rows, whose sliders use it
+    const juce::String readoutName;
+    juce::AttributedString hintText;
+    juce::TextLayout hint;
+    juce::String model, modelId, readoutText;
+    bool anyChanged = false;
+    int nameWidth = 0;
     std::vector<std::unique_ptr<Row>> rows;
     juce::TextButton resetAllButton{"Reset all"}, copy{"Copy values"};
     juce::uint32 copiedUntil = 0;

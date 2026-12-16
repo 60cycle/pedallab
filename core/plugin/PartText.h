@@ -22,8 +22,9 @@ inline double parsePart(const juce::String& text) {  // "4.7k", "1M", "95"
     return v;
 }
 
-// lo .. hi on a log scale (lo > 0).
+// lo .. hi on a log scale; linear from 0 (a trimmer turned all the way down), as a log can't be.
 inline juce::NormalisableRange<double> logRange(double lo, double hi) {
+    if (lo <= 0.0) return {lo, hi};
     return {lo, hi, [](double a, double b, double p) { return a * std::pow(b / a, p); },
             [](double a, double b, double v) { return std::log(v / a) / std::log(b / a); },
             [](double a, double b, double v) { return juce::jlimit(a, b, v); }};
