@@ -3,11 +3,13 @@ from pathlib import Path
 import sys
 
 import bmesh
-import bpy
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets/pedal"))
-from pedal import (Layout, MODEL_RANGE, MODEL_STEPS, Nodes, assign, main,
-                   mat_plain, mat_rubber, mesh_obj, mm, rounded_box, tread_wordmark)
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets"))
+from pedal import main
+from pedal.controls import MODEL_RANGE, MODEL_STEPS
+from pedal.geometry import assign, mesh_obj, rounded_box, tread_wordmark
+from pedal.layout import Layout, mm
+from pedal.materials import brushed_grain, mat_plain, mat_rubber
 
 
 def grip_layer(name, x, y, z, inset, height, bevel, material):
@@ -39,16 +41,7 @@ def grip_layer(name, x, y, z, inset, height, bevel, material):
 
 def switch_plate(x, y, z, paint):
     nickel = mat_plain("brushed_nickel", (0.66, 0.62, 0.55), 0.33, 0.94)
-    nodes = Nodes(nickel)
-    grain = nodes.new("ShaderNodeVectorMath")
-    grain.operation = "MULTIPLY"
-    grain.inputs[1].default_value = (1, 24, 1)
-    nodes.link(nodes.new("ShaderNodeTexCoord").outputs["Object"], grain.inputs[0])
-    noise = nodes.new("ShaderNodeTexNoise", Scale=240.0, Detail=2.0)
-    nodes.link(grain.outputs[0], noise.inputs["Vector"])
-    bump = nodes.new("ShaderNodeBump", Strength=0.3, Distance=0.025 * mm)
-    nodes.link(noise.outputs["Fac"], bump.inputs["Height"])
-    nodes.link(bump.outputs["Normal"], nodes.bsdf.inputs["Normal"])
+    brushed_grain(nickel, (1, 24, 1), 240.0, 0.3, 0.025 * mm)
     grip_layer("grip_rim", x, y, z, 0, 1.2, 0.48, nickel)
     z += 1.1 * mm
     rubber = mat_rubber()

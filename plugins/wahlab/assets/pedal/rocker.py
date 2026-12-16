@@ -3,8 +3,11 @@ import os
 import math
 import bmesh
 import bpy
-from pedal import (DECK_H, FEET, MARGIN, assign, cylinder, mat_chrome, mesh_obj, mm, rounded_box)
+from pedal.geometry import assign, cylinder, mesh_obj, rounded_box
+from pedal.layout import DECK_H, FEET, mm
+from pedal.materials import mat_chrome
 
+MARGIN = 12 * mm        # the deck's edge beyond the panels and the rocker
 PIVOT_Y = 137 * mm      # axle position from the heel (the nuts halfway along the sides)
 GAP = 14 * mm           # rocker underside to base top at the axle, at the neutral angle
 RK_W_HEEL = 78 * mm     # rocker width at its heel end
@@ -22,12 +25,11 @@ PEDAL_X = -25.5 * mm + MARGIN + RK_W_TOE / 2   # rocker centre: MARGIN right of 
 PEDAL_Y = -30 * mm        # rocker moved toward the heel edge, so the display fits above its toe
 STOP_H = 3 * mm         # heel stop bolt height above the base top
 
-# Rocker rotation about X in degrees (+ lifts the toe). Neutral is parallel to the
-# sloping base top; the limits are where the toe touches the base and where the heel
-# end lands on the stop bolt.
-SLOPE = 0.0             # the rocker sits straight on the flat deck (no raised pedal body)
-ANGLE_TOE = -SLOPE - math.degrees(math.asin((GAP - 0.5 * mm) / RK_FRONT))
-ANGLE_HEEL = -SLOPE + math.degrees(math.asin((GAP - STOP_H - 0.5 * mm) / (RK_BACK - 10 * mm)))
+# Rocker rotation about X in degrees (+ lifts the toe). Neutral is parallel to the flat
+# deck; the limits are where the toe touches the base and where the heel end lands on the
+# stop bolt.
+ANGLE_TOE = -math.degrees(math.asin((GAP - 0.5 * mm) / RK_FRONT))
+ANGLE_HEEL = math.degrees(math.asin((GAP - STOP_H - 0.5 * mm) / (RK_BACK - 10 * mm)))
 
 
 def base_top(y):
@@ -97,7 +99,6 @@ def ribs(y0, y1, w0, w1, h):
     """N_RIBS bars fanning out with the tread taper: rounded tops, narrow deep grooves."""
     bm = bmesh.new()
     for i in range(N_RIBS):
-        t = i / (N_RIBS - 1)
         corners = []
         for y, w in ((y0, w0), (y1, w1)):
             pitch = w / (N_RIBS - 1 + 0.72)

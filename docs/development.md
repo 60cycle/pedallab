@@ -139,10 +139,11 @@ parameters, reordering them and changing the names they show are safe.
 ## Editor art
 
 Each lab defines its layout in `plugins/<lab>/assets/pedal/build_pedal.py`. The Blender scene,
-textures, frame exporter and CMake checks live in `core/assets/pedal/`. WahLab keeps the
-treadle in `rocker.py`; PhaseLab's speed pedal, a freestanding expression pedal on the floor
-to its right with its lead, is `core/assets/pedal/expression.py`. Each lab exports two
-qualities into separate folders.
+textures, frame exporter and CMake checks live in `core/assets/pedal/`, a Python package whose
+`__init__.py` lists its modules (layout, geometry, materials, controls, model, stage, art).
+WahLab keeps the treadle in `rocker.py`; PhaseLab's speed pedal, a freestanding expression
+pedal on the floor to its right with its lead, is `core/assets/pedal/expression.py`. Each lab
+exports two qualities into separate folders.
 
 |              | preview                                   | release                                 |
 |--------------|-------------------------------------------|-----------------------------------------|

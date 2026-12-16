@@ -6,10 +6,13 @@ import sys
 import bmesh
 import bpy
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets/pedal"))
-import expression
-from pedal import (Layout, MODEL_RANGE, assign, brushed_grain,
-                   main, mat_plain, mat_rubber, mm, rounded_box, tread_wordmark)
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets"))
+from pedal import main
+from pedal.controls import MODEL_RANGE
+from pedal.expression import Expression
+from pedal.geometry import assign, rounded_box, tread_wordmark
+from pedal.layout import Layout, mm
+from pedal.materials import brushed_grain, mat_plain, mat_rubber
 
 
 STEP = 9 * mm
@@ -94,7 +97,7 @@ def layout():
                   colour="#401f60", corner_radius=18 * mm, panel_radius=4.5 * mm,
                   print_height=1.13, label_lift=1.2 * mm,
                   camera_distance=1.475, frame_size=(1590, 1060), extra_width=530,
-                  rocker=expression.Expression(240 * mm, 116 * mm, 141 * mm, EXP_Y))
+                  rocker=Expression(240 * mm, 116 * mm, 141 * mm, EXP_Y))
 
 
 if __name__ == "__main__":

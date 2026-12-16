@@ -10,9 +10,12 @@ from pathlib import Path
 import sys
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parents[3] / "core/assets/pedal"), str(HERE)]
-from pedal import Layout, MARGIN, MODEL_RANGE, MODEL_STEPS, main, mm
+sys.path[:0] = [str(HERE.parents[3] / "core/assets"), str(HERE)]
+from pedal import main
+from pedal.controls import MODEL_RANGE, MODEL_STEPS
+from pedal.layout import Layout, mm
 import rocker
+from rocker import MARGIN
 
 RESPONSE_STEPS, RESPONSE_RANGE = 5, 120
 # Controls on printed panels, every knob the same size, signal flowing left to right:
