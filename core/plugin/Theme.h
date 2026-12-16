@@ -42,12 +42,4 @@ inline void paintGlassPanel(juce::Graphics& g, juce::Rectangle<float> glass) {
     g.drawRoundedRectangle(glass, 6.0f, 1.0f);
 }
 
-// A text button in the panels' colours: dark, amber when on.
-inline void styleButton(juce::TextButton& b) {
-    b.setColour(juce::TextButton::buttonColourId, kInk);
-    b.setColour(juce::TextButton::buttonOnColourId, kAmber);
-    b.setColour(juce::TextButton::textColourOffId, kText);
-    b.setColour(juce::TextButton::textColourOnId, kInk);
-}
-
 }  // namespace ui

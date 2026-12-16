@@ -127,7 +127,6 @@ SupportCard::SupportCard(const juce::String& lab, int sessions)
     // the logo, the title, the note, the signature and its line; a rule; the row
     height = kPad + 24 + 16 + 20 + 6 + juce::roundToInt(noteHeight) + 14 + 38 + 4 + 16 + 16 + 1 + 16 + 30 + 16;
 
-    styleButton(notNow);
     tick->onClick = [this] { notNow.setButtonText(tick->getToggleState() ? "Close" : "Not now"); };
     notNow.onClick = [this] { dismiss(); };
     coffee->onClick = [this] {

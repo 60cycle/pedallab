@@ -14,24 +14,10 @@
 #include <memory>
 
 #include "BlindTest.h"
+#include "Look.h"
 #include "LabProcessor.h"
 
 namespace ui {
-
-// The preset list's look: the panels' dark grey, the model as a dim tag on the right.
-struct MenuLook : juce::LookAndFeel_V4 {
-    MenuLook();
-    juce::Font getPopupMenuFont() override;
-    void getIdealPopupMenuItemSize(const juce::String& text, bool isSeparator, int standardHeight, int& width,
-                                   int& height) override;
-    void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override;
-    void drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
-                                    const juce::String& name) override;
-    void drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
-                           bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text,
-                           const juce::String& tag, const juce::Drawable* icon,
-                           const juce::Colour* textColour) override;
-};
 
 class TopBar : public juce::Component, public juce::TooltipClient {
 public:
@@ -83,7 +69,7 @@ private:
     LabProcessor& lab;
     Presets& presets;
     BlindTest& blind;
-    MenuLook look;
+    Look look;  // the preset menu's
     std::unique_ptr<juce::FileChooser> chooser;
     Hit hover = Hit::none;
     bool menuOpen = false;

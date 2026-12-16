@@ -41,6 +41,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/GutsPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/LabParameters.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/LabProcessor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Look.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartsPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartTweaks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalEditor.cpp

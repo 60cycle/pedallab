@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "Icons.h"
+#include "Look.h"
 #include "PartText.h"
 #include "Screen.h"
 #include "Theme.h"
@@ -61,12 +62,7 @@ struct ResetButton : juce::Button {
 }  // namespace
 
 // The sliders: a thin track filled to the thumb (brass, amber while changed), a round thumb.
-struct GutsPanel::Look : juce::LookAndFeel_V4 {
-    Look() {
-        setColour(juce::TextEditor::highlightColourId, kAmber.withAlpha(0.35f));
-        setColour(juce::TextEditor::highlightedTextColourId, kText);
-        setColour(juce::CaretComponent::caretColourId, kAmber);
-    }
+struct GutsPanel::Look : ui::Look {
     int getSliderThumbRadius(juce::Slider&) override { return 7; }
     void drawLinearSlider(juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
                           juce::Slider::SliderStyle, juce::Slider& s) override {
@@ -109,10 +105,7 @@ GutsPanel::GutsPanel(const juce::String& hintString, const juce::String& readout
     hintText.setColour(kDim);
     hintText.setLineSpacing(4.0f);
     hint.createLayout(hintText, (float)(kWidth - 2 * kPad));
-    for (auto* b : {&resetAllButton, &copy}) {
-        styleButton(*b);
-        addAndMakeVisible(b);
-    }
+    for (auto* b : {&resetAllButton, &copy}) addAndMakeVisible(b);
     resetAllButton.onClick = [this] { resetAll(); };
     copy.onClick = [this] {
         juce::SystemClipboard::copyTextToClipboard(summary());

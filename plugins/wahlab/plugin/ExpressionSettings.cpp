@@ -16,7 +16,6 @@ ExpressionSettings::ExpressionSettings(WahLabProcessor& p) : processor(p) {
     for (auto* c : std::initializer_list<juce::Component*>{&title, &rangeStatus, &midiStatus, &learnButton,
                                                            &invertButton, &resetButton})
         addAndMakeVisible(c);
-    for (auto* b : {&learnButton, &invertButton, &resetButton}) styleButton(*b);
     learnButton.setTooltip("Usually not needed: any expression pedal is picked up and calibrated automatically. "
                            "Learn fixes it exactly: click, rock the pedal fully heel to toe a couple of times, "
                            "click Done.");
