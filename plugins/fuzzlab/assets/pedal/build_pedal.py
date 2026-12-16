@@ -9,9 +9,9 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets"))
 from pedal import main
 from pedal.controls import MODEL_RANGE, MODEL_STEPS
-from pedal.geometry import assign, cylinder, label, lathe, mesh_obj, print_line, rounded_box, tread_wordmark
+from pedal.geometry import assign, label, lathe, mesh_obj, print_line, rounded_box, tread_wordmark
 from pedal.layout import Layout, mm
-from pedal.materials import Nodes, brushed_grain, mat_plain, mat_rubber
+from pedal.materials import brushed_grain, mat_plain, mat_rubber, mat_turned_aluminium
 
 
 def grip_layer(name, x, y, z, inset, height, bevel, material):
@@ -145,30 +145,11 @@ def skirt_digit(root, i, a, ink, r, size, slope, lip, edge, weight=0):
     bpy.data.objects.remove(digit, do_unlink=True)
 
 
-def amber_knob():
-    """Clear amber bell, with a gilt skirt and a splined insert visible through the cap."""
+def reflector_knob():
+    """Glossy black bell with a lettered, circular-brushed aluminium reflector."""
     root = bpy.data.objects.new("humbucker", None)
     bpy.context.collection.objects.link(root)
-    amber = mat_plain("Amber acrylic", (1.0, 0.91, 0.59), 0.085)
-    shader = amber.node_tree.nodes["Principled BSDF"]
-    shader.inputs["Transmission Weight"].default_value = 1.0
-    shader.inputs["IOR"].default_value = 1.49
-    absorption = amber.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
-    absorption.inputs["Color"].default_value = (0.87, 0.35, 0.03, 1)
-    absorption.inputs["Density"].default_value = 265
-    amber.node_tree.links.new(absorption.outputs[0], amber.node_tree.nodes["Material Output"].inputs["Volume"])
-    gold = mat_plain("Gold backing", (0.78, 0.48, 0.073), 0.32, 0.94)
-    grain = Nodes(gold)
-    # Flakes stay anchored to the skirt as it turns under the studio lights.
-    fleck = grain.noise(3450, detail=1.5)
-    tint = grain.mix(grain.remap(fleck, 0.22, 0.78),
-                     (0.20, 0.085, 0.01, 1), (1, 0.72, 0.18, 1))
-    grain.link(tint, grain.bsdf.inputs["Base Color"])
-    grain.link(grain.remap(fleck, 0.3, 0.7, 0.38, 0.24), grain.bsdf.inputs["Roughness"])
-    bump = grain.new("ShaderNodeBump", Strength=0.24, Distance=0.085 * mm)
-    grain.link(fleck, bump.inputs["Height"])
-    grain.link(bump.outputs["Normal"], grain.bsdf.inputs["Normal"])
-    bronze = mat_plain("Socket", (0.09, 0.018, 0.004), 0.24, 0.74)
+    black = mat_plain("Glossy black plastic", (0.006, 0.006, 0.007), 0.17)
 
     def turned(name, profile, material):
         part = lathe(name, [(r * mm, h * mm) for r, h in profile], steps=192)
@@ -181,27 +162,23 @@ def amber_knob():
     bell = turned("bell", [(0, 0.2), (15.2, 0.2), (15.5, 0.4), (15.5, 0.85),
                     (15.35, 1.1), (10.4, 5.06), (10.1, 5.4), (9.9, 6), (9.8, 7),
                     (9.8, 13.8), (9.7, 14.25), (9.45, 14.55), (9, 14.7), (8.5, 14.72),
-                    (0, 14.72)], amber)
-    # A softer polish over the scale keeps the white studio reflections off the numerals.
-    skirt = amber.copy()
-    skirt.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.14
-    skirt.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.17
+                    (8.4, 14.64), (8.4, 14.4), (0, 14.4)], black)
+    # Soften the studio reflections over the scale to keep the numerals readable.
+    skirt = black.copy()
+    skirt.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.3
+    skirt.node_tree.nodes["Principled BSDF"].inputs["IOR"].default_value = 1.22
     bell.data.materials.append(skirt)
     for face in bell.data.polygons:
         if face.center.z < 5.1 * mm:
             face.material_index = 1
-    turned("gilt_skirt", [(0, 0.35), (15.15, 0.35), (15.15, 0.69), (10.1, 4.73),
-                          (9.4, 5.55), (9, 5.6), (8.2, 5.1), (7.7, 4.55), (0, 4.55)], gold)
-    turned("sleeve", [(0, 4.6), (6.2, 4.6), (6.2, 5.1), (5.9, 5.4), (3.4, 5.4),
-                      (3.3, 10.9), (3.1, 11.1), (0, 11.1)], bronze)
-    brass = mat_plain("Brass shaft", (0.95, 0.63, 0.14), 0.37, 0.62)
-    turned("shaft_end", [(0, 11.11), (3.2, 11.11), (3.18, 11.35), (3, 11.45), (0, 11.45)], brass)
-    for i in range(24):
-        a = i * math.tau / 24
-        rib = cylinder("spline", 0.16 * mm, 5.6 * mm,
-                       (3.3 * mm * math.sin(a), 3.3 * mm * math.cos(a), 8.25 * mm), verts=8)
-        assign(rib, brass)
-        rib.parent = root
+    turned("reflector", [(0, 14.41), (8.36, 14.41), (8.36, 14.56), (8.3, 14.61),
+                         (8.2, 14.61), (0, 14.61)], mat_turned_aluminium())
+
+    ink = mat_plain("Reflector lettering", (0.008, 0.005, 0.006), 0.46)
+    cap = label("VOLUME", 0, 0, 14.61 * mm, 3.4 * mm, ink)
+    cap.data.space_character = 1.0
+    cap.scale.x = 0.6
+    cap.parent = root
     return root
 
 
@@ -211,21 +188,21 @@ def guitar_knob(name, x, y, z, paint, half_sweep):
     root.location = (x, y, z)
     root.rotation_euler.z = -math.radians(half_sweep)
     single = cream_knob()
-    humbucker = amber_knob()
+    humbucker = reflector_knob()
     for part in (single, humbucker):
         part.parent = root
     ink = mat_plain("Volume ink", (0.027, 0.014, 0.007), 0.42)
-    inlay = mat_plain("Champagne inlay", (0.52, 0.315, 0.09), 0.41, 0.17)
+    inlay = mat_plain("Silver-white inlay", (0.78, 0.81, 0.85), 0.41, 0.17)
     for i in range(11):
         a = math.radians(half_sweep * (i / 5 - 1))
         skirt_digit(single, i, a, ink, 12.95, 4.25, 0.6, 1.9, 15.2)
-        skirt_digit(humbucker, i, a, inlay, 12.24, 3.5, 0.8, 0.88, 15.35, weight=0.06)
+        skirt_digit(humbucker, i, a, inlay, 12.24, 3.5, 0.8, 1.14, 15.35, weight=0.06)
     for i in range(21):
         a = math.radians(half_sweep * (i / 10 - 1))
         r = 14.66
         tick = rounded_box("graduation", 0.37 * mm, (1.12 if i % 2 else 1.52) * mm,
                            0.07 * mm, 0.12 * mm, 0.02 * mm)
-        tick.location = (-r * mm * math.sin(a), r * mm * math.cos(a), (0.94 + (15.35 - r) * 0.8) * mm)
+        tick.location = (-r * mm * math.sin(a), r * mm * math.cos(a), (1.13 + (15.35 - r) * 0.8) * mm)
         tick.rotation_euler = (-math.atan(0.8), 0, a)
         assign(tick, inlay)
         tick.parent = humbucker
