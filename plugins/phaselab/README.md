@@ -17,10 +17,6 @@ VST3 for Windows, macOS and Linux · Audio Unit for macOS · LV2 for Linux · Fr
 
 </div>
 
-> **In development.** PhaseLab is not in the PedalLab download yet: to try it now,
-> [build it from source](#build-from-source). Every model is checked against SPICE; how close
-> each one sounds to the real pedal is still being checked by ear.
-
 ## The phasers
 
 | In the menu | Based on | What it sounds like | Try it for |
@@ -61,8 +57,8 @@ And bypassed, the LFO keeps running, as the real pedal's does.
 
 ## Download
 
-PhaseLab is not in the PedalLab zip yet; until it is, [build it from source](#build-from-source).
-Then copy PhaseLab into your plugin folder:
+Download the PedalLab zip for your system from the [Releases page](https://github.com/60cycle/pedallab/releases),
+unzip it, and copy PhaseLab into your plugin folder:
 
 | System | Copy | Into |
 |---|---|---|
@@ -73,6 +69,18 @@ Then copy PhaseLab into your plugin folder:
 | | `PhaseLab.lv2` (for Ardour, Carla, Qtractor) | `~/.lv2/` |
 
 Then let your DAW or plugin host rescan its plugins.
+
+<details>
+<summary>macOS says the plugin "can't be opened", or your DAW doesn't list it</summary>
+
+PhaseLab isn't signed by Apple yet, so macOS blocks a downloaded copy. Open Terminal and run:
+
+```sh
+xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/PhaseLab.vst3 ~/Library/Audio/Plug-Ins/Components/PhaseLab.component
+```
+
+Then restart your DAW.
+</details>
 
 ## Quick start
 

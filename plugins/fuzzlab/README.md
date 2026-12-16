@@ -17,10 +17,6 @@ VST3 for Windows, macOS and Linux · Audio Unit for macOS · LV2 for Linux · Fr
 
 </div>
 
-> **In development.** FuzzLab is in the PedalLab download from the next release. Every model
-> is checked against SPICE; how close each one sounds to the real pedal is still being checked
-> by ear.
-
 ## The fuzzes
 
 | In the menu | Based on | What it sounds like | Try it for |
@@ -65,8 +61,7 @@ FuzzLab has the knob (GUITAR) and the pickup (SOURCE), so that works as it does 
 
 ## Download
 
-FuzzLab is in the PedalLab zip from the next release; until then, [build it from source](#build-from-source).
-Download the zip for your system from the [Releases page](https://github.com/60cycle/pedallab/releases),
+Download the PedalLab zip for your system from the [Releases page](https://github.com/60cycle/pedallab/releases),
 unzip it, and copy FuzzLab into your plugin folder:
 
 | System | Copy | Into |

@@ -37,12 +37,12 @@
     <td width="33%" align="center" valign="top">
       <a href="plugins/fuzzlab/README.md"><img src="docs/images/fuzzlab.jpg" alt="The FuzzLab plugin: a red fuzz pedal" width="100%"></a>
       <h3><a href="plugins/fuzzlab/README.md">FuzzLab</a></h3>
-      <p><i>In development.</i> Six fuzzes: Fuzz Face (silicon and germanium), Rangemaster, Tone Bender, Big Muff and Octavia.</p>
+      <p>Six fuzzes: Fuzz Face (silicon and germanium), Rangemaster, Tone Bender, Big Muff and Octavia.</p>
     </td>
     <td width="33%" align="center" valign="top">
       <a href="plugins/phaselab/README.md"><img src="docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal" width="100%"></a>
       <h3><a href="plugins/phaselab/README.md">PhaseLab</a></h3>
-      <p><i>In development.</i> The Phase 90 (Script and Block), the Phase 45, the Uni-Vibe, the Small Stone and the Demeter Tremulator.</p>
+      <p>The Phase 90 (Script and Block), the Phase 45, the Uni-Vibe, the Small Stone and the Demeter Tremulator.</p>
     </td>
   </tr>
 </table>
