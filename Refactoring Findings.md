@@ -55,7 +55,8 @@ details are in the sections below.
 - [x] 7. TopBar.cpp split, shared dialogs, Look owns the colours
 - [x] 8. Engine tools: one transient runner and argument parser
 - [x] 9. SPICE scripts: one ngspice runner that rejects failed source stepping
-- [ ] 10. pedal.py split, then re-render all three labs and the WahLab preview
+- [x] 10. pedal.py split
+- [ ] 10b. Re-render all three labs' release art and the WahLab preview (the split made them stale)
 - [ ] 11. DKCircuit: dense solvers into Dense.h (the port table waits for CompLab)
 
 **3. [Cleanups](#cleanups)**
@@ -680,6 +681,30 @@ by pixel. A pure move, and sharing identical materials, should change no pixel. 
 find out why before the release renders.
 
 **Size.** M of work, plus the render time (hours per lab, unattended).
+
+**Done**, in two commits; the re-render is still to do (10b).
+- `core/assets/pedal` is a package: `layout`, `geometry`, `materials`, `controls`, `model` (the
+  casting, jacks, plugs, cables), `stage` (studio, camera, greybox), `art` and `expression`;
+  `__init__.py` lists them and holds `main()`. The labs import from the modules. `art()` is in
+  steps: the scene, one function per kind of layer, the preview and release renders, the
+  display. `art_inputs()` hashes the package's modules a lab loaded.
+- The dead code is gone, the files are read with `with`, FuzzLab uses `brushed_grain()`, and
+  rocker.py lost `t` and `SLOPE`. `L` was not WahLab's alone: it placed every lab's stage, so it
+  is `STAGE_Y` in stage.py. `MARGIN` is in rocker.py.
+- Second commit: `materials.shared()` makes each material once a scene (WahLab: 128 materials,
+  now 68), and the rubber uses `Nodes`.
+
+Checked without rendering: a scene dump at every render call of each lab's release art
+(renders stubbed): settings, camera, world, every object's transform, flags, geometry and
+material graph (by structure, not node names). It is the same as before for all three labs.
+The one change is the rubber's roughness maximum, which now clamps as `Nodes.math` does; its
+inputs are within 0..1 already, so that changes nothing. The preview renders are the same
+pixels. The `-- scene` smoke test passes. The build warns that the art is out of date, and
+works.
+
+One thing found: FuzzLab's switch-plate grip and rim (a bevel with hardened normals) get
+different normals on every run of Blender, by up to 0.13. So their pixels differ slightly
+between two renders of the same code (up to 7/255 in the preview).
 
 ### 11. DKCircuit: dense solvers out now, a port table with the next device
 
