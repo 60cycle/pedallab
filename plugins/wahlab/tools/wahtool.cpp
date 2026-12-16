@@ -92,7 +92,7 @@ int response(const std::string& source, double fs, const char* path, bool comp) 
         for (int k = 0; k < nR; ++k) std::fprintf(fh, ",%.4f", db[k][f]);
         std::fprintf(fh, "\n");
     }
-    std::fclose(fh);
+    args::close(fh, path);
     return 0;
 }
 
@@ -110,7 +110,7 @@ int tran(const std::string& source, double fs, double pot, double freq, double a
         std::fprintf(fh, "%.9f,%.9f,%.9f\n", t, vin, w.process(vin));
         maxIt = std::max(maxIt, w.circuit().lastIterations());
     }
-    std::fclose(fh);
+    args::close(fh, path);
     std::printf("max Newton iterations per sample: %d\n", maxIt);
     return 0;
 }

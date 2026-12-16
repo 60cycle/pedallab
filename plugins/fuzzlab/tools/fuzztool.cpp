@@ -70,7 +70,7 @@ int tran(const std::string& source, double fs, const std::string& pots, double f
         maxIt = std::max(maxIt, f.circuit().lastIterations());
         sumIt += f.circuit().lastIterations();
     }
-    std::fclose(fh);
+    args::close(fh, path);
     std::printf("Newton iterations per sample: mean %.2f, max %d\n", (double)sumIt / n, maxIt);
     return 0;
 }
@@ -136,7 +136,9 @@ int render(const char* in, const char* out, const std::string& source, const std
     double peak = 0;
     for (const double v : result) peak = std::max(peak, std::abs(v));
     std::printf("%zu samples at %.0f Hz (circuit at %.0f Hz), output peak %.3f V\n", x.size(), fs, fs * factor, peak);
-    return wav::write(out, result, fs) ? 0 : 1;
+    if (wav::write(out, result, fs)) return 0;
+    std::fprintf(stderr, "cannot write %s\n", out);
+    return 1;
 }
 }  // namespace
 

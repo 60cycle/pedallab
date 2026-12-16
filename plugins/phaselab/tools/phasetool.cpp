@@ -143,7 +143,7 @@ int lfo(double fs, const std::string& knobs, double secs, const char* path, int 
             std::fprintf(fh, "\n");
         }
     }
-    std::fclose(fh);
+    args::close(fh, path);
     if (p.hasLamp() || p.hasLed()) {
         const auto [a, b] = std::minmax_element(amps.begin() + n / 2, amps.end());
         std::printf("%s %.2f .. %.2f mA;", p.hasLed() ? "LED" : "lamp", 1e3 * *a, 1e3 * *b);
@@ -192,7 +192,7 @@ int tran(const std::string& source, double fs, int mode, const std::string& held
         maxIt = std::max(maxIt, p.lastIterations());
         sumIt += p.lastIterations();
     }
-    std::fclose(fh);
+    args::close(fh, path);
     std::printf("Newton iterations per sample: mean %.2f, max %d\n", (double)sumIt / n, maxIt);
     return 0;
 }
@@ -225,7 +225,7 @@ int response(double fs, int mode, const std::string& held, const char* path) {
         db.push_back(10.0 * std::log10(re * re + im * im + 1e-30));
         std::fprintf(fh, "%.3f,%.4f,%.3f\n", hz, db.back(), std::atan2(im, re) * 180.0 / kPi);
     }
-    std::fclose(fh);
+    args::close(fh, path);
     std::printf("notches:");
     for (size_t k = 1; k + 1 < db.size(); ++k)
         if (db[k] < db[k - 1] && db[k] < db[k + 1] && db[k] < -6.0) std::printf("  %.0f Hz (%.1f dB)", f[k], db[k]);
@@ -250,7 +250,9 @@ int render(const char* in, const char* out, const std::string& source, const std
     double peak = 0;
     for (const double v : result) peak = std::max(peak, std::abs(v));
     std::printf("%zu samples at %.0f Hz (circuit at %.0f Hz), output peak %.3f V\n", x.size(), fs, fs * factor, peak);
-    return wav::write(out, result, fs) ? 0 : 1;
+    if (wav::write(out, result, fs)) return 0;
+    std::fprintf(stderr, "cannot write %s\n", out);
+    return 1;
 }
 
 // The phaser for core/tools/Bench.h: the audio path and the LFO.

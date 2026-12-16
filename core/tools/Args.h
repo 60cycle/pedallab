@@ -1,4 +1,5 @@
-// What the labs' offline tools (wahtool, fuzztool, phasetool) read from their command lines.
+// What the labs' offline tools (wahtool, fuzztool, phasetool) read from their command lines, and
+// the files they write there: one that can't be written ends the tool with a message (exit 1).
 #pragma once
 
 #include <cstdio>
@@ -28,6 +29,15 @@ inline FILE* output(const char* path) {
         std::exit(1);
     }
     return fh;
+}
+
+// Closes what output() opened; a write that failed (a full disk) ends the tool.
+inline void close(FILE* fh, const char* path) {
+    const bool failed = std::ferror(fh) != 0;
+    if (std::fclose(fh) != 0 || failed) {
+        std::fprintf(stderr, "cannot write %s\n", path);
+        std::exit(1);
+    }
 }
 
 // line, single or humbucker; anything else ends the tool.
