@@ -77,17 +77,18 @@ PedalEditor::~PedalEditor() = default;
 
 void PedalEditor::start() {
     setResizable(true, true);
-    // The art's own aspect, with the bar over it: the bar's height follows the width.
-    const double artAspect = (double)artSize.x / (double)artSize.y;
-    const double barPerWidth = TopBar::kHeight / TopBar::kWidth;
-    const double aspect = 1.0 / (1.0 / artAspect + barPerWidth);
-    getConstrainer()->setFixedAspectRatio(aspect);
     // Every pedal opens at the same scale, WahLab's 363.6 mm tall frame at 795 px, so a smaller
     // pedal (and its floor) gets a smaller window. Art without height_mm opens at 795 px.
     constexpr double pxPerMm = 795.0 / 363.6;
+    const double artAspect = (double)artSize.x / (double)artSize.y;
     const int initialHeight = heightMm > 0.0 ? juce::roundToInt(heightMm * pxPerMm) : 795;
     const int minWidth = juce::roundToInt(initialHeight * 0.6 * artAspect);
     const int width = juce::roundToInt(initialHeight * artAspect);
+    // The art's own aspect, with the bar over it: 1:1 at that size, so the same on every lab, and
+    // scaling with the window.
+    openWidth = width;
+    const double aspect = 1.0 / (1.0 / artAspect + TopBar::kHeight / openWidth);
+    getConstrainer()->setFixedAspectRatio(aspect);
     setResizeLimits(minWidth, juce::roundToInt(minWidth / aspect), artSize.x, juce::roundToInt(artSize.x / aspect));
     setSize(width, juce::roundToInt(width / aspect));
     startTimerHz(30);
@@ -170,7 +171,9 @@ void PedalEditor::controlMoved(const juce::String& label, juce::RangedAudioParam
     showValue(label, param.getCurrentValueAsText());
 }
 
-int PedalEditor::barHeight() const { return juce::roundToInt((float)getWidth() * TopBar::kHeight / TopBar::kWidth); }
+float PedalEditor::barScale() const { return openWidth > 0.0 ? (float)(getWidth() / openWidth) : 1.0f; }
+
+int PedalEditor::barHeight() const { return juce::roundToInt(TopBar::kHeight * barScale()); }
 
 juce::Rectangle<int> PedalEditor::toScreen(juce::Rectangle<int> art) const {
     const float s = (float)getWidth() / (float)artSize.x;
@@ -189,10 +192,13 @@ void PedalEditor::resized() {
     for (auto& p : patches)
         if (p->control != nullptr) p->control->setBounds(toScreen(p->hit));
     display.setBounds(toScreen(displayArt));
+    bar.setScale(barScale());
+    veil.setScale(barScale());
+    toast.setScale(barScale());
     bar.setBounds(0, 0, getWidth(), barHeight());
     auto art = getLocalBounds().withTrimmedTop(barHeight());
     veil.setBounds(art);
-    toast.setBounds(art.removeFromBottom(juce::roundToInt((float)getWidth() * 60.0f / TopBar::kWidth)));
+    toast.setBounds(art.removeFromBottom(juce::roundToInt(60.0f * barScale())));
     layOut();
 }
 

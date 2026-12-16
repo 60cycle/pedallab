@@ -98,7 +98,8 @@ protected:
     void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                     juce::Colour amber, juce::Colour dim) const;
 
-    int barHeight() const;  // the top bar's, over the art
+    float barScale() const;  // the top bar's pixels per unit
+    int barHeight() const;   // the top bar's, over the art
     juce::Rectangle<int> toScreen(juce::Rectangle<int> art) const;     // art pixels -> editor
     juce::Rectangle<int> toScreen(juce::Rectangle<float> layout) const;  // layout units -> editor
     juce::Rectangle<float> glass() const;  // the display, in layout units
@@ -129,6 +130,7 @@ private:
     juce::Image backgroundImage;
     juce::Point<int> artSize;
     double heightMm = 0.0;  // the art's real height, from the manifest; 0 in older art
+    double openWidth = 0.0;  // the width it opens at: the top bar 1:1, the same size on every lab
     float scale = 1.0f;
     juce::Rectangle<int> displayArt;
     float corner = 0.0f;

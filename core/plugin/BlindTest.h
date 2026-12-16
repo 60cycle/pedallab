@@ -42,6 +42,7 @@ public:
     // The pedal as it looks now, blurred: taken once when the test starts, so flipping the
     // slots changes nothing behind the veil.
     void cover(const juce::Image& pedal);
+    void setScale(float s) { veilScale = s; }  // the top bar's
     std::function<void()> onChanged;  // a slot was chosen, or the test ended: the bar shows it
     // Its buttons: X or Y (0, 1) to play, preferred; Reveal; Listen again; Done.
     void play(int xy);
@@ -49,6 +50,7 @@ public:
     void reveal();
     void again();
     void done();
+    int xyOf(int slot) const { return test.xyFor(slot); }  // which of X and Y the slot is now
 
     void paint(juce::Graphics& g) override;
     void mouseMove(const juce::MouseEvent& e) override;
@@ -57,8 +59,8 @@ public:
 
 private:
     enum class Hit { none, x, y, preferX, preferY, reveal, again, done };
-    // Its layout, in units of a 1200-wide editor (the bar's).
-    float scale() const { return (float)getWidth() / 1200.0f; }
+    // Its layout, in the top bar's units.
+    float scale() const { return veilScale; }
     juce::Rectangle<float> card() const;
     juce::Rectangle<float> area(Hit h) const;
     Hit hitAt(juce::Point<float> p) const;
@@ -69,6 +71,7 @@ private:
     BlindTest& test;
     Presets& presets;
     juce::Image blurred;
+    float veilScale = 1.0f;
     Hit hover = Hit::none;
 };
 

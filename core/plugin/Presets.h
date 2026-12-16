@@ -77,7 +77,7 @@ public:
     juce::Result importFiles(const juce::Array<juce::File>& files, int& imported);  // .preset or .zip
     juce::Result exportCurrent(const juce::File& file) const;  // what plays, as a preset
     juce::Result exportYours(const juce::File& zip) const;
-    // A name for a new preset of yours that none has: `base`, or `base` with a number.
+    // A name for a new preset of yours that none has: `base`, or numbered on from it ("Funk 2", "Funk 3").
     juce::String freeName(const juce::String& base) const;
 
 private:

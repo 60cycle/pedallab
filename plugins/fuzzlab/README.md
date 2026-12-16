@@ -110,7 +110,7 @@ Then restart your DAW.
 | | TONE | *Muff 77 only*, on the display: drag it. |
 | **Output** | LEVEL | Output volume, after the pedal. |
 | **Footswitch** | FUZZ ON/OFF | The fuzz on or off. |
-| **Top bar** | Presets | Factory presets for each model, and your own. The arrows step through them; a click opens the list, with Save, Import and Export. EDITED: changed since it was loaded. A preset leaves SOURCE and DRIVE alone, unless you saved it with the input. |
+| **Top bar** | Presets | Factory presets for each model, and your own. The arrows, or the wheel over it, step through them; a click opens the list, with Save, Import and Export. EDITED: changed since it was loaded. A preset leaves SOURCE and DRIVE alone, unless you saved it with the input. |
 | | A/B | Two settings to flip between with one click, saved with the project. The copy button puts the one playing into the other. |
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
 | **Gear ⚙** | Quality | *High* (the default) runs the circuit at 176-192 kHz, the most faithful; *Normal* runs it at 88-96 kHz and uses less CPU. |
