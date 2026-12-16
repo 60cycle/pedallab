@@ -66,8 +66,9 @@ core/                   shared by every plugin, no framework dependencies (libra
                         (Look)
   tools/                what every lab's plugintest (PluginTest.h: the host, and the checks every
                         lab, or every lab with an expression pedal, makes) and editorshot
-                        (EditorShot.h) share, and the offline tools' arguments (Args.h), WAV
-                        files (Wav.h), loudness (Loudness.h) and CPU benchmark (Bench.h)
+                        (EditorShot.h) share, and the offline tools' arguments and output files
+                        (Args.h), tran command (Transient.h), WAV files (Wav.h), loudness
+                        (Loudness.h) and CPU benchmark (Bench.h)
     pedaltest.cpp       the expression pedal's Learn, Invert and Reset, which no host reaches
                         (they start from the settings), on a stand-in lab (build/tools/pedaltest)
     presettest.cpp      the presets and A/B slots as the top bar drives them, on a stand-in lab

@@ -5,13 +5,31 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include "Model.h"
 #include "Source.h"
 
 namespace args {
+
+// `--model <id>` at the front, taken off the arguments: that model, else the first of `all`.
+// `given`: it was there. An unknown id ends the tool.
+template <class Model>
+const Model* model(int& argc, char**& argv, std::span<const Model* const> all, const char* tool, bool& given) {
+    given = argc >= 3 && std::strcmp(argv[1], "--model") == 0;
+    if (!given) return all[0];
+    const Model* m = pedal::findModel(all, argv[2]);
+    if (m == nullptr) {
+        std::fprintf(stderr, "unknown model %s (see: %s models)\n", argv[2], tool);
+        std::exit(2);
+    }
+    argc -= 2;
+    argv += 2;
+    return m;
+}
 
 // Whether the last argument is `flag` (such as nocomp). It is taken off the arguments, so it is
 // never read as a path or a number.

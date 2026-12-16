@@ -53,6 +53,7 @@
 #include "Bench.h"
 #include "Loudness.h"
 #include "Phaser.h"
+#include "Transient.h"
 #include "Wav.h"
 #include "models/Models.h"
 
@@ -180,21 +181,8 @@ int tran(const std::string& source, double fs, int mode, const std::string& held
     p.setMode(mode);
     p.hold(parseHeld(held));
     p.prepare(*gModel, fs, {.source = args::source(source), .diCompensation = comp, .parts = parts()});
-    FILE* fh = args::output(path);
-    std::fprintf(fh, "t,vin,vout\n");
-    const int n = (int)(secs * fs);
-    int maxIt = 0;
-    long sumIt = 0;
-    for (int k = 0; k < n; ++k) {
-        const double t = k / fs;
-        const double vin = amp * std::sin(2.0 * kPi * freq * t);
-        std::fprintf(fh, "%.9f,%.9f,%.9f\n", t, vin, p.process(vin));
-        maxIt = std::max(maxIt, p.lastIterations());
-        sumIt += p.lastIterations();
-    }
-    args::close(fh, path);
-    std::printf("Newton iterations per sample: mean %.2f, max %d\n", (double)sumIt / n, maxIt);
-    return 0;
+    return tools::sineTransient([&p](double v) { return p.process(v); }, [&p] { return p.lastIterations(); }, fs, freq,
+                                amp, secs, path);
 }
 
 int response(double fs, int mode, const std::string& held, const char* path) {
@@ -273,19 +261,12 @@ struct BenchPhaser {
 };
 
 int benchmark(int runs, bool every) {
-    bench::header();
-    for (const PhaseModel* m : models::all()) {
-        if (!every && m != gModel) continue;
-        for (const double fs : bench::kRates) {
-            const auto make = [&] {
-                BenchPhaser b;
-                b.p.prepare(*m, fs, {.source = Source::SingleCoil, .parts = m == gModel ? parts() : std::nullopt});
-                return b;
-            };
-            bench::print("phaselab", m->id, fs, bench::run(make, fs, runs));
-        }
-    }
-    return 0;
+    const auto make = [](const PhaseModel& m, double fs) {
+        BenchPhaser b;
+        b.p.prepare(m, fs, {.source = Source::SingleCoil, .parts = &m == gModel ? parts() : std::nullopt});
+        return b;
+    };
+    return bench::runModels("phaselab", models::all(), every ? nullptr : gModel, make, runs);
 }
 
 int loudness(double peakVolts) {
@@ -321,15 +302,8 @@ int loudness(double peakVolts) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    gModel = models::all()[0];
     bool modelGiven = false;
-    if (argc >= 3 && std::strcmp(argv[1], "--model") == 0) {
-        modelGiven = true;
-        gModel = models::find(argv[2]);
-        if (gModel == nullptr) { std::fprintf(stderr, "unknown model %s (see: phasetool models)\n", argv[2]); return 2; }
-        argc -= 2;
-        argv += 2;
-    }
+    gModel = args::model(argc, argv, models::all(), "phasetool", modelGiven);
     while (argc >= 3 && (std::strcmp(argv[1], "--part") == 0 || std::strcmp(argv[1], "--knobs") == 0)) {
         if (std::strcmp(argv[1], "--knobs") == 0) {
             const std::vector<double> r = args::list(argv[2]);
