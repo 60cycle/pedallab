@@ -258,7 +258,8 @@ def pedal_layer(layout, pivot, frames, px_per_mm):
 
 def knob_layer(name, frames, a0, a1, px_per_mm, variants=()):
     """A knob: the patch covers it plus its shadow (the printed scale around it doesn't move). A
-    knob with variants (custom_knob) has a full sweep of each in turn, the others hidden."""
+    knob with variants (custom_knob) has a full sweep of each in turn, the others hidden, and then
+    one frame of the bare spot, none of them there, for the editor to tape over."""
     root = bpy.data.objects[name]
     x, y, z = root.location
     reach = KNOB_R + 4 * mm
@@ -267,16 +268,18 @@ def knob_layer(name, frames, a0, a1, px_per_mm, variants=()):
     groups = [part.children_recursive for part in variants]
 
     def pose(i):
-        variant, step = divmod(i, frames)
+        variant, step = divmod(i, frames)   # variant len(groups): the bare spot
         root.rotation_euler = (0, 0, -math.radians(a0 + (a1 - a0) * step / (frames - 1)))
         for j, objects in enumerate(groups):
             for obj in objects:
                 obj.hide_render = j != variant
 
     info = {"angle": [a0, a1]}
-    if variants:
-        info["variants"] = [part.name for part in variants]
-    return name, rect, frames * max(1, len(groups)), pose, info
+    if not groups:
+        return name, rect, frames, pose, info
+    info["variants"] = [part.name for part in variants]
+    info["bare"] = frames * len(groups)
+    return name, rect, info["bare"] + 1, pose, info
 
 
 def toggle_layer(name, positions, note, px_per_mm):

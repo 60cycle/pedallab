@@ -254,7 +254,7 @@ def build_controls(layout, M, deck_top):
     def custom_knob(name, text, x, y, build, half_sweep):
         """A knob the lab builds, scale and all: build(name, x, y, z, paint, half_sweep) makes it,
         turned to full, and returns its variants (one empty per look, its parts under it). The art
-        has a full sweep of each variant, over -half_sweep..+half_sweep."""
+        has a full sweep of each variant, over -half_sweep..+half_sweep, and the bare spot."""
         variants = build(name, x, y, z, paint, half_sweep)
         continuous.append((name, half_sweep, variants))
         title(text, x, y)

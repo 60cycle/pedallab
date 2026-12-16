@@ -98,6 +98,7 @@ protected:
         juce::Rectangle<int> hit;
         juce::String paramId;
         juce::Image tape;
+        int bare = -1;   // the frame without the control, to tape over; -1: its own frame
         int shown = -1;  // on screen now
         void cover(juce::Component& c, juce::Rectangle<int> area) {
             control = &c;
