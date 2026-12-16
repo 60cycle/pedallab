@@ -3,11 +3,12 @@
     3840,
     2880
   ],
+  "layout_width": 3840,
   "height_mm": 259.2,
   "quality": "release",
   "inputs": {
-    "build_pedal.py": "68347998a9b7712f2b70f5706033442498a10098bfd9dc6800b33cbcab524a07",
-    "../../../../core/assets/pedal/pedal.py": "08e24f0be72a16612314262e8076bfc07ed288c1ec743634ce4d56a899199c84",
+    "build_pedal.py": "ceddf2ff47a287ad1dee3feba2a2aa5ac9ceb9dd7f35c9c3bb37686639e7d8c6",
+    "../../../../core/assets/pedal/pedal.py": "a8d1c652d264b6bc92c85cbeb424fde0a0086d925c2217191ab8cf34d67bb556",
     "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
     "../../../../core/assets/pedal/tex_floor.jpg": "c472fc29d226e2eca5ad82b30a7ab997d12dcf5cb096c9673396914b930d54cf",
     "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92"
@@ -33,10 +34,14 @@
         534,
         534
       ],
-      "frames": 64,
+      "frames": 128,
       "angle": [
-        -135,
-        135
+        -148.5,
+        148.5
+      ],
+      "variants": [
+        "single_coil",
+        "humbucker"
       ]
     },
     "knob_volume": {

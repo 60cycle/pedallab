@@ -243,12 +243,20 @@ def build_controls(layout, M, deck_top):
 
     def cont_knob(name, text, x, y, lo, hi, angle=-KNOB_RANGE):
         """Continuous knob: 11 ticks over -135..+135 and the end values."""
-        continuous.append(name)
+        continuous.append((name, KNOB_RANGE, ()))
         knob(name, x, y, z, KNOB_R, angle, M)
         print_ticks(x, y, z, TICK_R, 11, -KNOB_RANGE, KNOB_RANGE, paint)
         for t, a in ((lo, -140), (hi, 140)):
             ar = math.radians(a)
             label(t, x + 22.5 * mm * math.sin(ar), y + 22.5 * mm * math.cos(ar) - 1.0 * mm + layout.label_lift, z, END, paint)
+        title(text, x, y)
+
+    def custom_knob(name, text, x, y, build, half_sweep):
+        """A knob the lab builds, scale and all: build(name, x, y, z, paint, half_sweep) makes it,
+        turned to full, and returns its variants (one empty per look, its parts under it). The art
+        has a full sweep of each variant, over -half_sweep..+half_sweep."""
+        variants = build(name, x, y, z, paint, half_sweep)
+        continuous.append((name, half_sweep, variants))
         title(text, x, y)
 
     def step_knob(name, text, x, y, steps, rng, names=None, *, dots=True):
@@ -310,7 +318,7 @@ def build_controls(layout, M, deck_top):
         indicator("led_" + name, x, y + 15 * mm, surface, M)
         label(text, x, y - 15 * mm, surface, TITLE, paint).scale.x = 1 / layout.print_height
 
-    layout.controls(SimpleNamespace(panel=panel, cont_knob=cont_knob, step_knob=step_knob,
+    layout.controls(SimpleNamespace(panel=panel, cont_knob=cont_knob, custom_knob=custom_knob, step_knob=step_knob,
                                     three_way=three_way, two_way=two_way, switch=switch, paint=paint))
     DISPLAY_X, DISPLAY_Y, DISPLAY_W, DISPLAY_H = layout.display
     # display window (JUCE draws on the glass)

@@ -157,8 +157,11 @@ void PedalEditor::addKnobs(std::span<const KnobArt> knobs) {
 void PedalEditor::addKnob(const KnobArt& k) {
     auto owned = std::make_unique<HiddenSlider>();
     auto& sl = *owned;
-    auto& patch = addPatch(k.layer, [&sl](int frames) {
-        return frameFor((float)sl.valueToProportionOfLength(sl.getValue()), frames);
+    const int variants = juce::jmax(1, layers[k.layer]["variants"].size());
+    auto& patch = addPatch(k.layer, [this, &sl, variants, id = juce::String(k.param)](int frames) {
+        const int steps = frames / variants;
+        const int variant = variants > 1 ? juce::jlimit(0, variants - 1, knobVariant(id)) : 0;
+        return variant * steps + frameFor((float)sl.valueToProportionOfLength(sl.getValue()), steps);
     });
     patch.paramId = k.param;
     patch.cover(sl, patch.layer.rect.reduced(patch.layer.rect.getWidth() / 5));

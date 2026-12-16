@@ -81,6 +81,8 @@ protected:
     // Print over the art, in layout units, that changes with the model (PhaseLab's Mode names).
     virtual void paintOverArt(juce::Graphics&) {}
     virtual bool controlAvailable(const juce::String&) const { return true; }
+    // A knob may have several complete sweeps in its layer, one per look ("variants" in the manifest).
+    virtual int knobVariant(const juce::String&) const { return 0; }
     virtual void modelChanged() {}  // the model changed, here or because the host restored a project
     virtual void update() {}        // each frame: repaint what changed
     virtual void layOut() {}        // the lab's own controls' bounds

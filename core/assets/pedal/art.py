@@ -12,7 +12,7 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
-from .controls import KNOB_R, KNOB_RANGE, set_lit, set_toggle
+from .controls import KNOB_R, set_lit, set_toggle
 from .layout import mm
 from .model import build
 from .stage import camera, render, stage, workbench
@@ -33,7 +33,7 @@ ART = {
 }
 JPEG_QUALITY = 90
 PEDAL_FRAMES = 64          # release art; preview uses its sweep_frames
-KNOB_FRAMES = 64           # every continuous knob, -135 .. +135 deg
+KNOB_FRAMES = 64           # every continuous knob (each variant of one)
 
 
 def clear_scene():
@@ -256,15 +256,27 @@ def pedal_layer(layout, pivot, frames, px_per_mm):
             {"param": "pedal", "note": "frame 0 = heel down, last = toe down"})
 
 
-def knob_layer(name, frames, a0, a1, px_per_mm):
-    """A knob: the patch covers it plus its shadow (the printed scale around it doesn't move)."""
+def knob_layer(name, frames, a0, a1, px_per_mm, variants=()):
+    """A knob: the patch covers it plus its shadow (the printed scale around it doesn't move). A
+    knob with variants (custom_knob) has a full sweep of each in turn, the others hidden."""
     root = bpy.data.objects[name]
     x, y, z = root.location
     reach = KNOB_R + 4 * mm
     rect = pixel_rect([(x - reach, y - reach, z), (x + reach, y + reach, z), (x, y, z + 24 * mm)],
                       8 * px_per_mm)
-    pose = lambda i: setattr(root, "rotation_euler", (0, 0, -math.radians(a0 + (a1 - a0) * i / (frames - 1))))
-    return name, rect, frames, pose, {"angle": [a0, a1]}
+    groups = [part.children_recursive for part in variants]
+
+    def pose(i):
+        variant, step = divmod(i, frames)
+        root.rotation_euler = (0, 0, -math.radians(a0 + (a1 - a0) * step / (frames - 1)))
+        for j, objects in enumerate(groups):
+            for obj in objects:
+                obj.hide_render = j != variant
+
+    info = {"angle": [a0, a1]}
+    if variants:
+        info["variants"] = [part.name for part in variants]
+    return name, rect, frames * max(1, len(groups)), pose, info
 
 
 def toggle_layer(name, positions, note, px_per_mm):
@@ -305,8 +317,8 @@ def animated_layers(layout, controls, pivot, px_per_mm, sweep_frames):
     layers = []
     if pivot:
         layers.append(pedal_layer(layout, pivot, sweep_frames or PEDAL_FRAMES, px_per_mm))
-    for name in continuous:
-        layers.append(knob_layer(name, sweep_frames or KNOB_FRAMES, -KNOB_RANGE, KNOB_RANGE, px_per_mm))
+    for name, rng, variants in continuous:
+        layers.append(knob_layer(name, sweep_frames or KNOB_FRAMES, -rng, rng, px_per_mm, variants))
     for name, steps, rng in stepped:
         layers.append(knob_layer(name, steps, -rng, rng, px_per_mm))
     toggles = [toggle_layer(*spec, px_per_mm) for spec in toggle_specs]
@@ -318,6 +330,9 @@ def animated_layers(layout, controls, pivot, px_per_mm, sweep_frames):
     def rest():
         if pivot:
             layout.rocker.set_pedal(pivot, 0.5)
+        for _, _, _, pose, info in layers:
+            if "variants" in info:
+                pose(0)   # the first variant shown
         for name, rot in built_angle.items():
             bpy.data.objects[name].rotation_euler = rot
         for _, _, _, pose, _ in toggles:

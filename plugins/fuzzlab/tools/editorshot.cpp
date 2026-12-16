@@ -2,10 +2,12 @@
 // (<id>-off.png), the Guts panel per model (guts-<id>.png) and with a value changed
 // (guts-edited.png), the gear's settings and About (shootSettings), the support card (shootSupport),
 // the model menu (model-menu.png), the top bar's presets, A/B and blind mode (shootPresets) and the
-// tooltips (tip-<n>.png). The buffered source (buffered.png) shows the taped guitar knob. Check the
-// layout without a host (EditorShot.h) with
+// tooltips (tip-<n>.png). The sources show the guitar knob taped (buffered.png), as a single
+// coil's (single-coil.png) and as a humbucker's (humbucker.png); --sources shoots only those, and
+// both knobs at 0 (single-coil-min.png, humbucker-min.png). Check the layout without a host
+// (EditorShot.h) with
 //
-//   fuzzeditorshot <out-dir> [--native]
+//   fuzzeditorshot <out-dir> [--native] [--sources]
 #include <cstdio>
 
 #include "../plugin/PluginProcessor.h"
@@ -13,7 +15,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: fuzzeditorshot <out-dir> [--native]\n");
+        std::fprintf(stderr, "usage: fuzzeditorshot <out-dir> [--native] [--sources]\n");
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI juceInit;
@@ -22,12 +24,24 @@ int main(int argc, char** argv) {
     dir.createDirectory();
 
     FuzzLabProcessor processor;
-    auto editor = editorshot::openEditor(processor, argc > 2 && juce::String(argv[2]) == "--native");
-    // Check the taped guitar knob and its return when a passive source is selected.
+    const juce::StringArray args(argv, argc);
+    auto editor = editorshot::openEditor(processor, args.contains("--native"));
+    // The guitar knob: taped (BUF), and each pickup's own knob (HB, then SC, the default).
     auto* source = processor.apvts.getParameter(params::id::source);
     source->setValueNotifyingHost(0.0f);
     editorshot::shoot(*editor, dir.getChildFile("buffered.png"));
+    source->setValueNotifyingHost(1.0f);
+    editorshot::shoot(*editor, dir.getChildFile("humbucker.png"));
     source->setValueNotifyingHost(source->getDefaultValue());
+    editorshot::shoot(*editor, dir.getChildFile("single-coil.png"));
+    if (args.contains("--sources")) {
+        auto* volume = processor.apvts.getParameter(params::id::guitarVolume);
+        volume->setValueNotifyingHost(0.0f);
+        editorshot::shoot(*editor, dir.getChildFile("single-coil-min.png"));
+        source->setValueNotifyingHost(1.0f);
+        editorshot::shoot(*editor, dir.getChildFile("humbucker-min.png"));
+        return 0;
+    }
     auto* on = processor.apvts.getParameter(params::id::fuzzOn);
     for (const fuzz::FuzzModel* m : fuzz::models::all()) {
         processor.setModel(*m);
