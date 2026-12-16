@@ -12,6 +12,7 @@
 #include <cmath>
 #include <functional>
 #include <span>
+#include <vector>
 
 #include "PartText.h"
 #include "Parts.h"
@@ -38,7 +39,9 @@ public:
     void setValue(int part, double value);  // NaN: back to the model's; applies once settled
     void resetAll();  // every part back to the model's (what else the lab keeps in its node stays)
 
-    // The values in effect, in a model's part order (the model's own past numParts()).
+    // The values in effect, in the model's part order.
+    std::vector<double> values() const;
+    // The same, as an array of a model's part values (the model's own past numParts()).
     template <size_t N>
     std::array<double, N> values() const {
         std::array<double, N> v{};

@@ -29,13 +29,10 @@ inline constexpr const char* boostDb = "boostdb";
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-// Every parameter's value, bound once.
+// The values the processor reads itself, bound once (CircuitLab reads Source, Drive and Quality).
 struct Values {
     explicit Values(juce::AudioProcessorValueTreeState& apvts);
-    std::atomic<float>* source;
-    std::atomic<float>* drive;
     std::atomic<float>* output;
-    std::atomic<float>* quality;
     std::atomic<float>* response;
     std::atomic<float>* q;
     std::atomic<float>* range;

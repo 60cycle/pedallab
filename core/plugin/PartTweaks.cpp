@@ -26,6 +26,12 @@ double PartTweaks::valueIn(const pedal::PartSpec& s, double tweak) {
 
 double PartTweaks::value(int part) const { return valueIn(spec(part), tweak(part)); }
 
+std::vector<double> PartTweaks::values() const {
+    std::vector<double> v;
+    for (int i = 0; i < numParts(); ++i) v.push_back(value(i));
+    return v;
+}
+
 juce::NamedValueSet PartTweaks::valuesIn(std::span<const pedal::PartSpec> parts, const juce::ValueTree& changed) {
     juce::NamedValueSet out;
     for (int i = 0; i < (int)parts.size(); ++i)

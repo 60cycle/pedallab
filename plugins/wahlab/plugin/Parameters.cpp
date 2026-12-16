@@ -82,10 +82,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
 }
 
 Values::Values(juce::AudioProcessorValueTreeState& apvts)
-    : source(apvts.getRawParameterValue(id::source)),
-      drive(apvts.getRawParameterValue(id::drive)),
-      output(apvts.getRawParameterValue(id::output)),
-      quality(apvts.getRawParameterValue(id::quality)),
+    : output(apvts.getRawParameterValue(id::output)),
       response(apvts.getRawParameterValue(id::response)),
       q(apvts.getRawParameterValue(id::q)),
       range(apvts.getRawParameterValue(id::range)),
