@@ -34,7 +34,7 @@ class Layout:
     script: str
     controls: Callable
     top: tuple  # flat deck bounds x0, x1, y0, y1
-    jack_y: float
+    jack_y: float  # side jack position, or EXP position with rear_jacks
     display: tuple  # centre x, y and outer width, height
     colour: str | None = None  # sRGB hex, default is WahLab's black finish
     rocker: object = None
@@ -45,6 +45,8 @@ class Layout:
     label_lift: float = 0.0  # tuck the end values and titles closer to the knobs
     heel_flare: float = 0.0  # widen and extend the top face at the footswitch end
     frame_size: tuple = (1580, 1060)
+    extra_width: int = 0  # extend the frame on the right, in frame_size pixels
+    rear_jacks: bool = False  # input and output on the back edge
 
     @property
     def glass_radius(self):
@@ -54,7 +56,8 @@ class Layout:
     @property
     def target(self):
         left, right, bottom, top = self.top
-        return Vector(((left + right) / 2, (bottom + top) / 2, 0.03))
+        dx = self.extra_width / self.frame_size[1] * self.camera_distance * 36 / 200
+        return Vector(((left + right + dx) / 2, (bottom + top) / 2, 0.03))
 
 
 # ---------------------------------------------------------------- helpers
@@ -452,6 +455,19 @@ FLOOR_VALUE = 0.26
 FLOOR_SAT = 0.85
 
 
+def brushed_grain(material, direction, scale, strength, depth):
+    nodes = Nodes(material)
+    grain = nodes.new("ShaderNodeVectorMath")
+    grain.operation = "MULTIPLY"
+    grain.inputs[1].default_value = direction
+    nodes.link(nodes.new("ShaderNodeTexCoord").outputs["Object"], grain.inputs[0])
+    noise = nodes.new("ShaderNodeTexNoise", Scale=scale, Detail=2.0)
+    nodes.link(grain.outputs[0], noise.inputs["Vector"])
+    bump = nodes.new("ShaderNodeBump", Strength=strength, Distance=depth)
+    nodes.link(noise.outputs["Fac"], bump.inputs["Height"])
+    nodes.link(bump.outputs["Normal"], nodes.bsdf.inputs["Normal"])
+
+
 def mat_plain(name, rgb, rough, metal=0.0):
     m = bpy.data.materials.new(name)
     bsdf = m.node_tree.nodes["Principled BSDF"]
@@ -498,22 +514,38 @@ def build(layout):
             f = cylinder("foot", 8 * mm, FEET - 1.5 * mm, (DECK_CX + fx * (DECK_W / 2 - 28 * mm), fy, (FEET - 1.5 * mm) / 2))
             assign(f, M["feet"])
 
-    # jacks on the deck sides: input left, output right (toward the toe, like most pedals)
-    jack_in = DECK_SLOPE * 13 * mm / DECK_H   # the slope at the jack's height (13 mm above the feet)
-    edge = {-1: -DECK_X0 - jack_in, 1: DECK_X1 - jack_in}   # distance of each side from x = 0
+    # Build rear plugs in the same local coordinates as a side plug, facing +Y.
+    jack_in = DECK_SLOPE * 13 * mm / DECK_H
+    edge = {-1: -DECK_X0 - jack_in, 1: DECK_X1 - jack_in}
+    plugs = []
+    pockets = []
     for sx in (-1, 1):
-        x = sx * (edge[sx] + 0.5 * mm)
-        j = cylinder("jack_nut", 7.5 * mm, 3 * mm, (x, JACK_Y, FEET + 13 * mm), rot=(0, math.pi / 2, 0), verts=6)
+        parent = None
+        if layout.rear_jacks:
+            parent = bpy.data.objects.new("rear_jack", None)
+            bpy.context.collection.objects.link(parent)
+            parent.location = (DECK_CX + sx * (DECK_W / 2 - 60 * mm), DECK_Y1 - jack_in, 0)
+            parent.rotation_euler.z = sx * math.pi / 2
+            hw, jy = 0, 0
+        else:
+            hw, jy = edge[sx], JACK_Y
+        plugs.append((sx, hw, jy, parent))
+        pockets.append((sx * (hw + 10 * mm), jy, parent))
+        x = sx * (hw + 0.5 * mm)
+        j = cylinder("jack_nut", 7.5 * mm, 3 * mm, (x, jy, FEET + 13 * mm), rot=(0, math.pi / 2, 0), verts=6)
         assign(j, M["nickel"])
-        h = cylinder("jack_hole", 4 * mm, 3.2 * mm, (x + sx * 0.2 * mm, JACK_Y, FEET + 13 * mm),
+        h = cylinder("jack_hole", 4 * mm, 3.2 * mm, (x + sx * 0.2 * mm, jy, FEET + 13 * mm),
                      rot=(0, math.pi / 2, 0))
         assign(h, M["feet"])
+        j.parent = h.parent = parent
 
     controls = build_controls(layout, M, deck_top)
-    # Recess the side jacks into the cast shoulders.
-    for sx in (-1, 1):
+    if layout.rear_jacks:
+        pockets.append((edge[1] + 10 * mm, JACK_Y, None))  # side EXP
+    for x, y, parent in pockets:
         pocket = rounded_box("recess_cutter", 22 * mm, 23 * mm, 25 * mm, 3 * mm, 2 * mm)
-        pocket.location = (sx * (edge[sx] + 10 * mm), JACK_Y, FEET + 1 * mm)
+        pocket.parent = parent
+        pocket.location = (x, y, FEET + 1 * mm)
         pocket.hide_render = True
         pocket.display_type = "WIRE"
         cut = deck.modifiers.new("Jack pocket", "BOOLEAN")
@@ -525,8 +557,8 @@ def build(layout):
     bevel.harden_normals = True
     deck.modifiers.new("Casting normals", "WEIGHTED_NORMAL")
 
-    for sx in (-1, 1):
-        guitar_cable(sx, edge[sx], JACK_Y, FEET + 13 * mm, M)
+    for sx, hw, jy, parent in plugs:
+        guitar_cable(sx, hw, jy, FEET + 13 * mm, M, parent)
 
     pivot = layout.rocker.build(M) if layout.rocker else None
     return controls, pivot
@@ -779,20 +811,20 @@ def set_lit(led, on):
     b.inputs["Base Color"].default_value = (1.0, 0.45, 0.08, 1) if on else (0.12, 0.06, 0.015, 1)
 
 
-def screw(x, y, z, M):
-    """Phillips pan-head screw, nickel, slightly proud of the deck."""
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=3.6 * mm, location=(x, y, z), segments=48, ring_count=24)
-    head = bpy.context.object
-    head.scale.z = 0.38
-    bpy.ops.object.shade_smooth()
-    assign(head, M["nickel"])
-    washer = cylinder("screw_washer", 4.4 * mm, 0.5 * mm, (x, y, z + 0.25 * mm), verts=48)
-    assign(washer, M["nickel"])
-    for a in (45, 135):
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, z + 1.25 * mm))
-        slot = bpy.context.object
-        slot.scale = (4.0 * mm, 0.7 * mm, 0.5 * mm)
-        slot.rotation_euler = (0, 0, math.radians(a))
+def screw(x, y, z, M, parent=None):
+    """Small Phillips head on a nickel washer."""
+    for name, radius, depth, dz, material in (("washer", 2.8, 0.3, 0.15, "plate"),
+                                               ("screw", 2.5, 0.8, 0.6, "nickel")):
+        ob = cylinder(name, radius * mm, depth * mm, (x, y, z + dz * mm), verts=48)
+        ob.parent = parent
+        bevel = ob.modifiers.new("rim", "BEVEL")
+        bevel.width, bevel.segments = 0.35 * mm, 3
+        assign(ob, M[material])
+    for angle in (45, 135):
+        slot = rounded_box("slot", 3.3 * mm, 0.85 * mm, 0.2 * mm, 0.15 * mm, 0)
+        slot.parent = parent
+        slot.location = (x, y, z + 0.85 * mm)
+        slot.rotation_euler.z = math.radians(angle)
         assign(slot, M["feet"])
 
 
@@ -810,12 +842,45 @@ def label_left(text, x, y, z, size, mat):
     return ob
 
 
-def guitar_cable(sx, hw, jy, jz, M):
+def elbow(x, y, side, M, *, right_wall=False):
+    """Low-profile plug on the back or right wall."""
+    z = 19 * mm
+
+    def position(across, out):
+        dx, dy = (out, -across) if right_wall else (across, out)
+        return (x + dx * mm, y + dy * mm, z)
+
+    normal = (0, math.pi / 2, 0) if right_wall else (math.pi / 2, 0, 0)
+    tangent = (math.pi / 2, 0, 0) if right_wall else (0, math.pi / 2, 0)
+
+    for name, dy, radius, length, material, sides in (
+            ("jack_nut", 1, 7.5, 5, "nickel", 6), ("insulator", 4, 5, 2, "feet", 48),
+            ("plug", 7, 5.5, 5, "nickel", 48)):
+        ob = cylinder(name, radius * mm, length * mm, position(0, dy), rot=normal, verts=sides)
+        assign(ob, M[material])
+    cap = rounded_box("plug_elbow", 16 * mm, 11 * mm, 13 * mm, 4 * mm, 2 * mm)
+    cap.location = position(0, 12)
+    cap.location.z -= 6.5 * mm
+    if right_wall:
+        cap.rotation_euler.z = -math.pi / 2
+    assign(cap, M["nickel"])
+    for offset, length, radius, material in ((11, 10, 5, "nickel"), (17, 3, 5.2, "plate"),
+                                              (20, 3, 5, "nickel"), (24, 6, 4.2, "cable")):
+        ob = cylinder("plug_sleeve", radius * mm, length * mm, position(side * offset, 12),
+                      rot=tangent, verts=48)
+        bevel = ob.modifiers.new("lip", "BEVEL")
+        bevel.width, bevel.segments = 0.3 * mm, 3
+        assign(ob, M[material])
+    return [position(side * i, 12) for i in (18, 27)]
+
+
+def guitar_cable(sx, hw, jy, jz, M, parent=None):
     """Straight 1/4" plug in the side jack; the cable leaves sideways, bends toward the toe
     (the amp) and settles on the floor. sx = -1 left (input), +1 right (output)."""
 
     def along_x(name, r, length, x0, mat, verts=48, bevel=0.0):
         ob = cylinder(name, r, length, (sx * (x0 + length / 2), jy, jz), rot=(0, math.pi / 2, 0), verts=verts)
+        ob.parent = parent
         if bevel:
             b = ob.modifiers.new("b", "BEVEL")
             b.width, b.segments = bevel, 3
@@ -876,16 +941,21 @@ def guitar_cable(sx, hw, jy, jz, M):
             1,
         )
     ob = bpy.data.objects.new("spring", cu)
+    ob.parent = parent
     bpy.context.collection.objects.link(ob)
     assign(ob, nickel)
-    cr = 3.35 * mm
     pts = [
         (sx * (x + t * mm), jy + y * mm * (1 if sx < 0 else -0.78), z * mm)
         for t, y, z in [(38, 0, 19), (58, 0, 19), (80, 0, 19), (92, 1, 15), (111, 19, 3.35), (165, 66, 3.35)]
     ]
+    cable(pts, rubber, sx).parent = parent
+
+
+def cable(pts, material, sx=None):
+    """PVC lead with the first section held axial inside a straight plug, if present."""
     cu = bpy.data.curves.new("cable", "CURVE")
     cu.dimensions = "3D"
-    cu.bevel_depth = cr
+    cu.bevel_depth = 3.35 * mm
     cu.bevel_resolution = 4
     cu.use_fill_caps = True
     sp = cu.splines.new("BEZIER")
@@ -893,13 +963,20 @@ def guitar_cable(sx, hw, jy, jz, M):
     for bp, p in zip(sp.bezier_points, pts):
         bp.co = p
         bp.handle_left_type = bp.handle_right_type = "AUTO"
-        if abs(p[0]) - x < 0.081:
+        if sx and abs(p[0] - pts[0][0]) < 0.043:
             bp.handle_left_type = bp.handle_right_type = "FREE"
             bp.handle_left = Vector(p) - Vector((sx * 0.005, 0, 0))
             bp.handle_right = Vector(p) + Vector((sx * 0.005, 0, 0))
+    if not sx:
+        # Keep the patch lead tangent to the floor at both ends of the slack loop.
+        for bp in sp.bezier_points:
+            if abs(bp.co.z - cu.bevel_depth) < 1e-6:
+                bp.handle_left_type = bp.handle_right_type = "FREE"
+                bp.handle_left.z = bp.handle_right.z = cu.bevel_depth
     ob = bpy.data.objects.new("cable", cu)
     bpy.context.collection.objects.link(ob)
-    ob.data.materials.append(M["cable"])
+    ob.data.materials.append(material)
+    return ob
 
 
 def footswitch(name, x, y, height):
@@ -1179,6 +1256,7 @@ def camera(layout):
     cam_d.sensor_fit = "VERTICAL"     # framing follows the height; width just adds floor
     cam_d.sensor_height = 36
     sc.render.resolution_x, sc.render.resolution_y = layout.frame_size
+    sc.render.resolution_x += layout.extra_width
     cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
     return cam
 
@@ -1307,12 +1385,13 @@ def crop_patch(full, rect, path):
 def art_inputs(layout):
     """Paths are relative to the lab's assets/pedal directory, as read by CMake."""
     import hashlib
+    import inspect
 
     folder = Path(layout.script).resolve().parent
     files = [Path(layout.script), Path(__file__)]
     files.extend(Path(HERE) / name for name in ("tex_base.jpg", "tex_floor.jpg", "tex_scratch.jpg"))
     if layout.rocker:
-        files.append(Path(layout.rocker.__file__))
+        files.append(Path(inspect.getmodule(layout.rocker).__file__))
     return {Path(os.path.relpath(f, folder)).as_posix(): hashlib.sha256(f.read_bytes()).hexdigest()
             for f in files}
 
@@ -1407,8 +1486,8 @@ def art(layout, quality):
     camera(layout)
     bake_modifiers()
     sc = bpy.context.scene
-    scale = cfg["width"] / sc.render.resolution_x
-    sc.render.resolution_x = cfg["width"]
+    scale = cfg["width"] / layout.frame_size[0]
+    sc.render.resolution_x = round(sc.render.resolution_x * scale)
     sc.render.resolution_y = round(sc.render.resolution_y * scale)
     sc.render.resolution_percentage = 100
     sc.render.film_transparent = False
@@ -1419,13 +1498,14 @@ def art(layout, quality):
         sc.cycles.adaptive_threshold = 0.03
     else:
         workbench()
-        if not pivot:  # Keep the thin panel inks distinct in the Workbench depth buffer.
+        if not pivot or layout.rear_jacks:  # Keep the thin panel inks distinct in the Workbench depth buffer.
             sc.camera.data.clip_end = 4.0
         sc.display.render_aa = "FXAA"
     cam_dist = (sc.camera.location - layout.target).length
     px_per_mm = sc.render.resolution_y / (36 / 200 * cam_dist * 1000)   # at deck height
-    # height_mm: the frame's real height, so the editor opens every pedal at the same scale
-    man = {"size": [sc.render.resolution_x, sc.render.resolution_y],
+    # height_mm: the frame's real height, so the editor opens every pedal at the same scale;
+    # layout_width: the pixels the editor's layout units span, the frame without extra_width
+    man = {"size": [sc.render.resolution_x, sc.render.resolution_y], "layout_width": cfg["width"],
            "height_mm": round(sc.render.resolution_y / px_per_mm, 1), "quality": quality, "inputs": inputs,
            "layers": {}}
     sweep_frames = cfg["sweep_frames"]
@@ -1443,7 +1523,8 @@ def art(layout, quality):
             bpy.context.view_layer.update()
             pts += world_corners(rocker_objs)
         n = sweep_frames or PEDAL_FRAMES
-        layers.append(("pedal", pixel_rect(pts, 14 * px_per_mm), n, lambda i, n=n: layout.rocker.set_pedal(pivot, i / (n - 1)),
+        pad = getattr(layout.rocker, "SHADOW_MM", 14)
+        layers.append(("pedal", pixel_rect(pts, pad * px_per_mm), n, lambda i, n=n: layout.rocker.set_pedal(pivot, i / (n - 1)),
                        {"param": "pedal", "note": "frame 0 = heel down, last = toe down"}))
 
     # knobs: patch covers the knob plus its shadow (the printed scale around it doesn't move)
@@ -1523,7 +1604,8 @@ def art(layout, quality):
                 pose(min(i, frames - 1))
             render(full_path)
             im = bpy.data.images.load(full_path)
-            full = np.array(im.pixels[:], dtype=np.float32).reshape(im.size[1], im.size[0], 4)
+            full = np.empty((im.size[1], im.size[0], 4), dtype=np.float32)
+            im.pixels.foreach_get(full.ravel())
             bpy.data.images.remove(im)
             for name, rect, frames, pose, extra in layers:
                 if i < frames:
@@ -1531,6 +1613,7 @@ def art(layout, quality):
         os.remove(full_path)
     else:   # each patch rendered on its own, only its border region; what is done is skipped
         original_camera = sc.camera.matrix_world.copy()
+        reflections = hasattr(layout.rocker, "stage_reflections")
         for name, rect, frames, pose, extra in layers:
             todo = [i for i in range(frames) if not renders.has(f"{name}/{i:03d}.png")]
             if not todo:
@@ -1543,13 +1626,13 @@ def art(layout, quality):
             for i in todo:
                 pose(i)
                 render_patch(rect, renders.path(f"{name}/{i:03d}.png"))
-                if name != "pedal":   # the rocker is done after its reflection pass
+                if name != "pedal" or not reflections:
                     renders.mark(f"{name}/{i:03d}.png")
             rest()
         sc.camera.matrix_world = original_camera.copy()
 
-        if pivot:
-            # Only the rocker needs a second reflection pass.
+        if reflections:
+            # WahLab blends in a second reflection pass.
             name, rect, frames, pose, _ = layers[0]
             todo = [i for i in range(frames) if not renders.has(f"{name}/{i:03d}.png")]
             if todo:

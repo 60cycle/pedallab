@@ -1,6 +1,7 @@
 // What every lab's editor draws over its rendered artwork with vectors, in layout units (the
-// artwork's original 2370-wide coordinates, whatever its render resolution): the dark glass of
-// its display lit like a backlit amber LCD, and the text and level meters on it.
+// artwork's original 2370-wide coordinates, whatever its render resolution; they span the pedal's
+// frame, not floor added on its right): the dark glass of its display lit like a backlit amber
+// LCD, and the text and level meters on it.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
