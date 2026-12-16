@@ -1,5 +1,5 @@
-// The tools' own 60 Cycle folder (Presets::makerFolder): a new, empty one for the run, removed at
-// its end. plugintest and editorshot then never read or write yours (your presets, your
+// The tools' own 60 Cycle folder (MakerFolder.h): a new, empty one for the run, removed at its end.
+// plugintest, pedaltest and editorshot then never read or write yours (your presets, your
 // expression pedal's setup, the support card's sessions) and give the same result on any machine.
 #pragma once
 

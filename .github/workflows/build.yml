@@ -52,9 +52,17 @@ jobs:
           cmake -S . -B build "${opts[@]}" -DCMAKE_BUILD_TYPE=Release
 
       # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit, on Linux
-      # also LV2), and each plugin's end-to-end test host
+      # also LV2), each plugin's end-to-end test host, and the expression pedal's test
       - name: Build
-        run: cmake --build build --config Release --target WahLab_All plugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest --parallel
+        run: cmake --build build --config Release --target WahLab_All plugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest pedaltest --parallel
+
+      # What no host reaches: Learn, Invert and Reset start from the settings panel
+      - name: Test the expression pedal's setup
+        shell: bash
+        run: |
+          exe=build/tools/pedaltest
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/pedaltest.exe; fi
+          "$exe"
 
       - name: Test each VST3 and LV2 like a host
         shell: bash

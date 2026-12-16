@@ -35,6 +35,10 @@ core/                   shared by every plugin, no framework dependencies (libra
                         list (save, rename, delete, import, export), the gear
     Presets.*           the factory presets (each lab's plugin/FactoryPresets.cpp), yours, the
                         A/B slots kept in the state (see Presets and A/B)
+    MakerFolder.*       the 60 Cycle folder in the user's application data, each lab's folder
+                        and the settings files every lab shares there (the expression pedal's
+                        setup, the support card's); PEDALLAB_HOME moves it, and the test tools
+                        give each run a new, empty one (tools/Sandbox.h)
     BlindTest.*         blind mode: X and Y shuffled, the veil over the pedal, the reveal
     GutsPanel.*         the Guts panel's base: a row per value, readout, Copy and Reset all
     PartTweaks.*, PartsPanel.*  the part values a Guts panel changed, kept per model in the
@@ -54,6 +58,8 @@ core/                   shared by every plugin, no framework dependencies (libra
                         lab, or every lab with an expression pedal, makes) and editorshot
                         (EditorShot.h) share, and the offline tools' arguments (Args.h), WAV
                         files (Wav.h), loudness (Loudness.h) and CPU benchmark (Bench.h)
+    pedaltest.cpp       the expression pedal's Learn, Invert and Reset, which no host reaches
+                        (they start from the settings), on a stand-in lab (build/tools/pedaltest)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies

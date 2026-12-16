@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-#include "Presets.h"
+#include "MakerFolder.h"
 
 namespace {
 constexpr float kLearnMargin = 0.02f;  // learned ends pulled in so they are reached reliably
@@ -10,7 +10,7 @@ constexpr float kLearnMargin = 0.02f;  // learned ends pulled in so they are rea
 // mode found: a new instance finds the pedal plugged in then): the pedal and how it is read.
 constexpr const char* kRig[] = {params::id::midiChannel, params::id::midiCc, params::id::autoRange,
                                 params::id::rangeLow,    params::id::rangeHigh, params::id::invert};
-std::unique_ptr<juce::PropertiesFile> rigFile() { return Presets::makerSettings("ExpressionPedal"); }
+std::unique_ptr<juce::PropertiesFile> rigFile() { return makerSettings("ExpressionPedal"); }
 }  // namespace
 
 PedalSetup::Values::Values(juce::AudioProcessorValueTreeState& a, const char* position)

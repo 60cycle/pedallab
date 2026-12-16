@@ -46,7 +46,7 @@ details are in the sections below.
 
 **2. [Refactors, in order](#refactors-in-order)** (one branch each)
 - [x] 1. Shared plugintest scenarios, plus the missing tests (Guts values, pedal, state)
-- [ ] 1b. Learn: a test that reaches it (no host does; see refactor 1)
+- [x] 1b. Learn: a test that reaches it (no host does; see refactor 1)
 - [x] 2. WahLab onto the shared processor and Guts storage (3 PRs)
 - [ ] 3. One name and one key for the Guts (before the first release)
 - [ ] 4. Lab editor scaffolding into PedalEditor
@@ -229,9 +229,19 @@ is missing. Run all three hosts against VST3 and LV2.
 
 **Size.** M.
 
-**Done, except Learn.** No host reaches Learn: it starts from the settings panel. A test needs
-`PedalSetup` itself, which pulls in `Presets` (for the settings file) and through it
-`LabProcessor`. The new checks found [fix 7](#7-lv2-hosts-dont-see-the-recalled-pedal-setup).
+**Done.** The new checks found [fix 7](#7-lv2-hosts-dont-see-the-recalled-pedal-setup). No host
+reaches Learn: it starts from the settings panel. So Learn came after, as 1b: the settings
+folder moved out of Presets into `MakerFolder.h` (refactor 6's first step), and a core
+`pedaltest` drives `PedalSetup` on a stand-in lab with the pedal's parameters. It checks:
+- Learn from MIDI: the busiest controller, a sustain pedal and a slower one ignored, the range
+  2 % in at each end, and how the pedal then reads
+- a Learn that barely moved changes nothing, and Learn again finds another pedal
+- Learn from the Expression parameter, then Invert, then Reset ending Learn
+- the setup a new instance starts from after each
+- a pedal that turns a knob (PhaseLab's Speed)
+
+Taking out the margin fails 7 checks, and a Done that forgets to save fails 1. CI runs it on
+every platform. Hashes, plugintests and shots are the same as main's.
 
 ### 2. WahLab onto the shared processor and Guts storage
 
@@ -306,7 +316,7 @@ What changed on purpose:
 
 Use Guts for the concept, with a `"guts"` key, and Parts for the part values. The `"dev"`
 Identifier is defined four times: `LabProcessor.cpp:7`, `PartTweaks.cpp:4`, `DevTuning.cpp:6` and
-`Presets.cpp:11`. Define it once, in one header. The plugintests can keep a string literal, since
+`Presets.cpp:12`. Define it once, in one header. The plugintests can keep a string literal, since
 they check the saved format.
 
 **Why now.** The key is in every saved project and preset. Until the first release it can change
@@ -384,30 +394,28 @@ counts. **Size.** M.
 
 ### 6. Presets.cpp split by job
 
-**What.** `core/plugin/Presets.cpp` (495 lines) does four jobs. Give each its own home:
-- **The settings folder:** `makerFolder` and `makerSettings` go in a header of their own.
-  `PedalSetup.cpp:13` and `SupportAsk.cpp:17` use Presets only for this.
+**What.** `core/plugin/Presets.cpp` (474 lines) does three jobs. Give each its own home. (A
+fourth, the settings folder, moved to `MakerFolder.h` with 1b.)
 - **The sound format:** `capture`, `apply`, `same`, `gutsOf`, `readXml`, `write` and `sixDigits`.
 - **The library:** rescan, `freeName`, save, rename, remove, import, export, `load` and `canSave`.
 - **The A/B slots:** a class of their own.
 
 Smaller changes inside the split:
 - **One `fileFor(name, keep)`** for the three legal-name and `getNonexistentSibling` sites
-  (L363-364, 402-403, 442-443). They differ on purpose:
+  (L342-343, 381-382, 421-422). They differ on purpose:
   - save-as reuses your own preset of that name
   - rename keeps its own file
   - import takes `freeName` first
 
   So the helper needs that parameter.
-- **One "is this a user preset" test**, for L379-381, 392-395 and 419-421, `canSave` (L374-375) and
+- **One "is this a user preset" test**, for L358-360, 371-374 and 398-400, `canSave` (L353-354) and
   `TopBar.cpp:360`.
 - **No more `friend class Presets` (`LabProcessor.h:92`).** Presets uses it to call
-  `stateRestored()` (`Presets.cpp:207`) and `stateChanged()` (`:495`). Give `LabProcessor` a public
+  `stateRestored()` (`Presets.cpp:186`) and `stateChanged()` (`:474`). Give `LabProcessor` a public
   way to apply a sound instead.
 - **Stop rebuilding the sound 10 times a second.** `TopBar::update()` calls
   `presets.slot(active())` that often while an editor is open, and each call builds a ValueTree,
   parameter arrays and NamedValueSets. Cache an edited flag, or compare without building a tree.
-- **Document `PEDALLAB_HOME`** (read at `Presets.cpp:75`) in `docs/development.md`.
 
 **Risk and check.** Low-medium. The preset and state formats must stay byte-identical
 (`docs/development.md:161-179`). First add sandboxed round trips that cover:
