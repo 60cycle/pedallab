@@ -71,6 +71,7 @@ inline void put16(FILE* fh, uint16_t v) {
     std::fwrite(b, 1, 2, fh);
 }
 
+// 32-bit float, mono, at fs; false if the file can't be opened or written.
 inline bool write(const char* path, const std::vector<double>& x, double fs) {
     FILE* fh = std::fopen(path, "wb");
     if (!fh) return false;
@@ -84,8 +85,8 @@ inline bool write(const char* path, const std::vector<double>& x, double fs) {
         std::memcpy(&u, &f, 4);
         put32(fh, u);
     }
-    std::fclose(fh);
-    return true;
+    const bool failed = std::ferror(fh) != 0;
+    return std::fclose(fh) == 0 && !failed;
 }
 
 // Windowed-sinc low-pass for integer up- and downsampling: cut-off at 0.45 of the base rate.

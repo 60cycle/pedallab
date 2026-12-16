@@ -9,8 +9,8 @@
 //   tran <line|single|humbucker> <fs> <pot> <freq> <amp> <seconds> <out.csv> [nocomp]
 //       Sine input from the DC operating point, pot at position <pot> (0..1);
 //       writes time, vin, vout.
-//   response
-//       Resonant peak (Hz) at 11 pedal positions, heel to toe, for each pedal response.
+//   curves
+//       Resonant peak (Hz) at 11 pedal positions, heel to toe, for each RESPONSE curve.
 //   voicing
 //       For every model: resonant peak and its Q at heel / mid / toe for Q -1, 0, +1 and Range
 //       -12, 0, +12 semitones (line source, 96 kHz), and whether the circuit stays stable;
@@ -35,7 +35,6 @@
 #include <cmath>
 #include <complex>
 #include <cstdio>
-#include <cstring>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -45,6 +44,7 @@
 #include "Loudness.h"
 #include "Measure.h"
 #include "Response.h"
+#include "Transient.h"
 #include "Wah.h"
 #include "models/Models.h"
 
@@ -92,7 +92,7 @@ int response(const std::string& source, double fs, const char* path, bool comp) 
         for (int k = 0; k < nR; ++k) std::fprintf(fh, ",%.4f", db[k][f]);
         std::fprintf(fh, "\n");
     }
-    std::fclose(fh);
+    args::close(fh, path);
     return 0;
 }
 
@@ -100,18 +100,21 @@ int tran(const std::string& source, double fs, double pot, double freq, double a
          const char* path, bool comp) {
     Wah w = make(fs, source, comp);
     w.setPot(pot);
-    FILE* fh = args::output(path);
-    std::fprintf(fh, "t,vin,vout\n");
-    const int n = (int)(secs * fs);
-    int maxIt = 0;
-    for (int k = 0; k < n; ++k) {
-        const double t = k / fs;
-        const double vin = amp * std::sin(2.0 * kPi * freq * t);
-        std::fprintf(fh, "%.9f,%.9f,%.9f\n", t, vin, w.process(vin));
-        maxIt = std::max(maxIt, w.circuit().lastIterations());
+    return tools::sineTransient([&w](double v) { return w.process(v); }, [&w] { return w.circuit().lastIterations(); },
+                                fs, freq, amp, secs, path);
+}
+
+int curves() {
+    const char* names[] = {"original", "even", "linear", "fastheel", "fasttoe"};
+    std::printf("%-10s", "pedal");
+    for (int i = 0; i <= 10; ++i) std::printf("%7.1f", i / 10.0);
+    std::printf("\n");
+    for (int r = 0; r < kNumResponses; ++r) {
+        std::printf("%-10s", names[r]);
+        for (int i = 0; i <= 10; ++i)
+            std::printf("%7.0f", gModel->peakHzAt(pedalToPot(*gModel, (Response)r, i / 10.0)));
+        std::printf("\n");
     }
-    std::fclose(fh);
-    std::printf("max Newton iterations per sample: %d\n", maxIt);
     return 0;
 }
 
@@ -231,19 +234,12 @@ struct BenchWah {
 };
 
 int benchmark(int runs, bool every) {
-    bench::header();
-    for (const WahModel* m : models::all()) {
-        if (!every && m != gModel) continue;
-        for (const double fs : bench::kRates) {
-            const auto make = [&] {
-                BenchWah b;
-                b.w.prepare(*m, fs, {.source = Source::SingleCoil});
-                return b;
-            };
-            bench::print("wahlab", m->id, fs, bench::run(make, fs, runs));
-        }
-    }
-    return 0;
+    const auto make = [](const WahModel& m, double fs) {
+        BenchWah b;
+        b.w.prepare(m, fs, {.source = Source::SingleCoil});
+        return b;
+    };
+    return bench::runModels("wahlab", models::all(), every ? nullptr : gModel, make, runs);
 }
 
 int op() {
@@ -255,15 +251,8 @@ int op() {
 }  // namespace
 
 int main(int argc, char** argv) {
-    gModel = models::all()[0];
     bool modelGiven = false;
-    if (argc >= 3 && std::strcmp(argv[1], "--model") == 0) {
-        modelGiven = true;
-        gModel = models::find(argv[2]);
-        if (gModel == nullptr) { std::fprintf(stderr, "unknown model %s (see: wahtool models)\n", argv[2]); return 2; }
-        argc -= 2;
-        argv += 2;
-    }
+    gModel = args::model(argc, argv, models::all(), "wahtool", modelGiven);
     if (argc < 2) { std::fprintf(stderr, "usage: see the top of tools/wahtool.cpp\n"); return 2; }
     const std::string cmd = argv[1];
     if (cmd == "models") {
@@ -275,19 +264,7 @@ int main(int argc, char** argv) {
     if (cmd == "tran" && argc >= 9)
         return tran(argv[2], std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6]),
                     std::atof(argv[7]), argv[8], !nocomp);
-    if (cmd == "response" && argc == 2) {
-        const char* names[] = {"original", "even", "linear", "fastheel", "fasttoe"};
-        std::printf("%-10s", "pedal");
-        for (int i = 0; i <= 10; ++i) std::printf("%7.1f", i / 10.0);
-        std::printf("\n");
-        for (int r = 0; r < kNumResponses; ++r) {
-            std::printf("%-10s", names[r]);
-            for (int i = 0; i <= 10; ++i)
-                std::printf("%7.0f", gModel->peakHzAt(pedalToPot(*gModel, (Response)r, i / 10.0)));
-            std::printf("\n");
-        }
-        return 0;
-    }
+    if (cmd == "curves") return curves();
     if (cmd == "loudness") return loudness(argc >= 3 ? std::atof(argv[2]) : 0.25);
     if (cmd == "bench") return benchmark(argc >= 3 ? std::atoi(argv[2]) : 5, !modelGiven);
     if (cmd == "op") return op();

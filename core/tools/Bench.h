@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <limits>
 #include <numbers>
+#include <span>
 #include <vector>
 
 #if defined(__linux__)
@@ -170,6 +171,18 @@ inline void print(const char* lab, const char* model, double fs, const Result& r
     else std::printf("\t\t");
     std::printf("%.4f\t%d\t%.2f\t%ld\n", r.iterMean, r.iterMax, r.iterPeak, r.fallbacks);
     std::fflush(stdout);
+}
+
+// A tool's bench command: the header, then every model of `all` (or only `only`) at both rates.
+// make(model, fs): the engine as run() takes it.
+template <class Model, class Make>
+int runModels(const char* lab, std::span<const Model* const> all, const Model* only, Make make, int runs) {
+    header();
+    for (const Model* m : all) {
+        if (only != nullptr && m != only) continue;
+        for (const double fs : kRates) print(lab, m->id, fs, run([&] { return make(*m, fs); }, fs, runs));
+    }
+    return 0;
 }
 
 }  // namespace bench

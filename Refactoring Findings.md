@@ -53,7 +53,7 @@ details are in the sections below.
 - [x] 5. Model and engine boilerplate into core/dsp (bit-identical)
 - [x] 6. Presets.cpp split by job
 - [x] 7. TopBar.cpp split, shared dialogs, Look owns the colours
-- [ ] 8. Engine tools: one transient runner and argument parser
+- [x] 8. Engine tools: one transient runner and argument parser
 - [ ] 9. SPICE scripts: one ngspice runner that rejects failed source stepping
 - [ ] 10. pedal.py split, then re-render all three labs and the WahLab preview
 - [ ] 11. DKCircuit: dense solvers into Dense.h (the port table waits for CompLab)
@@ -582,6 +582,24 @@ summaries that the Python scripts parse. Compare CSVs byte for byte. An unwritab
 give a clear error and a nonzero exit.
 
 **Size.** S.
+
+**Done**, in two commits.
+- A fix first: the tools checked only that a file opened, so a write that failed after it (a full
+  disk, `/dev/full`) went unnoticed and the tool exited 0. `args::close()` checks the writes and
+  ends the tool with "cannot write <path>" (exit 1); `wav::write` reports a failed write, and
+  `render` says why it exits 1.
+- `tools::sineTransient` (`core/tools/Transient.h`) is the three `tran` commands. wahtool now
+  prints the mean iterations as well; compare.py reads only fuzztool's and phasetool's line,
+  which is unchanged.
+- `bench::runModels` (`Bench.h`) is the three bench loops, and `args::model` (`Args.h`) the
+  three `--model` parsers. Fix 4 had already done `nocomp`; the positions stay `std::atof`,
+  each command's own.
+- wahtool's peak table is `curves` now; `response` is the frequency response only.
+
+84 runs of every command of the three tools, errors included, wrote the same 34 CSV and WAV
+files byte for byte, the same output and exit codes, and the same bench counts. The only
+differences were wahtool's tran line and the failed writes, which now end in an error.
+`bench.py --check` shows no rise.
 
 ### 9. SPICE scripts: one ngspice runner and measurement module
 
