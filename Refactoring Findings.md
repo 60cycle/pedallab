@@ -49,7 +49,7 @@ details are in the sections below.
 - [x] 1b. Learn: a test that reaches it (no host does; see refactor 1)
 - [x] 2. WahLab onto the shared processor and Guts storage (3 PRs)
 - [x] 3. One name and one key for the Guts (before the first release)
-- [ ] 4. Lab editor scaffolding into PedalEditor
+- [x] 4. Lab editor scaffolding into PedalEditor
 - [ ] 5. Model and engine boilerplate into core/dsp (bit-identical)
 - [ ] 6. Presets.cpp split by job
 - [ ] 7. TopBar.cpp split, shared dialogs, Look owns the colours
@@ -370,6 +370,23 @@ Then test:
 
 **Size.** M.
 
+**Done**, in four commits. The base controlMoved came with fix 5.
+- The editor takes the model list from `CircuitLab` (`modelIndex`, `modelNames`, `setModel`), not
+  from `labModels()` and `modelId()`: `modelId()` reads the saved state, which runs ahead of the
+  model in use while a restored project is applied.
+- `ui::KnobArt` and `addKnobs`, `addTreadle`, `addDisplaySlider`; `createGuts` public, editorshot's
+  `shootGuts`.
+- `paintDisplayFrame` and `displayRows` draw FuzzLab's and PhaseLab's display. The editor follows
+  the footswitch (`CircuitLab::isOn`), so the labs no longer poll it. WahLab keeps its rows (now
+  `WahDisplayRows`, its sweep `paintPeakRow`), but its title row is `paintTitle`, and it reads the
+  editor's getters.
+
+Render hashes, plugintests and every editorshot, the tooltips' included, are main's. What changed
+on purpose: on WahLab's display, a control being turned shows at the other labs' sizes (24/32, was
+22/30); the display sliders repaint the display on every move and at a drag's start and end
+(FuzzLab polled its Tone, WahLab did not repaint at a drag's ends); FuzzLab's hover guard on its
+title, redundant, is gone. Not tested, as they need a host or a mouse: the list above.
+
 ### 5. Model and engine boilerplate into core/dsp
 
 **What.** Every move below is bit-identical:
@@ -617,12 +634,13 @@ These are all bit-identical unless noted. Together they are about S–M.
   it as a hook: your call.
 - **Use `phase::kSpeed`** where PhaseLab's processor hard-codes the speed pedal's role as `0`
   (`PluginProcessor.cpp:7`).
-- **Measure the bias once.** ModelLab measures it on `onSettled` and again through `configure()` →
-  `setActive()` (`ModelLab.h:170, 241`). It also measures on Source and Quality changes, though the
-  measurement uses neither. Each is a full `Engine::prepare` on the message thread.
+- **Measure the bias only when the parts change.** ModelLab measures it at every rebuild
+  (`gutsChanged`, `ModelLab.h:110`), so also on Source and Quality changes, though the measurement
+  uses neither. Each is a full `Engine::prepare` on the message thread. (Measuring twice when the
+  part values settle went with refactor 2.)
 
 **Plugin UI**
-- **Tooltips to the front.** Replace the `dynamic_cast` loop at `PedalEditor.cpp:431-432` with
+- **Tooltips to the front.** Replace the `dynamic_cast` loop at `PedalEditor.cpp:508-509` with
   `tooltips.toFront(false)`.
 - **Art.**
   - Remove `Layer::fixedCapRadius`, `capReference` and the cap branch.
@@ -659,7 +677,7 @@ These are all bit-identical unless noted. Together they are about S–M.
 - **The sweep meter.** PhaseLab feeds it every oversampled sample, with a `std::log` for the
   Uni-Vibe and the Small Stone. Feed it once per host sample instead.
 - **SafePointer.** Use one in `showModelMenu`'s callback, as every other async callback does.
-- **Wrap-safe timers.** Use wrap-safe millisecond comparisons at `PedalEditor.cpp:337` and
+- **Wrap-safe timers.** Use wrap-safe millisecond comparisons at `PedalEditor.cpp:412` and
   `GutsPanel.cpp:203`.
 - **Text layouts.** Tooltips parse and lay out each tooltip twice. About, SupportAsk and Tooltips
   rebuild their TextLayouts in every `paint()`.

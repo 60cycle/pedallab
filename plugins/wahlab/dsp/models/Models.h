@@ -16,7 +16,4 @@ std::span<const WahModel* const> all();
 // nullptr if unknown.
 const WahModel* find(std::string_view id);
 
-// Position of a model in all(); 0 if it is not one of them (a copy, for example).
-int indexOf(const WahModel& model);
-
 }  // namespace wah::models

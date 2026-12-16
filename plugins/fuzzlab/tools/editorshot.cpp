@@ -8,7 +8,6 @@
 //   fuzzeditorshot <out-dir> [--native]
 #include <cstdio>
 
-#include "../plugin/PluginEditor.h"
 #include "../plugin/PluginProcessor.h"
 #include "EditorShot.h"
 
@@ -40,13 +39,11 @@ int main(int argc, char** argv) {
     on->setValueNotifyingHost(1.0f);
     for (const fuzz::FuzzModel* m : fuzz::models::all()) {
         processor.setModel(*m);
-        auto panel = FuzzLabEditor::createGutsPanel(processor);
-        editorshot::shoot(*panel, dir.getChildFile("guts-" + juce::String(m->id) + ".png"));
+        editorshot::shootGuts(*editor, dir.getChildFile("guts-" + juce::String(m->id) + ".png"));
     }
     {  // a value changed: lit, and EDITED
         processor.tweaks().setValue(0, processor.tweaks().spec(0).value * 1.6);
-        auto panel = FuzzLabEditor::createGutsPanel(processor);
-        editorshot::shoot(*panel, dir.getChildFile("guts-edited.png"));
+        editorshot::shootGuts(*editor, dir.getChildFile("guts-edited.png"));
         processor.tweaks().resetAll();
     }
     editorshot::shootSettings(*editor, dir);

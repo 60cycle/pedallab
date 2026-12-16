@@ -7,7 +7,6 @@
 //   editorshot <out-dir> [--native]
 #include <cstdio>
 
-#include "../plugin/WahGutsPanel.h"
 #include "../plugin/PluginProcessor.h"
 #include "EditorShot.h"
 
@@ -30,8 +29,8 @@ int main(int argc, char** argv) {
     for (const wah::WahModel* m : wah::models::all()) {
         if (m->numParts() == 0) continue;
         processor.setModel(*m);
-        ui::WahGutsPanel panel(processor);
-        editorshot::shoot(panel, dir.getChildFile("guts-" + juce::String(m->id) + ".png"), 1500);  // the background readout
+        // the background readout takes a moment
+        editorshot::shootGuts(*editor, dir.getChildFile("guts-" + juce::String(m->id) + ".png"), 1500);
     }
     editorshot::shootSettings(*editor, dir);
     editorshot::shootSupport(*editor, dir);

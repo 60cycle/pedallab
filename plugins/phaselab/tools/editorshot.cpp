@@ -9,7 +9,6 @@
 #include <cmath>
 #include <cstdio>
 
-#include "../plugin/PluginEditor.h"
 #include "../plugin/PluginProcessor.h"
 #include "EditorShot.h"
 
@@ -63,8 +62,7 @@ int main(int argc, char** argv) {
     play(processor, 0.1);
     for (const phase::PhaseModel* m : phase::models::all()) {
         processor.setModel(*m);
-        auto panel = PhaseLabEditor::createGutsPanel(processor);
-        editorshot::shoot(*panel, dir.getChildFile("guts-" + juce::String(m->id) + ".png"));
+        editorshot::shootGuts(*editor, dir.getChildFile("guts-" + juce::String(m->id) + ".png"));
     }
     editorshot::shootSettings(*editor, dir);
     editorshot::shootSupport(*editor, dir);

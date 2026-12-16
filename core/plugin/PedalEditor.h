@@ -15,13 +15,14 @@
 
 #include <functional>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "About.h"
 #include "Art.h"
 #include "BlindTest.h"
+#include "CircuitLab.h"
 #include "Controls.h"
-#include "LabProcessor.h"
 #include "Look.h"
 #include "Settings.h"
 #include "SupportAsk.h"
@@ -31,15 +32,26 @@
 
 namespace ui {
 
+// A rendered knob on a parameter, as a lab lists them (PedalEditor::addKnobs).
+struct KnobArt {
+    const char* layer;
+    const char* param;
+    const char* label;  // as printed on the pedal
+    const char* tooltip;
+    int drag = 180;  // pixels of drag for its whole range
+};
+
 class PedalEditor : public juce::AudioProcessorEditor, private juce::Timer {
 public:
     ~PedalEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    // The gear's callout and the About panel, as the gear opens them (public for editorshot).
+    // The gear's callout and the About panel, as the gear opens them, and the lab's Guts panel,
+    // put in a window from the settings (public for editorshot).
     std::unique_ptr<SettingsCallout> createSettings();
     std::unique_ptr<AboutPanel> createAbout();
+    virtual std::unique_ptr<juce::Component> createGuts() = 0;
     // The support card over the pedal, as `sessions` in (SupportAsk.h); closeSupport() takes it
     // away unanswered (public for editorshot).
     void askForSupport(int sessions);
@@ -49,21 +61,19 @@ public:
     void showModelMenu(juce::Component* parent = nullptr);
 
 protected:
-    // `models`: their names, in menu order: the MODEL knob's positions.
-    PedalEditor(LabProcessor& p, const juce::StringArray& models);
+    // The lab's models, in menu order, are the MODEL knob's positions.
+    explicit PedalEditor(CircuitLab& p);
     // Once the lab's controls are added: sizes the editor and starts updating it.
     void start();
 
     // ---- what the lab provides
 
-    virtual int modelIndex() const = 0;  // the model in use, in `models` order
-    virtual void chooseModel(int index) = 0;
-    // The display, over glass() in layout units: its glass, what it shows, its reflection.
+    // The display, over glass() in layout units: its glass, what it shows, its reflection
+    // (FuzzLab's and PhaseLab's: paintDisplayFrame).
     virtual void paintDisplay(juce::Graphics& g) = 0;
     // The lab's own setup, on top of the gear's callout at its own height (WahLab's expression
     // pedal); none by default.
     virtual std::unique_ptr<juce::Component> createSettingsTop() { return nullptr; }
-    virtual std::unique_ptr<juce::Component> createGuts() = 0;  // the Guts panel, put in a window
     // A control the user moved: the display shows something for it for a moment (showValue).
     // By default its label and the parameter's value with its unit; for SOURCE, its short name.
     virtual void controlMoved(const juce::String& label, juce::RangedAudioParameter& param);
@@ -93,10 +103,17 @@ protected:
     };
     Patch& addPatch(const char* layerId, std::function<int(int frames)> frameNow);
 
-    // A rendered knob on a parameter: `label` as printed on the pedal; `drag`: pixels of drag
-    // for its whole range.
-    HiddenSlider& addKnob(const char* layerId, const char* paramId, const juce::String& label,
-                          const juce::String& tooltip, int drag = 180);
+    void addKnobs(std::span<const KnobArt> knobs);
+    // The rocker or treadle on a parameter, over the part `hit` gives of its patch (art pixels):
+    // drag up for the toe, or scroll. Its art stands where `position` says, 0 heel .. 1 toe: the
+    // parameter, or what moves it (WahLab's auto-wah).
+    HiddenSlider& addTreadle(const char* layerId, const char* paramId, const juce::String& tooltip,
+                             std::function<float()> position,
+                             std::function<juce::Rectangle<int>(juce::Rectangle<int> patch)> hit);
+    // A slider on a parameter over a row of the display (setUpDisplaySlider), hidden until the lab
+    // shows it and lays it out; a double-click returns it to the parameter's default. The display
+    // repaints as it moves.
+    HiddenSlider& addDisplaySlider(const char* paramId, const juce::String& tooltip);
     Toggle& addToggle(const char* layerId, const char* paramId, const juce::String& label,
                               const juce::String& tooltip);
     Footswitch& addSwitch(const char* layerId, const char* paramId, const juce::String& label,
@@ -118,6 +135,24 @@ protected:
     void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                     juce::Colour amber, juce::Colour dim) const;
 
+    // The display as FuzzLab and PhaseLab show it, in layout units: the title row, a row of the
+    // lab's own if it has one (`middle`), the input and output meters.
+    struct DisplayRows {
+        juce::Rectangle<float> top, middle, in, out;
+    };
+    DisplayRows displayRows(bool withMiddle) const;
+    // Its sizes: the model's name, the meters' segments and their names.
+    struct DisplayStyle {
+        float nameHeight;
+        int meterSegments;
+        float meterText;
+    };
+    // Paints the lab's own row, in the display's colours (lit and dim).
+    using MiddleRow = std::function<void(juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim)>;
+    // That display over glass(): the glass (lit while the mouse is over it), the rows, `middle`
+    // painting its own if given, the reflection.
+    void paintDisplayFrame(juce::Graphics& g, const DisplayStyle& style, const MiddleRow& middle);
+
     int barHeight() const { return TopBar::kHeight; }  // over the art
     juce::AffineTransform artTransform() const;        // art pixels -> editor: fitted under the bar
     juce::Rectangle<int> toScreen(juce::Rectangle<int> art) const;     // art pixels -> editor
@@ -127,15 +162,16 @@ protected:
     float artScale() const { return scale; }      // art pixels per layout unit
     juce::Image& background() { return backgroundImage; }
 
-    // What the display shows: a control being turned (showValue), and the levels (dBFS,
-    // falling slowly).
+    // What the display shows: the footswitch (BYPASS while off), a control being turned
+    // (showValue), and the levels (dBFS, falling slowly).
+    bool pedalOn() const { return shownOn; }
     bool showingValue() const { return valueUntil != 0; }
     const juce::String& valueLabel() const { return shownLabel; }
     const juce::String& valueText() const { return shownText; }
     float meterInDb() const { return meterIn; }
     float meterOutDb() const { return meterOut; }
 
-    LabProcessor& lab;
+    CircuitLab& lab;
     HiddenSlider modelKnob;
     ClickArea display;  // opens the model menu
 
@@ -151,10 +187,12 @@ private:
     void timerCallback() override;
     void parentHierarchyChanged() override;  // on screen: a session, maybe the support card
     Layer layerOf(const char* id) const;
+    void addKnob(const KnobArt& k);
     void showSettings();
     void showAbout();
     void showBelowGear(std::unique_ptr<juce::Component> content);  // a callout from the gear, under it
     void blindChanged();  // the veil shows while the test is on
+    int modelIndex() const { return lab.modelIndex(); }  // in modelNames
 
     juce::var layers;  // the art's manifest: where every patch is
     juce::Image backgroundImage;
@@ -181,6 +219,7 @@ private:
     Tooltips tooltips{this};
 
     int shownModel = -1;
+    bool shownOn = true;
     float meterIn = -100.0f, meterOut = -100.0f;
     juce::String shownLabel, shownText;
     juce::uint32 valueUntil = 0;

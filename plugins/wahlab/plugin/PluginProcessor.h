@@ -40,7 +40,6 @@ public:
     wah::Response response() const {
         return (wah::Response)juce::jlimit(0, wah::kNumResponses - 1, (int)values.response->load());
     }
-    bool isWahOn() const { return params::isOn(values.wahOn); }
 
     // The wah model (saved by id, LabProcessor). Message thread only.
     const wah::WahModel& model() const { return *wah::models::all()[(size_t)modelIndex()]; }

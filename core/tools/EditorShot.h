@@ -93,6 +93,14 @@ inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     shootCallout(editor, pedal->createAbout(), dir.getChildFile("about.png"));
 }
 
+// The Guts panel of the model playing, as the settings open it; `waitMillis` as shoot's.
+inline void shootGuts(juce::Component& editor, const juce::File& file, int waitMillis = 150) {
+    auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
+    if (pedal == nullptr) return;
+    const auto panel = pedal->createGuts();
+    shoot(*panel, file, waitMillis);
+}
+
 // The card asking for a coffee over the pedal, 24 sessions in (support.png). Writes nothing: the
 // sessions are made up and the card is closed unanswered.
 inline void shootSupport(juce::Component& editor, const juce::File& dir) {

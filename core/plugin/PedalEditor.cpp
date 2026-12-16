@@ -73,8 +73,7 @@ private:
 };
 }  // namespace
 
-PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
-    : AudioProcessorEditor(&p), lab(p), modelNames(models) {
+PedalEditor::PedalEditor(CircuitLab& p) : AudioProcessorEditor(&p), lab(p), modelNames(p.modelNames()) {
     setLookAndFeel(&look);  // its callouts and dialogs too
     const auto manifest = loadManifest();
     layers = manifest["layers"];
@@ -100,7 +99,7 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
     modelKnob.setMouseDragSensitivity(140);
     modelKnob.onValueChange = [this] {
         const int k = juce::roundToInt(modelKnob.getValue());
-        if (k != modelIndex()) chooseModel(k);
+        if (k != modelIndex()) lab.setModel(k);
         if (k != modelIndex()) modelKnob.setValue(modelIndex(), juce::dontSendNotification);  // none there yet
     };
     modelKnob.onClick = [this] { showModelMenu(); };
@@ -154,27 +153,63 @@ PedalEditor::Patch& PedalEditor::addPatch(const char* layerId, std::function<int
     return *patches.back();
 }
 
-HiddenSlider& PedalEditor::addKnob(const char* layerId, const char* paramId, const juce::String& label,
-                                   const juce::String& tooltip, int drag) {
+void PedalEditor::addKnobs(std::span<const KnobArt> knobs) {
+    for (const auto& k : knobs) addKnob(k);
+}
+
+void PedalEditor::addKnob(const KnobArt& k) {
     auto owned = std::make_unique<HiddenSlider>();
     auto& sl = *owned;
-    auto& patch = addPatch(layerId, [&sl](int frames) {
+    auto& patch = addPatch(k.layer, [&sl](int frames) {
         return frameFor((float)sl.valueToProportionOfLength(sl.getValue()), frames);
     });
-    patch.paramId = paramId;
+    patch.paramId = k.param;
     patch.cover(sl, patch.layer.rect.reduced(patch.layer.rect.getWidth() / 5));
     sl.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    sl.setMouseDragSensitivity(drag);
-    sl.setTooltip(tooltip + " Double-click to reset.");
+    sl.setMouseDragSensitivity(k.drag);
+    sl.setTooltip(juce::String(k.tooltip) + " Double-click to reset.");
     sliderAttachments.push_back(
-        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, paramId, sl));
-    auto* prm = lab.apvts.getParameter(paramId);
+        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, k.param, sl));
+    auto* prm = lab.apvts.getParameter(k.param);
     sl.setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
-    sl.onValueChange = [this, &sl, prm, label] {
+    sl.onValueChange = [this, &sl, prm, label = juce::String(k.label)] {
         if (sl.isMouseOverOrDragging()) controlMoved(label, *prm);  // the user, not automation
     };
     setUpArtSlider(sl);
     addAndMakeVisible(sl);
+    controls.push_back(std::move(owned));
+}
+
+HiddenSlider& PedalEditor::addTreadle(const char* layerId, const char* paramId, const juce::String& tooltip,
+                                      std::function<float()> position,
+                                      std::function<juce::Rectangle<int>(juce::Rectangle<int>)> hit) {
+    auto owned = std::make_unique<HiddenSlider>();
+    auto& sl = *owned;
+    auto& patch = addPatch(layerId, [at = std::move(position)](int frames) { return frameFor(at(), frames); });
+    patch.cover(sl, hit(patch.layer.rect));
+    sl.setSliderStyle(juce::Slider::LinearVertical);
+    sl.setMouseDragSensitivity(260);
+    sl.setTooltip(tooltip);
+    sliderAttachments.push_back(
+        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, paramId, sl));
+    setUpArtSlider(sl);
+    addAndMakeVisible(sl);
+    controls.push_back(std::move(owned));
+    return sl;
+}
+
+HiddenSlider& PedalEditor::addDisplaySlider(const char* paramId, const juce::String& tooltip) {
+    auto owned = std::make_unique<HiddenSlider>();
+    auto& sl = *owned;
+    setUpDisplaySlider(sl);
+    sl.setTooltip(tooltip + " Drag, or scroll. Double-click to reset.");
+    sliderAttachments.push_back(
+        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, paramId, sl));
+    auto* prm = lab.apvts.getParameter(paramId);
+    sl.setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
+    // turned here or by automation; lit while dragged
+    sl.onValueChange = sl.onDragStart = sl.onDragEnd = [this] { repaintDisplay(); };
+    addChildComponent(sl);  // over the display
     controls.push_back(std::move(owned));
     return sl;
 }
@@ -298,6 +333,40 @@ void PedalEditor::paintTitle(juce::Graphics& g, juce::Rectangle<float> row, floa
              on ? amber : dim);
 }
 
+PedalEditor::DisplayRows PedalEditor::displayRows(bool withMiddle) const {
+    DisplayRows rows;
+    auto r = glass().reduced(24.0f);
+    const float h = r.getHeight();
+    rows.top = r.removeFromTop(h * (withMiddle ? 0.3f : 0.32f));
+    r.removeFromTop(h * 0.05f);
+    const float gap = h * 0.03f;
+    const int n = withMiddle ? 3 : 2;
+    const float row = (r.getHeight() - gap * (float)(n - 1)) / (float)n;
+    if (withMiddle) {
+        rows.middle = r.removeFromTop(row);
+        r.removeFromTop(gap);
+    }
+    rows.in = r.removeFromTop(row);
+    r.removeFromTop(gap);
+    rows.out = r;
+    return rows;
+}
+
+void PedalEditor::paintDisplayFrame(juce::Graphics& g, const DisplayStyle& style, const MiddleRow& middle) {
+    const auto glassArea = glass();
+    const auto amber = kAmber.brighter(0.15f);
+    const auto dim = amber.withAlpha(0.8f);
+    const bool hover = display.isMouseOver(true);
+    paintGlass(g, glassArea, glassCorner(), amber, hover);
+
+    const auto rows = displayRows(middle != nullptr);
+    paintTitle(g, rows.top, style.nameHeight, pedalOn(), hover, amber, dim);
+    if (middle != nullptr) middle(rows.middle, amber, dim);
+    paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, style.meterSegments, style.meterText);
+    paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, style.meterSegments, style.meterText);
+    paintReflection(g, glassArea, glassCorner());
+}
+
 void PedalEditor::timerCallback() {
     if (const int m = modelIndex(); m != shownModel) {  // also after the host restored a project
         shownModel = m;
@@ -325,6 +394,10 @@ void PedalEditor::timerCallback() {
             p->shown = now;
             repaint(toScreen(p->layer.rect));
         }
+    }
+    if (const bool on = lab.isOn(); on != shownOn) {  // here, or by the host
+        shownOn = on;
+        repaintDisplay();
     }
     update();
     bar.update();
@@ -371,7 +444,7 @@ void PedalEditor::showModelMenu(juce::Component* parent) {
     for (int k = 0; k < modelNames.size(); ++k) menu.addItem(k + 1, modelNames[k], true, k == current);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display).withParentComponent(parent),
                        [this](int id) {
-                           if (id > 0 && id <= modelNames.size()) chooseModel(id - 1);
+                           if (id > 0 && id <= modelNames.size()) lab.setModel(id - 1);
                        });
 }
 

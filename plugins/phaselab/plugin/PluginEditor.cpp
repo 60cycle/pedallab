@@ -6,16 +6,9 @@
 #include "Theme.h"
 
 namespace {
-struct KnobArt {
-    const char* layer;
-    const char* param;
-    const char* label;  // as printed on the pedal
-    const char* tooltip;
-};
-
 // Every rendered knob on a parameter. The pedal's own knobs are printed by role (params::knobIds);
 // the display names them as the model does.
-const KnobArt kKnobs[] = {
+const ui::KnobArt kKnobs[] = {
     {"knob_input", params::id::drive, "DRIVE",
      "Drive: the level into the pedal. 0 dB takes full scale as 1 V, a hot single coil; turn it up for hotter "
      "pickups or a boost in front."},
@@ -38,28 +31,22 @@ juce::String rateText(float hz) {
 }  // namespace
 
 PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
-    : PedalEditor(p, p.modelNames()), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)),
-      speed(p.apvts.getRawParameterValue(params::id::speed)) {
+    : PedalEditor(p), proc(p), speed(p.apvts.getRawParameterValue(params::id::speed)) {
     modelKnob.setTooltip("Which phaser circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the phaser circuit.");
     setSettingsTip("Settings: the speed pedal, quality, the Guts (the circuit's parts) and About");
     setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
     setAboutLine("Classic phasers, a Uni-Vibe and a tremolo, each rebuilt from its real circuit.");
 
-    // The treadle, not the lead or the floor round it: its patch holds those too.
-    auto& treadle = addPatch("pedal", [this](int frames) { return ui::frameFor(speed->load(), frames); });
-    const auto r = treadle.layer.rect;
-    treadle.cover(pedal, r.withTrimmedLeft(r.getWidth() / 4).withTrimmedRight(r.getWidth() / 4)
-                             .withTrimmedTop(r.getHeight() / 7).withTrimmedBottom(r.getHeight() / 11));
-    pedal.setSliderStyle(juce::Slider::LinearVertical);
-    pedal.setMouseDragSensitivity(260);
-    pedal.setTooltip("The speed pedal: it is the SPEED knob, slow at the heel, full at the toe. Drag up for toe, "
-                     "down for heel, or scroll. Any MIDI expression pedal works too (gear, top right).");
-    pedalAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::speed, pedal);
-    ui::setUpArtSlider(pedal);
-    addAndMakeVisible(pedal);
-
-    for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
+    addTreadle("pedal", params::id::speed,
+               "The speed pedal: it is the SPEED knob, slow at the heel, full at the toe. Drag up for toe, down for "
+               "heel, or scroll. Any MIDI expression pedal works too (gear, top right).",
+               [this] { return speed->load(); },
+               [](juce::Rectangle<int> r) {  // the treadle, not the lead or the floor round it
+                   return r.withTrimmedLeft(r.getWidth() / 4).withTrimmedRight(r.getWidth() / 4)
+                       .withTrimmedTop(r.getHeight() / 7).withTrimmedBottom(r.getHeight() / 11);
+               });
+    addKnobs(kKnobs);
     addToggle("toggle_source", params::id::source, "SOURCE",
               "Source: what feeds the pedal. BUF = a buffered or line-level signal, SC = a vintage single coil, "
               "HB = a vintage humbucker. Drag or click.");
@@ -69,22 +56,20 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
     start();
 }
 
-std::unique_ptr<juce::Component> PhaseLabEditor::createGuts() { return createGutsPanel(proc); }
-
 std::unique_ptr<juce::Component> PhaseLabEditor::createSettingsTop() {
     return std::make_unique<ui::ExpressionSettings>(*proc.pedal(), proc.apvts, "Speed pedal");
 }
 
 // The Guts panel: the current model's part values, and the DC bias they give.
-std::unique_ptr<juce::Component> PhaseLabEditor::createGutsPanel(PhaseLabProcessor& p) {
+std::unique_ptr<juce::Component> PhaseLabEditor::createGuts() {
     return std::make_unique<ui::PartsPanel>(
-        p.tweaks(), "PhaseLab Guts",
+        proc.tweaks(), "PhaseLab Guts",
         "Part values rebuild the circuit when the slider stops (a short click). The trimmer sets where the "
         "sweep sits: the JFETs' gate bias against their pinch-off, or the lamp's idle current; on the Small "
         "Stone, R18 sets where the sweep turns over; on the Tremulator, the trimmer sets how bright its LED "
         "gets. Bias: the DC voltages at the operating point (a JFET's "
         "gate at the middle of its swing). Copy, and paste the values back to have them put in the model.",
-        "Bias", [&p] { return p.biasText(); });
+        "Bias", [this] { return proc.biasText(); });
 }
 
 juce::String PhaseLabEditor::modeName(int position) const {
@@ -118,10 +103,6 @@ void PhaseLabEditor::update() {
         shownRate = rate;
         repaintDisplay();
     }
-    if (const bool on = params::isOn(phaseOn); on != shownOn) {
-        shownOn = on;
-        repaintDisplay();
-    }
 }
 
 // The Mode switch's names, printed beside its LEDs like the SOURCE names.
@@ -135,36 +116,11 @@ void PhaseLabEditor::paintOverArt(juce::Graphics& g) {
                    juce::Justification::centredLeft);
 }
 
-PhaseLabEditor::DisplayRows PhaseLabEditor::displayRows() const {
-    DisplayRows rows;
-    auto r = glass().reduced(24.0f);
-    const float h = r.getHeight();
-    rows.top = r.removeFromTop(h * 0.3f);
-    r.removeFromTop(h * 0.05f);
-    const float gap = h * 0.03f;
-    const float row = (r.getHeight() - gap * 2.0f) / 3.0f;
-    rows.sweep = r.removeFromTop(row);
-    r.removeFromTop(gap);
-    rows.in = r.removeFromTop(row);
-    r.removeFromTop(gap);
-    rows.out = r;
-    return rows;
-}
-
 // The display: the model (click for the list), or for a moment the control being turned and its
 // value; the sweep, where it is and its rate; the input and output level meters.
 void PhaseLabEditor::paintDisplay(juce::Graphics& g) {
-    const auto glassArea = glass();
-    const auto amber = ui::kAmber.brighter(0.15f);
-    const auto dim = amber.withAlpha(0.8f);
-    const bool hover = display.isMouseOver(true);
-    ui::paintGlass(g, glassArea, glassCorner(), amber, hover);
-
-    const auto rows = displayRows();
-    paintTitle(g, rows.top, 38.0f, shownOn, hover, amber, dim);
-    const auto& sweep = proc.sweep();
-    ui::paintSweep(g, rows.sweep, 84.0f, "SWEEP", sweep.position(), rateText(sweep.hz()), amber, dim);
-    ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, 12, 25.0f);
-    ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, 12, 25.0f);
-    ui::paintReflection(g, glassArea, glassCorner());
+    paintDisplayFrame(g, {38.0f, 12, 25.0f}, [&](juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim) {
+        const auto& sweep = proc.sweep();
+        ui::paintSweep(g, row, 84.0f, "SWEEP", sweep.position(), rateText(sweep.hz()), amber, dim);
+    });
 }

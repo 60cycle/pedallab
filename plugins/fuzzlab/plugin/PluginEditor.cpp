@@ -5,16 +5,9 @@
 #include "Theme.h"
 
 namespace {
-struct KnobArt {
-    const char* layer;
-    const char* param;
-    const char* label;  // as printed on the pedal
-    const char* tooltip;
-};
-
 // Every rendered knob on a parameter. The pedal's own knobs are printed by role (params::knobIds);
 // the display names them as the model does. A model's third knob, Tone, is on the display.
-const KnobArt kKnobs[] = {
+const ui::KnobArt kKnobs[] = {
     {"knob_input", params::id::drive, "DRIVE",
      "Drive: the level into the pedal. 0 dB takes full scale as 1 V, a hot single coil; turn it up for hotter "
      "pickups or a boost in front."},
@@ -28,44 +21,34 @@ const KnobArt kKnobs[] = {
 }  // namespace
 
 FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
-    : PedalEditor(p, p.modelNames()), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)),
-      source(p.apvts.getRawParameterValue(params::id::source)) {
+    : PedalEditor(p), proc(p), source(p.apvts.getRawParameterValue(params::id::source)) {
     modelKnob.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the fuzz circuit.");
     setSettingsTip("Settings: quality, the Guts (the circuit's parts) and About");
     setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
     setAboutLine("Six classic fuzzes, each rebuilt from its real circuit.");
 
-    for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
+    addKnobs(kKnobs);
     addToggle("toggle_source", params::id::source, "SOURCE",
               "Source: what feeds the pedal. BUF = a buffered or line-level signal, SC = a vintage single coil, "
               "HB = a vintage humbucker. A fuzz reacts strongly to the pickups and the guitar's volume knob. Drag "
               "or click.");
     addSwitch("footswitch_fuzz", params::id::fuzzOn, "FUZZ", "Fuzz on / off. Off is a clean bypass.");
 
-    ui::setUpDisplaySlider(tone);
-    tone.setTooltip("The pedal's tone. Drag, or scroll. Double-click to reset.");
-    toneAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::tone,
-                                                                                            tone);
-    auto* toneParam = p.apvts.getParameter(params::id::tone);
-    tone.setDoubleClickReturnValue(true, toneParam->convertFrom0to1(toneParam->getDefaultValue()));
-    tone.onDragStart = tone.onDragEnd = [this] { repaintDisplay(); };
-    addChildComponent(tone);  // over the display; shown for models with a Tone
+    tone = &addDisplaySlider(params::id::tone, "The pedal's tone.");  // shown for models with a Tone
     start();
 }
 
-std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() { return createGutsPanel(proc); }
-
 // The Guts panel: the current model's part values, and the DC bias they give, what a builder
 // measures to set a pedal up.
-std::unique_ptr<juce::Component> FuzzLabEditor::createGutsPanel(FuzzLabProcessor& p) {
+std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() {
     return std::make_unique<ui::PartsPanel>(
-        p.tweaks(), "FuzzLab Guts",
+        proc.tweaks(), "FuzzLab Guts",
         "Part values rebuild the circuit when the slider stops (a short click). Leakage is Icbo, the "
         "collector-base leakage with the emitter open; a base-open tester reads about (gain + 1) times "
         "that. Bias: the DC voltages at the operating point. Copy, and paste the values back to have "
         "them put in the model.",
-        "Bias", [&p] { return p.biasText(); });
+        "Bias", [this] { return proc.biasText(); });
 }
 
 // The pedal's own knobs by the model's names; the source by short names.
@@ -79,56 +62,19 @@ bool FuzzLabEditor::controlAvailable(const juce::String& id) const {
     return proc.knobAvailable(id);
 }
 
-void FuzzLabEditor::modelChanged() { tone.setVisible(hasTone()); }
+void FuzzLabEditor::modelChanged() { tone->setVisible(hasTone()); }
 
-void FuzzLabEditor::update() {
-    if (hasTone() && !juce::exactlyEqual(tone.getValue(), shownTone)) {  // turned here, or by automation
-        shownTone = tone.getValue();
-        repaintDisplay();
-    }
-    if (const bool on = params::isOn(fuzzOn); on != shownOn) {
-        shownOn = on;
-        repaintDisplay();
-    }
-}
-
-void FuzzLabEditor::layOut() { tone.setBounds(toScreen(displayRows().tone)); }
-
-FuzzLabEditor::DisplayRows FuzzLabEditor::displayRows() const {
-    DisplayRows rows;
-    auto r = glass().reduced(24.0f);
-    const float h = r.getHeight();
-    rows.top = r.removeFromTop(h * (hasTone() ? 0.3f : 0.32f));
-    r.removeFromTop(h * 0.05f);
-    const float gap = h * 0.03f;
-    const int n = hasTone() ? 3 : 2;
-    const float row = (r.getHeight() - gap * (float)(n - 1)) / (float)n;
-    if (hasTone()) {
-        rows.tone = r.removeFromTop(row);
-        r.removeFromTop(gap);
-    }
-    rows.in = r.removeFromTop(row);
-    r.removeFromTop(gap);
-    rows.out = r;
-    return rows;
-}
+void FuzzLabEditor::layOut() { tone->setBounds(toScreen(displayRows(true).middle)); }
 
 // The display: the model (click for the list), or for a moment the control being turned and its
 // value; the model's Tone, if it has one; the input and output level meters.
 void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
-    const auto glassArea = glass();
-    const auto amber = ui::kAmber.brighter(0.15f);
-    const auto dim = amber.withAlpha(0.8f);
-    const bool hover = display.isMouseOver(true) && !tone.isMouseOverOrDragging();
-    ui::paintGlass(g, glassArea, glassCorner(), amber, display.isMouseOver(true));
-
-    const auto rows = displayRows();
-    paintTitle(g, rows.top, 44.0f, shownOn, hover, amber, dim);
-    if (hasTone()) {
-        ui::paintSlider(g, rows.tone, 70.0f, juce::String(proc.model().knobs[2].name).toUpperCase(),
-                        (float)tone.valueToProportionOfLength(tone.getValue()), tone.isMouseOverOrDragging(), amber, dim);
-    }
-    ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, 24, 28.0f);
-    ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, 24, 28.0f);
-    ui::paintReflection(g, glassArea, glassCorner());
+    MiddleRow toneRow;
+    if (hasTone())
+        toneRow = [&](juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim) {
+            ui::paintSlider(g, row, 70.0f, juce::String(proc.model().knobs[2].name).toUpperCase(),
+                            (float)tone->valueToProportionOfLength(tone->getValue()), tone->isMouseOverOrDragging(),
+                            amber, dim);
+        };
+    paintDisplayFrame(g, {44.0f, 24, 28.0f}, toneRow);
 }
