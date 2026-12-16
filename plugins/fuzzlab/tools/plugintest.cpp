@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
               juce::String::formatted("unknown model id falls back to the first model (%.2f dB)", got));
 
         // The Guts panel's part values, restored with the project: the plugin plays the engine
-        // built with them, and they move the sound.
+        // built with them, and they move the sound. The project then saves every part's value.
         auto devCheck = [&](const fuzz::FuzzModel& m, const std::vector<std::pair<int, double>>& changes,
                             const char* what) {
             withModel(*plugin, m.id);
@@ -154,14 +154,19 @@ int main(int argc, char** argv) {
             auto* node = xml->createNewChildElement("dev")->createNewChildElement(m.id);
             fuzz::PartValues parts = m.defaultParts();
             for (const auto& [i, v] : changes) {
-                node->setAttribute("part" + juce::String(i), v);
+                node->setAttribute(m.parts[(size_t)i].key, v);
                 parts[(size_t)i] = v;
             }
             setPluginStateXml(*plugin, *xml);
             juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
             xml = pluginStateXml(*plugin);
             const auto* back = xml ? xml->getChildByName("dev") : nullptr;
-            const bool kept = back != nullptr && back->getChildByName(m.id) != nullptr;
+            const auto* saved = back != nullptr ? back->getChildByName(m.id) : nullptr;
+            bool kept = saved != nullptr && saved->getNumAttributes() == m.numParts();
+            for (int i = 0; kept && i < m.numParts(); ++i) {
+                const double v = saved->getDoubleAttribute(m.parts[(size_t)i].key, -1.0);
+                kept = std::abs(v - parts[(size_t)i]) <= 1e-9 * std::abs(parts[(size_t)i]);
+            }
             const double tuned = pluginTone(), want = engineTone(m, parts), stock = engineTone(m);
             check(kept && std::abs(tuned - want) < 0.5 && std::abs(tuned - stock) > 1.0,
                   juce::String::formatted("Guts values: %s  %.2f dB (engine %.2f, stock %.2f)", what, tuned, want, stock));
@@ -189,6 +194,7 @@ int main(int argc, char** argv) {
     }
 
     // 4. Editor opens.
+    checkPartKeys(fuzz::models::all());
     checkEditor(*plugin);
     plugin.reset();
     return finish();

@@ -13,7 +13,6 @@ const juce::Identifier kName{"name"}, kLab{"lab"}, kModel{"model"}, kInput{"inpu
 const juce::Identifier kAb{"ab"}, kActive{"active"}, kUser{"user"}, kBaseline{"baseline"}, kSound{"sound"};
 const juce::Identifier kSlots[] = {"A", "B"};
 constexpr float kSame = 1e-3f;  // two values, 0..1, closer than this are the same setting
-constexpr double kSameGuts = 1e-5;  // two Guts values closer than this, relatively, are the same
 
 // Six significant digits: 0.15, not the 0.14999998 a round trip through 0..1 left.
 template <typename T>
@@ -33,17 +32,6 @@ float valueIn(const juce::ValueTree& sound, const juce::RangedAudioParameter& p)
 juce::ValueTree gutsIn(const juce::ValueTree& sound) {
     const auto model = sound[kModel].toString();
     return model.isEmpty() ? juce::ValueTree() : sound.getChildWithName(kDev).getChildWithName(model);
-}
-
-bool sameGuts(const juce::NamedValueSet& a, const juce::NamedValueSet& b) {
-    if (a.size() != b.size()) return false;
-    for (const auto& v : a) {
-        const auto* other = b.getVarPointer(v.name);
-        if (other == nullptr) return false;
-        const double x = v.value, y = *other;
-        if (std::abs(x - y) > kSameGuts * juce::jmax(std::abs(x), std::abs(y))) return false;
-    }
-    return true;
 }
 
 // `sound` as a tree of another type (a slot's baseline or kept sound).
@@ -165,9 +153,9 @@ juce::ValueTree Presets::capture(bool withInput) const {
     // Every Guts value, the model's own too: a sound stays the same when a model's own change.
     juce::ValueTree dev(kDev);
     if (const auto model = lab.modelId(); model.isNotEmpty()) {
-        const auto values = lab.gutsValues(model, lab.apvts.state.getChildWithName(kDev).getChildWithName(model));
+        const auto guts = lab.gutsValues(model, lab.apvts.state.getChildWithName(kDev).getChildWithName(model));
         juce::ValueTree node(model);
-        for (const auto& v : values) node.setProperty(v.name, v.value, nullptr);
+        for (const auto& v : guts) node.setProperty(v.name, v.value, nullptr);
         if (node.getNumProperties() > 0) dev.appendChild(node, nullptr);
     }
     sound.appendChild(dev, nullptr);
@@ -191,13 +179,13 @@ void Presets::apply(const juce::ValueTree& sound) {
     bool gutsChanged = false;
     const auto guts = gutsOf(sound);
     auto dev = lab.apvts.state.getChildWithName(kDev);
-    if (const auto now = dev.getChildWithName(model); !sameGuts(lab.gutsValues(model, now), guts)) {
+    if (const auto now = dev.getChildWithName(model); !LabProcessor::sameGuts(lab.gutsValues(model, now), guts)) {
         if (!dev.isValid()) {
             dev = juce::ValueTree(kDev);
             lab.apvts.state.appendChild(dev, nullptr);
         }
         dev.removeChild(now, nullptr);
-        if (const auto changed = changedGuts(model, guts); changed.getNumProperties() > 0)
+        if (const auto changed = lab.changedGuts(model, guts); changed.getNumProperties() > 0)
             dev.appendChild(changed, nullptr);
         gutsChanged = true;
     }
@@ -215,23 +203,13 @@ bool Presets::same(const juce::ValueTree& sound, const juce::ValueTree& preset) 
         const float a = p->convertTo0to1(valueIn(sound, *p)), b = p->convertTo0to1(valueIn(preset, *p));
         if (std::abs(a - b) > kSame) return false;
     }
-    return sameGuts(gutsOf(sound), gutsOf(preset));
+    return LabProcessor::sameGuts(gutsOf(sound), gutsOf(preset));
 }
 
 juce::NamedValueSet Presets::gutsOf(const juce::ValueTree& sound) const {
     return lab.gutsValues(sound[kModel].toString(), gutsIn(sound));
 }
 
-// The fewest values that give `values` for `model`: those that differ from the model's own.
-juce::ValueTree Presets::changedGuts(const juce::String& model, const juce::NamedValueSet& values) const {
-    juce::ValueTree node(model);
-    for (const auto& v : values) node.setProperty(v.name, v.value, nullptr);
-    for (const auto& v : values) {
-        node.removeProperty(v.name, nullptr);
-        if (!sameGuts(lab.gutsValues(model, node), values)) node.setProperty(v.name, v.value, nullptr);
-    }
-    return node;
-}
 
 // ---- files
 

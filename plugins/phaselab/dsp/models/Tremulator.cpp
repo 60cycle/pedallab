@@ -134,9 +134,11 @@ const PhaseModel tremulator{
     .build = build,
     .buildLfo = buildLfo,
     // the trimmer from its end stop (a few tens of ohms: the panel's scale is log) to 5k
-    .parts = {{{.name = "Trimmer (LED current)", .value = 2.5e3, .min = 50.0, .max = 5e3, .unit = "ohm"},
-               {.name = "VTL5C1 at 1 mA", .value = 20e3, .min = 5e3, .max = 80e3, .unit = "ohm"},
-               {.name = "C1 LFO timing", .value = 4.7, .min = 2.2, .max = 10.0, .unit = "uF"}}},
+    .parts = {{{.key = "trimmer_led_current", .name = "Trimmer (LED current)",
+                .value = 2.5e3, .min = 50.0, .max = 5e3, .unit = "ohm"},
+               {.key = "vtl5c1_at_1_ma", .name = "VTL5C1 at 1 mA",
+                .value = 20e3, .min = 5e3, .max = 80e3, .unit = "ohm"},
+               {.key = "c1_lfo_timing", .name = "C1 LFO timing", .value = 4.7, .min = 2.2, .max = 10.0, .unit = "uF"}}},
 };
 
 }  // namespace phase::models

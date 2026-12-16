@@ -4,7 +4,6 @@
 
 namespace {
 const juce::Identifier kDevTree{"dev"};
-const char* const kPartKeys[wah::kMaxParts] = {"part0", "part1", "part2", "part3"};
 constexpr int kSettleMillis = 250;  // part values: rebuild once they stop changing this long
 
 juce::String num(double v) { return juce::String(v, v >= 100.0 ? 0 : v >= 10.0 ? 1 : 3); }
@@ -43,7 +42,7 @@ DevTweaks DevTuning::tweaksIn(const wah::WahModel& model, const juce::ValueTree&
     t.taper = get("taper");
     t.heel = get("heel");
     t.toe = get("toe");
-    for (int i = 0; i < model.numParts(); ++i) t.parts[(size_t)i] = get(kPartKeys[i]);
+    for (int i = 0; i < model.numParts(); ++i) t.parts[(size_t)i] = PartTweaks::savedIn(node, model.parts[(size_t)i]);
     return t;
 }
 
@@ -57,7 +56,7 @@ void DevTuning::setTweaks(const DevTweaks& t) {
     put("taper", t.taper);
     put("heel", t.heel);
     put("toe", t.toe);
-    for (int i = 0; i < model_->numParts(); ++i) put(kPartKeys[i], t.parts[(size_t)i]);
+    for (int i = 0; i < model_->numParts(); ++i) put(model_->parts[(size_t)i].key, t.parts[(size_t)i]);
     if (node.getNumProperties() == 0) dev.removeChild(node, nullptr);
     if (onStateChanged) onStateChanged();
     refresh();                   // the travel: at once
@@ -89,7 +88,7 @@ juce::NamedValueSet DevTuning::valuesIn(const wah::WahModel& model, const juce::
     const wah::PartValues p = partsFor(model, t);
     const wah::WahModel m = withTravel(model, t, p);
     juce::NamedValueSet out;
-    for (int i = 0; i < model.numParts(); ++i) out.set(kPartKeys[i], p[(size_t)i]);
+    for (int i = 0; i < model.numParts(); ++i) out.set(model.parts[(size_t)i].key, p[(size_t)i]);
     out.set("taper", m.taperBase);
     out.set("heel", m.heelRotation);
     out.set("toe", m.toeRotation);

@@ -71,6 +71,24 @@ private:
 };
 
 // The editor opens (if there is a display to open it on).
+// Every model's parts have keys, what their values are saved by: each a valid XML name, and its
+// own in its model.
+template <typename Models>
+void checkPartKeys(const Models& models) {
+    juce::StringArray bad;
+    for (const auto* m : models) {
+        juce::StringArray keys;
+        for (int i = 0; i < m->numParts(); ++i) {
+            const auto* key = m->parts[(size_t)i].key;
+            if (key == nullptr || !juce::XmlElement::isValidXmlName(key) || keys.contains(key))
+                bad.add(juce::String(m->id) + " part " + juce::String(i));
+            else keys.add(key);
+        }
+    }
+    check(bad.isEmpty(),
+          "every part has a key of its own" + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString(", ")));
+}
+
 inline void checkEditor(juce::AudioPluginInstance& p) {
     if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr) {
         std::printf("  [skip] editor (no display)\n");

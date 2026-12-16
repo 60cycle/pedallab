@@ -84,12 +84,17 @@ const FuzzModel octavia{
     // transformer's swing makes it 23 dB louder.
     .levelTrimDb = -23.0,
     .build = build,
-    .parts = {{{.name = "T1 inductance", .value = 0.25, .min = 0.05, .max = 2.0, .unit = "H"},
-               {.name = "D1 D2 leakage", .value = 1.5e6, .min = 0.3e6, .max = 10e6, .unit = "ohm"},
-               {.name = "Q3 reverse gain (Br)", .value = npn::MPSA18.Br, .min = 1.0, .max = 30.0},
-               {.name = "Q1, Q2 gain (Bf)", .value = pnp::MPS6519.Bf, .min = 30.0, .max = 1000.0},
-               {.name = "D1 D2 Is", .value = diode::D1N34A.Is * 1e6, .min = 0.05, .max = 5.0, .unit = "uA"},
-               {.name = "C4 boost bypass", .value = 100.0, .min = 10.0, .max = 220.0, .unit = "uF"}}},
+    .parts = {{{.key = "t1_inductance", .name = "T1 inductance", .value = 0.25, .min = 0.05, .max = 2.0, .unit = "H"},
+               {.key = "d1_d2_leakage", .name = "D1 D2 leakage",
+                .value = 1.5e6, .min = 0.3e6, .max = 10e6, .unit = "ohm"},
+               {.key = "q3_reverse_gain_br", .name = "Q3 reverse gain (Br)",
+                .value = npn::MPSA18.Br, .min = 1.0, .max = 30.0},
+               {.key = "q1_q2_gain_bf", .name = "Q1, Q2 gain (Bf)",
+                .value = pnp::MPS6519.Bf, .min = 30.0, .max = 1000.0},
+               {.key = "d1_d2_is", .name = "D1 D2 Is",
+                .value = diode::D1N34A.Is * 1e6, .min = 0.05, .max = 5.0, .unit = "uA"},
+               {.key = "c4_boost_bypass", .name = "C4 boost bypass",
+                .value = 100.0, .min = 10.0, .max = 220.0, .unit = "uF"}}},
 };
 
 }  // namespace fuzz::models

@@ -1,8 +1,8 @@
 // The Guts panel's part values, for labs whose models offer them (pedal::PartSpec): what the
-// panel changed for the current model, kept in the plugin state per model id and saved with the
-// project (a "dev" child, a node per model, a "part<i>" property per changed part); a preset
-// holds its model's node (Presets). The lab rebuilds its circuit once the values stop changing
-// for a moment (onSettled).
+// panel changed for the current model, kept in the plugin state per model id (a "dev" child, a
+// node per model, a property per changed part, named by its key). A saved project and a preset
+// hold every value of their models, the models' own too (LabProcessor, Presets). The lab
+// rebuilds its circuit once the values stop changing for a moment (onSettled).
 #pragma once
 
 #include <juce_data_structures/juce_data_structures.h>
@@ -52,6 +52,7 @@ public:
     // The values in effect for a model's `parts` with `changed` (its node; invalid: none
     // changed): every part's, by its key.
     static juce::NamedValueSet valuesIn(std::span<const pedal::PartSpec> parts, const juce::ValueTree& changed);
+    static double savedIn(const juce::ValueTree& node, const pedal::PartSpec& spec);  // by its key; NaN if none
 
 private:
     void timerCallback() override;
