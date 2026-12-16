@@ -4,7 +4,7 @@
 
 PhaseLabProcessor::PhaseLabProcessor()
     : ModelLab("PhaseLab", params::createLayout(), phase::models::all(), params::knobIds, params::id::phaseOn,
-               0),  // the speed pedal is knob 0, SPEED
+               phase::kSpeed),  // the expression pedal turns SPEED
       mode(apvts.getRawParameterValue(params::id::mode)) {}
 
 void PhaseLabProcessor::startEngine(phase::Phaser& e, const phase::PhaseModel& m, const Rotations& knobs) {

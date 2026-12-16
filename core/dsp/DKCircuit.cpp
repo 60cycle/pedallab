@@ -39,7 +39,7 @@ inline double proj(const double* s, int a, int b) {
 int DKCircuit::addNode() { return ++numNodes; }
 
 int DKCircuit::addResistor(int a, int b, double ohms, bool variable) {
-    resistors.push_back({a, b, ohms, variable});
+    resistors.push_back({a, b, ohms});
     if (variable) variableIds.push_back((int)resistors.size() - 1);
     return (int)resistors.size() - 1;
 }
@@ -52,7 +52,7 @@ int DKCircuit::addInductor(int a, int b, double h, bool variable) {
 }
 
 int DKCircuit::addVoltageSource(int pos, int neg) {
-    sources.push_back({pos, neg, 0.0, false});
+    sources.push_back({pos, neg, 0.0});
     return (int)sources.size() - 1;
 }
 
@@ -80,8 +80,6 @@ void DKCircuit::addJfet(int d, int g, int s, const JfetParams& p, double sign) {
 
 void DKCircuit::addNjf(int d, int g, int s, const JfetParams& p) { addJfet(d, g, s, p, 1.0); }
 
-void DKCircuit::addPjf(int d, int g, int s, const JfetParams& p) { addJfet(d, g, s, p, -1.0); }
-
 void DKCircuit::addDiode(int anode, int cathode, const DiodeParams& p) {
     diodes.push_back({anode, cathode, p, vcrit(p.N * p.Vt, p.Is)});
 }
@@ -108,7 +106,7 @@ int DKCircuit::addConductance(int a, int b, double siemens) {
 }
 
 int DKCircuit::addOutput(int pos, int neg) {
-    outputs.push_back({pos, neg, 0.0, false});
+    outputs.push_back({pos, neg, 0.0});
     return (int)outputs.size() - 1;
 }
 

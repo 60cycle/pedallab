@@ -23,15 +23,14 @@ public:
     // Pot position t, 0..1 (see pedal::Pot).
     void setPot(double t);
 
-    // Voicing, on top of the circuit as built (0, 0 = the stock pedal):
-    //   q      -1..1: the resistor across the tank scaled by 4^q (lower Q left, higher right)
-    //   range  semitones: the tank inductor scaled by 2^(-range / 6), so the sweep moves by
-    //          about that interval (f ~ 1 / sqrt(L))
-    void setVoicing(double q, double range);
     // The model's extra knob (WahModel::knobName), 0..1; ignored by models without one. Kept
     // across prepare(), like the voicing; the model's knobDefault until set.
     void setKnob(double k);
     // Pot, voicing and extra knob together, with one matrix update (the audio thread's call).
+    // Voicing, on top of the circuit as built (0, 0 = the stock pedal):
+    //   q      -1..1: the resistor across the tank scaled by 4^q (lower Q left, higher right)
+    //   range  semitones: the tank inductor scaled by 2^(-range / 6), so the sweep moves by
+    //          about that interval (f ~ 1 / sqrt(L))
     // The three-argument form leaves the knob where it is. Both need prepare() first.
     void setControls(double t, double q, double range, double knob);
     void setControls(double t, double q, double range) { setControls(t, q, range, knob_); }
@@ -47,6 +46,7 @@ private:
     Pot pot;
     double potT = -1.0;
     void applyPot(double t);
+    void setVoicing(double q, double range);  // prepare() puts the voicing back with it
     void applyVoicing(double q, double range);
     void applyKnob(double k);
     Pot knob;
