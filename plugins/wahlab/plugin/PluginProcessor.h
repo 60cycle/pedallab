@@ -50,6 +50,7 @@ public:
     void setModel(const wah::WahModel& m);
     std::vector<LabModel> labModels() const override;
     void selectModel(const juce::String& id) override;
+    juce::NamedValueSet gutsValues(const juce::String& modelId, const juce::ValueTree& changed) const override;
     juce::StringArray setupParameterIds() const override;
     juce::StringArray playingParameterIds() const override;
     std::vector<FactoryPreset> factoryPresets() const override;  // FactoryPresets.cpp

@@ -103,6 +103,11 @@ public:
         for (const Model* m : models)
             if (id == m->id) setModel(*m);
     }
+    juce::NamedValueSet gutsValues(const juce::String& id, const juce::ValueTree& changed) const override {
+        for (const Model* m : models)
+            if (id == m->id) return PartTweaks::valuesIn(std::span(m->parts.data(), (size_t)m->numParts()), changed);
+        return {};
+    }
     // A model knob can have an empty slot (name == nullptr). Shared controls like
     // Drive have no model slot at all and keep their printed label.
     using Knob = typename decltype(Model::knobs)::value_type;

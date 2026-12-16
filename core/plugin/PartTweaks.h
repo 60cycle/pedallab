@@ -49,9 +49,14 @@ public:
     // The values as text to paste back into the model: `heading`, then a line per part.
     juce::String summary(const juce::String& heading) const;
 
+    // The values in effect for a model's `parts` with `changed` (its node; invalid: none
+    // changed): every part's, by its key.
+    static juce::NamedValueSet valuesIn(std::span<const pedal::PartSpec> parts, const juce::ValueTree& changed);
+
 private:
     void timerCallback() override;
     double tweak(int part) const;  // NaN if not changed
+    static double valueIn(const pedal::PartSpec& spec, double tweak);  // in effect
     juce::ValueTree modelNode() const;
     void changedState();
 

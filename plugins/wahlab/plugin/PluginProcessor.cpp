@@ -84,6 +84,11 @@ void WahLabProcessor::selectModel(const juce::String& id) {
     if (const auto* m = wah::models::find(id.toStdString())) setModel(*m);
 }
 
+juce::NamedValueSet WahLabProcessor::gutsValues(const juce::String& modelId, const juce::ValueTree& changed) const {
+    const auto* m = wah::models::find(modelId.toStdString());
+    return m != nullptr ? DevTuning::valuesIn(*m, changed) : juce::NamedValueSet();
+}
+
 // The expression pedal's setup goes with the player's rig, not a sound.
 juce::StringArray WahLabProcessor::setupParameterIds() const {
     using namespace params::id;

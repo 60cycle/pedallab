@@ -30,8 +30,11 @@ void DevTuning::shutdown() {
 }
 
 DevTweaks DevTuning::tweaks() const {
+    return tweaksIn(*model_, state.getChildWithName(kDevTree).getChildWithName(model_->id));
+}
+
+DevTweaks DevTuning::tweaksIn(const wah::WahModel& model, const juce::ValueTree& node) {
     DevTweaks t;
-    const auto node = state.getChildWithName(kDevTree).getChildWithName(model_->id);
     if (!node.isValid()) return t;
     auto get = [&node](const char* key) {
         const auto v = node.getProperty(key);
@@ -40,7 +43,7 @@ DevTweaks DevTuning::tweaks() const {
     t.taper = get("taper");
     t.heel = get("heel");
     t.toe = get("toe");
-    for (int i = 0; i < model_->numParts(); ++i) t.parts[(size_t)i] = get(kPartKeys[i]);
+    for (int i = 0; i < model.numParts(); ++i) t.parts[(size_t)i] = get(kPartKeys[i]);
     return t;
 }
 
@@ -61,14 +64,36 @@ void DevTuning::setTweaks(const DevTweaks& t) {
     startTimer(kSettleMillis);  // the parts, and the readout: once it settles
 }
 
-wah::PartValues DevTuning::parts() const {
-    wah::PartValues v = model_->defaultParts();
-    const DevTweaks t = tweaks();
-    for (int i = 0; i < model_->numParts(); ++i) {
-        const auto& spec = model_->parts[(size_t)i];
+wah::PartValues DevTuning::parts() const { return partsFor(*model_, tweaks()); }
+
+wah::PartValues DevTuning::partsFor(const wah::WahModel& model, const DevTweaks& t) {
+    wah::PartValues v = model.defaultParts();
+    for (int i = 0; i < model.numParts(); ++i) {
+        const auto& spec = model.parts[(size_t)i];
         if (!std::isnan(t.parts[(size_t)i])) v[(size_t)i] = juce::jlimit(spec.min, spec.max, t.parts[(size_t)i]);
     }
     return v;
+}
+
+wah::WahModel DevTuning::withTravel(const wah::WahModel& base, const DevTweaks& t, const wah::PartValues& p) {
+    wah::WahModel m = base;
+    if (!std::isnan(t.taper)) m.taperBase = juce::jlimit(1.0, 1e6, t.taper);  // the panel's range
+    else if (base.taperFor != nullptr) m.taperBase = base.taperFor(p);
+    if (!std::isnan(t.heel)) m.heelRotation = juce::jlimit(0.0, 1.0, t.heel);
+    if (!std::isnan(t.toe)) m.toeRotation = juce::jlimit(0.0, 1.0, t.toe);
+    return m;
+}
+
+juce::NamedValueSet DevTuning::valuesIn(const wah::WahModel& model, const juce::ValueTree& changed) {
+    const DevTweaks t = tweaksIn(model, changed);
+    const wah::PartValues p = partsFor(model, t);
+    const wah::WahModel m = withTravel(model, t, p);
+    juce::NamedValueSet out;
+    for (int i = 0; i < model.numParts(); ++i) out.set(kPartKeys[i], p[(size_t)i]);
+    out.set("taper", m.taperBase);
+    out.set("heel", m.heelRotation);
+    out.set("toe", m.toeRotation);
+    return out;
 }
 
 void DevTuning::timerCallback() {
@@ -79,12 +104,8 @@ void DevTuning::timerCallback() {
 void DevTuning::refresh() {
     const auto& base = *model_;
     const DevTweaks t = tweaks();
-    const wah::PartValues p = parts();
-    wah::WahModel m = base;
-    if (!std::isnan(t.taper)) m.taperBase = juce::jlimit(1.0, 1e6, t.taper);  // the panel's range
-    else if (base.taperFor != nullptr) m.taperBase = base.taperFor(p);
-    if (!std::isnan(t.heel)) m.heelRotation = juce::jlimit(0.0, 1.0, t.heel);
-    if (!std::isnan(t.toe)) m.toeRotation = juce::jlimit(0.0, 1.0, t.toe);
+    const wah::PartValues p = partsFor(base, t);
+    wah::WahModel m = withTravel(base, t, p);
     if (p != base.defaultParts()) {  // the SPICE table no longer holds: the measured one, once there
         std::lock_guard<std::mutex> lock(resultLock);
         if (measuredModel == &base && measuredParts == p) m.peakHz = measuredPeaks;

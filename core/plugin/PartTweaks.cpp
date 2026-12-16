@@ -20,10 +20,19 @@ double PartTweaks::tweak(int part) const {
     return v.isVoid() ? NAN : (double)v;
 }
 
-double PartTweaks::value(int part) const {
-    const auto& s = spec(part);
-    const double t = tweak(part);
-    return std::isnan(t) ? s.value : juce::jlimit(s.min, s.max, t);
+double PartTweaks::valueIn(const pedal::PartSpec& s, double tweak) {
+    return std::isnan(tweak) ? s.value : juce::jlimit(s.min, s.max, tweak);
+}
+
+double PartTweaks::value(int part) const { return valueIn(spec(part), tweak(part)); }
+
+juce::NamedValueSet PartTweaks::valuesIn(std::span<const pedal::PartSpec> parts, const juce::ValueTree& changed) {
+    juce::NamedValueSet out;
+    for (int i = 0; i < (int)parts.size(); ++i) {
+        const auto v = changed.getProperty(partKey(i));
+        out.set(partKey(i), valueIn(parts[(size_t)i], v.isVoid() ? NAN : (double)v));
+    }
+    return out;
 }
 
 void PartTweaks::setValue(int part, double v) {
