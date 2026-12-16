@@ -20,9 +20,9 @@ juce::Image loadImage(const juce::String& file) {
     return {};
 }
 
-juce::var loadManifest(const juce::String& file) {
+juce::var loadManifest() {
     int size = 0;
-    if (const char* data = resource(file, size)) return juce::JSON::parse(juce::String::fromUTF8(data, size));
+    if (const char* data = resource("manifest.json", size)) return juce::JSON::parse(juce::String::fromUTF8(data, size));
     return {};
 }
 
@@ -39,31 +39,13 @@ int frameFor(float proportion, int frames) {
 }
 
 Layer::Layer(const juce::String& n, const juce::var& layer, int featherPixels)
-    : rect(rectOf(layer)), frames((int)layer["frames"]), name(n), feather(juce::jmax(1, featherPixels)),
-      fixedCapRadius((float)layer.getProperty("fixedCapRadius", 0.0)) {}
+    : rect(rectOf(layer)), frames((int)layer["frames"]), name(n), feather(juce::jmax(1, featherPixels)) {}
 
 const juce::Image& Layer::frame(int index) {
     index = juce::jlimit(0, juce::jmax(0, frames - 1), index);
     if (auto it = cache.find(index); it != cache.end()) return it->second;
 
-    const auto decode = [this](int i) {
-        return loadImage(name + "_" + juce::String(i).paddedLeft('0', 3) + ".jpg");
-    };
-    auto decoded = decode(index);
-    // Older renders turn the silver highlight with the grip. Reuse the centre pose
-    // inside the lip only, keeping the moving index and its edge intact.
-    if (fixedCapRadius > 0.0f && decoded.isValid() && index != frames / 2) {
-        if (capReference.isNull()) capReference = decode(frames / 2);
-        if (capReference.isValid()) {
-            const auto bounds = decoded.getBounds().toFloat();
-            const auto diameter = 2.0f * fixedCapRadius * bounds.getWidth();
-            juce::Path cap;
-            cap.addEllipse(bounds.withSizeKeepingCentre(diameter, diameter));
-            juce::Graphics g(decoded);
-            g.reduceClipRegion(cap);
-            g.drawImageAt(capReference, 0, 0);
-        }
-    }
+    const auto decoded = loadImage(name + "_" + juce::String(index).paddedLeft('0', 3) + ".jpg");
     juce::Image img(juce::Image::ARGB, juce::jmax(1, decoded.getWidth()), juce::jmax(1, decoded.getHeight()), true);
     if (decoded.isValid()) {
         // Soft alpha ramp at the edges: any render noise difference to the background fades out.

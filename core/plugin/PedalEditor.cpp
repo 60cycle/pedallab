@@ -75,8 +75,8 @@ PedalEditor::PedalEditor(CircuitLab& p) : AudioProcessorEditor(&p), lab(p), mode
     const auto manifest = loadManifest();
     layers = manifest["layers"];
     const auto size = manifest["size"];
-    artSize = {size.isArray() ? (int)size[0] : 3840, size.isArray() ? (int)size[1] : 2576};
-    heightMm = (double)manifest.getProperty("height_mm", 0.0);
+    artSize = {(int)size[0], (int)size[1]};
+    heightMm = (double)manifest["height_mm"];
     // the layout units span the pedal's frame, not the floor some art adds on the right
     scale = (float)manifest.getProperty("layout_width", artSize.x) / kLayoutWidth;
     backgroundImage = loadImage("background.jpg");
@@ -120,10 +120,10 @@ PedalEditor::~PedalEditor() { setLookAndFeel(nullptr); }
 
 void PedalEditor::start() {
     // Every pedal opens at the same scale, WahLab's 363.6 mm tall frame at 795 px, so a smaller
-    // pedal (and its floor) gets a smaller window. Art without height_mm opens at 795 px.
+    // pedal (and its floor) gets a smaller window.
     constexpr double pxPerMm = 795.0 / 363.6;
     const double artAspect = (double)artSize.x / (double)artSize.y;
-    const int initialHeight = heightMm > 0.0 ? juce::roundToInt(heightMm * pxPerMm) : 795;
+    const int initialHeight = juce::roundToInt(heightMm * pxPerMm);
     const int minWidth = juce::roundToInt(initialHeight * 0.6 * artAspect);
     const int width = juce::roundToInt(initialHeight * artAspect);
     // The art's own aspect under the bar, whose height stays: dragging the corner keeps that shape.
@@ -211,8 +211,8 @@ HiddenSlider& PedalEditor::addDisplaySlider(const char* paramId, const juce::Str
     return sl;
 }
 
-Toggle& PedalEditor::addToggle(const char* layerId, const char* paramId, const juce::String& label,
-                                       const juce::String& tooltip) {
+void PedalEditor::addToggle(const char* layerId, const char* paramId, const juce::String& label,
+                            const juce::String& tooltip) {
     auto* prm = lab.apvts.getParameter(paramId);
     auto owned = std::make_unique<Toggle>(*prm);
     auto& t = *owned;
@@ -227,11 +227,10 @@ Toggle& PedalEditor::addToggle(const char* layerId, const char* paramId, const j
     };
     addAndMakeVisible(t);
     controls.push_back(std::move(owned));
-    return t;
 }
 
-Footswitch& PedalEditor::addSwitch(const char* layerId, const char* paramId, const juce::String& label,
-                                   const juce::String& tooltip) {
+void PedalEditor::addSwitch(const char* layerId, const char* paramId, const juce::String& label,
+                            const juce::String& tooltip) {
     auto owned = std::make_unique<Footswitch>(*lab.apvts.getParameter(paramId));
     auto& sw = *owned;
     auto& patch = addPatch(layerId, [&sw](int) { return sw.advanceFrame(); });
@@ -243,7 +242,6 @@ Footswitch& PedalEditor::addSwitch(const char* layerId, const char* paramId, con
     };
     addAndMakeVisible(sw);
     controls.push_back(std::move(owned));
-    return sw;
 }
 
 void PedalEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
@@ -406,7 +404,7 @@ void PedalEditor::timerCallback() {
     };
     meter(meterIn, lab.inputMeter().take());
     meter(meterOut, lab.outputMeter().take());
-    if (valueUntil != 0 && juce::Time::getMillisecondCounter() > valueUntil) {
+    if (valueUntil != 0 && (juce::int32)(juce::Time::getMillisecondCounter() - valueUntil) > 0) {  // wrap-safe
         valueUntil = 0;
         repaintDisplay();
     }
@@ -440,8 +438,8 @@ void PedalEditor::showModelMenu(juce::Component* parent) {
     const int current = modelIndex();
     for (int k = 0; k < modelNames.size(); ++k) menu.addItem(k + 1, modelNames[k], true, k == current);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display).withParentComponent(parent),
-                       [this](int id) {
-                           if (id > 0 && id <= modelNames.size()) lab.setModel(id - 1);
+                       [safe = SafePointer<PedalEditor>(this)](int id) {
+                           if (safe != nullptr && id > 0 && id <= safe->modelNames.size()) safe->lab.setModel(id - 1);
                        });
 }
 
@@ -502,8 +500,7 @@ void PedalEditor::askForSupport(int sessions) {
         closeSupport();
     };
     addAndMakeVisible(*supportCard);
-    for (auto* c : getChildren())  // its tooltips over it
-        if (dynamic_cast<juce::TooltipWindow*>(c) != nullptr) c->toFront(false);
+    tooltips.toFront(false);  // its tooltips over it
     resized();
     if (isShowing()) supportCard->grabKeyboardFocus();
 }

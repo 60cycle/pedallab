@@ -1,7 +1,7 @@
 // Whether a newer PedalLab is out: asks GitHub for the latest release, once a session (the first
 // time a settings callout opens, in any lab loaded in this process), on a thread of its own. It
-// sends nothing but the request: no identifier, no settings. Offline, or with no libcurl on
-// Linux, it fails quietly and the settings say it couldn't check.
+// sends nothing but the request: no identifier, no settings. The settings show a notice when a
+// newer one is out, and nothing otherwise: offline, or with no libcurl on Linux, it fails quietly.
 //
 // Every editor holds one through juce::SharedResourcePointer, so the thread lives while an editor
 // is open and is stopped (its request cancelled) when the last one closes. The result outlives
@@ -11,12 +11,13 @@
 #include <juce_core/juce_core.h>
 
 #include <memory>
+#include <mutex>
 
 namespace ui {
 
 class UpdateCheck : private juce::Thread {
 public:
-    enum class State { idle, checking, upToDate, available, failed };
+    enum class State { idle, checking, nothingNew, available };  // nothingNew: or no answer
 
     UpdateCheck();
     ~UpdateCheck() override;
@@ -36,7 +37,7 @@ public:
 private:
     void run() override;
     std::unique_ptr<juce::WebInputStream> stream;  // the request under way, to cancel
-    juce::CriticalSection streamLock;
+    std::mutex streamLock;
 };
 
 }  // namespace ui
