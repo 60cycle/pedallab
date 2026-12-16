@@ -9,7 +9,7 @@
 
 **Four classic phasers and an optical tremolo in one plugin, each one rebuilt from its real circuit, its LFO included.**
 
-<img src="../../docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal with knobs for source, drive, model, speed, depth and level, a mode switch, a display and a footswitch" width="760">
+<img src="../../docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal with knobs for source, drive, model, speed, depth and level, a mode switch, a display and a footswitch, and an expression pedal beside it for the speed" width="760">
 
 VST3 for Windows, macOS and Linux · Audio Unit for macOS · LV2 for Linux · Free and open source
 

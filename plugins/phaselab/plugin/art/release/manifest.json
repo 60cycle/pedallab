@@ -1,18 +1,31 @@
 {
   "size": [
-    3840,
+    5120,
     2560
   ],
+  "layout_width": 3840,
   "height_mm": 265.5,
   "quality": "release",
   "inputs": {
-    "build_pedal.py": "1cce5ea686c79bddb8c614bf6a1198774fbb1caedc0ec46921cf3a4fb166b718",
-    "../../../../core/assets/pedal/pedal.py": "77a4dcf0b92a03070d5b7434344a041234f211888dead63b992d81aaaa1b2205",
+    "build_pedal.py": "355a80d225adfa7affe4806a6af55089fbdce70dc1a5d9214cfd4a32cbd34176",
+    "../../../../core/assets/pedal/pedal.py": "08e24f0be72a16612314262e8076bfc07ed288c1ec743634ce4d56a899199c84",
     "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
     "../../../../core/assets/pedal/tex_floor.jpg": "c472fc29d226e2eca5ad82b30a7ab997d12dcf5cb096c9673396914b930d54cf",
-    "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92"
+    "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92",
+    "../../../../core/assets/pedal/expression.py": "d1468085700e8db0c9b98a87594164810b97c5429e9debf2989c36503d17a052"
   },
   "layers": {
+    "pedal": {
+      "rect": [
+        3487,
+        32,
+        1494,
+        2528
+      ],
+      "frames": 64,
+      "param": "pedal",
+      "note": "frame 0 = heel down, last = toe down"
+    },
     "knob_input": {
       "rect": [
         791,
