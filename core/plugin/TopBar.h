@@ -1,8 +1,8 @@
 // The bar over every lab's pedal, the same on each: the A/B slots, copying one into the other and
 // blind mode on the left; the preset window in the middle (the preset playing, EDITED once
 // changed, its model; the arrows or the wheel step through the list, a click opens it with saving,
-// import and export); the settings gear on the right. Presets.h and AbSlots.h do the work,
-// BlindTest.h the blind mode.
+// import and export: PresetMenu.cpp, its boxes Dialogs.h); the settings gear on the right.
+// Presets.h and AbSlots.h do the work, BlindTest.h the blind mode.
 //
 // The same size on every lab and at any window size, 52 px high: the left group and the gear keep
 // to the ends, the preset window centres between them, narrower if the window is.
@@ -15,8 +15,9 @@
 #include <memory>
 
 #include "BlindTest.h"
-#include "Look.h"
+#include "Controls.h"
 #include "LabProcessor.h"
+#include "Look.h"
 
 namespace ui {
 
@@ -35,6 +36,7 @@ public:
     juce::Rectangle<int> gearBounds() const;  // in the bar
     void update();  // each frame: repaints what changed
     void toggleBlind();  // the blind button
+    void confirmCopy();  // the copy button: asks, then copies the slot playing into the other
     // The preset list, under the preset window; `parent`: in that component, not a window of its
     // own (editorshot's picture of it).
     void showMenu(juce::Component* parent = nullptr);
@@ -54,12 +56,14 @@ private:
     bool enabled(Hit h) const;
     void click(Hit h);
     void step(int by);
-    void confirmCopy();  // asks, then copies the slot playing into the other
+    void refreshNow();  // repaints what changed, now: update()'s check without waiting for its frame
+
+    // The menu's (PresetMenu.cpp).
     void menuChosen(int id);
     void openSaveBox(bool rename);
     void importPresets();
     void exportPreset(bool all);
-    void report(const juce::Result& r, const juce::String& done);
+    void report(const juce::Result& r, const juce::String& done);  // shows `done`, or why it failed
 
     void paintSlots(juce::Graphics& g) const;
     void paintCopy(juce::Graphics& g) const;
@@ -77,7 +81,7 @@ private:
     bool menuOpen = false;
     juce::uint32 menuClosedAt = 0;  // when a click outside closed the list: the click on the window too
     int listChoice = -1;            // the preset clicked in the list
-    float wheelAccum = 0.0f;        // smooth (trackpad) scrolling adds up to one step
+    WheelSteps wheelSteps;
 
     // What it shows, to repaint only on change.
     AbSlots::Slot shown;
@@ -85,41 +89,6 @@ private:
     bool shownBlind = false;
     std::array<int, 2> shownXY{};
     int frame = 0;
-
-};
-
-// The box for naming a preset, from the bar's menu: a new one (and whether it keeps the input),
-// or yours renamed. In a callout.
-class SaveBox : public juce::Component {
-public:
-    SaveBox(LabProcessor& lab, bool rename);
-    std::function<void(const juce::String& name, bool withInput)> onDone;
-    void paint(juce::Graphics& g) override;
-    void resized() override;
-    void parentHierarchyChanged() override;
-
-private:
-    void nameChanged();
-    void commit();
-    Presets& presets;
-    const bool renaming;
-    juce::String model;
-    juce::Label title, nameLabel, hint;
-    juce::TextEditor name;
-    juce::ToggleButton withInput{"Store the input too (SOURCE, DRIVE)"};
-    juce::TextButton cancel{"Cancel"}, ok{"Save"};
-};
-
-// A line over the pedal for a moment: what an action did, or why it couldn't.
-class Toast : public juce::Component, private juce::Timer {
-public:
-    Toast() { setInterceptsMouseClicks(false, false); }
-    void show(const juce::String& text);
-    void paint(juce::Graphics& g) override;
-
-private:
-    void timerCallback() override;
-    juce::String text;
 };
 
 }  // namespace ui

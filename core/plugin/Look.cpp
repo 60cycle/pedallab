@@ -21,9 +21,12 @@ Look::Look()
     setColour(juce::TextButton::textColourOnId, kInk);
     setColour(juce::ToggleButton::textColourId, kText);
     setColour(juce::ToggleButton::tickColourId, kAmber);
+    setColour(juce::TextEditor::focusedOutlineColourId, kAmber);
     setColour(juce::TextEditor::highlightColourId, kAmber.withAlpha(0.35f));
     setColour(juce::TextEditor::highlightedTextColourId, kText);
     setColour(juce::CaretComponent::caretColourId, kAmber);
+    setColour(juce::ComboBox::arrowColourId, kAmber);
+    setColour(juce::ScrollBar::thumbColourId, kDim.withAlpha(0.5f));
 }
 
 // ---- text buttons
@@ -128,7 +131,7 @@ void Look::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area
     r.removeFromRight(8.0f);
     const bool isModel = tag == tag.toUpperCase();  // or a hint, in words
     const auto tagFont = isModel ? font(10.0f, true, 0.1f) : font(12.0f, false);
-    const float tagW = tag.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth(tagFont, tag) + 2.0f;
+    const float tagW = tag.isEmpty() ? 0.0f : textWidth(tagFont, tag) + 2.0f;
     if (tag.isNotEmpty()) {
         g.setColour(kDim.withAlpha(isActive ? 1.0f : 0.7f));
         g.setFont(tagFont);

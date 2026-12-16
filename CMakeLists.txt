@@ -40,6 +40,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/BlindTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/CircuitLab.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Dialogs.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/ExpressionSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/GutsPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/LabParameters.cpp
@@ -51,6 +52,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalInput.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalSetup.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PresetMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Presets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Settings.cpp

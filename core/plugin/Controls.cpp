@@ -4,6 +4,20 @@
 
 namespace ui {
 
+int WheelSteps::take(const juce::MouseWheelDetails& wheel) {
+    const float dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
+    if (juce::exactlyEqual(dy, 0.0f)) return 0;
+    if (wheel.isSmooth) {
+        if ((dy > 0.0f) != (sum > 0.0f)) sum = 0.0f;  // direction changed
+        sum += dy;
+        constexpr float stepSize = 0.25f;
+        if (std::abs(sum) < stepSize) return 0;
+    }
+    const int step = (wheel.isSmooth ? sum : dy) > 0.0f ? -1 : 1;
+    sum = 0.0f;
+    return step;
+}
+
 void HiddenSlider::mouseUp(const juce::MouseEvent& e) {
     juce::Slider::mouseUp(e);
     if (onClick && e.mouseWasClicked() && !e.mods.isPopupMenu()) onClick();
@@ -58,19 +72,7 @@ void Toggle::mouseUp(const juce::MouseEvent& e) {
 
 void Toggle::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) {
     // wheel up = toward the top position, one position per notch
-    const float dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
-    if (juce::exactlyEqual(dy, 0.0f)) return;
-    if (!wheel.isSmooth) {
-        wheelAccum = 0.0f;
-        moveTo(current + (dy > 0.0f ? -1 : 1));
-        return;
-    }
-    if ((dy > 0.0f) != (wheelAccum > 0.0f)) wheelAccum = 0.0f;  // direction changed
-    wheelAccum += dy;
-    constexpr float stepSize = 0.25f;
-    if (std::abs(wheelAccum) < stepSize) return;
-    moveTo(current + (wheelAccum > 0.0f ? -1 : 1));
-    wheelAccum = 0.0f;
+    if (const int by = wheelSteps.take(wheel)) moveTo(current + by);
 }
 
 Footswitch::Footswitch(juce::RangedAudioParameter& param)

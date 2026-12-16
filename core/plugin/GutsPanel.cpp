@@ -14,8 +14,6 @@ namespace {
 constexpr int kWidth = 560, kPad = 20, kHeader = 38, kRowHeight = 38, kReadout = 36, kButtons = 30;
 constexpr int kGap = 14, kValueWidth = 76, kBox = 28;
 
-float textWidth(const juce::Font& f, const juce::String& text) { return juce::GlyphArrangement::getStringWidth(f, text); }
-
 // A row's name, amber while its value differs from the model's, and its unit, dim.
 struct NameCell : juce::Component, juce::SettableTooltipClient {
     juce::String name, unit;
@@ -148,7 +146,6 @@ void GutsPanel::addRow(const juce::String& name, const juce::String& unit, juce:
     r->value.setJustificationType(juce::Justification::centredRight);
     r->value.setBorderSize({0, 8, 0, 8});
     r->value.setEditable(true, true, false);
-    r->value.setColour(juce::Label::textWhenEditingColourId, kText);
     r->value.setColour(juce::Label::outlineWhenEditingColourId, juce::Colours::transparentBlack);
     r->value.setTooltip(tip);
     r->value.onTextChange = [this, index, range] {
@@ -231,15 +228,7 @@ void GutsPanel::paint(juce::Graphics& g) {
     g.setFont(labelFont);
     g.drawText("GUTS", r.removeFromLeft(textWidth(labelFont, "GUTS") + 2.0f), juce::Justification::centredLeft);
     r.removeFromLeft(12.0f);
-    if (anyChanged) {
-        const auto tagFont = font(10.0f, true, 0.1f);
-        const float w = textWidth(tagFont, "EDITED") + 10.0f;
-        const auto tag = r.removeFromRight(w).withSizeKeepingCentre(w, 16.0f);
-        g.fillRoundedRectangle(tag, 3.0f);
-        g.setColour(kScreen);
-        g.setFont(tagFont);
-        g.drawText("EDITED", tag, juce::Justification::centred);
-    }
+    if (anyChanged) paintEdited(g, r);
     r.removeFromRight(10.0f);
     glowText(g, model.toUpperCase(), r, 15.0f, true, juce::Justification::centredLeft, kAmber);
 

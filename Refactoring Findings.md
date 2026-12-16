@@ -52,7 +52,7 @@ details are in the sections below.
 - [x] 4. Lab editor scaffolding into PedalEditor
 - [x] 5. Model and engine boilerplate into core/dsp (bit-identical)
 - [x] 6. Presets.cpp split by job
-- [ ] 7. TopBar.cpp split, shared dialogs, Look owns the colours
+- [x] 7. TopBar.cpp split, shared dialogs, Look owns the colours
 - [ ] 8. Engine tools: one transient runner and argument parser
 - [ ] 9. SPICE scripts: one ngspice runner that rejects failed source stepping
 - [ ] 10. pedal.py split, then re-render all three labs and the WahLab preview
@@ -533,6 +533,33 @@ close the editor while a file chooser is open, and enter blind mode during a pen
 
 **Size.** M–L (2–3 days).
 
+**Done**, in three commits. First editorshot gained `copy.png` (the copy question in its callout)
+and `rename.png`, for a before and after of the dialogs.
+- `TopBar.cpp` is the bar (298 lines). `PresetMenu.cpp` has the list and the menu's actions,
+  still the bar's methods, so the `SafePointer` guards, the chooser and the menu's look are as
+  they were. `Dialogs.*` has `Dialog` (title, Cancel, amber OK, `close()`), `ConfirmCopy`,
+  `SaveBox` and `dismissCallout()`. `Toast.h` has the toast.
+- The note is not in the base: the copy question's is 13 px, the save box's two are 12 px and
+  placed apart. Theme.h's `dimLabel()` styles each.
+- `refreshNow()`, Theme.h's `textWidth()`, `paintEdited()` and `scrollUpDown()`,
+  `WheelSteps` (Controls.h) and `AbSlots::letter()`. The bar's constructor now calls
+  `refreshNow()`: its `update()` never compared (frame 1).
+- Look sets the amber focused outline, the amber ComboBox arrow and the dim scroll bar thumb.
+  The repeated colours are gone, and ExpressionSettings takes `font()` and `dimLabel()` too.
+- The model menu had the look already (fix 6). `GutsWindow` and `FitIn` stay in
+  `PedalEditor.cpp`, their one user.
+- A fix found on the way: the save box's name started white, in JUCE's default font. It was set
+  before the box had a look, and a TextEditor styles text as it is added. Font and colour now
+  come first; savebox.png and rename.png change in the name only.
+
+editorshot's 128 shots match the code before the split (but the known false alarms). A scratch
+harness, run on both, gave the same 30 lines: Cancel, Escape and Return close the boxes, Copy
+copies and says so, blind mode turned on while the question is open stops the copy, and the
+bar's and a toggle's wheel step, smooth scrolling adding up and starting over when it turns. It
+caught Cancel left open and the wheel's sum kept when it turned. Render hashes, plugintests,
+presettest and pedaltest match main. Not run: closing the editor while a file chooser is open
+(that code moved unchanged).
+
 ### 8. Engine tools: one transient runner and argument parser
 
 **What.**
@@ -676,7 +703,7 @@ These are all bit-identical unless noted. Together they are about S–M.
   part values settle went with refactor 2.)
 
 **Plugin UI**
-- **Tooltips to the front.** Replace the `dynamic_cast` loop at `PedalEditor.cpp:508-509` with
+- **Tooltips to the front.** Replace the `dynamic_cast` loop at `PedalEditor.cpp:505-506` with
   `tooltips.toFront(false)`.
 - **Art.**
   - Remove `Layer::fixedCapRadius`, `capReference` and the cap branch.
@@ -713,8 +740,8 @@ These are all bit-identical unless noted. Together they are about S–M.
 - **The sweep meter.** PhaseLab feeds it every oversampled sample, with a `std::log` for the
   Uni-Vibe and the Small Stone. Feed it once per host sample instead.
 - **SafePointer.** Use one in `showModelMenu`'s callback, as every other async callback does.
-- **Wrap-safe timers.** Use wrap-safe millisecond comparisons at `PedalEditor.cpp:412` and
-  `GutsPanel.cpp:203`.
+- **Wrap-safe timers.** Use wrap-safe millisecond comparisons at `PedalEditor.cpp:409` and
+  `GutsPanel.cpp:206`.
 - **Text layouts.** Tooltips parse and lay out each tooltip twice. About, SupportAsk and Tooltips
   rebuild their TextLayouts in every `paint()`.
 
