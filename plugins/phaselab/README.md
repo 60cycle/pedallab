@@ -110,6 +110,8 @@ Then restart your DAW.
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
 | **Gear ⚙** | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |
 | | Guts | The current model's parts, for dialing it in by ear (see Questions). |
+| | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. |
+| | Updates | Opening the gear asks GitHub, once a session, whether a newer PedalLab is out, and shows it with a Download button. Nothing else is sent. |
 
 <details>
 <summary><b>Questions</b></summary>

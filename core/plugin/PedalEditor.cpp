@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "LabParameters.h"
 #include "Screen.h"
 #include "Theme.h"
 
@@ -323,8 +324,22 @@ void PedalEditor::showModelMenu() {
     });
 }
 
+std::unique_ptr<SettingsCallout> PedalEditor::createSettings() {
+    return std::make_unique<SettingsCallout>(lab.apvts, params::id::quality, lab.cpuMeter(), lab.getName(), gutsTip,
+                                             createSettingsTop());
+}
+
+std::unique_ptr<AboutPanel> PedalEditor::createAbout() { return std::make_unique<AboutPanel>(lab.getName(), aboutLine); }
+
 void PedalEditor::showSettings() {
-    juce::CallOutBox::launchAsynchronously(createSettings(), bar.gearBounds() + bar.getPosition(), this);
+    auto settings = createSettings();
+    settings->onGuts = [this] { openGuts(); };
+    settings->onAbout = [this] { showAbout(); };
+    juce::CallOutBox::launchAsynchronously(std::move(settings), bar.gearBounds() + bar.getPosition(), this);
+}
+
+void PedalEditor::showAbout() {
+    juce::CallOutBox::launchAsynchronously(createAbout(), bar.gearBounds() + bar.getPosition(), this);
 }
 
 void PedalEditor::blindChanged() {

@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "Icons.h"
 #include "Screen.h"
 #include "Theme.h"
 
@@ -10,70 +11,7 @@ namespace ui {
 namespace {
 enum MenuId { kList = 10000, kSave, kSaveAs, kRename, kDelete, kImport, kExportOne, kExportAll };
 constexpr int kListRows = 15;  // the preset list's rows before it scrolls
-const juce::Colour kGlassEdge{0xff4a4238}, kBlindOn{0xff3a2c17};
-
-// The icons, drawn in a 16-unit square placed on `box`.
-juce::AffineTransform place(juce::Rectangle<float> box) {
-    return juce::AffineTransform::scale(box.getWidth() / 16.0f).translated(box.getX(), box.getY());
-}
-
-juce::Path copyIcon() {
-    juce::Path p;
-    p.addRoundedRectangle(5.5f, 5.5f, 8.0f, 8.0f, 1.5f);
-    p.startNewSubPath(2.5f, 10.5f);
-    p.lineTo(2.5f, 2.5f);
-    p.lineTo(10.5f, 2.5f);
-    return p;
-}
-
-juce::Path arrowIcon() {
-    juce::Path p;
-    p.startNewSubPath(2.5f, 8.0f);
-    p.lineTo(13.5f, 8.0f);
-    p.startNewSubPath(9.5f, 4.0f);
-    p.lineTo(13.5f, 8.0f);
-    p.lineTo(9.5f, 12.0f);
-    return p;
-}
-
-juce::Path eyeOffIcon() {
-    juce::Path p;
-    p.startNewSubPath(1.5f, 8.0f);
-    p.cubicTo(3.5f, 4.6f, 5.8f, 3.5f, 8.0f, 3.5f);
-    p.cubicTo(10.2f, 3.5f, 12.5f, 4.6f, 14.5f, 8.0f);
-    p.cubicTo(12.5f, 11.4f, 10.2f, 12.5f, 8.0f, 12.5f);
-    p.cubicTo(5.8f, 12.5f, 3.5f, 11.4f, 1.5f, 8.0f);
-    p.closeSubPath();
-    p.addEllipse(6.0f, 6.0f, 4.0f, 4.0f);
-    p.startNewSubPath(2.5f, 2.5f);
-    p.lineTo(13.5f, 13.5f);
-    return p;
-}
-
-juce::Path gearIcon(juce::Rectangle<float> r) {
-    const auto c = r.getCentre();
-    const float ro = r.getWidth() * 0.5f, ri = ro * 0.74f;
-    constexpr int kTeeth = 8;
-    juce::Path gear;
-    for (int i = 0; i < kTeeth * 2; ++i) {
-        const float a0 = juce::MathConstants<float>::twoPi * (float)i / (float)(kTeeth * 2);
-        const float a1 = juce::MathConstants<float>::twoPi * (float)(i + 1) / (float)(kTeeth * 2);
-        const float rad = i % 2 == 0 ? ro : ri;
-        const auto p0 = c.getPointOnCircumference(rad, a0), p1 = c.getPointOnCircumference(rad, a1);
-        if (i == 0) gear.startNewSubPath(p0);
-        else gear.lineTo(p0);
-        gear.lineTo(p1);
-    }
-    gear.closeSubPath();
-    gear.addEllipse(juce::Rectangle<float>(ro * 0.8f, ro * 0.8f).withCentre(c));
-    gear.setUsingNonZeroWinding(false);
-    return gear;
-}
-
-void stroke(juce::Graphics& g, const juce::Path& icon, juce::Rectangle<float> box) {
-    g.strokePath(icon, juce::PathStrokeType(1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
-                 place(box));
-}
+const juce::Colour kBlindOn{0xff3a2c17};
 
 juce::String slotName(int slot) { return slot == 0 ? "A" : "B"; }
 }  // namespace
@@ -634,12 +572,12 @@ void TopBar::paintCopy(juce::Graphics& g) const {
     g.drawRoundedRectangle(r.reduced(0.5f), 6.0f, 1.0f);
     const auto c = on ? kText : kText.withAlpha(0.3f);
     g.setColour(c);
-    stroke(g, copyIcon(), {r.getX() + 10.0f, r.getCentreY() - 7.0f, 14.0f, 14.0f});
+    icons::stroke(g, icons::copy(), {r.getX() + 10.0f, r.getCentreY() - 7.0f, 14.0f, 14.0f});
     const int a = blind.on ? 0 : presets.active();  // blind: not telling which plays
     g.setFont(font(12.0f, true));
     auto letter = [&](float x) { return juce::Rectangle<float>(r.getX() + x, r.getY(), 12.0f, r.getHeight()); };
     g.drawText(slotName(a), letter(29.0f), juce::Justification::centred);
-    stroke(g, arrowIcon(), {r.getX() + 42.0f, r.getCentreY() - 6.0f, 12.0f, 12.0f});
+    icons::stroke(g, icons::arrow(), {r.getX() + 42.0f, r.getCentreY() - 6.0f, 12.0f, 12.0f});
     g.drawText(slotName(1 - a), letter(55.0f), juce::Justification::centred);
 }
 
@@ -652,7 +590,7 @@ void TopBar::paintBlind(juce::Graphics& g) const {
     g.setColour(blind.on ? kAmber : hover == Hit::blind ? kDim : kLine);
     g.drawRoundedRectangle(r.reduced(0.5f), 6.0f, 1.0f);
     g.setColour(blind.on ? kAmber : hover == Hit::blind ? kText : kDim);
-    stroke(g, eyeOffIcon(), r.withSizeKeepingCentre(16.0f, 16.0f));
+    icons::stroke(g, icons::eyeOff(), r.withSizeKeepingCentre(16.0f, 16.0f));
 }
 
 void TopBar::paintWindow(juce::Graphics& g) const {
@@ -711,7 +649,7 @@ void TopBar::paintWindow(juce::Graphics& g) const {
 
 void TopBar::paintGear(juce::Graphics& g) const {
     g.setColour(hover == Hit::gear ? kAmber : kText);
-    g.fillPath(gearIcon(area(Hit::gear).reduced(10.0f)));
+    g.fillPath(icons::gear(area(Hit::gear).reduced(10.0f)));
 }
 
 // ---- naming a preset

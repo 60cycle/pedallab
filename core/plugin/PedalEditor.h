@@ -1,13 +1,13 @@
 // What every lab's editor is: the top bar (TopBar.h: A/B, presets, the settings gear, whose callout
-// opens the lab's Guts window), and under it a rendered top-down photo of its pedal (Art.h), at
+// (Settings.h) opens the lab's Guts window and About), and under it a rendered top-down photo of its pedal (Art.h), at
 // any size. The background holds everything static; each moving part (a knob, toggle, footswitch
 // or rocker) is a patch showing the frame for its control's state, with the control over it
 // drawing nothing (Controls.h). Over the photo, drawn with vectors in layout units (Screen.h): the
 // display, which the lab paints (the model, for a moment the control being turned, the meters).
 // In blind mode a veil hides the pedal (BlindTest.h).
 //
-// The MODEL knob, the display's model menu, the bar and the Guts window are here. A lab's editor
-// adds its controls in its constructor, then calls start().
+// The MODEL knob, the display's model menu, the bar, the settings, About and the Guts window are
+// here. A lab's editor adds its controls in its constructor, then calls start().
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -16,12 +16,15 @@
 #include <memory>
 #include <vector>
 
+#include "About.h"
 #include "Art.h"
 #include "BlindTest.h"
 #include "Controls.h"
 #include "LabProcessor.h"
+#include "Settings.h"
 #include "Tooltips.h"
 #include "TopBar.h"
+#include "UpdateCheck.h"
 
 namespace ui {
 
@@ -30,6 +33,10 @@ public:
     ~PedalEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+
+    // The gear's callout and the About panel, as the gear opens them (public for editorshot).
+    std::unique_ptr<SettingsCallout> createSettings();
+    std::unique_ptr<AboutPanel> createAbout();
 
 protected:
     // `models`: their names, in menu order: the MODEL knob's positions.
@@ -43,8 +50,9 @@ protected:
     virtual void chooseModel(int index) = 0;
     // The display, over glass() in layout units: its glass, what it shows, its reflection.
     virtual void paintDisplay(juce::Graphics& g) = 0;
-    // The gear's callout; its Guts button calls openGuts().
-    virtual std::unique_ptr<juce::Component> createSettings() = 0;
+    // The lab's own setup, on top of the gear's callout at its own height (WahLab's expression
+    // pedal); none by default.
+    virtual std::unique_ptr<juce::Component> createSettingsTop() { return nullptr; }
     virtual std::unique_ptr<juce::Component> createGuts() = 0;  // the Guts panel, put in a window
     // A control the user moved: the display shows something for it for a moment (showValue).
     // By default its label and the parameter's value.
@@ -86,6 +94,8 @@ protected:
 
     void openGuts();
     void setSettingsTip(const juce::String& tip) { bar.settingsTip = tip; }  // the gear's
+    void setGutsTip(const juce::String& tip) { gutsTip = tip; }  // what the Guts panel is for
+    void setAboutLine(const juce::String& line) { aboutLine = line; }  // what the lab is, in About
     // Shows a control's name and value on the display for a moment.
     void showValue(const juce::String& label, const juce::String& value);
     // Show an available knob by the name the model gives it.
@@ -131,6 +141,7 @@ private:
     Layer layerOf(const char* id) const;
     void showModelMenu();
     void showSettings();
+    void showAbout();
     void blindChanged();  // the veil shows while the test is on
 
     juce::var layers;  // the art's manifest: where every patch is
@@ -145,6 +156,8 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
     std::unique_ptr<juce::DocumentWindow> gutsWindow;
+    juce::String gutsTip, aboutLine;
+    juce::SharedResourcePointer<UpdateCheck> updates;  // its thread lives while the editor does
     BlindTest blindTest;
     TopBar bar{lab, blindTest};
     BlindVeil veil{blindTest, lab.presets()};

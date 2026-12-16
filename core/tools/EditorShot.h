@@ -11,7 +11,9 @@
 #include "BlindTest.h"
 #include "LabParameters.h"
 #include "LabProcessor.h"
+#include "PedalEditor.h"
 #include "TopBar.h"
+#include "UpdateCheck.h"
 
 namespace editorshot {
 
@@ -58,6 +60,18 @@ inline void shootTips(juce::Component& editor, const juce::File& dir) {
         save(editor.createComponentSnapshot(area, true, 1.0f), dir.getChildFile("tip-" + juce::String(++n) + ".png"));
         window->hideTip();
     }
+}
+
+// The gear's callout as it opens, up to date (settings.png) and with a newer release out
+// (settings-update.png), and About (about.png). Asks no one: the update check's answer is made up.
+inline void shootSettings(juce::Component& editor, const juce::File& dir) {
+    auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
+    if (pedal == nullptr) return;
+    ui::UpdateCheck::pretend(ui::UpdateCheck::State::upToDate, ui::UpdateCheck::current());
+    shoot(*pedal->createSettings(), dir.getChildFile("settings.png"));
+    ui::UpdateCheck::pretend(ui::UpdateCheck::State::available, "9.9.0");
+    shoot(*pedal->createSettings(), dir.getChildFile("settings-update.png"));
+    shoot(*pedal->createAbout(), dir.getChildFile("about.png"));
 }
 
 // The top bar's presets and A/B, and blind mode, without touching your presets' folder: a factory

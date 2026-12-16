@@ -34,6 +34,7 @@ if(PEDALLAB_BUILD_PLUGINS)
   add_library(pedalplugin INTERFACE)
   target_include_directories(pedalplugin INTERFACE core/plugin)
   target_sources(pedalplugin INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/About.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Art.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/BlindTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
@@ -44,10 +45,12 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartTweaks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Presets.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/QualitySettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Settings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Tooltips.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/TopBar.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/TopBar.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/UpdateCheck.cpp)
+  target_compile_definitions(pedalplugin INTERFACE PEDALLAB_VERSION="${PROJECT_VERSION}")
 
   include(core/assets/pedal/Art.cmake)
 
@@ -58,11 +61,12 @@ if(PEDALLAB_BUILD_PLUGINS)
     list(APPEND PEDALLAB_FORMATS LV2)
   endif()
 
-  # The rest of a lab's plugin, after its juce_add_plugin and pedallab_add_art: its own sources
-  # (also built into its editorshot), the settings every lab's plugin is built with, and its two
-  # test tools in build/tools/ (helpers in core/tools/): <plugintest> loads the built VST3 like a
-  # DAW and checks it; <editorshot> renders the editor and its panels to PNGs, for layout checks
-  # without a host.
+  # The rest of a lab's plugin, after its juce_add_plugin (with NEEDS_CURL TRUE: on Linux the
+  # update check's https goes through libcurl, loaded only when it asks, so not a dependency) and
+  # pedallab_add_art: its own sources (also built into its editorshot), the settings every lab's
+  # plugin is built with, and its two test tools in build/tools/ (helpers in core/tools/):
+  # <plugintest> loads the built VST3 like a DAW and checks it; <editorshot> renders the editor
+  # and its panels to PNGs, for layout checks without a host.
   #
   #   pedallab_add_lab(<target> DSP <engine library> PLUGINTEST <name> EDITORSHOT <name> SOURCES <file>...)
   function(pedallab_add_lab target)
@@ -70,7 +74,8 @@ if(PEDALLAB_BUILD_PLUGINS)
     set(no_web JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_sources(${target} PRIVATE ${LAB_SOURCES})
     target_compile_definitions(${target} PUBLIC
-      ${no_web}
+      JUCE_WEB_BROWSER=0
+      JUCE_LOAD_CURL_SYMBOLS_LAZILY=1
       # audio and image codecs the plugin never uses: smaller binaries, fewer licences to ship
       JUCE_USE_FLAC=0
       JUCE_USE_OGGVORBIS=0

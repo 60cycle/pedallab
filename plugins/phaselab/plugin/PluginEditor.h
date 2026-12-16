@@ -10,13 +10,11 @@
 
 #include "PedalEditor.h"
 #include "PluginProcessor.h"
-#include "QualitySettings.h"
 
 class PhaseLabEditor : public ui::PedalEditor {
 public:
     explicit PhaseLabEditor(PhaseLabProcessor&);
-    // The gear's callout (its Guts button not connected) and the Guts panel, also for editorshot.
-    static std::unique_ptr<ui::SettingsCallout> createSettingsCallout(PhaseLabProcessor& p);
+    // The Guts panel, also for editorshot.
     static std::unique_ptr<juce::Component> createGutsPanel(PhaseLabProcessor& p);
 
 private:
@@ -30,7 +28,6 @@ private:
     void chooseModel(int index) override { proc.setModel(index); }
     void paintDisplay(juce::Graphics& g) override;
     void paintOverArt(juce::Graphics& g) override;
-    std::unique_ptr<juce::Component> createSettings() override;
     std::unique_ptr<juce::Component> createGuts() override;
     void controlMoved(const juce::String& label, juce::RangedAudioParameter& param) override;
     bool controlAvailable(const juce::String& id) const override;

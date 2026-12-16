@@ -1,7 +1,6 @@
 #include "PluginEditor.h"
 
 #include "PartsPanel.h"
-#include "QualitySettings.h"
 #include "Screen.h"
 #include "Theme.h"
 
@@ -33,7 +32,9 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
       source(p.apvts.getRawParameterValue(params::id::source)) {
     modelKnob.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the fuzz circuit.");
-    setSettingsTip("Quality, and the Guts: the circuit's parts");
+    setSettingsTip("Settings: quality, the Guts (the circuit's parts) and About");
+    setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
+    setAboutLine("Six classic fuzzes, each rebuilt from its real circuit.");
 
     for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
     addToggle("toggle_source", params::id::source, "SOURCE",
@@ -51,18 +52,6 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
     tone.onDragStart = tone.onDragEnd = [this] { repaintDisplay(); };
     addChildComponent(tone);  // over the display; shown for models with a Tone
     start();
-}
-
-std::unique_ptr<juce::Component> FuzzLabEditor::createSettings() {
-    auto panel = createSettingsCallout(proc);
-    panel->settings.onGuts = [this] { openGuts(); };
-    return panel;
-}
-
-std::unique_ptr<ui::SettingsCallout> FuzzLabEditor::createSettingsCallout(FuzzLabProcessor& p) {
-    return std::make_unique<ui::SettingsCallout>(
-        p.apvts, params::id::quality, p.cpuMeter(),
-        "For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
 }
 
 std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() { return createGutsPanel(proc); }

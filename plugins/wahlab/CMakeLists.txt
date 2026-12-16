@@ -39,6 +39,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     VST3_CATEGORIES Fx Filter
+    NEEDS_CURL TRUE  # the update check on Linux (pedallab_add_lab)
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
   pedallab_add_art(WahLab EXTRA assets/pedal/wahlab.svg)
@@ -51,7 +52,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     plugin/DevTuning.cpp
     plugin/PluginEditor.cpp
     plugin/Overlays.cpp
-    plugin/SettingsPanel.cpp
+    plugin/ExpressionSettings.cpp
     plugin/DevPanel.cpp)
   # Link-time optimisation makes every link take minutes and gains nothing measurable
   # here (the DSP hot loop lives in wahdsp). Opt in for release builds only.

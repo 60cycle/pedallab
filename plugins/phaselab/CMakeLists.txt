@@ -38,6 +38,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     VST3_CATEGORIES Fx Modulation
+    NEEDS_CURL TRUE  # the update check on Linux (pedallab_add_lab)
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
   pedallab_add_art(PhaseLab)

@@ -1,22 +1,18 @@
-// Setup that rarely changes, in a callout from the gear: the expression pedal (Learn, Invert,
-// Reset, and what it is listening to), quality and CPU, and the Guts panel's button.
+// The expression pedal's setup, on top of the gear's callout (Settings.h): Learn, Invert, Reset,
+// and what it is listening to.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <functional>
 #include <memory>
 
 #include "PluginProcessor.h"
-#include "QualitySettings.h"
 
 namespace ui {
 
-class SettingsPanel : public juce::Component, private juce::Timer {
+class ExpressionSettings : public juce::Component, private juce::Timer {
 public:
-    explicit SettingsPanel(WahLabProcessor& p);
-    std::function<void()> onGuts;  // the Guts button
-    void paint(juce::Graphics&) override;
+    explicit ExpressionSettings(WahLabProcessor& p);
     void resized() override;
 
 private:
@@ -25,7 +21,6 @@ private:
     juce::Label title, rangeStatus, midiStatus;
     juce::TextButton learnButton{"Learn"}, invertButton{"Invert"}, resetButton{"Reset"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> invertAtt;
-    QualitySettings qualitySettings;
     int learnFailedTicks = 0;
 };
 

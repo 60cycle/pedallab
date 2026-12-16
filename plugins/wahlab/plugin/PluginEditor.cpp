@@ -5,7 +5,7 @@
 #include <cmath>
 
 #include "DevPanel.h"
-#include "SettingsPanel.h"
+#include "ExpressionSettings.h"
 
 namespace {
 struct KnobArt {
@@ -71,7 +71,9 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p, wahNames()), pro
     printWordmark(background(), artScale());
     modelKnob.setTooltip("Which wah circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the wah circuit.");
-    setSettingsTip("Expression pedal and quality settings");
+    setSettingsTip("Settings: the expression pedal, quality, the Guts and About");
+    setGutsTip("For dialing a model in by ear: its pedal travel and part values, in a window of its own.");
+    setAboutLine("Six classic wahs, each rebuilt from its real circuit.");
 
     auto& rocker = addPatch("pedal", [this](int frames) { return ui::frameFor(processor.getEffectivePedal(), frames); });
     rocker.cover(pedal, rocker.layer.rect.reduced(rocker.layer.rect.getWidth() / 10, 0));
@@ -112,10 +114,8 @@ void WahLabEditor::chooseModel(int index) {
     if (index >= 0 && index < (int)all.size()) processor.setModel(*all[(size_t)index]);
 }
 
-std::unique_ptr<juce::Component> WahLabEditor::createSettings() {
-    auto panel = std::make_unique<ui::SettingsPanel>(processor);
-    panel->onGuts = [this] { openGuts(); };
-    return panel;
+std::unique_ptr<juce::Component> WahLabEditor::createSettingsTop() {
+    return std::make_unique<ui::ExpressionSettings>(processor);
 }
 
 std::unique_ptr<juce::Component> WahLabEditor::createGuts() { return std::make_unique<ui::DevPanel>(processor); }
