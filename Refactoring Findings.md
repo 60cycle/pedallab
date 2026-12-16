@@ -1,0 +1,621 @@
+# Refactoring plan
+
+PedalLab at `5f7590c` (2026-12-16). Every item was checked against the code at that revision.
+Nothing was built or run.
+
+**Size** is one engineer's time, including tests and review:
+- **S:** up to half a day.
+- **M:** 1–2 days.
+- **L:** 3–5 days.
+
+**Risk** is the chance that a regression gets through.
+
+**The usual check** for any change that touches more than one lab:
+- each lab's plugintest
+- editorshot pixel diffs
+- engine-tool output (wahtool, fuzztool, phasetool) against a build of main
+- for a DSP change, also hashed bench output: it must be bit for bit the same, with the same
+  iteration and fallback counts
+
+Two known false alarms:
+- Shots with decaying meters (the phaser `-off` and Tremulator shots, tip-2) differ between runs.
+- plugintest's CPU % swings when renders share the cores.
+
+## Checklist
+
+Each step gets its own branch in a worktree. Run the usual check, merge, then tick it off. The
+details are in the sections below.
+
+**0. Setup**
+- [ ] Build main once as the baseline: plugintest, editorshot shots, tool CSVs, bench hashes
+- [ ] Decide what to do with the three original review files (keep or delete)
+
+**1. [Fix first](#fix-first)** (one branch, one commit per fix)
+- [ ] WahLab: set the model on a restore that comes before prepareToPlay
+- [ ] WahLab: fall back to the model's own parts when there is no DC operating point
+- [ ] Process oversized LV2 blocks in pieces, and add a test that sends one
+- [ ] Tools: check every fopen, and parse `nocomp` properly
+- [ ] WahLab: give each parameter its unit in one place, then show units and the short source name
+- [ ] Model menu: use the editor's look, and add a shot of it
+
+**2. [Refactors, in order](#refactors-in-order)** (one branch each)
+- [ ] 1. Shared plugintest scenarios, plus the missing tests (Guts values, Learn, pedal, state)
+- [ ] 2. WahLab onto the shared processor and Guts storage (3 PRs)
+- [ ] 3. One name and one key for the Guts (before the first release)
+- [ ] 4. Lab editor scaffolding into PedalEditor
+- [ ] 5. Model and engine boilerplate into core/dsp (bit-identical)
+- [ ] 6. Presets.cpp split by job
+- [ ] 7. TopBar.cpp split, shared dialogs, Look owns the colours
+- [ ] 8. Engine tools: one transient runner and argument parser
+- [ ] 9. SPICE scripts: one ngspice runner that rejects failed source stepping
+- [ ] 10. pedal.py split, then re-render all three labs and the WahLab preview
+- [ ] 11. DKCircuit: dense solvers into Dense.h (the port table waits for CompLab)
+
+**3. [Cleanups](#cleanups)**
+- [ ] Remove dead DSP members, measure the bias once, use `kSpeed`
+- [ ] Remove the art fallbacks (795 px after the preview re-render), tidy UpdateCheck
+- [ ] Fix the build and bench nits, and the stale comments
+
+**[Your call](#later-or-your-call), any time**
+- [ ] `rangeMin`, FuzzLab loudness, lug nodes, one Cry Baby core, OpAmp π
+
+## Fix first
+
+These are small defects. None of them needs a refactor first.
+
+| # | Defect | Size |
+|---:|---|---|
+| 1 | [WahLab keeps the old model after a restore that comes before prepareToPlay](#1-wahlab-keeps-the-old-model-after-an-early-restore) | S |
+| 2 | [WahLab has no fallback when Guts values give no DC operating point](#2-wahlab-has-no-dc-fallback) | S |
+| 3 | [An oversized LV2 block overruns the oversampling buffer](#3-oversized-lv2-blocks-overrun-the-oversampler) | S |
+| 4 | [The engine tools crash on an unwritable path and take `nocomp` as a file name](#4-engine-tools-unchecked-fopen-and-nocomp) | S |
+| 5 | [WahLab's display shows values without units, and SOURCE by its long name](#5-wahlabs-display-text) | S |
+| 6 | [The model menu draws in JUCE's default look](#6-the-model-menus-look) | S |
+
+### 1. WahLab keeps the old model after an early restore
+
+`WahLabProcessor::handleAsyncUpdate` (`plugins/wahlab/plugin/PluginProcessor.cpp:53`) clears
+`needsConfigure` and configures only when `hostRate > 0`. Hosts often restore a project before
+`prepareToPlay`. An editor opened in that window shows the old model. Its Guts panel then writes
+tweaks under the old model's id, because `DevTuning::setTweaks` keys on `model_`.
+
+**Fix:** do as `ModelLab` does (`core/plugin/ModelLab.h:226-229`). In the `else` branch, call
+`setActiveModel(modelFromState())` and then `devTuning.refresh()`.
+
+### 2. WahLab has no DC fallback
+
+`Wah::prepare` calls `DKCircuit::prepare`, which throws "DC operating point did not converge"
+(`core/dsp/DKCircuit.cpp:752`). `WahLabProcessor::configure` (`PluginProcessor.cpp:118-121`) has
+no try/catch. An exception there would leave `prepareToPlay`, a timer or an async callback, and
+end the host process.
+
+**Fix:** catch it and rebuild with `m.defaultParts()`, as `ModelLab::configure` does
+(`ModelLab.h:284-289`).
+
+### 3. Oversized LV2 blocks overrun the oversampler
+
+`makeOversampling` sizes JUCE's oversampler for the prepared block (`core/plugin/StereoCircuit.h:28`).
+`StereoCircuit::up` then passes the whole host block through it. JUCE only `jassert`s the size, so
+in a release build a larger block writes past the buffer (`juce_Oversampling.cpp:322-345`).
+`Bypass::takeDry` and `AutoWah::ensureCapacity` already grow for this case; the oversampler does
+not.
+
+This happens only under LV2:
+- JUCE 9.0.7's VST3 wrapper and the AU SDK reject such blocks before `processBlock`.
+- The LV2 wrapper only `jassert`s (`juce_audio_plugin_client_LV2.cpp:631`).
+
+**Fix:** when `numSamples > maxBlock`, process the block in `maxBlock` pieces. Read MIDI once, for
+the first piece. Add a plugintest case that prepares 37 samples, processes 512, and compares the
+output with an instance prepared for 512. Today no test sends a block larger than the one prepared.
+After [refactor 2](#2-wahlab-onto-the-shared-processor-and-guts-storage) this is one `processBlock`,
+not two.
+
+### 4. Engine tools: unchecked fopen and nocomp
+
+- **Unchecked `fopen`:** six calls, at `fuzztool.cpp:61`, `wahtool.cpp:86` and `:103`, and
+  `phasetool.cpp:131`, `:183` and `:215`. If the output directory is missing,
+  `fprintf(NULL, …)` crashes.
+- **`nocomp`:** it is read as `argv[argc-1]` (`fuzztool.cpp:163`, `wahtool.cpp:273`,
+  `phasetool.cpp:355`), and only `argc` is checked. So `tran … <secs> nocomp`, with the CSV path
+  left off, writes a file named `nocomp`.
+- **`wahtool response <src> <fs>`:** with the path left off, it silently prints the peak table
+  instead (`wahtool.cpp:274` against `:278`).
+
+Fix these as part of [refactor 8](#8-engine-tools-one-transient-runner-and-argument-parser), or on
+their own.
+
+### 5. WahLab's display text
+
+WahLab has no `controlMoved` override, so the base prints `getCurrentValueAsText()`
+(`core/plugin/PedalEditor.cpp:217-219`):
+- Drive, Output and Boost show "6.0", where FuzzLab and PhaseLab show "6.0 dB".
+- SOURCE shows "Vintage + single coil" instead of "SINGLE COIL".
+
+**Fix the WahLab parameters' text first.** Range, Attack/Release and Rate set `.withLabel(...)`
+and also put the unit in their text (`plugins/wahlab/plugin/Parameters.cpp:40-41, 61-62, 69-70`).
+With `withUnit` as it stands, the display would show "st st", "ms ms" and "1.25 s ms". So:
+1. Make each parameter carry its unit in one place only.
+2. Then use the same `controlMoved` as FuzzLab and PhaseLab (see refactor 4).
+
+### 6. The model menu's look
+
+`PedalEditor::showModelMenu` (`PedalEditor.cpp:365-371`) sets no look and no parent component, so
+JUCE draws the menu in its stock V4 colours (`juce_PopupMenu.cpp:1490-1501`). The preset menu sets
+the look (`TopBar.cpp:347`). This comes from reading the code; editorshot has no shot of the model
+menu.
+
+**Fix:** `menu.setLookAndFeel(&look)`, and add a shot of the menu to editorshot.
+
+## Refactors, in order
+
+| # | Refactor | Risk | Size |
+|---:|---|---|---|
+| 1 | [Shared plugintest scenarios](#1-shared-plugintest-scenarios) | Low | M |
+| 2 | [WahLab onto the shared processor and Guts storage](#2-wahlab-onto-the-shared-processor-and-guts-storage) | Medium-high | L |
+| 3 | [One name and one key for the Guts](#3-one-name-and-one-key-for-the-guts) | Low | S |
+| 4 | [Lab editor scaffolding into PedalEditor](#4-lab-editor-scaffolding-into-pedaleditor) | Low-medium | M |
+| 5 | [Model and engine boilerplate into core/dsp](#5-model-and-engine-boilerplate-into-coredsp) | Low (bit-identical) | M |
+| 6 | [Presets.cpp split by job](#6-presetscpp-split-by-job) | Low-medium | M |
+| 7 | [TopBar.cpp split, shared dialog pieces, Look owns the colours](#7-topbarcpp-split-shared-dialog-pieces-look-owns-the-colours) | Low | M–L |
+| 8 | [Engine tools: one transient runner and argument parser](#8-engine-tools-one-transient-runner-and-argument-parser) | Low | S |
+| 9 | [SPICE scripts: one ngspice runner and measurement module](#9-spice-scripts-one-ngspice-runner-and-measurement-module) | Low | M |
+| 10 | [pedal.py split, then re-render](#10-pedalpy-split-then-re-render) | Low-medium (visual) | M + render time |
+| 11 | [DKCircuit: dense solvers out now, a port table with the next device](#11-dkcircuit-dense-solvers-out-now-a-port-table-with-the-next-device) | High | M–L |
+
+**Why this order:**
+- **Tests come first.** Every later item is checked with them.
+- **WahLab's processor comes second.** It is the largest source of drift between the labs, and
+  fixes 1 and 2 came from it.
+- **The Guts rename comes third.** It is cheap, and only free until the first release.
+- **`pedal.py` can go anywhere in the order.** It touches no plugin code, and it ends with a
+  re-render of all three labs.
+- **DKCircuit comes last.** Its risk is the highest, and the payoff arrives when CompLab adds a
+  device type.
+
+### 1. Shared plugintest scenarios
+
+**What.** Move these into `core/tools/PluginTest.h`:
+- the helpers `withModel`, `render` and `prepare`, which are byte-identical in
+  `plugins/fuzzlab/tools/plugintest.cpp:20-53` and `plugins/phaselab/tools/plugintest.cpp:21-54`
+- the {44.1, 48, 96} kHz × {37, 512} robustness and CPU loop
+- the bypass test and the Guts round trip
+
+Each lab passes in its models, an engine-tone function and its parameter ids. These stay local:
+- WahLab's dB input and first-block MIDI
+- PhaseLab's LV2 warm-up and speed-pedal section
+- each lab's durations
+
+Keep the printed check lines the same, so that runs can be compared. In WahLab, replace the 23 raw
+`setValueNotifyingHost` calls with `plugintest::set()`.
+
+**Close these gaps while there:**
+- **The Guts round trip** should check every saved value, as FuzzLab's does (`:161-166`). PhaseLab
+  (`:231`) and WahLab (`:452`) check only that the model's node exists.
+- **The expression pedal** needs tests in every lab that has one:
+  - Learn (`startLearn`/`finishLearn`), which no lab tests yet
+  - controller adoption, auto range, manual range and invert, which are tested in WahLab only
+- **FuzzLab and PhaseLab** need a state save/restore round trip and an Output gain check.
+- **The oversized-block case** from fix 3.
+- **Two wrong comments.** Fix "// returns channel 0" in both copies: `render` returns the whole
+  buffer. Move the comment at `PluginTest.h:75` to `checkEditor` (`:94`).
+
+**Risk and check.** Low; this is test code. Show that the shared Guts check fails when one value
+is missing. Run all three hosts against VST3 and LV2.
+
+**Size.** M.
+
+### 2. WahLab onto the shared processor and Guts storage
+
+**What.** Pull `ModelLab`'s lifecycle into a non-template base that both processors use:
+- prepare and the try-lock `processBlock`
+- the configure skeleton with its DC fallback
+- the Source/Quality listener, the async update and restore
+- model selection, the bias, and the ±8 V clamp
+
+The base can also supply `setupParameterIds()`: the footswitch, plus the pedal setup's ids where
+there is a pedal.
+
+`ModelLab` keeps its knob-by-role layer. WahLab plugs into the base:
+- its pedal curve and auto-wah
+- Q/Range/Contour smoothing
+- the boost
+
+`DevTuning` keeps only the wah's own:
+- the travel (taper, heel, toe)
+- the background peak measurement
+- the tuned-model handoff
+
+Its part values go through `PartTweaks`, which already does the `"dev"` node per model, the 250 ms
+settle, clamping and `valuesIn`.
+
+**While there:**
+- **Write only what changed.** `DevTuning::setTweaks` rewrites the whole node
+  (`DevTuning.cpp:52`). Set only the changed property, as `PartTweaks` does.
+- **Start every part as "not changed".** `DevTweaks::parts` starts as four literal NaNs
+  (`DevTuning.h:24`). If `kMaxParts` is raised, the new slot starts at 0.0. That reads as
+  "changed", and the part is clamped to its minimum.
+- **Create the thread pool on first use.** Today `DevTuning`'s `juce::ThreadPool pool{1}`
+  (`DevTuning.h:95`) starts an idle thread in every WahLab instance.
+- **Save the pedal setup in one order.** Do it before configuring, as `ModelLab` does; WahLab does
+  it after.
+
+**Watch.** The two processors start the wah's pot differently:
+- `Wah::prepare` restarts the pot at 0.5, and WahLab sets the controls after prepare
+  (`Wah.cpp:42-43`, `PluginProcessor.cpp:119-120`).
+- ModelLab starts the engine at the knobs before prepare.
+
+Unifying this moves the DC start point for any model whose pot is DC-coupled. GCB95 and V847 are
+AC-coupled. Check with bench hashes.
+
+**Risk and check.** Medium-high: this is audio-thread code with locks and the wah's pedal
+smoothing. Use the usual check, plus wahtool output and plugintest's MIDI, range and state sections
+against main.
+
+**Size.** L. It splits into three PRs:
+1. Guts storage
+2. The processor base
+3. The panel rows (see 4)
+
+### 3. One name and one key for the Guts
+
+**What.** One concept has three names today:
+- **Guts:** `GutsPanel`, `gutsValues`, and the UI.
+- **Dev:** `DevTuning`, `DevPanel` and `DevTweaks`; the `"dev"` state child and preset node;
+  editorshot's `dev-<id>.png`; `devCheck`.
+- **Parts:** `PartTweaks`, `PartsPanel`.
+
+Use Guts for the concept, with a `"guts"` key, and Parts for the part values. The `"dev"`
+Identifier is defined four times: `LabProcessor.cpp:7`, `PartTweaks.cpp:4`, `DevTuning.cpp:6` and
+`Presets.cpp:11`. Define it once, in one header. The plugintests can keep a string literal, since
+they check the saved format.
+
+**Why now.** The key is in every saved project and preset. Until the first release it can change
+without readers for the old one; after that it is frozen.
+
+**Risk and check.** Low; this is a mechanical rename. **Size.** S. Do it with 2, which touches the
+same files.
+
+### 4. Lab editor scaffolding into PedalEditor
+
+**What.**
+- **The display frame.** `PedalEditor` paints it (glass, title, meters, reflection), taking a few
+  parameters. FuzzLab and PhaseLab paint only their middle row (`paintSlider` / `paintSweep`).
+  - Their frames differ in their numbers: name height 44/38, and meter segments 24/28 against
+    12/25.
+  - FuzzLab without Tone also moves the top row.
+  - WahLab's display has fixed-size rows and side-by-side meters, so it does not fit this frame
+    without changing its look. Leave WahLab's frame as it is, but have its `Overlays.cpp` use the
+    base title row and getters instead of its own `paintTopRow` and `DisplayState` copies.
+- **`addDisplaySlider(paramId, tip)`.** It takes the double-click default from the parameter, which
+  replaces WahLab's hard-coded `0.5` (`PluginEditor.cpp:104`). Use it for FuzzLab's Tone and
+  WahLab's Contour.
+- **`addTreadle(layer, paramId, tip, frame)`.** WahLab (`:78-86`) and PhaseLab (`:49-60`) repeat
+  this setup. The frame source differs on purpose: WahLab follows `getEffectivePedal()`, so that
+  the auto-wah moves the art.
+- **A default model list.** Build it in the base from `labModels()`, `modelId()` and
+  `selectModel()`. This replaces the three overrides, `wahNames()` and `wah::models::indexOf`.
+  `modelIndex()` runs every frame, so cache the ids in the constructor.
+- **A base `controlMoved`** that shows units and short source names. It needs fix 5 first.
+- **Small shared pieces.**
+  - One `KnobArt` struct, with `drag` (WahLab's addition).
+  - `GutsPanel::addPartRow(const PartSpec&)`, for both `DevPanel.cpp:36-41` and
+    `PartsPanel.cpp:16-21`.
+  - Make `createGuts()` public, so that `EditorShot.h` calls it. Then drop the two `createGutsPanel`
+    statics, and WahLab's editorshot no longer builds `DevPanel` itself.
+
+**Risk and check.** Low-medium; the changes are visual. Use editorshot diffs for all three labs.
+Then test:
+- double-click reset
+- automation
+- the pedal hit areas
+- switching to a model without the extra knob
+- the auto-wah moving the treadle art
+
+**Size.** M.
+
+### 5. Model and engine boilerplate into core/dsp
+
+**What.** Every move below is bit-identical:
+- **`defaultParts()`/`numParts()`:** the same logic in `FuzzModel.h:77-86`, `PhaseModel.h:177-186`
+  and `WahModel.h:90-99`. Make a template over `std::array<PartSpec, N>` in `Parts.h`; `kMaxParts`
+  is 6, 6 and 4.
+- **`KnobSpec`, `knobToPot` and `BiasPoint`:** identical in FuzzLab and PhaseLab.
+- **`Probe`:** in `FuzzModel.h:44` and `PhaseModel.h:64`. PhaseLab's adds a `stage` field.
+- **Engine configs:** `{source, diCompensation, parts}` three times. Make it
+  `EngineConfig<PartValues>`.
+- **DI compensation:** about three lines per engine. Make it an input stage in `Source.h`.
+- **`models::find()`:** identical in all three `Models.cpp`.
+- **The start-position block:** in `Fuzz.cpp:12-18` and `Phaser.cpp:122-128`. Fuzz's also takes the
+  guitar volume.
+- **The thermal voltage:** `0.0258646` appears seven times (`DKCircuit.h:49, 67, 84, 93, 106`,
+  `Transistors.h:93`, `SmallStone.cpp:76`). Make it one constant.
+- **FuzzLab's part indices:** its five model files use raw `parts[0..5]`. Use named enums, as
+  PhaseLab and WahLab do.
+- **WahLab model helpers:**
+  - `BadHorsie2.cpp:104-105` can use `pedal::addTrimmer`; the values and order are the same.
+  - `WahModel::pedalToPot` can call `taper()`. That is identical for `taperBase ≥ 1`, which every
+    model and `DevTuning.cpp:79` ensure.
+
+**Why.** `ModelLab` relies on these by convention (`ModelLab.h:15-18`). Types make the convention
+explicit, and CompLab copies less.
+
+**Risk and check.** Low; every model's bench output must hash the same, with unchanged iteration
+counts. **Size.** M.
+
+### 6. Presets.cpp split by job
+
+**What.** `core/plugin/Presets.cpp` (495 lines) does four jobs. Give each its own home:
+- **The settings folder:** `makerFolder` and `makerSettings` go in a header of their own.
+  `PedalSetup.cpp:13` and `SupportAsk.cpp:17` use Presets only for this.
+- **The sound format:** `capture`, `apply`, `same`, `gutsOf`, `readXml`, `write` and `sixDigits`.
+- **The library:** rescan, `freeName`, save, rename, remove, import, export, `load` and `canSave`.
+- **The A/B slots:** a class of their own.
+
+Smaller changes inside the split:
+- **One `fileFor(name, keep)`** for the three legal-name and `getNonexistentSibling` sites
+  (L363-364, 402-403, 442-443). They differ on purpose:
+  - save-as reuses your own preset of that name
+  - rename keeps its own file
+  - import takes `freeName` first
+
+  So the helper needs that parameter.
+- **One "is this a user preset" test**, for L379-381, 392-395 and 419-421, `canSave` (L374-375) and
+  `TopBar.cpp:360`.
+- **No more `friend class Presets` (`LabProcessor.h:92`).** Presets uses it to call
+  `stateRestored()` (`Presets.cpp:207`) and `stateChanged()` (`:495`). Give `LabProcessor` a public
+  way to apply a sound instead.
+- **Stop rebuilding the sound 10 times a second.** `TopBar::update()` calls
+  `presets.slot(active())` that often while an editor is open, and each call builds a ValueTree,
+  parameter arrays and NamedValueSets. Cache an edited flag, or compare without building a tree.
+- **Document `PEDALLAB_HOME`** (read at `Presets.cpp:75`) in `docs/development.md`.
+
+**Risk and check.** Low-medium. The preset and state formats must stay byte-identical
+(`docs/development.md:161-179`). First add sandboxed round trips that cover:
+- playing controls and factory defaults
+- Guts values
+- duplicate names on import
+- both slots after rename, delete and project reload
+
+Compare an exported preset byte for byte, and use editorshot's `shootPresets`.
+
+**Size.** M.
+
+### 7. TopBar.cpp split, shared dialog pieces, Look owns the colours
+
+**What.**
+- **Split the file.** `core/plugin/TopBar.cpp` (719 lines) holds five classes: PresetList 22-107,
+  ConfirmCopy 110-149, TopBar 151-582, SaveBox 586-686 and Toast 690-717. The menu code is
+  335-469. Move them out:
+  - PresetList and the menu actions go to `PresetMenu.cpp`.
+  - ConfirmCopy and SaveBox go to `Dialogs.cpp`, on a small callout-dialog base: a title, a note,
+    Cancel, an amber OK, and dismiss.
+  - Toast goes to `Toast.h`.
+
+  The bar itself is then about 300 lines.
+- **Replace the four `frame = 2` lines** (L247, 273, 409, 415) with a `refreshNow()`.
+- **One helper each** for:
+  - dismissing a callout: 5 sites (`TopBar.cpp:144, 614, 619, 650`, `Settings.cpp:142`)
+  - the EDITED pill (`TopBar.cpp:558-568`, `GutsPanel.cpp:228-236`)
+  - the styled Viewport (`TopBar.cpp:34-37`, `PedalEditor.cpp:46-49`)
+  - the wheel-step accumulator (`TopBar.cpp:239-246`, `Controls.cpp:63-67`)
+- **Text width.** Move GutsPanel's `textWidth()` (`GutsPanel.cpp:17`) into `Theme.h` for the 8
+  other `getStringWidth` sites.
+- **Look:** drop per-control colours that only repeat what `ui::Look` gives:
+  - SaveBox's TextEditor colours: `TopBar.cpp:609-610` repeat `Look.cpp:24` and `:26`
+  - the kText title labels
+  - Settings' ComboBox colours
+  - `GutsPanel.cpp:151`
+- **Look:** move the real overrides into Look:
+  - the kDim note labels (via a Theme helper)
+  - the amber focused outline
+  - the ComboBox arrow
+  - the ScrollBar thumb (`TopBar.cpp:37`, `PedalEditor.cpp:49`)
+- **Look:** give the model menu the editor's look (fix 6).
+- **Optional:** move `GutsWindow` and `FitIn` (`PedalEditor.cpp:17-73`) beside the dialogs.
+
+**Keep as they are; they differ on purpose:**
+- `kRaised == kPanel`: a separate role.
+- SupportAsk's quieter checkbox.
+- BlindVeil's card-scaled button.
+- The two 400 ms click guards: they stamp at different moments.
+
+**Risk and check.** Low; this is message-thread UI only. Keep the `SafePointer` guards and the
+menu's look lifetime. Use editorshot's presets, menu, savebox, A/B, blind and settings shots. Also
+close the editor while a file chooser is open, and enter blind mode during a pending copy.
+
+**Size.** M–L (2–3 days).
+
+### 8. Engine tools: one transient runner and argument parser
+
+**What.**
+- **A checked CSV writer and sine-transient runner** in `core/tools`, for `fuzztool.cpp:56`,
+  `phasetool.cpp:176` and `wahtool.cpp:99`. wahtool tracks only the maximum iteration count; the
+  other two track mean and maximum.
+- **Argument parsing** in `Args.h`: positions and `nocomp`.
+- **One models × rates benchmark driver** on top of `Bench.h`, for `wahtool:233-247`,
+  `fuzztool:99-113` and `phasetool:273-287`.
+- **wahtool's `response`** split into two commands.
+
+This fixes fix 4.
+
+**Your call:** fuzztool has no `loudness` command. FuzzLab's level trims come from 220 Hz sines
+(e.g. `BigMuff.cpp:86`). WahLab and PhaseLab use the BS.1770 riff (`docs/development.md:309, 597`).
+Matching them would change FuzzLab's levels.
+
+**Risk and check.** Low. Keep the column names, numeric precision, arguments and the Newton
+summaries that the Python scripts parse. Compare CSVs byte for byte. An unwritable destination must
+give a clear error and a nonzero exit.
+
+**Size.** S.
+
+### 9. SPICE scripts: one ngspice runner and measurement module
+
+**What.** One shared Python module holding:
+- the ngspice lookup, done lazily rather than at import: `get-ngspice.sh` runs at import in
+  `fuzzlab compare.py:34`, `phaselab compare.py:42` and `wahlab run_sweep.py:31`
+- the retry-at-looser-tolerances runner
+- `harmonics()`, the RMS error and `out_dir()`
+
+Circuit decks, cases and tolerances stay with each lab.
+
+**The runner must reject a run whose output says "source stepping failed",** as only PhaseLab's
+does today (`phaselab compare.py:55-67`; its docstring says why). FuzzLab's and WahLab's loops
+check only the exit code, so they could accept a run that stopped at the wrong operating point.
+
+**Also:**
+- **`harmonics()`:** WahLab's rounds the period and keeps DC. It gives the same numbers as the
+  others for WahLab's tones, so one version can serve all three.
+- **Shared cases:** FuzzLab's `CASES` for `fuzzface_si` and `fuzzface_ge` share 12 lines.
+- **WahLab's three AC runners** (`run_sweep.py`, `fit_gcb95.py`, `measured.py`) differ on purpose:
+  one sets RLdc, one uses an edited lib. Share only their core.
+- **Stale paths:** fix the `uv run reference/...` paths in the wahlab reference scripts.
+
+**Risk and check.** Low; the plugins are not affected. The reports in `reference/out` are tracked,
+so regenerate them and diff. Review any change to how something is measured separately from the
+move.
+
+**Size.** M.
+
+### 10. pedal.py split, then re-render
+
+**What.** Split `core/assets/pedal/pedal.py` (1733 lines, the largest file in the repo) into modules
+under `core/assets/pedal/`, one per job: layout, materials, geometry, controls and rendering. Break
+up `art()` (L1462-1658). While there:
+- **mat_rubber:** use `Nodes`, instead of its own copies of `Nodes.mix`/`remap`
+  (L354-370 against L137-164).
+- **Materials:** share them between controls. Today each knob, toggle, cable and footswitch makes
+  new ones on every call.
+- **Files:** use `with` for the three `open()` calls (L1407, 1409, 1475).
+- **Dead code to remove:**
+  - `surface=z` (L1117)
+  - `prints = smudge` (L280)
+  - the `quad if … else quad` ternary (L626)
+  - the flute_cut/Sphere filters (L1364)
+  - the overwritten workbench settings (L1708, L1718)
+  - `controls` (L1672)
+- **WahLab-only values:** move `L` (used only in `stage()`) and `MARGIN` into WahLab's script.
+  `MODEL_STEPS` is shared by WahLab and FuzzLab, so it stays.
+- **FuzzLab's `build_pedal.py`:** drop the unused `import bpy`, and replace L41-51 with
+  `brushed_grain(...)`.
+- **`rocker.py`:** drop the unused `t`, and `SLOPE = 0.0`, which does nothing.
+
+**Then re-render.** Every lab's manifest hashes `pedal.py`, and also that lab's `build_pedal.py` and
+`rocker.py` (`art_inputs`, `pedal.py:1383-1395`). So this makes the art of all three labs stale.
+Re-render the release art of all three. Also re-render the WahLab preview, which lets the 795 px
+fallback go (see cleanups).
+
+**Risk and check.** Low-medium, and visual only: no plugin code changes. Before the split, render
+previews of all three labs. After it, render them again on the same machine and compare them pixel
+by pixel. A pure move, and sharing identical materials, should change no pixel. If a shot differs,
+find out why before the release renders.
+
+**Size.** M of work, plus the render time (hours per lab, unattended).
+
+### 11. DKCircuit: dense solvers out now, a port table with the next device
+
+**What.**
+- **Now, at low risk.** Move `luDecompose`, `luSolve`, `smallSolve`, `solveOne`, `dotAdd` and
+  `addProducts` (`core/dsp/DKCircuit.cpp:15-136`) beside `Mat` in `Dense.h`, inline in the header.
+  Keep `solveOne` separate from `smallSolve`: it is a deliberate hot-path version (f2d5336).
+- **With CompLab's first new device type.**
+  - Build a per-port table in `prepare()`, holding each port's nodes, current indices, block,
+    limit and whether it can be shunted.
+  - The table replaces the `firstXPort` if-chains in `portA`, `portB`, `blockStart`, `blockSize`
+    and `limitOf`, and the raw index check at `cpp:415`.
+  - Each device's currents and limit go in `Devices.h`.
+- **Optional.** Pass the DC and shunt context explicitly, instead of the member flags (`charging`,
+  `shunt`, `shuntToFlip`, `flipFrom`) that `currents()` reads implicitly.
+
+**Why.** Today one new device kind touches about ten places:
+- the struct and vector, and the add function
+- `nv` in `prepare()` (`cpp:539`) and the `firstXPort` chain
+- `portA`, `portB`, `blockStart`/`blockSize` and `limitOf`
+- a loop in `currents()`, the shunt check, and the comment at `h:224`
+
+**Risk and check.** High; this is the hot loop. Moving code can change what the compiler inlines
+and which multiply-adds it fuses. Required:
+- bench hashes bit for bit the same
+- iterations and fallbacks identical (`python3 tools/bench.py --check`)
+- instruction counts no worse
+- all three labs' SPICE reports compared before and after
+
+Watch the Small Stone's LFO flips and the wah's moving inductance.
+
+**Size.** M–L.
+
+## Cleanups
+
+These are all bit-identical unless noted. Together they are about S–M.
+
+**DSP**
+- **Remove `Branch::variable`** (`DKCircuit.h:183`). Keep `addResistor`'s argument: it feeds
+  `variableIds`.
+- **Remove members with no callers:**
+  - `DKCircuit::inductorNodes`, `numOutputs` and `addPjf`.
+  - `Phaser::numControls`, `lfoOutput`, `positions`, `mode`, `control` and `model`.
+  - `Fuzz::positions` and `model`.
+  - `AudioPath::stage`.
+  - `Photocell::ohms` and `VactrolCell::ohms`.
+- **Narrow these:** make `Wah::setVoicing` private, and let `AudioPath::addOta` return nothing.
+- **`WahModel::rangeMin`.** It is −12 on all six models, which is the Range parameter's own minimum,
+  so it never clamps. Remove it together with its description at `docs/development.md:201`, or keep
+  it as a hook: your call.
+- **Use `phase::kSpeed`** where PhaseLab's processor hard-codes the speed pedal's role as `0`
+  (`PluginProcessor.cpp:7`).
+- **Measure the bias once.** ModelLab measures it on `onSettled` and again through `configure()` →
+  `setActive()` (`ModelLab.h:170, 241`). It also measures on Source and Quality changes, though the
+  measurement uses neither. Each is a full `Engine::prepare` on the message thread.
+
+**Plugin UI**
+- **Tooltips to the front.** Replace the `dynamic_cast` loop at `PedalEditor.cpp:431-432` with
+  `tooltips.toFront(false)`.
+- **Art.**
+  - Remove `Layer::fixedCapRadius`, `capReference` and the cap branch.
+  - Remove the 3840 × 2576 `size` fallback.
+  - Remove the 795 px `height_mm` fallback after the WahLab preview art is re-rendered (see 10):
+    its gitignored manifest still lacks `height_mm`.
+  - Keep the `layout_width` fallback: WahLab's and FuzzLab's release manifests rely on it.
+- **UpdateCheck.**
+  - Drop the unused difference between `failed` and `upToDate`.
+  - Fix the comments at `UpdateCheck.h:4` and `Settings.h:60`.
+  - Use one kind of lock (it mixes a `CriticalSection` and a `std::mutex`).
+- **Unused signatures.**
+  - `loadManifest`'s `file` parameter is always defaulted.
+  - `addKnob`, `addToggle` and `addSwitch` return values that every caller ignores.
+
+**Build and tools**
+- **WahLab's build.**
+  - Remove `WAHLAB_LTO`.
+  - Give WahLab's test targets the lab prefix (`plugintest`, `editorshot`), and update
+    `build.yml:57, 62`.
+- **Per-lab CMake.** Add `pedallab_add_engine()` beside `pedallab_add_lab()` for the roughly 35
+  lines of engine boilerplate each lab repeats.
+- **bench.py and its report page.**
+  - `bench.py --report` and `--check` should not build first.
+  - `taskset -c 2` fails on machines with fewer than 3 CPUs.
+  - `bench-report.html` has a duplicate `.mini` rule (L62-63), and repeats the lab, colour and rate
+    tables that `bench.py` holds.
+- **`collect-licenses.sh:2`** says "every WahLab binary", but it is used for every lab.
+
+**Small runtime points.** Each has a low payoff, so do them when touching the code:
+- **The Learn race.** `PedalInput::startLearn` sets `learnReset` and then `learning`. If Learn
+  starts between `beginBlock` and the MIDI loop, one block can count stale changes from an earlier
+  Learn. One state handshake closes it.
+- **The sweep meter.** PhaseLab feeds it every oversampled sample, with a `std::log` for the
+  Uni-Vibe and the Small Stone. Feed it once per host sample instead.
+- **SafePointer.** Use one in `showModelMenu`'s callback, as every other async callback does.
+- **Wrap-safe timers.** Use wrap-safe millisecond comparisons at `PedalEditor.cpp:337` and
+  `GutsPanel.cpp:203`.
+- **Text layouts.** Tooltips parse and lay out each tooltip twice. About, SupportAsk and Tooltips
+  rebuild their TextLayouts in every `paint()`.
+
+## Later, or your call
+
+- **DKCircuit's port table.** Do it with CompLab's first new device (see 11).
+- **Changes to the sound.** These are your call, each checked with bench hashes:
+  - **Dummy `lug` nodes** in the Phase 45, Phase 90, Small Stone and Tremulator LFOs. Each adds an
+    MNA unknown and a Woodbury column, which cost in `prepare()` and while the knob moves.
+  - **One Cry Baby core for GCB95 and V847.** They share a 24-element topology and differ in two
+    values. Their node order differs, so the rounding changes.
+  - **`OpAmp.h:31`'s π.** It is 7 ULP short; fixing it changes the Tremulator's output.
+  - **FuzzLab's loudness calibration** (see 8).
