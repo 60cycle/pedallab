@@ -20,7 +20,6 @@ juce::TextLayout layout(const juce::String& text, const juce::Font& f, juce::Col
 
 AboutPanel::Link::Link(const juce::String& name, const juce::String& where, const juce::String& url, bool isLit)
     : juce::Button(name), shown(where), lit(isLit) {
-    setTooltip(url);
     onClick = [url] { juce::URL(url).launchInDefaultBrowser(); };
 }
 

@@ -14,17 +14,15 @@
 
 namespace ui {
 
-// A row that opens more: an icon, a title over a dim line, a chevron.
+// A row that opens more: an icon, a title, a chevron.
 class SettingsRow : public juce::Button {
 public:
     SettingsRow(juce::Path icon, const juce::String& title);
-    void setLine(const juce::String& line);
-    static constexpr int kHeight = 50;
+    static constexpr int kHeight = 40;
 
 private:
     void paintButton(juce::Graphics& g, bool over, bool down) override;
     juce::Path icon;
-    juce::String line;
 };
 
 // A notice on glass: an optional icon, a title over a dim line, an amber button opening a page.

@@ -10,7 +10,7 @@ namespace ui {
 
 namespace {
 enum MenuId { kList = 10000, kSave, kSaveAs, kRename, kDelete, kImport, kExportOne, kExportAll };
-constexpr int kListRows = 15;  // the preset list's rows before it scrolls
+constexpr int kListRows = 12;  // the preset list's rows before it scrolls
 const juce::Colour kBlindOn{0xff3a2c17};
 
 juce::String slotName(int slot) { return slot == 0 ? "A" : "B"; }
@@ -26,7 +26,14 @@ MenuLook::MenuLook() {
     setColour(juce::PopupMenu::highlightedTextColourId, kText);
 }
 
-juce::Font MenuLook::getPopupMenuFont() { return font(14.0f, false); }
+juce::Font MenuLook::getPopupMenuFont() { return font(15.0f, false); }
+
+// Rows with room around the text (JUCE's own are 1.3 times the font).
+void MenuLook::getIdealPopupMenuItemSize(const juce::String& text, bool isSeparator, int standardHeight, int& width,
+                                         int& height) {
+    LookAndFeel_V4::getIdealPopupMenuItemSize(text, isSeparator, standardHeight, width, height);
+    height = isSeparator ? 9 : 28;
+}
 
 void MenuLook::drawPopupMenuBackground(juce::Graphics& g, int width, int height) {
     g.fillAll(kRaised);

@@ -27,6 +27,37 @@ public:
     }
     void closeButtonPressed() override { setVisible(false); }
 };
+
+// A callout's content at most `room` tall, scrolling past that: in an editor too short for it,
+// under the gear. Follows the content's size (the settings grow
+// when an update is out).
+class FitIn : public juce::Component, private juce::ComponentListener {
+public:
+    FitIn(std::unique_ptr<juce::Component> c, int roomHeight) : content(std::move(c)), room(roomHeight) {
+        view.setViewedComponent(content.get(), false);
+        view.setScrollBarsShown(true, false);
+        view.setScrollBarThickness(8);
+        view.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, kDim.withAlpha(0.5f));
+        addAndMakeVisible(view);
+        content->addComponentListener(this);
+        fit();
+    }
+    ~FitIn() override { content->removeComponentListener(this); }
+    void resized() override { view.setBounds(getLocalBounds()); }
+
+private:
+    void componentMovedOrResized(juce::Component&, bool, bool resized) override {
+        if (resized) fit();
+    }
+    void fit() {
+        const bool scrolls = content->getHeight() > room;
+        setSize(content->getWidth() + (scrolls ? 10 : 0), std::min(content->getHeight(), room));
+    }
+
+    std::unique_ptr<juce::Component> content;
+    juce::Viewport view;
+    const int room;
+};
 }  // namespace
 
 PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
@@ -335,11 +366,20 @@ void PedalEditor::showSettings() {
     auto settings = createSettings();
     settings->onGuts = [this] { openGuts(); };
     settings->onAbout = [this] { showAbout(); };
-    juce::CallOutBox::launchAsynchronously(std::move(settings), bar.gearBounds() + bar.getPosition(), this);
+    showBelowGear(std::move(settings));
 }
 
-void PedalEditor::showAbout() {
-    juce::CallOutBox::launchAsynchronously(createAbout(), bar.gearBounds() + bar.getPosition(), this);
+void PedalEditor::showAbout() { showBelowGear(createAbout()); }
+
+void PedalEditor::showBelowGear(std::unique_ptr<juce::Component> content) {
+    // JUCE puts a tall callout beside its target, which at the editor's edge means over the gear:
+    // given only the area under the gear (less the arrow's indent in the border), it goes there.
+    constexpr int border = 20, arrowIndent = 4;  // JUCE's callout border round its content, the arrow in it
+    const auto gear = bar.gearBounds() + bar.getPosition();
+    const auto below = getLocalBounds().withTop(gear.getBottom() - arrowIndent);
+    auto& box = juce::CallOutBox::launchAsynchronously(
+        std::make_unique<FitIn>(std::move(content), below.getHeight() - 2 * border), gear, this);
+    box.updatePosition(gear, below);
 }
 
 void PedalEditor::blindChanged() {

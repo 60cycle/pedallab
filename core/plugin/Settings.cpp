@@ -13,12 +13,6 @@ constexpr const char* kKofi = "https://ko-fi.com/patrickiel";
 
 SettingsRow::SettingsRow(juce::Path i, const juce::String& title) : juce::Button(title), icon(std::move(i)) {}
 
-void SettingsRow::setLine(const juce::String& l) {
-    if (l == line) return;
-    line = l;
-    repaint();
-}
-
 void SettingsRow::paintButton(juce::Graphics& g, bool over, bool) {
     auto r = getLocalBounds().toFloat();
     if (over) {
@@ -33,11 +27,7 @@ void SettingsRow::paintButton(juce::Graphics& g, bool over, bool) {
     r.removeFromRight(8.0f);
     g.setColour(kText);
     g.setFont(font(13.5f, true));
-    g.drawText(getButtonText(), r.removeFromTop(18.0f), juce::Justification::centredLeft, true);
-    r.removeFromTop(2.0f);
-    g.setColour(kDim);
-    g.setFont(font(12.0f, false));
-    g.drawText(line, r.removeFromTop(16.0f), juce::Justification::centredLeft, true);
+    g.drawText(getButtonText(), r, juce::Justification::centredLeft, true);
 }
 
 // ---- a notice
@@ -120,7 +110,6 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
     qualityLabel.setTooltip(qualityTip);
     qualityAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, qualityId, quality);
 
-    guts.setLine("The circuit's parts, to dial in by ear");
     guts.setTooltip(gutsTip);
     // The callout is modal: left open, it blocks the Guts window's close button (JUCE ignores a
     // window manager close for a window blocked by a modal component). So each row closes it first.
@@ -155,12 +144,7 @@ void SettingsCallout::close() {
 
 void SettingsCallout::showUpdates() {
     shownState = updates->state();
-    const auto version = "Version " + UpdateCheck::current();
     using S = UpdateCheck::State;
-    about.setLine(shownState == S::checking   ? version + juce::String::fromUTF8(" · checking for updates…")
-                  : shownState == S::upToDate ? version + juce::String::fromUTF8(" · up to date")
-                  : shownState == S::failed   ? version + juce::String::fromUTF8(" · couldn't check for updates")
-                                              : version + ", links, support");
     update.setText("PedalLab " + updates->latest() + " is out", "You have " + UpdateCheck::current(), true);
     update.setVisible(shownState == S::available);
     setSize(kWidth, heightNeeded());  // the CallOutBox follows
