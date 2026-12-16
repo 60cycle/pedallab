@@ -125,7 +125,8 @@ inline void shootModelMenu(juce::Component& editor, const juce::File& dir) {
 // The top bar's presets and A/B, and blind mode, without touching your presets' folder: a factory
 // preset loaded (preset.png), changed (preset-edited.png, the bar), slot B with another (slot-b.png,
 // the bar), blind (blind.png) and revealed after three picks (blind-reveal.png), the preset list's
-// look (menu.png) and the box for saving one (savebox.png). Leaves slot A playing its preset.
+// look (menu.png), the boxes for saving one and renaming it (savebox.png, rename.png) and the copy
+// button's question in its callout (copy.png). Leaves slot A playing its preset.
 inline void shootPresets(juce::Component& editor, LabProcessor& lab, const juce::File& dir) {
     ui::TopBar* bar = nullptr;
     ui::BlindVeil* veil = nullptr;
@@ -162,6 +163,16 @@ inline void shootPresets(juce::Component& editor, LabProcessor& lab, const juce:
     juce::PopupMenu::dismissAllActiveMenus();
     ui::SaveBox box(lab, false);
     shoot(box, dir.getChildFile("savebox.png"));
+    ui::SaveBox rename(lab, true);
+    shoot(rename, dir.getChildFile("rename.png"));
+    bar->confirmCopy();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+    for (auto* c : editor.getChildren())
+        if (auto* callout = dynamic_cast<juce::CallOutBox*>(c)) {
+            save(editor.createComponentSnapshot(callout->getBounds(), true, 1.0f), dir.getChildFile("copy.png"));
+            callout->dismiss();
+        }
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
 }
 
 }  // namespace editorshot

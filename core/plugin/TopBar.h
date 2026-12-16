@@ -35,6 +35,7 @@ public:
     juce::Rectangle<int> gearBounds() const;  // in the bar
     void update();  // each frame: repaints what changed
     void toggleBlind();  // the blind button
+    void confirmCopy();  // the copy button: asks, then copies the slot playing into the other
     // The preset list, under the preset window; `parent`: in that component, not a window of its
     // own (editorshot's picture of it).
     void showMenu(juce::Component* parent = nullptr);
@@ -54,7 +55,6 @@ private:
     bool enabled(Hit h) const;
     void click(Hit h);
     void step(int by);
-    void confirmCopy();  // asks, then copies the slot playing into the other
     void menuChosen(int id);
     void openSaveBox(bool rename);
     void importPresets();
