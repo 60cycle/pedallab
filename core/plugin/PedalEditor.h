@@ -15,6 +15,7 @@
 
 #include <functional>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include "About.h"
@@ -30,6 +31,15 @@
 #include "UpdateCheck.h"
 
 namespace ui {
+
+// A rendered knob on a parameter, as a lab lists them (PedalEditor::addKnobs).
+struct KnobArt {
+    const char* layer;
+    const char* param;
+    const char* label;  // as printed on the pedal
+    const char* tooltip;
+    int drag = 180;  // pixels of drag for its whole range
+};
 
 class PedalEditor : public juce::AudioProcessorEditor, private juce::Timer {
 public:
@@ -91,10 +101,17 @@ protected:
     };
     Patch& addPatch(const char* layerId, std::function<int(int frames)> frameNow);
 
-    // A rendered knob on a parameter: `label` as printed on the pedal; `drag`: pixels of drag
-    // for its whole range.
-    HiddenSlider& addKnob(const char* layerId, const char* paramId, const juce::String& label,
-                          const juce::String& tooltip, int drag = 180);
+    void addKnobs(std::span<const KnobArt> knobs);
+    // The rocker or treadle on a parameter, over the part `hit` gives of its patch (art pixels):
+    // drag up for the toe, or scroll. Its art stands where `position` says, 0 heel .. 1 toe: the
+    // parameter, or what moves it (WahLab's auto-wah).
+    HiddenSlider& addTreadle(const char* layerId, const char* paramId, const juce::String& tooltip,
+                             std::function<float()> position,
+                             std::function<juce::Rectangle<int>(juce::Rectangle<int> patch)> hit);
+    // A slider on a parameter over a row of the display (setUpDisplaySlider), hidden until the lab
+    // shows it and lays it out; a double-click returns it to the parameter's default. The display
+    // repaints as it moves.
+    HiddenSlider& addDisplaySlider(const char* paramId, const juce::String& tooltip);
     Toggle& addToggle(const char* layerId, const char* paramId, const juce::String& label,
                               const juce::String& tooltip);
     Footswitch& addSwitch(const char* layerId, const char* paramId, const juce::String& label,
@@ -149,6 +166,7 @@ private:
     void timerCallback() override;
     void parentHierarchyChanged() override;  // on screen: a session, maybe the support card
     Layer layerOf(const char* id) const;
+    void addKnob(const KnobArt& k);
     void showSettings();
     void showAbout();
     void showBelowGear(std::unique_ptr<juce::Component> content);  // a callout from the gear, under it

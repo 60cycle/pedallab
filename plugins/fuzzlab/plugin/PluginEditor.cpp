@@ -5,16 +5,9 @@
 #include "Theme.h"
 
 namespace {
-struct KnobArt {
-    const char* layer;
-    const char* param;
-    const char* label;  // as printed on the pedal
-    const char* tooltip;
-};
-
 // Every rendered knob on a parameter. The pedal's own knobs are printed by role (params::knobIds);
 // the display names them as the model does. A model's third knob, Tone, is on the display.
-const KnobArt kKnobs[] = {
+const ui::KnobArt kKnobs[] = {
     {"knob_input", params::id::drive, "DRIVE",
      "Drive: the level into the pedal. 0 dB takes full scale as 1 V, a hot single coil; turn it up for hotter "
      "pickups or a boost in front."},
@@ -36,21 +29,14 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
     setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
     setAboutLine("Six classic fuzzes, each rebuilt from its real circuit.");
 
-    for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
+    addKnobs(kKnobs);
     addToggle("toggle_source", params::id::source, "SOURCE",
               "Source: what feeds the pedal. BUF = a buffered or line-level signal, SC = a vintage single coil, "
               "HB = a vintage humbucker. A fuzz reacts strongly to the pickups and the guitar's volume knob. Drag "
               "or click.");
     addSwitch("footswitch_fuzz", params::id::fuzzOn, "FUZZ", "Fuzz on / off. Off is a clean bypass.");
 
-    ui::setUpDisplaySlider(tone);
-    tone.setTooltip("The pedal's tone. Drag, or scroll. Double-click to reset.");
-    toneAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::tone,
-                                                                                            tone);
-    auto* toneParam = p.apvts.getParameter(params::id::tone);
-    tone.setDoubleClickReturnValue(true, toneParam->convertFrom0to1(toneParam->getDefaultValue()));
-    tone.onDragStart = tone.onDragEnd = [this] { repaintDisplay(); };
-    addChildComponent(tone);  // over the display; shown for models with a Tone
+    tone = &addDisplaySlider(params::id::tone, "The pedal's tone.");  // shown for models with a Tone
     start();
 }
 
@@ -79,20 +65,16 @@ bool FuzzLabEditor::controlAvailable(const juce::String& id) const {
     return proc.knobAvailable(id);
 }
 
-void FuzzLabEditor::modelChanged() { tone.setVisible(hasTone()); }
+void FuzzLabEditor::modelChanged() { tone->setVisible(hasTone()); }
 
 void FuzzLabEditor::update() {
-    if (hasTone() && !juce::exactlyEqual(tone.getValue(), shownTone)) {  // turned here, or by automation
-        shownTone = tone.getValue();
-        repaintDisplay();
-    }
     if (const bool on = params::isOn(fuzzOn); on != shownOn) {
         shownOn = on;
         repaintDisplay();
     }
 }
 
-void FuzzLabEditor::layOut() { tone.setBounds(toScreen(displayRows().tone)); }
+void FuzzLabEditor::layOut() { tone->setBounds(toScreen(displayRows().tone)); }
 
 FuzzLabEditor::DisplayRows FuzzLabEditor::displayRows() const {
     DisplayRows rows;
@@ -119,14 +101,15 @@ void FuzzLabEditor::paintDisplay(juce::Graphics& g) {
     const auto glassArea = glass();
     const auto amber = ui::kAmber.brighter(0.15f);
     const auto dim = amber.withAlpha(0.8f);
-    const bool hover = display.isMouseOver(true) && !tone.isMouseOverOrDragging();
+    const bool hover = display.isMouseOver(true) && !tone->isMouseOverOrDragging();
     ui::paintGlass(g, glassArea, glassCorner(), amber, display.isMouseOver(true));
 
     const auto rows = displayRows();
     paintTitle(g, rows.top, 44.0f, shownOn, hover, amber, dim);
     if (hasTone()) {
         ui::paintSlider(g, rows.tone, 70.0f, juce::String(proc.model().knobs[2].name).toUpperCase(),
-                        (float)tone.valueToProportionOfLength(tone.getValue()), tone.isMouseOverOrDragging(), amber, dim);
+                        (float)tone->valueToProportionOfLength(tone->getValue()), tone->isMouseOverOrDragging(), amber,
+                        dim);
     }
     ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, 24, 28.0f);
     ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, 24, 28.0f);

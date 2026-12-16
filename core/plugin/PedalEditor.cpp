@@ -153,27 +153,63 @@ PedalEditor::Patch& PedalEditor::addPatch(const char* layerId, std::function<int
     return *patches.back();
 }
 
-HiddenSlider& PedalEditor::addKnob(const char* layerId, const char* paramId, const juce::String& label,
-                                   const juce::String& tooltip, int drag) {
+void PedalEditor::addKnobs(std::span<const KnobArt> knobs) {
+    for (const auto& k : knobs) addKnob(k);
+}
+
+void PedalEditor::addKnob(const KnobArt& k) {
     auto owned = std::make_unique<HiddenSlider>();
     auto& sl = *owned;
-    auto& patch = addPatch(layerId, [&sl](int frames) {
+    auto& patch = addPatch(k.layer, [&sl](int frames) {
         return frameFor((float)sl.valueToProportionOfLength(sl.getValue()), frames);
     });
-    patch.paramId = paramId;
+    patch.paramId = k.param;
     patch.cover(sl, patch.layer.rect.reduced(patch.layer.rect.getWidth() / 5));
     sl.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    sl.setMouseDragSensitivity(drag);
-    sl.setTooltip(tooltip + " Double-click to reset.");
+    sl.setMouseDragSensitivity(k.drag);
+    sl.setTooltip(juce::String(k.tooltip) + " Double-click to reset.");
     sliderAttachments.push_back(
-        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, paramId, sl));
-    auto* prm = lab.apvts.getParameter(paramId);
+        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, k.param, sl));
+    auto* prm = lab.apvts.getParameter(k.param);
     sl.setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
-    sl.onValueChange = [this, &sl, prm, label] {
+    sl.onValueChange = [this, &sl, prm, label = juce::String(k.label)] {
         if (sl.isMouseOverOrDragging()) controlMoved(label, *prm);  // the user, not automation
     };
     setUpArtSlider(sl);
     addAndMakeVisible(sl);
+    controls.push_back(std::move(owned));
+}
+
+HiddenSlider& PedalEditor::addTreadle(const char* layerId, const char* paramId, const juce::String& tooltip,
+                                      std::function<float()> position,
+                                      std::function<juce::Rectangle<int>(juce::Rectangle<int>)> hit) {
+    auto owned = std::make_unique<HiddenSlider>();
+    auto& sl = *owned;
+    auto& patch = addPatch(layerId, [at = std::move(position)](int frames) { return frameFor(at(), frames); });
+    patch.cover(sl, hit(patch.layer.rect));
+    sl.setSliderStyle(juce::Slider::LinearVertical);
+    sl.setMouseDragSensitivity(260);
+    sl.setTooltip(tooltip);
+    sliderAttachments.push_back(
+        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, paramId, sl));
+    setUpArtSlider(sl);
+    addAndMakeVisible(sl);
+    controls.push_back(std::move(owned));
+    return sl;
+}
+
+HiddenSlider& PedalEditor::addDisplaySlider(const char* paramId, const juce::String& tooltip) {
+    auto owned = std::make_unique<HiddenSlider>();
+    auto& sl = *owned;
+    setUpDisplaySlider(sl);
+    sl.setTooltip(tooltip + " Drag, or scroll. Double-click to reset.");
+    sliderAttachments.push_back(
+        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, paramId, sl));
+    auto* prm = lab.apvts.getParameter(paramId);
+    sl.setDoubleClickReturnValue(true, prm->convertFrom0to1(prm->getDefaultValue()));
+    // turned here or by automation; lit while dragged
+    sl.onValueChange = sl.onDragStart = sl.onDragEnd = [this] { repaintDisplay(); };
+    addChildComponent(sl);  // over the display
     controls.push_back(std::move(owned));
     return sl;
 }

@@ -24,9 +24,7 @@ private:
     ui::DisplayState displayState();
 
     WahLabProcessor& processor;
-    ui::HiddenSlider pedal;
-    ui::HiddenSlider extraKnob;  // the model's extra knob (WahModel::knobName), a row on the display
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> pedalAtt, extraKnobAtt;
+    ui::HiddenSlider* extraKnob = nullptr;  // the model's extra knob (WahModel::knobName), a row on the display
 
     // What the display shows, to repaint only on change.
     double shownPeak = -1.0;

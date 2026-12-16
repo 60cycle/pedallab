@@ -6,16 +6,9 @@
 #include "Theme.h"
 
 namespace {
-struct KnobArt {
-    const char* layer;
-    const char* param;
-    const char* label;  // as printed on the pedal
-    const char* tooltip;
-};
-
 // Every rendered knob on a parameter. The pedal's own knobs are printed by role (params::knobIds);
 // the display names them as the model does.
-const KnobArt kKnobs[] = {
+const ui::KnobArt kKnobs[] = {
     {"knob_input", params::id::drive, "DRIVE",
      "Drive: the level into the pedal. 0 dB takes full scale as 1 V, a hot single coil; turn it up for hotter "
      "pickups or a boost in front."},
@@ -46,20 +39,15 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
     setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
     setAboutLine("Classic phasers, a Uni-Vibe and a tremolo, each rebuilt from its real circuit.");
 
-    // The treadle, not the lead or the floor round it: its patch holds those too.
-    auto& treadle = addPatch("pedal", [this](int frames) { return ui::frameFor(speed->load(), frames); });
-    const auto r = treadle.layer.rect;
-    treadle.cover(pedal, r.withTrimmedLeft(r.getWidth() / 4).withTrimmedRight(r.getWidth() / 4)
-                             .withTrimmedTop(r.getHeight() / 7).withTrimmedBottom(r.getHeight() / 11));
-    pedal.setSliderStyle(juce::Slider::LinearVertical);
-    pedal.setMouseDragSensitivity(260);
-    pedal.setTooltip("The speed pedal: it is the SPEED knob, slow at the heel, full at the toe. Drag up for toe, "
-                     "down for heel, or scroll. Any MIDI expression pedal works too (gear, top right).");
-    pedalAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::speed, pedal);
-    ui::setUpArtSlider(pedal);
-    addAndMakeVisible(pedal);
-
-    for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
+    addTreadle("pedal", params::id::speed,
+               "The speed pedal: it is the SPEED knob, slow at the heel, full at the toe. Drag up for toe, down for "
+               "heel, or scroll. Any MIDI expression pedal works too (gear, top right).",
+               [this] { return speed->load(); },
+               [](juce::Rectangle<int> r) {  // the treadle, not the lead or the floor round it
+                   return r.withTrimmedLeft(r.getWidth() / 4).withTrimmedRight(r.getWidth() / 4)
+                       .withTrimmedTop(r.getHeight() / 7).withTrimmedBottom(r.getHeight() / 11);
+               });
+    addKnobs(kKnobs);
     addToggle("toggle_source", params::id::source, "SOURCE",
               "Source: what feeds the pedal. BUF = a buffered or line-level signal, SC = a vintage single coil, "
               "HB = a vintage humbucker. Drag or click.");

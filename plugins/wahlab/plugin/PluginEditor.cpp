@@ -8,38 +8,31 @@
 #include "ExpressionSettings.h"
 
 namespace {
-struct KnobArt {
-    const char* layer;
-    const char* param;
-    const char* label;
-    int drag;  // pixels of drag for the whole range
-    const char* tooltip;
-};
-
 // Every rendered knob on a parameter.
-const KnobArt kKnobs[] = {
-    {"knob_input", params::id::drive, "DRIVE", 180,
+const ui::KnobArt kKnobs[] = {
+    {"knob_input", params::id::drive, "DRIVE",
      "Drive: how hard the signal hits the wah's transistor. 0 dB is clean (full scale = 1 V, a hot single coil); "
      "turning up adds the circuit's own grit. Loudness is compensated, but heavy drive compresses."},
-    {"knob_response", params::id::response, "RESPONSE", 120,
+    {"knob_response", params::id::response, "RESPONSE",
      "Pedal response: how the sweep follows the pedal. ORIG: the circuit's own pot taper, like the real pedal. "
      "EVEN: the peak moves evenly in pitch over the whole travel. LIN: the pot turns evenly. HEEL / TOE: more of the "
-     "sweep near that end."},
-    {"knob_q", params::id::q, "Q", 180,
+     "sweep near that end.",
+     120},
+    {"knob_q", params::id::q, "Q",
      "Resonance: how sharp and vocal the peak is. Centre is the circuit as built; left is smoother, right is "
      "sharper and more nasal."},
-    {"knob_range", params::id::range, "RANGE", 180,
+    {"knob_range", params::id::range, "RANGE",
      "Moves the whole sweep down or up, in semitones (a different inductor). Centre is the circuit as built."},
-    {"knob_output", params::id::output, "LEVEL", 180, "Output level."},
-    {"knob_boost", params::id::boostDb, "BOOST", 180, "How much the BOOST footswitch adds: a clean gain after the wah."},
-    {"knob_sens", params::id::sens, "SENS", 180,
+    {"knob_output", params::id::output, "LEVEL", "Output level."},
+    {"knob_boost", params::id::boostDb, "BOOST", "How much the BOOST footswitch adds: a clean gain after the wah."},
+    {"knob_sens", params::id::sens, "SENS",
      "Envelope sensitivity: how little playing it takes to open the wah. Higher reacts to quieter playing."},
-    {"knob_depth", params::id::depth, "DEPTH", 180,
+    {"knob_depth", params::id::depth, "DEPTH",
      "How far the auto-wah moves the pedal. Right (UP): from the heel toward the toe as you play harder, or as "
      "the LFO rises. Left (DN): from the toe toward the heel. Centre: no movement."},
-    {"knob_attack", params::id::attack, "ATTACK", 180, "How fast the envelope opens the wah when you pick."},
-    {"knob_release", params::id::release, "RELEASE", 180, "How fast the envelope lets the wah fall back."},
-    {"knob_rate", params::id::rate, "RATE", 180, "LFO speed."},
+    {"knob_attack", params::id::attack, "ATTACK", "How fast the envelope opens the wah when you pick."},
+    {"knob_release", params::id::release, "RELEASE", "How fast the envelope lets the wah fall back."},
+    {"knob_rate", params::id::rate, "RATE", "LFO speed."},
 };
 
 // Prints the wordmark into the background once, at art resolution, between the two switch patches.
@@ -69,17 +62,12 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p), processor(p) {
     setGutsTip("For dialing a model in by ear: its pedal travel and part values, in a window of its own.");
     setAboutLine("Six classic wahs, each rebuilt from its real circuit.");
 
-    auto& rocker = addPatch("pedal", [this](int frames) { return ui::frameFor(processor.getEffectivePedal(), frames); });
-    rocker.cover(pedal, rocker.layer.rect.reduced(rocker.layer.rect.getWidth() / 10, 0));
-    pedal.setSliderStyle(juce::Slider::LinearVertical);
-    pedal.setMouseDragSensitivity(260);
-    pedal.setTooltip("Drag up for toe, down for heel, or scroll. Any MIDI expression pedal works too (gear, top "
-                     "right). With AUTO on, the auto-wah moves it.");
-    pedalAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::pedal, pedal);
-    ui::setUpArtSlider(pedal);
-    addAndMakeVisible(pedal);
-
-    for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip, k.drag);
+    addTreadle("pedal", params::id::pedal,
+               "Drag up for toe, down for heel, or scroll. Any MIDI expression pedal works too (gear, top right). "
+               "With AUTO on, the auto-wah moves it.",
+               [this] { return processor.getEffectivePedal(); },  // the auto-wah moves the art too
+               [](juce::Rectangle<int> r) { return r.reduced(r.getWidth() / 10, 0); });
+    addKnobs(kKnobs);
     addToggle("toggle_source", params::id::source, "SOURCE",
               "Source: BUF = buffered or line level, SC = vintage single coil, HB = vintage humbucker. The wah's input "
               "reacts to the guitar's pickups. Drag or click.");
@@ -90,14 +78,8 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p), processor(p) {
     addSwitch("footswitch_boost", params::id::boost, "BOOST", "Boost on / off: adds the BOOST knob's gain after the wah.");
 
     // a model's extra knob: a row on the display, there only for that model
-    ui::setUpDisplaySlider(extraKnob);
-    extraKnob.setTooltip("Contour: the peak of the Contour mode, clockwise higher (about 470 Hz to "
-                         "3.3 kHz). Drag, or scroll. Double-click to reset.");
-    extraKnobAtt =
-        std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::contour, extraKnob);
-    extraKnob.setDoubleClickReturnValue(true, 0.5);
-    extraKnob.onValueChange = [this] { repaintDisplay(); };
-    addChildComponent(extraKnob);  // above the display
+    extraKnob = &addDisplaySlider(params::id::contour, "Contour: the peak of the Contour mode, clockwise higher "
+                                                       "(about 470 Hz to 3.3 kHz).");
     start();
 }
 
@@ -107,7 +89,7 @@ std::unique_ptr<juce::Component> WahLabEditor::createSettingsTop() {
 
 std::unique_ptr<juce::Component> WahLabEditor::createGuts() { return std::make_unique<ui::WahGutsPanel>(processor); }
 
-void WahLabEditor::modelChanged() { extraKnob.setVisible(processor.model().knobName != nullptr); }
+void WahLabEditor::modelChanged() { extraKnob->setVisible(processor.model().knobName != nullptr); }
 
 void WahLabEditor::update() {
     const double peak = processor.displayPeakHz();
@@ -122,7 +104,7 @@ void WahLabEditor::update() {
 }
 
 void WahLabEditor::layOut() {
-    extraKnob.setBounds(toScreen(ui::displayRows(glass(), true).extra.expanded(0.0f, 4.0f)));
+    extraKnob->setBounds(toScreen(ui::displayRows(glass(), true).extra.expanded(0.0f, 4.0f)));
 }
 
 ui::DisplayState WahLabEditor::displayState() {
@@ -137,8 +119,8 @@ ui::DisplayState WahLabEditor::displayState() {
     s.rangeShift = processor.rangeShift();
     s.meterInDb = meterInDb();
     s.meterOutDb = meterOutDb();
-    s.extraKnob = (float)extraKnob.valueToProportionOfLength(extraKnob.getValue());
-    s.extraKnobActive = extraKnob.isMouseOverOrDragging();
+    s.extraKnob = (float)extraKnob->valueToProportionOfLength(extraKnob->getValue());
+    s.extraKnobActive = extraKnob->isMouseOverOrDragging();
     return s;
 }
 

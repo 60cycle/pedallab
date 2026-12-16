@@ -39,9 +39,7 @@ private:
 
     PhaseLabProcessor& proc;
     std::atomic<float>* phaseOn;
-    ui::HiddenSlider pedal;  // the treadle, on Speed
-    std::atomic<float>* speed;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> pedalAtt;
+    std::atomic<float>* speed;  // the treadle's
 
     // What the display shows, to repaint only on change.
     bool shownOn = true;

@@ -37,12 +37,10 @@ private:
     FuzzLabProcessor& proc;
     std::atomic<float>* fuzzOn;
     std::atomic<float>* source;
-    ui::HiddenSlider tone;  // on the display's TONE row
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> toneAttachment;
+    ui::HiddenSlider* tone = nullptr;  // on the display's TONE row
 
     // What the display shows, to repaint only on change.
     bool shownOn = true;
-    double shownTone = -1.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FuzzLabEditor)
 };
