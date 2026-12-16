@@ -78,11 +78,13 @@ public:
         bypass.setTargets(params::isOn(on), outputGain());
 
         const int channels = juce::jmin(numChannels, buffer.getNumChannels());
-        const int numSamples = buffer.getNumSamples();
-        inPeak.raise(buffer, channels, numSamples);
-        bypass.takeDry(buffer, channels, numSamples);
-        runCircuit(buffer, channels);
-        outPeak.raise(bypass.mix(buffer, channels, numSamples));
+        inPreparedPieces(buffer, channels, maxBlock, [&](juce::AudioBuffer<float>& piece) {
+            const int numSamples = piece.getNumSamples();
+            inPeak.raise(piece, channels, numSamples);
+            bypass.takeDry(piece, channels, numSamples);
+            runCircuit(piece, channels);
+            outPeak.raise(bypass.mix(piece, channels, numSamples));
+        });
     }
     using AudioProcessor::processBlock;
     bool acceptsMidi() const override { return pedalSetup != nullptr; }  // the expression pedal

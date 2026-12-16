@@ -29,10 +29,9 @@ public:
         level.setTargetValue(gain);
     }
 
-    // The block's input, before the effect writes over it: kept, delayed, as the dry signal.
-    // Allocates if the host sends more samples than it promised.
+    // The block's input, before the effect writes over it: kept, delayed, as the dry signal. At
+    // most maxBlock samples (inPreparedPieces).
     void takeDry(const juce::AudioBuffer<float>& in, int channels, int numSamples) {
-        if (numSamples > dry.getNumSamples()) dry.setSize(dry.getNumChannels(), numSamples, false, false, true);
         const int size = ring.getNumSamples();
         for (int c = 0; c < channels; ++c) {
             const float* x = in.getReadPointer(c);

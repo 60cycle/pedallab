@@ -184,14 +184,14 @@ void WahLabProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     updateTargets();
 
     const int channels = juce::jmin(numChannels, buffer.getNumChannels());
-    const int numSamples = buffer.getNumSamples();
-    autoWah.ensureCapacity(numSamples);  // the host sent more than promised
-
-    inPeak.raise(buffer, channels, numSamples);
-    bypass.takeDry(buffer, channels, numSamples);
-    const bool autoOn = autoWah.process(autoSettings(), buffer.getArrayOfReadPointers(), channels, numSamples);
-    runCircuit(buffer, channels, pedalTarget, autoOn);
-    outPeak.raise(bypass.mix(buffer, channels, numSamples));
+    inPreparedPieces(buffer, channels, maxBlock, [&](juce::AudioBuffer<float>& piece) {
+        const int numSamples = piece.getNumSamples();
+        inPeak.raise(piece, channels, numSamples);
+        bypass.takeDry(piece, channels, numSamples);
+        const bool autoOn = autoWah.process(autoSettings(), piece.getArrayOfReadPointers(), channels, numSamples);
+        runCircuit(piece, channels, pedalTarget, autoOn);
+        outPeak.raise(bypass.mix(piece, channels, numSamples));
+    });
     effectivePedal.store((float)smoothedPedal, std::memory_order_relaxed);
 }
 

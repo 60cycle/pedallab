@@ -109,6 +109,7 @@ int main(int argc, char** argv) {
     }
     set(*plugin, "Speed", 0.5f);
     set(*plugin, "Mode", 0.0f);
+    checkOversizedBlocks(host);
 
     // 1b. The speed pedal is the Speed knob: MIDI CC 11 at 127 turns it to full, and the knob
     // turned after it is where the pedal is. Measured as how often a tone's level (10 ms windows)
