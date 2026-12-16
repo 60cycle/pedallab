@@ -70,9 +70,12 @@ SaveBox::SaveBox(LabProcessor& lab, bool rename) : Dialog("Save"), presets(lab.p
     hint.setText("Off: loading it keeps your guitar's level", juce::dontSendNotification);
     dimLabel(hint, 12.0f);
 
+    // Font and colour before the text: a TextEditor styles text as it is added, and the box has no
+    // look yet (in JUCE's, the name would start white).
+    name.setFont(font(14.0f, false));
+    name.setColour(juce::TextEditor::textColourId, kText);
     const auto base = s.name.isEmpty() ? juce::String("My preset") : s.user ? s.name : s.name + " 2";
     name.setText(rename ? s.name : presets.freeName(base), false);
-    name.setFont(font(14.0f, false));
     name.setIndents(8, 7);
     name.onTextChange = [this] { nameChanged(); };
     name.onReturnKey = [this] { commit(); };
