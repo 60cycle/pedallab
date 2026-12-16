@@ -180,8 +180,10 @@ PhaseLab, the smaller pedals, open in smaller windows, and the floor's boards ma
 
 `art` does nothing when that quality's art was already rendered from the current pedal (the
 manifest records the sha256 of each file it was made from), and `art release` picks up where an
-interrupted run stopped. CMake warns when the art a build uses is older than the pedal, so
-render the release art again before a release. `-- scene` opens the pedal in Blender's window,
+interrupted run stopped. When the art a build uses is older than the pedal, CMake renders it
+again as it configures. Release art takes hours, so build with the preview art (above) while
+working on the pedal. Without Blender, as on CI, the build takes the art as it is.
+`-- scene` opens the pedal in Blender's window,
 and a lab's editorshot with `--native` (`build/tools/waheditorshot <dir> --native`) shows the
 editor at the art's full resolution.
 
