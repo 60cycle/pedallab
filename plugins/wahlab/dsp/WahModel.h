@@ -10,6 +10,7 @@
 #include <cmath>
 
 #include "DKCircuit.h"
+#include "Model.h"
 #include "Parts.h"
 #include "Pot.h"
 
@@ -87,16 +88,8 @@ struct WahModel {
     double knobOhms = 0.0;
     double knobDefault = 0.5;
 
-    PartValues defaultParts() const {
-        PartValues v{};
-        for (int i = 0; i < kMaxParts; ++i) v[(size_t)i] = parts[(size_t)i].value;
-        return v;
-    }
-    int numParts() const {
-        int n = 0;
-        while (n < kMaxParts && parts[(size_t)n].name != nullptr) ++n;
-        return n;
-    }
+    PartValues defaultParts() const { return pedal::defaultParts(parts); }
+    int numParts() const { return pedal::numParts(parts); }
 
     double pedalToPot(double pedal) const {
         const double r = heelRotation + (toeRotation - heelRotation) * std::clamp(pedal, 0.0, 1.0);

@@ -19,7 +19,7 @@ bool inCircuit(const Pot& p) { return p.wiperToA >= 0 || p.wiperToB >= 0; }
 Positions positionsFor(const PhaseModel& model, const std::array<double, kMaxKnobs>& rotations) {
     Positions t{};
     for (int k = 0; k < kMaxKnobs; ++k)
-        t[(size_t)k] = model.hasKnob(k) ? model.knobToPot(k, rotations[(size_t)k]) : 0.5;
+        t[(size_t)k] = model.hasKnob(k) ? model.knobs[(size_t)k].toPot(rotations[(size_t)k]) : 0.5;
     return t;
 }
 
@@ -121,9 +121,7 @@ private:
 void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg) {
     // the model's starting rotations, unless positions were set for this model (or before any)
     if (!positionsSet || (model_ != nullptr && model_ != &model)) {
-        std::array<double, kMaxKnobs> start{};
-        for (int k = 0; k < kMaxKnobs; ++k) start[(size_t)k] = model.knobs[(size_t)k].rotation;
-        pos = positionsFor(model, start);
+        pos = positionsFor(model, startRotations(model.knobs));
         positionsSet = true;
     }
     model_ = &model;
@@ -142,8 +140,7 @@ void Phaser::prepare(const PhaseModel& model, double fs, const PhaserConfig& cfg
     prepared = true;
     readProbes();
 
-    useComp = cfg.source != Source::Line && cfg.diCompensation;
-    if (useComp) comp.design(fs, pickup(cfg.source));
+    input.prepare(fs, cfg.source, cfg.diCompensation);
 }
 
 // The LFO: its supply, then the kick if the model has one (LfoCircuit::kick); as its outputs, the
@@ -403,7 +400,7 @@ void Phaser::fillInputs(Stage& st, double vin) {
 }
 
 double Phaser::process(double vin) {
-    if (useComp) vin = comp.process(vin);
+    vin = input.process(vin);
     lfo.process(lfoU.data(), lfoY.data());
     if (sweep.kick >= 0) lfoU[(size_t)sweep.kick] = 0.0;
     for (int k = 0; k < numControls_; ++k) controlVolts[(size_t)k] = held ? held->volts[(size_t)k] : lfoY[(size_t)k];

@@ -21,20 +21,9 @@
 
 namespace phase {
 
-struct PhaserConfig {
-    Source source = Source::SingleCoil;
-    // With a pickup source, undo the pickup response already in a DI recording
-    // (see DiCompensation). Off: the input is taken as the pickup's own voltage.
-    bool diCompensation = true;
-    // Part values (PhaseModel::parts); the model's own if not set.
-    std::optional<PartValues> parts;
-};
+using PhaserConfig = EngineConfig<PartValues>;
 
-// A probe's DC voltage at the operating point (AudioPath::addProbe, then LfoCircuit::probes).
-struct BiasPoint {
-    const char* name = nullptr;  // nullptr: unused slot
-    double volts = 0.0;
-};
+// The probes' DC voltages at the operating point: AudioPath::addProbe's, then LfoCircuit::probes.
 using Bias = std::array<BiasPoint, 2 * kMaxProbes>;
 
 // Pot positions t (0..1, see pedal::Pot) of the model's knobs, by role.
@@ -191,8 +180,7 @@ private:
     Positions pos{};
     int mode_ = 0;
     bool positionsSet = false, prepared = false;
-    bool useComp = false;
-    DiCompensation comp;
+    InputStage input;
     Bias bias_{};
 };
 

@@ -12,11 +12,14 @@ the models themselves is in [models.md](models.md); building from source is in t
 core/                   shared by every plugin, no framework dependencies (library pedalcore)
   dsp/DKCircuit.*       generic solver: netlist in, samples out
   dsp/Dense.h           the solver's dense matrix type
-  dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal)
+  dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal),
+                        and an engine's config (EngineConfig) and input stage
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
   dsp/Transistors.h     transistor, JFET and diode parameters, the engine's side of spice/transistors_em.lib
   dsp/OpAmp.h           the op-amp macro models (an amplifier and a follower, output clamped at the rails)
   dsp/Parts.h           a part value the Guts panel may change (PartSpec), saved by its key
+  dsp/Model.h           what the labs' models share: a knob (KnobSpec), a probe and its bias,
+                        finding a model by id
   spice/transistors*.lib  transistor and diode models: full (Gummel-Poon) and the engine's own
   spice/opamps.lib      the op-amp macros, the SPICE side of dsp/OpAmp.h
   plugin/               JUCE code every plugin shares (library pedalplugin):

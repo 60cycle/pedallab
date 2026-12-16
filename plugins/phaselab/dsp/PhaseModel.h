@@ -17,6 +17,7 @@
 #include <array>
 
 #include "DKCircuit.h"
+#include "Model.h"
 #include "Optics.h"
 #include "Parts.h"
 #include "Pot.h"
@@ -35,20 +36,11 @@ inline constexpr int gnd = DKCircuit::ground;
 inline constexpr double kClosed = 1e-3, kOpen = DKCircuit::kOpen;
 inline constexpr double kHold = 1e9;
 
-// The pedal's knobs by role, in this order: SPEED, DEPTH (the Uni-Vibe's Intensity). A model
-// without one leaves its name nullptr: the editor tapes over that knob.
+// The pedal's knobs (pedal::KnobSpec, core/dsp/Model.h) by role, in this order: SPEED, DEPTH
+// (the Uni-Vibe's Intensity), each a pot in one of the circuits. A model without one leaves its
+// name nullptr: the editor tapes over that knob.
 inline constexpr int kMaxKnobs = 2;
 inline constexpr int kSpeed = 0, kDepth = 1;
-
-// A knob on the pedal: a pot in one of the circuits (added with addPot or addRheostat) whose
-// position is taper(rotation, taper) (core/dsp/Pot.h), so rotation 1, fully clockwise, puts
-// the wiper at end B.
-struct KnobSpec {
-    const char* name = nullptr;  // nullptr: the model has no such knob
-    double ohms = 0.0;
-    double taper = kLinear;
-    double rotation = 0.5;  // where the knob starts
-};
 
 inline constexpr int kMaxControls = 1;  // voltages from the LFO into the audio path
 inline constexpr int kMaxCells = 4;     // photocells the LFO's lamp or LED lights
@@ -59,13 +51,8 @@ inline constexpr int kMaxStages = 6;    // circuits in an audio path
 inline constexpr int kMaxParts = 6;
 using PartValues = std::array<double, kMaxParts>;  // in PhaseModel::parts order
 
-// A node whose DC voltage the Guts panel shows, at the circuit's operating point (for the LFO:
-// the middle of its swing, where it starts). For the audio path: in its circuit `stage`.
-struct Probe {
-    const char* name = nullptr;  // nullptr: unused slot
-    int node = -1;
-    int stage = 0;
-};
+// Nodes whose DC voltage the Guts panel shows (pedal::Probe, core/dsp/Model.h), at the circuit's
+// operating point (for the LFO: the middle of its swing, where it starts).
 inline constexpr int kMaxProbes = 2;  // per side: audio path, LFO
 
 // The audio path, as a model's build function makes it: one circuit, or a chain of them, split
@@ -174,21 +161,11 @@ struct PhaseModel {
     // Part values that may be changed, read by the build functions from `parts`.
     std::array<PartSpec, kMaxParts> parts{};
 
-    PartValues defaultParts() const {
-        PartValues v{};
-        for (size_t i = 0; i < v.size(); ++i) v[i] = parts[i].value;
-        return v;
-    }
-    int numParts() const {
-        int n = 0;
-        while (n < kMaxParts && parts[(size_t)n].name != nullptr) ++n;
-        return n;
-    }
+    PartValues defaultParts() const { return pedal::defaultParts(parts); }
+    int numParts() const { return pedal::numParts(parts); }
     bool hasKnob(int role) const { return knobs[(size_t)role].name != nullptr; }
     bool hasModes() const { return modes[0] != nullptr; }
     double lfoSupply() const { return lfoVcc > 0.0 ? lfoVcc : vcc; }
-    // Knob i's pot position at this rotation.
-    double knobToPot(int i, double rotation) const { return taper(rotation, knobs[(size_t)i].taper); }
 };
 
 }  // namespace phase

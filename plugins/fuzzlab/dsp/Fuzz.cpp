@@ -11,9 +11,7 @@ constexpr double kAmpLoad = 1e6;  // amp input impedance at the output jack
 void Fuzz::prepare(const FuzzModel& model, double fs, const FuzzConfig& cfg) {
     // the model's starting rotations, unless positions were set for this model (or before any)
     if (!positionsSet || (model_ != nullptr && model_ != &model)) {
-        std::array<double, kMaxKnobs> start{};
-        for (int k = 0; k < kMaxKnobs; ++k) start[(size_t)k] = model.knobs[(size_t)k].rotation;
-        pos = positionsFor(model, start, 1.0);
+        pos = positionsFor(model, startRotations(model.knobs), 1.0);
         positionsSet = true;
     }
     model_ = &model;
@@ -45,13 +43,12 @@ void Fuzz::prepare(const FuzzModel& model, double fs, const FuzzConfig& cfg) {
     for (size_t k = 0; k < bias_.size(); ++k)
         if (const Probe& p = core.probes[k]; p.name != nullptr) bias_[k] = {p.name, dk.dcNodeVoltages()[(size_t)p.node]};
 
-    useComp = cfg.source != Source::Line && cfg.diCompensation;
-    if (useComp) comp.design(fs, pickup(cfg.source));
+    input.prepare(fs, cfg.source, cfg.diCompensation);
 }
 
 Positions positionsFor(const FuzzModel& model, const std::array<double, kMaxKnobs>& rotations, double guitarVolume) {
     Positions t{};
-    for (int k = 0; k < model.numKnobs(); ++k) t[(size_t)k] = model.knobToPot(k, rotations[(size_t)k]);
+    for (int k = 0; k < model.numKnobs(); ++k) t[(size_t)k] = model.knobs[(size_t)k].toPot(rotations[(size_t)k]);
     t[kGuitarVolume] = taper(guitarVolume, kAudio);
     return t;
 }
@@ -74,7 +71,7 @@ void Fuzz::setPositions(const Positions& t) {
 }
 
 double Fuzz::process(double vin) {
-    if (useComp) vin = comp.process(vin);
+    vin = input.process(vin);
     const double u[2] = {vin, model_->vcc};
     double y;
     dk.process(u, &y);

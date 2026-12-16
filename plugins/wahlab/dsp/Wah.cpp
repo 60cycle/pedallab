@@ -21,8 +21,6 @@ void Wah::prepare(const WahModel& model, double fs, const WahConfig& cfg) {
     dk.addVoltageSource(src, gnd);  // u[0]: signal
     dk.addVoltageSource(vcc, gnd);  // u[1]: supply
 
-    const PickupModel pu = pickup(cfg.source);
-    const bool hasPickup = cfg.source != Source::Line;
     const int in = addGuitar(dk, src, cfg.source).jack;
 
     const CoreCircuit core = model.build(dk, in, vcc, cfg.parts ? *cfg.parts : model.defaultParts());
@@ -47,8 +45,7 @@ void Wah::prepare(const WahModel& model, double fs, const WahConfig& cfg) {
     q_ = range_ = 0.0;
     setVoicing(q, range);  // after prepare: the inductor's change needs the sample rate
 
-    useComp = hasPickup && cfg.diCompensation;
-    if (useComp) comp.design(fs, pu);
+    input.prepare(fs, cfg.source, cfg.diCompensation);
 }
 
 void Wah::setPot(double t) {
@@ -113,7 +110,7 @@ void Wah::applyPot(double t) {
 }
 
 double Wah::process(double vin) {
-    if (useComp) vin = comp.process(vin);
+    vin = input.process(vin);
     const double u[2] = {vin, model_->vcc};
     double y;
     dk.process(u, &y);

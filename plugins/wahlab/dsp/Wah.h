@@ -12,14 +12,7 @@
 
 namespace wah {
 
-struct WahConfig {
-    Source source = Source::SingleCoil;
-    // With a pickup source, undo the pickup response already in a DI recording
-    // (see DiCompensation). Off: the input is taken as the pickup's own voltage.
-    bool diCompensation = true;
-    // Part values (WahModel::parts); the model's own if not set.
-    std::optional<PartValues> parts;
-};
+using WahConfig = EngineConfig<PartValues>;
 
 class Wah {
 public:
@@ -62,8 +55,7 @@ private:
     double qOhms = 33e3, tankHenries = 0.0, potOhms = 0.0;
     double q_ = 0.0, range_ = 0.0;
     bool prepared = false;
-    bool useComp = false;
-    DiCompensation comp;
+    InputStage input;
 };
 
 }  // namespace wah

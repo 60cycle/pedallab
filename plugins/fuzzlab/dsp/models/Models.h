@@ -19,6 +19,6 @@ extern const FuzzModel octavia;
 std::span<const FuzzModel* const> all();
 
 // nullptr if unknown.
-const FuzzModel* find(std::string_view id);
+inline const FuzzModel* find(std::string_view id) { return findModel(all(), id); }
 
 }  // namespace fuzz::models
