@@ -11,7 +11,7 @@ the models themselves is in [models.md](models.md); building from source is in t
 ```
 core/                   shared by every plugin, no framework dependencies (library pedalcore)
   dsp/DKCircuit.*       generic solver: netlist in, samples out
-  dsp/Dense.h           the solver's dense matrix type
+  dsp/Dense.h           the solver's dense matrix, and the solves and products it runs on it
   dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal),
                         and an engine's config (EngineConfig) and input stage
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
