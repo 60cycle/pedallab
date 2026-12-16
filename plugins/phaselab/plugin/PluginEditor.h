@@ -25,8 +25,6 @@ private:
         juce::Rectangle<float> top, sweep, in, out;
     };
 
-    int modelIndex() const override { return proc.modelIndex(); }
-    void chooseModel(int index) override { proc.setModel(index); }
     void paintDisplay(juce::Graphics& g) override;
     void paintOverArt(juce::Graphics& g) override;
     std::unique_ptr<juce::Component> createGuts() override;

@@ -73,8 +73,7 @@ private:
 };
 }  // namespace
 
-PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
-    : AudioProcessorEditor(&p), lab(p), modelNames(models) {
+PedalEditor::PedalEditor(CircuitLab& p) : AudioProcessorEditor(&p), lab(p), modelNames(p.modelNames()) {
     setLookAndFeel(&look);  // its callouts and dialogs too
     const auto manifest = loadManifest();
     layers = manifest["layers"];
@@ -100,7 +99,7 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
     modelKnob.setMouseDragSensitivity(140);
     modelKnob.onValueChange = [this] {
         const int k = juce::roundToInt(modelKnob.getValue());
-        if (k != modelIndex()) chooseModel(k);
+        if (k != modelIndex()) lab.setModel(k);
         if (k != modelIndex()) modelKnob.setValue(modelIndex(), juce::dontSendNotification);  // none there yet
     };
     modelKnob.onClick = [this] { showModelMenu(); };
@@ -371,7 +370,7 @@ void PedalEditor::showModelMenu(juce::Component* parent) {
     for (int k = 0; k < modelNames.size(); ++k) menu.addItem(k + 1, modelNames[k], true, k == current);
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display).withParentComponent(parent),
                        [this](int id) {
-                           if (id > 0 && id <= modelNames.size()) chooseModel(id - 1);
+                           if (id > 0 && id <= modelNames.size()) lab.setModel(id - 1);
                        });
 }
 

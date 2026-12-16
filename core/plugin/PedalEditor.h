@@ -20,8 +20,8 @@
 #include "About.h"
 #include "Art.h"
 #include "BlindTest.h"
+#include "CircuitLab.h"
 #include "Controls.h"
-#include "LabProcessor.h"
 #include "Look.h"
 #include "Settings.h"
 #include "SupportAsk.h"
@@ -49,15 +49,13 @@ public:
     void showModelMenu(juce::Component* parent = nullptr);
 
 protected:
-    // `models`: their names, in menu order: the MODEL knob's positions.
-    PedalEditor(LabProcessor& p, const juce::StringArray& models);
+    // The lab's models, in menu order, are the MODEL knob's positions.
+    explicit PedalEditor(CircuitLab& p);
     // Once the lab's controls are added: sizes the editor and starts updating it.
     void start();
 
     // ---- what the lab provides
 
-    virtual int modelIndex() const = 0;  // the model in use, in `models` order
-    virtual void chooseModel(int index) = 0;
     // The display, over glass() in layout units: its glass, what it shows, its reflection.
     virtual void paintDisplay(juce::Graphics& g) = 0;
     // The lab's own setup, on top of the gear's callout at its own height (WahLab's expression
@@ -135,7 +133,7 @@ protected:
     float meterInDb() const { return meterIn; }
     float meterOutDb() const { return meterOut; }
 
-    LabProcessor& lab;
+    CircuitLab& lab;
     HiddenSlider modelKnob;
     ClickArea display;  // opens the model menu
 
@@ -155,6 +153,7 @@ private:
     void showAbout();
     void showBelowGear(std::unique_ptr<juce::Component> content);  // a callout from the gear, under it
     void blindChanged();  // the veil shows while the test is on
+    int modelIndex() const { return lab.modelIndex(); }  // in modelNames
 
     juce::var layers;  // the art's manifest: where every patch is
     juce::Image backgroundImage;

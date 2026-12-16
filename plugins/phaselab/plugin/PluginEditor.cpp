@@ -38,7 +38,7 @@ juce::String rateText(float hz) {
 }  // namespace
 
 PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
-    : PedalEditor(p, p.modelNames()), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)),
+    : PedalEditor(p), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)),
       speed(p.apvts.getRawParameterValue(params::id::speed)) {
     modelKnob.setTooltip("Which phaser circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the phaser circuit.");

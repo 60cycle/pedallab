@@ -28,7 +28,7 @@ const KnobArt kKnobs[] = {
 }  // namespace
 
 FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
-    : PedalEditor(p, p.modelNames()), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)),
+    : PedalEditor(p), proc(p), fuzzOn(p.apvts.getRawParameterValue(params::id::fuzzOn)),
       source(p.apvts.getRawParameterValue(params::id::source)) {
     modelKnob.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the fuzz circuit.");

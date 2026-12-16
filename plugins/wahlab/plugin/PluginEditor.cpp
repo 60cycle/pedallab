@@ -42,12 +42,6 @@ const KnobArt kKnobs[] = {
     {"knob_rate", params::id::rate, "RATE", 180, "LFO speed."},
 };
 
-juce::StringArray wahNames() {
-    juce::StringArray names;
-    for (const auto* m : wah::models::all()) names.add(juce::String::fromUTF8(m->name));
-    return names;
-}
-
 // Prints the wordmark into the background once, at art resolution, between the two switch patches.
 void printWordmark(juce::Image& background, float artScale) {
     auto logo = juce::Drawable::createFromImageData(BinaryData::wahlab_svg, BinaryData::wahlab_svgSize);
@@ -67,7 +61,7 @@ void printWordmark(juce::Image& background, float artScale) {
 }
 }  // namespace
 
-WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p, wahNames()), processor(p) {
+WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p), processor(p) {
     printWordmark(background(), artScale());
     modelKnob.setTooltip("Which wah circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the wah circuit.");
@@ -105,13 +99,6 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p, wahNames()), pro
     extraKnob.onValueChange = [this] { repaintDisplay(); };
     addChildComponent(extraKnob);  // above the display
     start();
-}
-
-int WahLabEditor::modelIndex() const { return wah::models::indexOf(processor.model()); }
-
-void WahLabEditor::chooseModel(int index) {
-    const auto all = wah::models::all();
-    if (index >= 0 && index < (int)all.size()) processor.setModel(*all[(size_t)index]);
 }
 
 std::unique_ptr<juce::Component> WahLabEditor::createSettingsTop() {
