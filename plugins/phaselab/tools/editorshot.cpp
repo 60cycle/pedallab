@@ -34,6 +34,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI juceInit;
+    const tools::Sandbox sandbox;  // not your 60 Cycle folder
     const juce::File dir(juce::File::getCurrentWorkingDirectory().getChildFile(argv[1]));
     dir.createDirectory();
 

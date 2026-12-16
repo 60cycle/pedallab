@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI juceInit;
+    const tools::Sandbox sandbox;  // not your 60 Cycle folder
     Host host(argv[1]);
     auto plugin = host.load();
     if (!plugin) return 1;
@@ -205,6 +206,38 @@ int main(int argc, char** argv) {
                                           "saved as CC %s, channel %s",
                                           h + 40.0, t + 40.0, ccText.toRawUTF8(), chText.toRawUTF8()));
             fresh->releaseResources();
+        }
+
+        // 3c''. A new instance starts from the setup Learn, Invert or Reset last left in any
+        //       WahLab (WahLabPedal.settings, here in the run's own folder); without it, automatic.
+        {
+            const auto file = sandbox.folder.getChildFile("WahLabPedal.settings");
+            {
+                juce::PropertiesFile::Options options;
+                options.storageFormat = juce::PropertiesFile::storeAsXML;
+                juce::PropertiesFile rig(file, options);
+                rig.setValue("midichannel", 3);
+                rig.setValue("midicc", 4);
+                rig.setValue("autorange", 0);
+                rig.setValue("rangelow", 0.2);
+                rig.setValue("rangehigh", 0.8);
+                rig.setValue("invert", 1);
+                rig.saveIfNeeded();
+            }
+            auto text = [](juce::AudioPluginInstance& p) {
+                juce::StringArray t;
+                for (auto* name : {"MIDI channel", "MIDI CC", "Pedal auto range", "Pedal range low",
+                                   "Pedal range high", "Pedal invert"})
+                    t.add(param(p, name)->getCurrentValueAsText());
+                return t.joinIntoString(", ");
+            };
+            const auto remembered = text(*host.create(fs, 256));
+            file.deleteFile();
+            const auto automatic = text(*host.create(fs, 256));
+            check(remembered.startsWith("3, 4, Off") && remembered.endsWith("On") && automatic.endsWith("Off") &&
+                      automatic != remembered,
+                  "a new instance starts from the remembered pedal setup (" + remembered +
+                      "), and without one from automatic (" + automatic + ")");
         }
 
         // 3d. Plectrify-style host MIDI learn: the same pedal arrives as value/127 on the

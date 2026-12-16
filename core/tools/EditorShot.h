@@ -12,6 +12,7 @@
 #include "LabParameters.h"
 #include "LabProcessor.h"
 #include "PedalEditor.h"
+#include "Sandbox.h"
 #include "TopBar.h"
 #include "UpdateCheck.h"
 
