@@ -48,7 +48,7 @@ details are in the sections below.
 - [x] 1. Shared plugintest scenarios, plus the missing tests (Guts values, pedal, state)
 - [x] 1b. Learn: a test that reaches it (no host does; see refactor 1)
 - [x] 2. WahLab onto the shared processor and Guts storage (3 PRs)
-- [ ] 3. One name and one key for the Guts (before the first release)
+- [x] 3. One name and one key for the Guts (before the first release)
 - [ ] 4. Lab editor scaffolding into PedalEditor
 - [ ] 5. Model and engine boilerplate into core/dsp (bit-identical)
 - [ ] 6. Presets.cpp split by job
@@ -325,6 +325,13 @@ without readers for the old one; after that it is frozen.
 **Risk and check.** Low; this is a mechanical rename. **Size.** S. Do it with 2, which touches the
 same files.
 
+**Done.** The key is `LabProcessor::kGuts` (`"guts"`), in the state and in preset files, with no
+reader for `"dev"`. WahLab's `DevTuning` is `WahGuts` and its `DevPanel` is `WahGutsPanel`
+(`GutsPanel` is core's base); the processor's `dev()` is `guts()`. editorshot writes
+`guts-<id>.png`, and the plugintests' `devCheck` is `gutsCheck`. Checked as refactor 2 was: the
+render hashes (their Guts cases now through the `"guts"` node), the plugintests and the shots are
+main's.
+
 ### 4. Lab editor scaffolding into PedalEditor
 
 **What.**
@@ -351,7 +358,7 @@ same files.
   - `GutsPanel::addPartRow(const PartSpec&)`, for both `DevPanel.cpp:36-41` and
     `PartsPanel.cpp:16-21`. Done with refactor 2.
   - Make `createGuts()` public, so that `EditorShot.h` calls it. Then drop the two `createGutsPanel`
-    statics, and WahLab's editorshot no longer builds `DevPanel` itself.
+    statics, and WahLab's editorshot no longer builds `WahGutsPanel` itself.
 
 **Risk and check.** Low-medium; the changes are visual. Use editorshot diffs for all three labs.
 Then test:
@@ -384,7 +391,7 @@ Then test:
 - **WahLab model helpers:**
   - `BadHorsie2.cpp:104-105` can use `pedal::addTrimmer`; the values and order are the same.
   - `WahModel::pedalToPot` can call `taper()`. That is identical for `taperBase ≥ 1`, which every
-    model and `DevTuning.cpp:79` ensure.
+    model and `WahGuts.cpp:73` ensure.
 
 **Why.** `ModelLab` relies on these by convention (`ModelLab.h:15-18`). Types make the convention
 explicit, and CompLab copies less.
@@ -402,23 +409,23 @@ fourth, the settings folder, moved to `MakerFolder.h` with 1b.)
 
 Smaller changes inside the split:
 - **One `fileFor(name, keep)`** for the three legal-name and `getNonexistentSibling` sites
-  (L342-343, 381-382, 421-422). They differ on purpose:
+  (L343-344, 382-383, 422-423). They differ on purpose:
   - save-as reuses your own preset of that name
   - rename keeps its own file
   - import takes `freeName` first
 
   So the helper needs that parameter.
-- **One "is this a user preset" test**, for L358-360, 371-374 and 398-400, `canSave` (L353-354) and
+- **One "is this a user preset" test**, for L359-361, 372-375 and 399-401, `canSave` (L354-355) and
   `TopBar.cpp:360`.
-- **No more `friend class Presets` (`LabProcessor.h:92`).** Presets uses it to call
-  `stateRestored()` (`Presets.cpp:186`) and `stateChanged()` (`:474`). Give `LabProcessor` a public
+- **No more `friend class Presets` (`LabProcessor.h:95`).** Presets uses it to call
+  `stateRestored()` (`Presets.cpp:187`) and `stateChanged()` (`:475`). Give `LabProcessor` a public
   way to apply a sound instead.
 - **Stop rebuilding the sound 10 times a second.** `TopBar::update()` calls
   `presets.slot(active())` that often while an editor is open, and each call builds a ValueTree,
   parameter arrays and NamedValueSets. Cache an edited flag, or compare without building a tree.
 
 **Risk and check.** Low-medium. The preset and state formats must stay byte-identical
-(`docs/development.md:161-179`). First add sandboxed round trips that cover:
+(`docs/development.md:170-188`). First add sandboxed round trips that cover:
 - playing controls and factory defaults
 - Guts values
 - duplicate names on import
@@ -487,7 +494,7 @@ close the editor while a file chooser is open, and enter blind mode during a pen
 This fixes fix 4.
 
 **Your call:** fuzztool has no `loudness` command. FuzzLab's level trims come from 220 Hz sines
-(e.g. `BigMuff.cpp:86`). WahLab and PhaseLab use the BS.1770 riff (`docs/development.md:309, 597`).
+(e.g. `BigMuff.cpp:86`). WahLab and PhaseLab use the BS.1770 riff (`docs/development.md:318, 606`).
 Matching them would change FuzzLab's levels.
 
 **Risk and check.** Low. Keep the column names, numeric precision, arguments and the Newton
@@ -606,7 +613,7 @@ These are all bit-identical unless noted. Together they are about S–M.
   - `Photocell::ohms` and `VactrolCell::ohms`.
 - **Narrow these:** make `Wah::setVoicing` private, and let `AudioPath::addOta` return nothing.
 - **`WahModel::rangeMin`.** It is −12 on all six models, which is the Range parameter's own minimum,
-  so it never clamps. Remove it together with its description at `docs/development.md:201`, or keep
+  so it never clamps. Remove it together with its description at `docs/development.md:210`, or keep
   it as a hook: your call.
 - **Use `phase::kSpeed`** where PhaseLab's processor hard-codes the speed pedal's role as `0`
   (`PluginProcessor.cpp:7`).
