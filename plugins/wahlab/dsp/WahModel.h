@@ -52,7 +52,8 @@ struct WahModel {
 
     // Pedal (0 = heel, 1 = toe) to pot position t:
     //   rotation r = heelRotation + (toeRotation - heelRotation) * pedal
-    //   t = (taperBase^r - 1) / (taperBase - 1), or t = r for taperBase <= 1 (linear)
+    //   t = taper(r, taperBase) (core/dsp/Pot.h): (taperBase^r - 1) / (taperBase - 1), or t = r
+    //   for taperBase 1 (linear). At least 1: a model and the Guts panel never set less.
     // guitarix's "a=k" taper attribute is taperBase = e^k.
     double taperBase = 1.0;
     double heelRotation = 1.0, toeRotation = 0.0;
@@ -92,8 +93,7 @@ struct WahModel {
     int numParts() const { return pedal::numParts(parts); }
 
     double pedalToPot(double pedal) const {
-        const double r = heelRotation + (toeRotation - heelRotation) * std::clamp(pedal, 0.0, 1.0);
-        return taperBase <= 1.0 ? r : (std::pow(taperBase, r) - 1.0) / (taperBase - 1.0);
+        return taper(heelRotation + (toeRotation - heelRotation) * std::clamp(pedal, 0.0, 1.0), taperBase);
     }
 
     // Interpolated peakHz at pot position t; 0 if unknown.
