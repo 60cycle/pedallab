@@ -14,9 +14,11 @@ Everything still open after the refactoring of 2026-12-16 (see
   blender -b -P plugins/fuzzlab/assets/pedal/build_pedal.py -- art release
   blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art release
   ```
-- [ ] **Delete the old WahLab test binaries** in every build folder: `build/tools/plugintest` and
+- [x] **Delete the old WahLab test binaries** in every build folder: `build/tools/plugintest` and
   `build/tools/editorshot`. They are now `wahplugintest` and `waheditorshot`, so the old ones
-  stay behind, stale.
+  stay behind, stale. Done in the main checkout and `pedallab-wahlab`; `pedallab-lv2-pedal` keeps
+  its own, the baseline's code still using those names. The main checkout's build gets the new
+  ones at its next build.
 - [ ] **The other worktrees** (`pedallab-treadle` on `feat/phaselab-treadle`, `wahlab-bench` on
   `feat/bench-steady`) meet these when they take main:
   - `core/assets/pedal/` is a package: `pedal.py` is gone, its code is in the modules
