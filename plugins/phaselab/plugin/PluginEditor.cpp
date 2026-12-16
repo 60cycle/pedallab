@@ -57,22 +57,20 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
     start();
 }
 
-std::unique_ptr<juce::Component> PhaseLabEditor::createGuts() { return createGutsPanel(proc); }
-
 std::unique_ptr<juce::Component> PhaseLabEditor::createSettingsTop() {
     return std::make_unique<ui::ExpressionSettings>(*proc.pedal(), proc.apvts, "Speed pedal");
 }
 
 // The Guts panel: the current model's part values, and the DC bias they give.
-std::unique_ptr<juce::Component> PhaseLabEditor::createGutsPanel(PhaseLabProcessor& p) {
+std::unique_ptr<juce::Component> PhaseLabEditor::createGuts() {
     return std::make_unique<ui::PartsPanel>(
-        p.tweaks(), "PhaseLab Guts",
+        proc.tweaks(), "PhaseLab Guts",
         "Part values rebuild the circuit when the slider stops (a short click). The trimmer sets where the "
         "sweep sits: the JFETs' gate bias against their pinch-off, or the lamp's idle current; on the Small "
         "Stone, R18 sets where the sweep turns over; on the Tremulator, the trimmer sets how bright its LED "
         "gets. Bias: the DC voltages at the operating point (a JFET's "
         "gate at the middle of its swing). Copy, and paste the values back to have them put in the model.",
-        "Bias", [&p] { return p.biasText(); });
+        "Bias", [this] { return proc.biasText(); });
 }
 
 juce::String PhaseLabEditor::modeName(int position) const {

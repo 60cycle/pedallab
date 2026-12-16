@@ -15,8 +15,6 @@
 class PhaseLabEditor : public ui::PedalEditor {
 public:
     explicit PhaseLabEditor(PhaseLabProcessor&);
-    // The Guts panel, also for editorshot.
-    static std::unique_ptr<juce::Component> createGutsPanel(PhaseLabProcessor& p);
 
 private:
     // The display's rows, in layout units: the model (or a control being turned), the sweep,

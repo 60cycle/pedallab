@@ -47,9 +47,11 @@ public:
     void paint(juce::Graphics&) override;
     void resized() override;
 
-    // The gear's callout and the About panel, as the gear opens them (public for editorshot).
+    // The gear's callout and the About panel, as the gear opens them, and the lab's Guts panel,
+    // put in a window from the settings (public for editorshot).
     std::unique_ptr<SettingsCallout> createSettings();
     std::unique_ptr<AboutPanel> createAbout();
+    virtual std::unique_ptr<juce::Component> createGuts() = 0;
     // The support card over the pedal, as `sessions` in (SupportAsk.h); closeSupport() takes it
     // away unanswered (public for editorshot).
     void askForSupport(int sessions);
@@ -71,7 +73,6 @@ protected:
     // The lab's own setup, on top of the gear's callout at its own height (WahLab's expression
     // pedal); none by default.
     virtual std::unique_ptr<juce::Component> createSettingsTop() { return nullptr; }
-    virtual std::unique_ptr<juce::Component> createGuts() = 0;  // the Guts panel, put in a window
     // A control the user moved: the display shows something for it for a moment (showValue).
     // By default its label and the parameter's value with its unit; for SOURCE, its short name.
     virtual void controlMoved(const juce::String& label, juce::RangedAudioParameter& param);

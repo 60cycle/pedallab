@@ -40,18 +40,16 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
     start();
 }
 
-std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() { return createGutsPanel(proc); }
-
 // The Guts panel: the current model's part values, and the DC bias they give, what a builder
 // measures to set a pedal up.
-std::unique_ptr<juce::Component> FuzzLabEditor::createGutsPanel(FuzzLabProcessor& p) {
+std::unique_ptr<juce::Component> FuzzLabEditor::createGuts() {
     return std::make_unique<ui::PartsPanel>(
-        p.tweaks(), "FuzzLab Guts",
+        proc.tweaks(), "FuzzLab Guts",
         "Part values rebuild the circuit when the slider stops (a short click). Leakage is Icbo, the "
         "collector-base leakage with the emitter open; a base-open tester reads about (gain + 1) times "
         "that. Bias: the DC voltages at the operating point. Copy, and paste the values back to have "
         "them put in the model.",
-        "Bias", [&p] { return p.biasText(); });
+        "Bias", [this] { return proc.biasText(); });
 }
 
 // The pedal's own knobs by the model's names; the source by short names.
