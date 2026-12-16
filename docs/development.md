@@ -58,6 +58,8 @@ core/                   shared by every plugin, no framework dependencies (libra
                         lab, or every lab with an expression pedal, makes) and editorshot
                         (EditorShot.h) share, and the offline tools' arguments (Args.h), WAV
                         files (Wav.h), loudness (Loudness.h) and CPU benchmark (Bench.h)
+    pedaltest.cpp       the expression pedal's Learn, Invert and Reset, which no host reaches
+                        (they start from the settings), on a stand-in lab (build/tools/pedaltest)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies

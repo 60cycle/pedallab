@@ -1,7 +1,8 @@
 // What every lab's plugintest does with the built VST3 or LV2: load it the way a host does, find its
 // parameters by name, read and write the state it saves, play it, measure a tone in what it
-// plays, and count the checks that failed. Then the checks every lab makes, each given what is the
-// lab's own (its parameters, models and engine), and those every lab with an expression pedal makes.
+// plays, and count the checks that failed (Checks.h). Then the checks every lab makes, each given
+// what is the lab's own (its parameters, models and engine), and those every lab with an
+// expression pedal makes.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -19,24 +20,15 @@
 #include <utility>
 #include <vector>
 
+#include "Checks.h"
 #include "Sandbox.h"
 
 namespace plugintest {
 
 inline constexpr double kPi = std::numbers::pi;
 
-inline int failures = 0;
-
-inline void check(bool ok, const juce::String& what) {
-    std::printf("  [%s] %s\n", ok ? "pass" : "FAIL", what.toRawUTF8());
-    if (!ok) ++failures;
-}
-
-// "All checks passed." or how many failed; the exit code.
-inline int finish() {
-    std::printf(failures == 0 ? "All checks passed.\n" : "%d check(s) FAILED.\n", failures);
-    return failures == 0 ? 0 : 1;
-}
+using tools::check;
+using tools::finish;
 
 // The plugin in a VST3 or (on Linux) LV2 bundle, as a host finds it (check: the bundle holds one
 // plugin). Outlives the instances it makes.

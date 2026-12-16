@@ -59,6 +59,22 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/UpdateCheck.cpp)
   target_compile_definitions(pedalplugin INTERFACE PEDALLAB_VERSION="${PROJECT_VERSION}")
 
+  # pedaltest checks the expression pedal's Learn, Invert and Reset (PedalSetup), which no host
+  # reaches: they start from the settings panel. Into build/tools/.
+  juce_add_console_app(pedaltest PRODUCT_NAME pedaltest)
+  target_sources(pedaltest PRIVATE
+    core/tools/pedaltest.cpp
+    core/plugin/LabParameters.cpp
+    core/plugin/MakerFolder.cpp
+    core/plugin/PedalInput.cpp
+    core/plugin/PedalSetup.cpp)
+  target_include_directories(pedaltest PRIVATE core/plugin core/dsp core/tools)
+  target_compile_definitions(pedaltest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(pedaltest
+    PRIVATE juce::juce_audio_processors
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  set_target_properties(pedaltest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
   include(core/assets/pedal/Art.cmake)
 
   # The formats every lab is built in: VST3 everywhere, the Audio Unit on macOS (JUCE leaves it
