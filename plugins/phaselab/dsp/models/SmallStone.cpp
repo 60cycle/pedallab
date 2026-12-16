@@ -73,7 +73,7 @@ void addDarlington(DKCircuit& dk, int p1, int p6, int p7, int p8) {
 // mostly Q12's leakage, about 0.2 uA, which a leakage term (Ise, Ne) follows: it offsets each
 // OTA's input, and so makes the stages' even harmonics.
 constexpr NpnParams kFollower{.Is = 2.419e-20, .Bf = 16960.0, .Br = 0.7371, .Vaf = 74.03, .Ise = 3.248e-8, .Ne = 19.07,
-                              .Vt = 1.2412 * 0.0258646};
+                              .Vt = 1.2412 * kThermalVoltage};
 
 // A phase stage from `in`: Rin to pin 2, 6.8n to pin 1, 1k from pin 2 to Vbias (pin 3), 27k
 // from pin 6 back to pin 2, `load` from pin 6 to ground (0: none). Returns pin 6.
