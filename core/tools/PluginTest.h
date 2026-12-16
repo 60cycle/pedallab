@@ -491,7 +491,8 @@ inline void checkExpressionPedal(Host& host, juce::AudioPluginInstance& p, const
     }
 
     // A new instance starts from the setup Learn, Invert or Reset last left in any lab
-    // (ExpressionPedal.settings, here in the run's own folder); without it, automatic.
+    // (ExpressionPedal.settings, here in the run's own folder); without it, automatic. As the
+    // host sees it, once the instance has played a moment: an LV2 host hears of it with the audio.
     {
         const auto file = folder.getChildFile("ExpressionPedal.settings");
         {
@@ -508,10 +509,14 @@ inline void checkExpressionPedal(Host& host, juce::AudioPluginInstance& p, const
         }
         auto setup = [&] {
             auto fresh = host.create(48000.0, 256);
+            probe.setUp(*fresh);
+            probe.play(*fresh, nullptr, 0.05);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
             juce::StringArray t;
             for (const auto* name : {"MIDI channel", "MIDI CC", "Pedal auto range", "Pedal range low",
                                      "Pedal range high", "Pedal invert"})
                 t.add(text(*fresh, name));
+            fresh->releaseResources();
             return t.joinIntoString(", ");
         };
         const auto remembered = setup();

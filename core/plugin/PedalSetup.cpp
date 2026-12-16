@@ -39,8 +39,17 @@ void PedalSetup::remember() const {
 
 void PedalSetup::recall() {
     const auto file = rigFile();
+    bool recalled = false;
     for (const auto* id : kRig)
-        if (file->containsKey(id)) params::set(apvts, id, (float)file->getDoubleValue(id));
+        if (file->containsKey(id)) {
+            params::set(apvts, id, (float)file->getDoubleValue(id));
+            recalled = true;
+        }
+    if (recalled && apvts.processor.wrapperType == juce::AudioProcessor::wrapperType_LV2) triggerAsyncUpdate();
+}
+
+void PedalSetup::handleAsyncUpdate() {
+    for (const auto* id : kRig) params::set(apvts, id, apvts.getRawParameterValue(id)->load());  // as it is now
 }
 
 PedalSettings PedalSetup::settings() const {
