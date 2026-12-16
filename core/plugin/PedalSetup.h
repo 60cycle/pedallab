@@ -14,7 +14,7 @@
 #include "LabParameters.h"
 #include "PedalInput.h"
 
-class PedalSetup {
+class PedalSetup : private juce::AsyncUpdater {
 public:
     // `knob`: the knob the pedal is (PhaseLab's Speed): the MIDI pedal and the Expression parameter
     // turn it, as the screen's treadle does. Without one, the pedal is the Pedal parameter, which
@@ -50,7 +50,12 @@ public:
 
 private:
     PedalSettings settings() const;
-    void recall();  // the setup last remembered, if any
+    // The setup last remembered, if any. An LV2 host then hears of it from the message thread
+    // (handleAsyncUpdate): it takes the parameters' first values from the plugin's description,
+    // their defaults, and learns only of the changes made once the plugin is up. A VST3 or AU host
+    // asks the plugin.
+    void recall();
+    void handleAsyncUpdate() override;
 
     juce::AudioProcessorValueTreeState& apvts;
     struct Values {

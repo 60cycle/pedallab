@@ -24,9 +24,6 @@ Known false alarms:
 - plugintest's CPU % swings when renders share the cores.
 - WahLab's LV2 plugintest: its 200 Hz level and "wah off is the dry signal" vary between runs.
 
-A known failure, not a false alarm: WahLab's and PhaseLab's LV2 plugintests fail "a new instance
-starts from the remembered pedal setup" until [fix 7](#7-lv2-hosts-dont-see-the-recalled-pedal-setup).
-
 ## Checklist
 
 Each step gets its own branch in a worktree. Run the usual check, merge, then tick it off. The
@@ -43,7 +40,7 @@ details are in the sections below.
 - [x] Tools: check every fopen, and parse `nocomp` properly
 - [x] WahLab: give each parameter its unit in one place, then show units and the short source name
 - [x] Model menu: use the editor's look, and add a shot of it
-- [ ] LV2: tell the host the pedal setup a new instance recalls (found by refactor 1's tests)
+- [x] LV2: tell the host the pedal setup a new instance recalls (found by refactor 1's tests)
 
 **2. [Refactors, in order](#refactors-in-order)** (one branch each)
 - [x] 1. Shared plugintest scenarios, plus the missing tests (Guts values, pedal, state)
@@ -167,8 +164,10 @@ The plugin plays with the recalled setup (its saved state has it), but the host 
 VST3 is fine. plugintest catches it in WahLab and PhaseLab: "a new instance starts from the
 remembered pedal setup".
 
-**Fix:** recall once the wrapper listens (on the message thread, just after construction), unless a
-project's state arrived first. Check: both LV2 plugintests pass.
+**Fix:** the constructor still recalls the setup, so it holds from the start in every format. Under
+LV2 the plugin then sets the recalled values again from the message thread, once the wrapper
+listens, and the host hears of them with the audio. VST3 and AU hosts ask the plugin, so nothing
+changes for them. Check: both LV2 plugintests pass.
 
 ## Refactors, in order
 
