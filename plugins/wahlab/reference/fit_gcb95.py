@@ -18,14 +18,10 @@ spice/gcb95.lib). The script prints that resistance as the inductor data give it
 to CCRMA's curves, and checks that the pedal mapping in dsp/models/GCB95.cpp puts the peaks
 where CCRMA measured them. Writes out/gcb95/fit.txt and out/gcb95/fit_ccrma.png.
 
-    uv run reference/fit_gcb95.py
+    uv run plugins/wahlab/reference/fit_gcb95.py
 """
 
 from __future__ import annotations
-
-import subprocess
-import tempfile
-from pathlib import Path
 
 import matplotlib
 
@@ -33,7 +29,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from run_sweep import NGSPICE, OUT, metrics, netlist
+from run_sweep import OUT, ac_db, metrics, netlist
 from wahs import LINE, WAHS
 
 WAH = WAHS["gcb95"]
@@ -73,14 +69,9 @@ def pedal_to_pot(pedal: float) -> float:
 
 
 def response(pot: float, rl: float) -> tuple[np.ndarray, np.ndarray]:
-    cir_text = netlist(WAH, pot, LINE, False, analysis="ac dec 400 20 20k\nwrdata {out} v(out)")
-    cir_text = cir_text.replace(f"params: Pot={pot}", f"params: Pot={pot} RLdc={rl}")
-    with tempfile.TemporaryDirectory() as tmp:
-        data, cir = Path(tmp) / "ac.txt", Path(tmp) / "wah.cir"
-        cir.write_text(cir_text.replace("{out}", str(data)))
-        subprocess.run([NGSPICE, "-b", str(cir)], check=True, capture_output=True)
-        f, re, im = np.loadtxt(data, usecols=(0, 1, 2), unpack=True)
-    return f, 20 * np.log10(np.hypot(re, im))
+    deck = netlist(WAH, pot, LINE, False, analysis="ac dec 400 20 20k\nwrdata {data} v(out)")
+    deck = deck.replace(f"params: Pot={pot}", f"params: Pot={pot} RLdc={rl}")
+    return ac_db(deck, f"gcb95 ac, pot {pot:g}, RLdc {rl:g}")
 
 
 def pot_for_peak(target: float, rl: float) -> float:

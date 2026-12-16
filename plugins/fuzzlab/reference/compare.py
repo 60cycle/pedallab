@@ -23,25 +23,26 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "core" / "spice"))
+import ngspice
 from fuzzes import FUZZES, GUITAR, LINE, Fuzz
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
 SPICE = ROOT / "spice"
-CORE_SPICE = REPO / "core" / "spice"
 OUT = ROOT / "out"
 TOOL = REPO / "build" / "tools" / "fuzztool"
-NGSPICE = subprocess.run([str(REPO / "tools" / "get-ngspice.sh")], check=True, capture_output=True,
-                         text=True).stdout.strip()
 FS = 96000.0
 SECS = 0.3
 WINDOW = 0.05  # the last 50 ms are compared
-
-
-def out_dir(fz: Fuzz) -> Path:
-    d = OUT / fz.id
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+TOLERANCES = (".options reltol=1e-6 abstol=1e-14 vntol=1e-9 method=trap\n",
+              ".options reltol=1e-5 abstol=1e-13 vntol=1e-8 method=trap\n",
+              # the Big Muff's 39k-1u input behind the pickup: a timestep collapse at
+              # the start unless the absolute tolerances are looser still
+              ".options reltol=1e-5 abstol=1e-12 vntol=1e-7 method=trap\n",
+              # the Octavia's coupling cap in series with the transformer's inductance:
+              # the step size collapses at the start unless abstol is looser still
+              ".options reltol=1e-5 abstol=1e-11 vntol=1e-7 method=trap\n")
 
 
 def spice_tran(fz: Fuzz, pots: list[float], gvol: float | None, freq: float, amp: float) -> tuple[np.ndarray, np.ndarray]:
@@ -49,36 +50,21 @@ def spice_tran(fz: Fuzz, pots: list[float], gvol: float | None, freq: float, amp
     params = " ".join(f"{k}={t}" for k, t in zip(fz.knobs, pots))
     source = LINE if gvol is None else GUITAR.replace("GVOL", str(gvol))
     step = 1.0 / FS / 4
-    with tempfile.TemporaryDirectory() as tmp:
-        data, cir = Path(tmp) / "t.txt", Path(tmp) / "t.cir"
-        for tol in (".options reltol=1e-6 abstol=1e-14 vntol=1e-9 method=trap\n",
-                    ".options reltol=1e-5 abstol=1e-13 vntol=1e-8 method=trap\n",
-                    # the Big Muff's 39k-1u input behind the pickup: a timestep collapse at
-                    # the start unless the absolute tolerances are looser still
-                    ".options reltol=1e-5 abstol=1e-12 vntol=1e-7 method=trap\n",
-                    # the Octavia's coupling cap in series with the transformer's inductance:
-                    # the step size collapses at the start unless abstol is looser still
-                    ".options reltol=1e-5 abstol=1e-11 vntol=1e-7 method=trap\n"):
-            cir.write_text(f"""* {fz.name}
-.include {CORE_SPICE / 'transistors_em.lib'}
+    d = ngspice.run(f"""* {fz.name}
+.include {ngspice.CORE_SPICE / 'transistors_em.lib'}
 .include {SPICE / fz.lib}
 Vcc vcc 0 DC {fz.vcc}
 Vsig src 0 DC 0 SIN(0 {amp} {freq})
 {source}
 Xfuzz in out vcc {fz.id} params: {params}
 Rload out 0 1Meg
-{tol}.control
+{{tol}}.control
 tran {step} {SECS} 0 {step}
-wrdata {data} v(out)
+wrdata {{data}} v(out)
 .endc
 .end
-""")
-            if subprocess.run([NGSPICE, "-b", str(cir)], capture_output=True).returncode == 0:
-                break
-        else:
-            raise RuntimeError(f"ngspice transient failed: {fz.id} {pots} {gvol} {freq} Hz {amp} V")
-        t, y = np.loadtxt(data, usecols=(0, 1), unpack=True)
-    return t, y
+""", f"{fz.id} transient {pots} {gvol} {freq} Hz {amp} V", TOLERANCES)
+    return d[:, 0], d[:, 1]
 
 
 def dsp_tran(fz: Fuzz, pots: list[float], gvol: float | None, freq: float, amp: float) -> tuple[np.ndarray, np.ndarray, str]:
@@ -92,45 +78,24 @@ def dsp_tran(fz: Fuzz, pots: list[float], gvol: float | None, freq: float, amp: 
     return d[:, 0], d[:, 2], r.stdout.strip()
 
 
-def harmonics(y: np.ndarray, freq: float, n: int = 5) -> np.ndarray:
-    """Levels (dBV) of the fundamental and harmonics over a whole number of periods."""
-    per = FS / freq
-    periods = int(len(y) // per)
-    seg = y[-int(round(periods * per)):]
-    win = np.hanning(len(seg))
-    spec = np.abs(np.fft.rfft((seg - seg.mean()) * win)) / (np.sum(win) / 2)
-    bins = [int(round(h * freq * len(seg) / FS)) for h in range(1, n + 1)]
-    return 20 * np.log10(np.array([spec[b - 2:b + 3].max() for b in bins]) + 1e-15)
-
-
-# (label, pots in knob order, guitar volume or None for line, Hz, input V peak)
+# Per model: (label, pots in knob order, guitar volume or None for line, Hz, input V peak). Both
+# Fuzz Faces take the same.
+FUZZ_FACE = [
+    ("fuzz 0, quiet", [1.0, 0.0], None, 220, 0.01),
+    ("fuzz 0, loud", [1.0, 0.0], None, 220, 0.3),
+    ("fuzz 0.5", [1.0, 0.5], None, 220, 0.1),
+    ("fuzz 1, quiet", [1.0, 1.0], None, 220, 0.003),
+    ("fuzz 1", [1.0, 1.0], None, 220, 0.1),
+    ("fuzz 1, hot", [1.0, 1.0], None, 1000, 1.0),
+    # single coil; guitar volume 5 is pot position 0.1 (audio taper)
+    ("guitar vol 10", [1.0, 1.0], 1.0, 220, 0.1),
+    ("guitar vol 5", [1.0, 1.0], 0.1, 220, 0.03),
+    ("guitar vol 5, hot", [1.0, 1.0], 0.1, 220, 0.3),
+    ("guitar, fuzz 0.5", [1.0, 0.5], 0.1, 220, 0.1),
+]
 CASES = {
-    "fuzzface_si": [
-        ("fuzz 0, quiet", [1.0, 0.0], None, 220, 0.01),
-        ("fuzz 0, loud", [1.0, 0.0], None, 220, 0.3),
-        ("fuzz 0.5", [1.0, 0.5], None, 220, 0.1),
-        ("fuzz 1, quiet", [1.0, 1.0], None, 220, 0.003),
-        ("fuzz 1", [1.0, 1.0], None, 220, 0.1),
-        ("fuzz 1, hot", [1.0, 1.0], None, 1000, 1.0),
-        # single coil; guitar volume 5 is pot position 0.1 (audio taper)
-        ("guitar vol 10", [1.0, 1.0], 1.0, 220, 0.1),
-        ("guitar vol 5", [1.0, 1.0], 0.1, 220, 0.03),
-        ("guitar vol 5, hot", [1.0, 1.0], 0.1, 220, 0.3),
-        ("guitar, fuzz 0.5", [1.0, 0.5], 0.1, 220, 0.1),
-    ],
-    "fuzzface_ge": [
-        ("fuzz 0, quiet", [1.0, 0.0], None, 220, 0.01),
-        ("fuzz 0, loud", [1.0, 0.0], None, 220, 0.3),
-        ("fuzz 0.5", [1.0, 0.5], None, 220, 0.1),
-        ("fuzz 1, quiet", [1.0, 1.0], None, 220, 0.003),
-        ("fuzz 1", [1.0, 1.0], None, 220, 0.1),
-        ("fuzz 1, hot", [1.0, 1.0], None, 1000, 1.0),
-        # single coil; guitar volume 5 is pot position 0.1 (audio taper)
-        ("guitar vol 10", [1.0, 1.0], 1.0, 220, 0.1),
-        ("guitar vol 5", [1.0, 1.0], 0.1, 220, 0.03),
-        ("guitar vol 5, hot", [1.0, 1.0], 0.1, 220, 0.3),
-        ("guitar, fuzz 0.5", [1.0, 0.5], 0.1, 220, 0.1),
-    ],
+    "fuzzface_si": FUZZ_FACE,
+    "fuzzface_ge": FUZZ_FACE,
     "octavia": [
         ("boost 1, quiet", [1.0, 1.0], None, 220, 0.003),
         ("boost 1", [1.0, 1.0], None, 220, 0.1),
@@ -197,10 +162,9 @@ def validate(fz: Fuzz) -> str:
         ts, ys = spice_tran(fz, pots, gvol, freq, amp)
         ysi = np.interp(td, ts, ys)
         win = td > SECS - WINDOW
-        ac = ysi[win] - ysi[win].mean()
-        err = np.sqrt(np.mean((yd[win] - ysi[win]) ** 2)) / np.sqrt(np.mean(ac ** 2))
+        err = ngspice.rms_error(yd[win], ysi[win])
         worst = max(worst, err)
-        hd, hs = harmonics(yd[win], freq), harmonics(ysi[win], freq)
+        hd, hs = ngspice.harmonics(yd[win], freq, FS), ngspice.harmonics(ysi[win], freq, FS)
         hstr = " ".join(f"{a:6.1f}/{b:6.1f}" for a, b in zip(hd, hs))
         g = "line" if gvol is None else f"{gvol:g}"
         lines.append(f"  {label:<18} {','.join(f'{p:g}' for p in pots):<10} {g:>5} {freq:>5.0f} {amp:>7.3f} "
@@ -214,7 +178,7 @@ def validate(fz: Fuzz) -> str:
     axes.flat[0].set_ylabel("V out")
     axes.flat[0].legend()
     fig.tight_layout()
-    fig.savefig(out_dir(fz) / "dsp_vs_spice_transient.png", dpi=100)
+    fig.savefig(ngspice.out_dir(OUT, fz.id) / "dsp_vs_spice_transient.png", dpi=100)
     plt.close(fig)
     lines.append(f"  worst rms error: {100 * worst:.2f}% of the SPICE output's AC rms")
     return "\n".join(lines)
@@ -227,4 +191,4 @@ if __name__ == "__main__":
     for fz in [FUZZES[a] for a in sys.argv[1:]] or FUZZES.values():
         text = validate(fz)
         print(text)
-        (out_dir(fz) / "validation.txt").write_text(text + "\n")
+        (ngspice.out_dir(OUT, fz.id) / "validation.txt").write_text(text + "\n")

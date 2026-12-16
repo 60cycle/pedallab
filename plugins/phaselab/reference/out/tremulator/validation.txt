@@ -20,10 +20,10 @@ Demeter Tremulator: engine vs SPICE (same op-amp, LED and vactrol models), at 96
   lfo: rate and LED current and cell range from its start, over its second half (SPEED rotation; DSP / SPICE)
     speed 0.00: 0.959 / 0.959 Hz (0.00%), LED 0.00 .. 1.77 / 0.00 .. 1.77 mA
       cell 7.3k .. 48841k / 7.3k .. 48842k
-    speed 0.50: 2.092 / 2.092 Hz (0.00%), LED 0.00 .. 1.77 / 0.00 .. 1.77 mA
+    speed 0.50: 2.092 / 2.092 Hz (0.01%), LED 0.00 .. 1.77 / 0.00 .. 1.77 mA
       cell 7.3k .. 48174k / 7.3k .. 48176k
-    speed 0.75: 4.029 / 4.028 Hz (0.01%), LED 0.00 .. 1.77 / 0.00 .. 1.77 mA
+    speed 0.75: 4.026 / 4.028 Hz (0.05%), LED 0.00 .. 1.77 / 0.00 .. 1.77 mA
       cell 7.4k .. 44490k / 7.4k .. 44493k
-    speed 1.00: 20.142 / 20.140 Hz (0.01%), LED 0.00 .. 1.77 / 0.00 .. 1.77 mA
+    speed 1.00: 20.141 / 20.140 Hz (0.01%), LED 0.00 .. 1.77 / 0.00 .. 1.77 mA
       cell 8.1k .. 272k / 8.1k .. 272k
-  worst: response 0.001 dB, transient 0.01% of the SPICE output's AC rms, LFO rate 0.01%, cell extremes 0.02%
+  worst: response 0.001 dB, transient 0.01% of the SPICE output's AC rms, LFO rate 0.05%, cell extremes 0.02%

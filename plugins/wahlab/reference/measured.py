@@ -17,18 +17,17 @@ peaks and Q. Pedal positions are the ends of the treadle's travel.
 Checks each model's pedal mapping (dsp/models/*.cpp, copied below) in SPICE at heel and toe,
 and the V847's R2 change. Writes out/measured.txt.
 
-    uv run reference/measured.py
+    uv run plugins/wahlab/reference/measured.py
 """
 
 from __future__ import annotations
 
-import subprocess
 import tempfile
 from pathlib import Path
 
 import numpy as np
 
-from run_sweep import NGSPICE, OUT, SPICE, metrics, netlist
+from run_sweep import OUT, SPICE, ac_db, metrics, netlist
 from wahs import LINE, WAHS
 
 # pedal -> (peak Hz, peak dB at 0.1 Vrms in, Q), measured
@@ -51,19 +50,15 @@ def pedal_to_pot(model: str, pedal: float) -> float:
 
 def response(model: str, pot: float, edit: tuple[str, str] | None = None) -> tuple[np.ndarray, np.ndarray]:
     wah = WAHS[model]
+    text = netlist(wah, pot, LINE, False, analysis="ac dec 400 20 20k\nwrdata {data} v(out)")
     with tempfile.TemporaryDirectory() as tmp:
-        data, cir = Path(tmp) / "ac.txt", Path(tmp) / "wah.cir"
-        text = netlist(wah, pot, LINE, False, analysis="ac dec 400 20 20k\nwrdata {out} v(out)")
         if edit:  # a changed copy of the model's subcircuit
             lib = (SPICE / wah.lib).read_text()
             assert lib.count(edit[0]) == 1, edit[0]
             (Path(tmp) / wah.lib).write_text(lib.replace(*edit))
             text = text.replace(str(SPICE / wah.lib), str(Path(tmp) / wah.lib))
-        cir.write_text(text.replace("{out}", str(data)))
-        subprocess.run([NGSPICE, "-b", str(cir)], check=True, capture_output=True)
-        f, re, im = np.loadtxt(data, usecols=(0, 1, 2), unpack=True)
-    # 0.1 Vrms in: the AC gain is the level the analyzer shows, relative to the input
-    return f, 20 * np.log10(np.hypot(re, im))
+        # 0.1 Vrms in: the AC gain is the level the analyzer shows, relative to the input
+        return ac_db(text, f"{model} ac, pot {pot:g}")
 
 
 def main() -> None:

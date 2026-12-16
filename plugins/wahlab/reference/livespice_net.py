@@ -2,7 +2,8 @@
 
 For cross-checking our netlists against reference/collected/livespice/ by hand:
 
-    python3 reference/livespice_net.py "reference/collected/livespice/Dunlop Cry Baby GCB-95.schx"
+    python3 plugins/wahlab/reference/livespice_net.py \
+        "plugins/wahlab/reference/collected/livespice/Dunlop Cry Baby GCB-95.schx"
 
 LiveSPICE stores symbol positions and wires, not nets. The pin offsets below were read off
 that file's wiring (every pin meets a wire there); a part type not listed is skipped.
