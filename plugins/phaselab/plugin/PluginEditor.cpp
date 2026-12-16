@@ -95,12 +95,11 @@ juce::String PhaseLabEditor::modeName(int position) const {
 
 // The pedal's own knobs and switch by the model's names; the source by short names.
 void PhaseLabEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
-    const int position = juce::roundToInt(param.convertFrom0to1(param.getValue()));
-    if (param.paramID == params::id::source) showValue(label, params::sourceName(position));
-    else if (param.paramID == params::id::mode) {
+    if (param.paramID == params::id::mode) {
+        const int position = juce::roundToInt(param.convertFrom0to1(param.getValue()));
         if (proc.model().hasModes()) showValue(label, modeName(juce::jlimit(0, 1, position)));
     } else if (const auto* knob = proc.knobFor(param.paramID)) showKnob(knob->name, param);
-    else showValue(label, withUnit(param));
+    else PedalEditor::controlMoved(label, param);
 }
 
 bool PhaseLabEditor::controlAvailable(const juce::String& id) const {

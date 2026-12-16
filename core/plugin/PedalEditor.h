@@ -62,7 +62,7 @@ protected:
     virtual std::unique_ptr<juce::Component> createSettingsTop() { return nullptr; }
     virtual std::unique_ptr<juce::Component> createGuts() = 0;  // the Guts panel, put in a window
     // A control the user moved: the display shows something for it for a moment (showValue).
-    // By default its label and the parameter's value.
+    // By default its label and the parameter's value with its unit; for SOURCE, its short name.
     virtual void controlMoved(const juce::String& label, juce::RangedAudioParameter& param);
     // Print over the art, in layout units, that changes with the model (PhaseLab's Mode names).
     virtual void paintOverArt(juce::Graphics&) {}

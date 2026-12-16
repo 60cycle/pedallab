@@ -215,7 +215,9 @@ Footswitch& PedalEditor::addSwitch(const char* layerId, const char* paramId, con
 }
 
 void PedalEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
-    showValue(label, param.getCurrentValueAsText());
+    if (param.paramID == params::id::source)
+        showValue(label, params::sourceName(juce::roundToInt(param.convertFrom0to1(param.getValue()))));
+    else showValue(label, withUnit(param));
 }
 
 void PedalEditor::Shape::checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& previous,
