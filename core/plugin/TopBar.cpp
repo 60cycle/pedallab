@@ -289,14 +289,9 @@ TopBar::~TopBar() {
     if (menuOpen) juce::PopupMenu::dismissAllActiveMenus();
 }
 
-void TopBar::setScale(float s) {
-    barScale = s;
-    repaint();
-}
-
 // Centred, up to 440 wide, between the left group (to 227) and the gear, 16 clear of each.
 juce::Rectangle<float> TopBar::glassArea() const {
-    const float wide = (float)getWidth() / barScale, from = 243.0f, to = wide - 68.0f;
+    const float wide = (float)getWidth(), from = 243.0f, to = wide - 68.0f;
     const float w = juce::jlimit(120.0f, 440.0f, to - from);
     return {juce::jlimit(from, juce::jmax(from, to - w), (wide - w) / 2.0f), 6.0f, w, 38.0f};
 }
@@ -311,18 +306,17 @@ juce::Rectangle<float> TopBar::area(Hit h) const {
         case Hit::prev: return glass.withWidth(32.0f);
         case Hit::name: return glass.reduced(32.0f, 0.0f);
         case Hit::next: return glass.withTrimmedLeft(glass.getWidth() - 32.0f);
-        case Hit::gear: return {(float)getWidth() / barScale - 52.0f, 6, 40, 40};
+        case Hit::gear: return {(float)getWidth() - 52.0f, 6, 40, 40};
         case Hit::none: break;
     }
     return {};
 }
 
-juce::Rectangle<int> TopBar::gearBounds() const { return (area(Hit::gear) * scale()).toNearestInt(); }
+juce::Rectangle<int> TopBar::gearBounds() const { return area(Hit::gear).toNearestInt(); }
 
 TopBar::Hit TopBar::hitAt(juce::Point<float> p) const {
-    const auto q = p / scale();
     for (auto h : {Hit::slotA, Hit::slotB, Hit::copy, Hit::blind, Hit::prev, Hit::name, Hit::next, Hit::gear})
-        if (area(h).contains(q)) return h;
+        if (area(h).contains(p)) return h;
     return Hit::none;
 }
 
@@ -420,7 +414,7 @@ void TopBar::confirmCopy() {
         if (safe->notify) safe->notify("Copied " + slotName(from) + " to " + slotName(1 - from));
         safe->repaint();
     };
-    const auto button = (area(Hit::copy) * scale()).toNearestInt() + getPosition();
+    const auto button = area(Hit::copy).toNearestInt() + getPosition();
     juce::CallOutBox::launchAsynchronously(std::make_unique<ConfirmCopy>(from, copy), button, parent);
 }
 
@@ -512,7 +506,7 @@ void TopBar::showMenu(juce::Component* parent) {
     const auto count = juce::String(numYours) + (numYours == 1 ? " preset" : " presets");
     action(kExportAll, "Export all yours", numYours == 0 ? juce::String("None saved yet") : count, numYours > 0);
 
-    const auto glass = (glassArea() * scale()).toNearestInt();
+    const auto glass = glassArea().toNearestInt();
     menuOpen = true;
     repaint();
     menu.showMenuAsync(juce::PopupMenu::Options()
@@ -562,7 +556,7 @@ void TopBar::openSaveBox(bool rename) {
         if (rename) safe->report(safe->presets.rename(name), "Renamed to " + name.trim());
         else safe->report(safe->presets.saveAsNew(name, withInput), "Saved " + name.trim());
     };
-    const auto glass = (glassArea() * scale()).toNearestInt() + getPosition();
+    const auto glass = glassArea().toNearestInt() + getPosition();
     juce::CallOutBox::launchAsynchronously(std::move(box), glass, parent);
 }
 
@@ -611,7 +605,6 @@ void TopBar::paint(juce::Graphics& g) {
     g.fillAll(kInk);
     g.setColour(juce::Colours::black);
     g.fillRect(0, getHeight() - 1, getWidth(), 1);
-    g.addTransform(juce::AffineTransform::scale(scale()));
     paintSlots(g);
     paintCopy(g);
     paintBlind(g);
@@ -847,21 +840,20 @@ void Toast::timerCallback() {
 }
 
 void Toast::paint(juce::Graphics& g) {
-    const float s = scale;
-    const auto f = font(13.0f * s, false);
+    const auto f = font(13.0f, false);
     const float textW = juce::GlyphArrangement::getStringWidth(f, text);
-    const float w = juce::jmin((float)getWidth() - 20.0f * s, textW + 36.0f * s);
-    const float h = 36.0f * s;
-    const auto r = juce::Rectangle<float>(((float)getWidth() - w) / 2.0f, (float)getHeight() - h - 4.0f * s, w, h);
+    const float w = juce::jmin((float)getWidth() - 20.0f, textW + 36.0f);
+    const float h = 36.0f;
+    const auto r = juce::Rectangle<float>(((float)getWidth() - w) / 2.0f, (float)getHeight() - h - 4.0f, w, h);
     g.setColour(juce::Colours::black.withAlpha(0.4f));
-    g.fillRoundedRectangle(r.translated(0.0f, 3.0f * s), h / 2.0f);
+    g.fillRoundedRectangle(r.translated(0.0f, 3.0f), h / 2.0f);
     g.setColour(kRaised);
     g.fillRoundedRectangle(r, h / 2.0f);
     g.setColour(kLine);
     g.drawRoundedRectangle(r.reduced(0.5f), h / 2.0f, 1.0f);
     g.setColour(kText);
     g.setFont(f);
-    g.drawText(text, r.reduced(18.0f * s, 0.0f), juce::Justification::centred, true);
+    g.drawText(text, r.reduced(18.0f, 0.0f), juce::Justification::centred, true);
 }
 
 }  // namespace ui

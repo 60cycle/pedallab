@@ -22,6 +22,10 @@ void BlindVeil::cover(const juce::Image& pedal) {
     repaint();
 }
 
+float BlindVeil::scale() const {
+    return juce::jmin(1.0f, ((float)getWidth() - 32.0f) / kCardW, ((float)getHeight() - 32.0f) / kListenH);
+}
+
 juce::Rectangle<float> BlindVeil::card() const {
     const float s = scale();
     return getLocalBounds().toFloat().withSizeKeepingCentre(kCardW * s, (test.revealed ? kRevealH : kListenH) * s);

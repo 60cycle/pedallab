@@ -98,8 +98,8 @@ protected:
     void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                     juce::Colour amber, juce::Colour dim) const;
 
-    float barScale() const;  // the top bar's pixels per unit
-    int barHeight() const;   // the top bar's, over the art
+    int barHeight() const { return TopBar::kHeight; }  // over the art
+    juce::AffineTransform artTransform() const;        // art pixels -> editor: fitted under the bar
     juce::Rectangle<int> toScreen(juce::Rectangle<int> art) const;     // art pixels -> editor
     juce::Rectangle<int> toScreen(juce::Rectangle<float> layout) const;  // layout units -> editor
     juce::Rectangle<float> glass() const;  // the display, in layout units
@@ -120,6 +120,13 @@ protected:
     ClickArea display;  // opens the model menu
 
 private:
+    // The window's shape when its corner is dragged: the art's aspect under the bar's fixed height.
+    struct Shape : juce::ComponentBoundsConstrainer {
+        double artAspect = 1.0;
+        int heightFor(int width) const { return juce::roundToInt(width / artAspect) + TopBar::kHeight; }
+        void checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& previous,
+                         const juce::Rectangle<int>& limits, bool top, bool left, bool bottom, bool right) override;
+    } shape;
     void timerCallback() override;
     Layer layerOf(const char* id) const;
     void showModelMenu();
@@ -130,7 +137,6 @@ private:
     juce::Image backgroundImage;
     juce::Point<int> artSize;
     double heightMm = 0.0;  // the art's real height, from the manifest; 0 in older art
-    double openWidth = 0.0;  // the width it opens at: the top bar 1:1, the same size on every lab
     float scale = 1.0f;
     juce::Rectangle<int> displayArt;
     float corner = 0.0f;

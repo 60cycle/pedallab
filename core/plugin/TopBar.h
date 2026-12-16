@@ -3,9 +3,8 @@
 // changed, its model; the arrows or the wheel step through the list, a click opens it with saving,
 // import and export); the settings gear on the right. Presets.h does the work, BlindTest.h the blind mode.
 //
-// It draws itself in units of a 52-high bar, 1:1 at the size every lab opens at (one scale for all
-// pedals, PedalEditor), scaling with the window: the left group and the gear keep to the ends, the
-// preset window centres between them, narrower if it must.
+// The same size on every lab and at any window size, 52 px high: the left group and the gear keep
+// to the ends, the preset window centres between them, narrower if the window is.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -34,7 +33,7 @@ struct MenuLook : juce::LookAndFeel_V4 {
 
 class TopBar : public juce::Component, public juce::TooltipClient {
 public:
-    static constexpr float kHeight = 52.0f;  // in its units
+    static constexpr int kHeight = 52;
 
     TopBar(LabProcessor& lab, BlindTest& blind);
     ~TopBar() override;
@@ -44,7 +43,6 @@ public:
     std::function<void(const juce::String&)> notify;   // a line to show for a moment
     juce::String settingsTip;                          // the gear's tooltip, the lab's
 
-    void setScale(float s);                   // pixels per unit
     juce::Rectangle<int> gearBounds() const;  // in the bar
     void update();  // each frame: repaints what changed
     void toggleBlind();  // the blind button
@@ -61,9 +59,8 @@ public:
 
 private:
     enum class Hit { none, slotA, slotB, copy, blind, prev, name, next, gear };
-    float scale() const { return barScale; }
-    juce::Rectangle<float> glassArea() const;  // the preset window, in bar units
-    juce::Rectangle<float> area(Hit h) const;  // in bar units
+    juce::Rectangle<float> glassArea() const;  // the preset window
+    juce::Rectangle<float> area(Hit h) const;
     Hit hitAt(juce::Point<float> p) const;
     bool enabled(Hit h) const;
     void click(Hit h);
@@ -86,7 +83,6 @@ private:
     BlindTest& blind;
     MenuLook look;
     std::unique_ptr<juce::FileChooser> chooser;
-    float barScale = 1.0f;
     Hit hover = Hit::none;
     bool menuOpen = false;
     juce::uint32 menuClosedAt = 0;  // when a click outside closed the list: the click on the window too
@@ -128,14 +124,12 @@ private:
 class Toast : public juce::Component, private juce::Timer {
 public:
     Toast() { setInterceptsMouseClicks(false, false); }
-    void setScale(float s) { scale = s; }  // the bar's
     void show(const juce::String& text);
     void paint(juce::Graphics& g) override;
 
 private:
     void timerCallback() override;
     juce::String text;
-    float scale = 1.0f;
 };
 
 }  // namespace ui
