@@ -51,7 +51,7 @@ std::unique_ptr<juce::AudioParameterChoice> qualityParameter(bool highByDefault)
 std::unique_ptr<juce::AudioParameterFloat> knobParameter(const char* paramId, const char* name, float rotation);
 
 // The expression pedal (PedalSetup.h). Pedal: where it is, heel 0 to toe 1, from the screen or
-// automation; it starts at `rest`.
+// automation, in a lab whose pedal is no knob (WahLab's wah); it starts at `rest`.
 std::unique_ptr<juce::AudioParameterFloat> pedalParameter(float rest);
 // Expression: for the host's MIDI learn (map an expression pedal here). Auto range and Learn
 // calibrate it, so pedals that only send part of their range still sweep fully.

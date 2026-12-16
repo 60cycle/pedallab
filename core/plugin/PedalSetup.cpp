@@ -1,5 +1,7 @@
 #include "PedalSetup.h"
 
+#include <cmath>
+
 #include "Presets.h"
 
 namespace {
@@ -11,8 +13,8 @@ constexpr const char* kRig[] = {params::id::midiChannel, params::id::midiCc, par
 std::unique_ptr<juce::PropertiesFile> rigFile() { return Presets::makerSettings("ExpressionPedal"); }
 }  // namespace
 
-PedalSetup::Values::Values(juce::AudioProcessorValueTreeState& a)
-    : pedal(a.getRawParameterValue(params::id::pedal)),
+PedalSetup::Values::Values(juce::AudioProcessorValueTreeState& a, const char* position)
+    : pedal(a.getRawParameterValue(position)),
       expression(a.getRawParameterValue(params::id::expression)),
       rangeLow(a.getRawParameterValue(params::id::rangeLow)),
       rangeHigh(a.getRawParameterValue(params::id::rangeHigh)),
@@ -21,7 +23,10 @@ PedalSetup::Values::Values(juce::AudioProcessorValueTreeState& a)
       midiChannel(a.getRawParameterValue(params::id::midiChannel)),
       midiCc(a.getRawParameterValue(params::id::midiCc)) {}
 
-PedalSetup::PedalSetup(juce::AudioProcessorValueTreeState& state) : apvts(state), values(state) {
+PedalSetup::PedalSetup(juce::AudioProcessorValueTreeState& state, const char* knobId)
+    : apvts(state),
+      values(state, knobId != nullptr ? knobId : params::id::pedal),
+      knob(knobId != nullptr ? state.getParameter(knobId) : nullptr) {
     recall();
     lastExpression = values.expression->load();  // not the default: only real moves count
 }
@@ -50,7 +55,7 @@ PedalSettings PedalSetup::settings() const {
 }
 
 double PedalSetup::readBlock(const juce::MidiBuffer& midi) {
-    // The Pedal parameter when it moves, otherwise the Expression parameter or MIDI.
+    // The Pedal parameter (or the knob) when it moves, otherwise the Expression parameter or MIDI.
     input.beginBlock(settings());
     if (restored.exchange(false)) {
         lastParamPedal = -1.0f;
@@ -70,7 +75,14 @@ double PedalSetup::readBlock(const juce::MidiBuffer& midi) {
         const auto msg = meta.getMessage();
         if (msg.isController()) input.onController(msg.getChannel(), msg.getControllerNumber(), msg.getControllerValue());
     }
-    return input.target();
+    const double at = input.target();
+    if (knob != nullptr && std::abs((float)at - values.pedal->load()) > 1e-5f) {
+        // The MIDI pedal or Expression moved it: the knob turns, the host sees it, and it is no
+        // move of the knob's own next block.
+        knob->setValueNotifyingHost(knob->convertTo0to1((float)at));
+        lastParamPedal = values.pedal->load();
+    }
+    return at;
 }
 
 bool PedalSetup::hasSomethingToSave() const {

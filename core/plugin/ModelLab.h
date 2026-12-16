@@ -69,7 +69,7 @@ public:
             return;
         }
         if (pedalSetup != nullptr) {
-            pedalAt.store(pedalSetup->readBlock(midi), std::memory_order_relaxed);
+            pedalSetup->readBlock(midi);  // turns the knob it is
             if (pedalSetup->hasSomethingToSave()) triggerAsyncUpdate();  // into parameters, on the message thread
         }
         const Rotations k = knobTargets();
@@ -134,8 +134,6 @@ public:
 
     // The expression pedal's setup (the settings panel), if the lab has one. Message thread.
     PedalSetup* pedal() { return pedalSetup.get(); }
-    // Where the pedal is as it plays (the screen, automation, MIDI), 0 = heel: the editor's treadle.
-    float pedalPosition() const { return (float)pedalAt.load(std::memory_order_relaxed); }
 
     // The Guts panel's part values for the current model. Message thread.
     PartTweaks& tweaks() { return partTweaks; }
@@ -152,7 +150,7 @@ public:
 protected:
     // `list`: the models in menu order, the first the default. `knobParamIds`: the knobs'
     // parameter IDs by role; `onId`: the footswitch's; `pedalKnob`: the knob (by role) the expression
-    // pedal takes to full, -1 for no pedal.
+    // pedal is, heel 0 to toe full, -1 for no pedal.
     ModelLab(const juce::Identifier& stateType, juce::AudioProcessorValueTreeState::ParameterLayout layout,
              std::span<const Model* const> list, const std::array<const char*, kKnobs>& knobParamIds, const char* onId,
              int pedalKnob = -1)
@@ -166,10 +164,8 @@ protected:
           output(apvts.getRawParameterValue(params::id::output)),
           quality(apvts.getRawParameterValue(params::id::quality)),
           on(apvts.getRawParameterValue(onId)),
-          pedalSetup(pedalKnob >= 0 ? std::make_unique<PedalSetup>(apvts) : nullptr),
-          pedalOn(pedalKnob) {
+          pedalSetup(pedalKnob >= 0 ? std::make_unique<PedalSetup>(apvts, knobParamIds[(size_t)pedalKnob]) : nullptr) {
         for (size_t i = 0; i < kKnobs; ++i) knobParams[i] = apvts.getRawParameterValue(knobIds[i]);
-        if (pedalSetup != nullptr) pedalAt.store(apvts.getRawParameterValue(params::id::pedal)->load());
         partTweaks.onSettled = [this] {
             measureBias();
             if (parts() != builtParts && hostRate > 0.0) configure();
@@ -259,14 +255,10 @@ private:
         }
     }
 
-    // The knobs as set, and the pedal's from there toward full.
+    // The knobs as set (the pedal's too: it is one).
     Rotations knobTargets() const {
         Rotations k{};
         for (size_t i = 0; i < kKnobs; ++i) k[i] = knobParams[i]->load();
-        if (pedalOn >= 0) {
-            auto& knob = k[(size_t)pedalOn];
-            knob += pedalAt.load(std::memory_order_relaxed) * (1.0 - knob);
-        }
         return k;
     }
     double driveGain() const { return juce::Decibels::decibelsToGain((double)drive->load()); }
@@ -327,8 +319,6 @@ private:
     std::atomic<float>* on;  // the footswitch
     std::array<std::atomic<float>*, kKnobs> knobParams{};
     std::unique_ptr<PedalSetup> pedalSetup;  // the expression pedal, if the lab has one
-    const int pedalOn;                       // the knob it moves, by role
-    std::atomic<double> pedalAt{0.0};        // where it is, 0 = heel: the audio thread's, from the start
 
     std::mutex configLock;
     double hostRate = 0.0;

@@ -1,7 +1,7 @@
 // PhaseLab's editor: the phaser pedal's photo (PedalEditor). SPEED and DEPTH are knobs on the
 // pedal, the Mode switch beside the MODEL knob, its positions named by the model (printed
 // here, over the art). The display shows the model, the sweep as it moves, and the levels. The
-// speed pedal's treadle beside it rocks with the pedal and can be dragged.
+// speed pedal's treadle beside it is the SPEED knob: either turns the other.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -41,7 +41,8 @@ private:
 
     PhaseLabProcessor& proc;
     std::atomic<float>* phaseOn;
-    ui::HiddenSlider pedal;  // the treadle
+    ui::HiddenSlider pedal;  // the treadle, on Speed
+    std::atomic<float>* speed;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> pedalAtt;
 
     // What the display shows, to repaint only on change.

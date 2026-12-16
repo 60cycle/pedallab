@@ -38,7 +38,8 @@ juce::String rateText(float hz) {
 }  // namespace
 
 PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
-    : PedalEditor(p, p.modelNames()), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)) {
+    : PedalEditor(p, p.modelNames()), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)),
+      speed(p.apvts.getRawParameterValue(params::id::speed)) {
     modelKnob.setTooltip("Which phaser circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the phaser circuit.");
     setSettingsTip("Settings: the speed pedal, quality, the Guts (the circuit's parts) and About");
@@ -46,15 +47,15 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
     setAboutLine("Classic phasers, a Uni-Vibe and a tremolo, each rebuilt from its real circuit.");
 
     // The treadle, not the lead or the floor round it: its patch holds those too.
-    auto& treadle = addPatch("pedal", [this](int frames) { return ui::frameFor(proc.pedalPosition(), frames); });
+    auto& treadle = addPatch("pedal", [this](int frames) { return ui::frameFor(speed->load(), frames); });
     const auto r = treadle.layer.rect;
     treadle.cover(pedal, r.withTrimmedLeft(r.getWidth() / 4).withTrimmedRight(r.getWidth() / 4)
                              .withTrimmedTop(r.getHeight() / 7).withTrimmedBottom(r.getHeight() / 11));
     pedal.setSliderStyle(juce::Slider::LinearVertical);
     pedal.setMouseDragSensitivity(260);
-    pedal.setTooltip("The speed pedal: at the heel SPEED is the knob's, at the toe full. Drag up for toe, down "
-                     "for heel, or scroll. Any MIDI expression pedal works too (gear, top right).");
-    pedalAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::pedal, pedal);
+    pedal.setTooltip("The speed pedal: it is the SPEED knob, slow at the heel, full at the toe. Drag up for toe, "
+                     "down for heel, or scroll. Any MIDI expression pedal works too (gear, top right).");
+    pedalAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts, params::id::speed, pedal);
     ui::setUpArtSlider(pedal);
     addAndMakeVisible(pedal);
 

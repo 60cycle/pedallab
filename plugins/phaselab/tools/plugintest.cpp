@@ -68,8 +68,8 @@ int main(int argc, char** argv) {
     for (auto* prm : plugin->getParameters())
         if (!prm->getName(32).startsWith("MIDI CC"))
             std::printf("    %-14s = %s\n", prm->getName(32).toRawUTF8(), prm->getCurrentValueAsText().toRawUTF8());
-    for (auto name : {"Speed", "Depth", "Mode", "Source", "Drive", "Output", "Quality", "Phase on", "Pedal",
-                      "Expression", "MIDI CC"})
+    for (auto name : {"Speed", "Depth", "Mode", "Source", "Drive", "Output", "Quality", "Phase on", "Expression",
+                      "MIDI CC"})
         check(param(*plugin, name) != nullptr, juce::String("has parameter ") + name);
 
     // 1. Robustness and CPU across rates and block sizes, the speed automated every block and
@@ -110,16 +110,15 @@ int main(int argc, char** argv) {
     set(*plugin, "Speed", 0.5f);
     set(*plugin, "Mode", 0.0f);
 
-    // 1b. The speed pedal: at the heel Speed is the knob's, at the toe full whatever the knob, and
-    // MIDI CC 11 moves it. Measured as how often a tone's level (10 ms windows) swings across its
-    // middle as the sweep moves.
+    // 1b. The speed pedal is the Speed knob: MIDI CC 11 at 127 turns it to full, and the knob
+    // turned after it is where the pedal is. Measured as how often a tone's level (10 ms windows)
+    // swings across its middle as the sweep moves.
     std::printf("The speed pedal:\n");
     {
         const double fs = 48000.0;
         const int block = 256;
-        auto swings = [&](juce::AudioPluginInstance& p, float speed, float pedal, int cc11) {
-            set(p, "Speed", speed);
-            set(p, "Pedal", pedal);
+        auto swings = [&](juce::AudioPluginInstance& p, float speed, int cc11) {  // speed < 0: as it is
+            if (speed >= 0.0f) set(p, "Speed", speed);
             prepare(p, fs, block);
             juce::AudioBuffer<float> buf(2, block);
             std::vector<double> env;
@@ -153,17 +152,17 @@ int main(int argc, char** argv) {
             }
             return n;
         };
-        const int heel = swings(*plugin, 0.0f, 0.0f, -1);
-        const int toe = swings(*plugin, 0.0f, 1.0f, -1);
-        const int full = swings(*plugin, 1.0f, 0.0f, -1);
+        const int slow = swings(*plugin, 0.0f, -1);
+        const int full = swings(*plugin, 1.0f, -1);
         auto fresh = host.create(fs, block);
-        const int midi = swings(*fresh, 0.0f, 0.0f, 127);
+        const int midi = swings(*fresh, 0.0f, 127);
+        const float turned = param(*fresh, "Speed")->getValue();
+        const int back = swings(*fresh, 0.0f, -1);
         const auto near = [](int a, int b) { return std::abs(a - b) <= std::max(2, b / 5); };
-        check(toe > 4 * heel + 4 && near(toe, full) && near(midi, full),
-              juce::String::formatted("Speed 0: %d swings in 3.5 s at the heel, %d at the toe, %d with CC 11 at "
-                                      "127; Speed full: %d",
-                                      heel, toe, midi, full));
-        set(*plugin, "Pedal", 0.0f);
+        check(full > 4 * slow + 4 && near(midi, full) && turned > 0.999f && near(back, slow),
+              juce::String::formatted("swings in 3.5 s: Speed 0 %d, full %d; CC 11 at 127 %d, Speed turned to "
+                                      "%.2f; Speed back to 0 %d",
+                                      slow, full, midi, 10.0f * turned, back));
     }
 
     // 2. Every model, chosen through the saved state, plays its engine: a quiet tone through

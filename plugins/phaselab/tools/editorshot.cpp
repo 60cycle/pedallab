@@ -54,11 +54,12 @@ int main(int argc, char** argv) {
         editorshot::shoot(*editor, dir.getChildFile(juce::String(m->id) + "-off.png"));
     }
     on->setValueNotifyingHost(1.0f);
-    auto* pedal = processor.apvts.getParameter(params::id::pedal);
-    pedal->setValueNotifyingHost(1.0f);
+    auto* speed = processor.apvts.getParameter(params::id::speed);
+    const float speedWas = speed->getValue();
+    speed->setValueNotifyingHost(1.0f);
     play(processor, 0.1);
     editorshot::shoot(*editor, dir.getChildFile("toe.png"));
-    pedal->setValueNotifyingHost(0.0f);
+    speed->setValueNotifyingHost(speedWas);
     play(processor, 0.1);
     for (const phase::PhaseModel* m : phase::models::all()) {
         processor.setModel(*m);
