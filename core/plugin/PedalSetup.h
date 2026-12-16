@@ -1,5 +1,5 @@
 // The expression pedal as a lab uses it (WahLab's wah, PhaseLab's speed): PedalInput fed from the
-// Pedal and Expression parameters and from MIDI, and its setup (channel, controller, range,
+// Pedal (or the knob it is) and Expression parameters and from MIDI, and its setup (channel, controller, range,
 // invert) kept in parameters, so it is saved with the project. Learn and Reset change that setup;
 // the settings panel shows its status (ExpressionSettings.h). The setup last made with Learn,
 // Invert or Reset in any lab is also kept in ExpressionPedal.settings (the 60 Cycle folder): a new
@@ -16,10 +16,14 @@
 
 class PedalSetup {
 public:
-    explicit PedalSetup(juce::AudioProcessorValueTreeState& apvts);
+    // `knob`: the knob the pedal is (PhaseLab's Speed): the MIDI pedal and the Expression parameter
+    // turn it, as the screen's treadle does. Without one, the pedal is the Pedal parameter, which
+    // only the screen and automation move (WahLab's wah).
+    explicit PedalSetup(juce::AudioProcessorValueTreeState& apvts, const char* knob = nullptr);
 
     // ---- audio thread ----
-    // The pedal position for this block (0 = heel): the input that moved last.
+    // The pedal position for this block (0 = heel): the input that moved last. The knob the pedal
+    // is, if any, turns to it.
     double readBlock(const juce::MidiBuffer& midi);
     // The pedal input worked something out on its own (a controller adopted, the auto range
     // widened): call save() on the message thread.
@@ -50,9 +54,10 @@ private:
 
     juce::AudioProcessorValueTreeState& apvts;
     struct Values {
-        explicit Values(juce::AudioProcessorValueTreeState& apvts);
+        Values(juce::AudioProcessorValueTreeState& apvts, const char* position);
         std::atomic<float>*pedal, *expression, *rangeLow, *rangeHigh, *autoRange, *invert, *midiChannel, *midiCc;
     } values;
+    juce::RangedAudioParameter* const knob;  // the knob the pedal is, or nullptr
     PedalInput input;
     float lastParamPedal = -1.0f, lastExpression = 0.0f;  // audio thread: only real moves count
     std::atomic<bool> restored{false};

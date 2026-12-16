@@ -101,14 +101,14 @@ Then restart your DAW.
 | | DRIVE | How hard your recording hits the circuit: at 0 dB a full-scale signal is 1 V, a hot pickup. |
 | **Phase** | MODEL | Which of the five pedals. |
 | | MODE | The model's switch: **SCRIPT** / **BLOCK** on the Phase 90, **CHORUS** / **VIBRATO** on the Uni-Vibe, **NORMAL** / **COLOR** on the Small Stone. Taped over on the Phase 45 and the Tremulator, which have none. |
-| | SPEED | How fast it sweeps (the Small Stone's Rate). |
+| | SPEED | How fast it sweeps (the Small Stone's Rate). The speed pedal turns it. |
 | | DEPTH | The Uni-Vibe's Intensity (how much of its LFO swings the lamp) and the Tremulator's Depth (how far the level dips). Taped over on the Phase 90, the Phase 45 and the Small Stone, which have none. |
 | **Output** | LEVEL | Output volume, after the pedal. |
 | **Footswitch** | PHASE ON/OFF | The effect on or off. Bypassed, the LFO keeps running. |
 | **Top bar** | Presets | Factory presets for each model, and your own. The arrows, or the wheel over it, step through them; a click opens the list, with Save, Import and Export. EDITED: changed since it was loaded. A preset leaves SOURCE and DRIVE alone, unless you saved it with the input. |
 | | A/B | Two settings to flip between with one click, saved with the project. The copy button puts the one playing into the other. |
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
-| **Gear ⚙** | Speed pedal | An expression pedal (MIDI) on SPEED, as the Uni-Vibe's own: at the heel SPEED is where the knob is, at the toe full, so rocking it changes no preset. The pedal on the floor beside PhaseLab rocks with it; drag it, or scroll over it, to move it with the mouse. Just move yours: PhaseLab finds it and learns its range by itself. **Learn** sets the range exactly, **Invert** swaps heel and toe, and a new PhaseLab or WahLab starts with what you set. No MIDI from your host? Map the pedal to the *Expression* parameter with its MIDI learn. |
+| **Gear ⚙** | Speed pedal | An expression pedal (MIDI) that is the SPEED knob, as the Uni-Vibe's own pedal sets its speed: slow at the heel, full at the toe. Rock it and the knob turns; turn the knob and the pedal on the floor beside PhaseLab rocks with it. Drag that pedal, or scroll over it, to move it with the mouse. Just move yours: PhaseLab finds it and learns its range by itself. **Learn** sets the range exactly, **Invert** swaps heel and toe, and a new PhaseLab or WahLab starts with what you set. No MIDI from your host? Map the pedal to the *Expression* parameter with its MIDI learn. |
 | | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |
 | | Guts | The current model's parts, for dialing it in by ear (see Questions). |
 | | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. |
