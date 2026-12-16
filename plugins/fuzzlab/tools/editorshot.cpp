@@ -1,6 +1,6 @@
 // Renders the plugin editor to PNG files, one per fuzz model, the same with the fuzz off
-// (<id>-off.png), the Guts panel per model (dev-<id>.png), the gear's settings (settings.png) and
-// the tooltips (tip-<n>.png). The buffered source (buffered.png) shows the taped guitar knob.
+// (<id>-off.png), the Guts panel per model (dev-<id>.png), the gear's settings (settings.png), the
+// top bar's presets, A/B and blind mode (shootPresets) and the tooltips (tip-<n>.png). The buffered source (buffered.png) shows the taped guitar knob.
 // Check the layout without a host (EditorShot.h) with
 //
 //   fuzzeditorshot <out-dir> [--native]
@@ -44,6 +44,7 @@ int main(int argc, char** argv) {
         auto panel = FuzzLabEditor::createSettingsCallout(processor);
         editorshot::shoot(*panel, dir.getChildFile("settings.png"));
     }
+    editorshot::shootPresets(*editor, processor, dir);
     editorshot::shootTips(*editor, dir);
     editor.reset();
     return 0;

@@ -14,6 +14,8 @@ class PhaseLabProcessor : public ModelLab<phase::PhaseModel, phase::Phaser> {
 public:
     PhaseLabProcessor();
     juce::AudioProcessorEditor* createEditor() override;
+    juce::StringArray setupParameterIds() const override { return {params::id::phaseOn}; }  // the footswitch
+    std::vector<FactoryPreset> factoryPresets() const override;  // FactoryPresets.cpp
 
     const SweepMeter& sweep() const { return sweepMeter; }
 

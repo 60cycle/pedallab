@@ -33,7 +33,7 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
       source(p.apvts.getRawParameterValue(params::id::source)) {
     modelKnob.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the fuzz circuit.");
-    gear.setTooltip("Quality, and the Guts: the circuit's parts");
+    setSettingsTip("Quality, and the Guts: the circuit's parts");
 
     for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
     addToggle("toggle_source", params::id::source, "SOURCE",

@@ -44,5 +44,6 @@ if(PEDALLAB_BUILD_PLUGINS)
   pedallab_add_lab(FuzzLab DSP fuzzdsp PLUGINTEST fuzzplugintest EDITORSHOT fuzzeditorshot SOURCES
     plugin/PluginProcessor.cpp
     plugin/Parameters.cpp
+    plugin/FactoryPresets.cpp
     plugin/PluginEditor.cpp)
 endif()

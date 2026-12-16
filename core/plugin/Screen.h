@@ -1,6 +1,6 @@
 // What every lab's editor draws over its rendered artwork with vectors, in layout units (the
 // artwork's original 2370-wide coordinates, whatever its render resolution): the dark glass of
-// its display lit like a backlit amber LCD, the text and level meters on it, and the settings gear.
+// its display lit like a backlit amber LCD, and the text and level meters on it.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -35,8 +35,5 @@ void paintSlider(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth,
 // dot at its position (0..1), and `value` (its rate) on the right.
 void paintSweep(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth, const juce::String& name,
                 float position, const juce::String& value, juce::Colour amber, juce::Colour dim);
-
-juce::Rectangle<float> gearArea();  // on the floor, top right
-void paintGear(juce::Graphics& g, juce::Rectangle<float> disc, bool hover);
 
 }  // namespace ui

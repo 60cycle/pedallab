@@ -48,6 +48,11 @@ public:
     // The wah model (saved by id, LabProcessor). Message thread only.
     const wah::WahModel& model() const { return *activeModel; }
     void setModel(const wah::WahModel& m);
+    std::vector<LabModel> labModels() const override;
+    void selectModel(const juce::String& id) override;
+    juce::StringArray setupParameterIds() const override;
+    juce::StringArray playingParameterIds() const override;
+    std::vector<FactoryPreset> factoryPresets() const override;  // FactoryPresets.cpp
     // The model as it plays: with the Guts panel's pedal travel (DevTuning::tuned).
     const wah::WahModel& tunedModel() const { return devTuning.tuned(); }
 

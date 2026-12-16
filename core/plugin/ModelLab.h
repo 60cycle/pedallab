@@ -94,6 +94,15 @@ public:
     void setModel(int index) {
         if (index >= 0 && index < (int)models.size()) setModel(*models[(size_t)index]);
     }
+    std::vector<LabModel> labModels() const override {
+        std::vector<LabModel> out;
+        for (const Model* m : models) out.push_back({m->id, juce::String::fromUTF8(m->name)});
+        return out;
+    }
+    void selectModel(const juce::String& id) override {
+        for (const Model* m : models)
+            if (id == m->id) setModel(*m);
+    }
     // A model knob can have an empty slot (name == nullptr). Shared controls like
     // Drive have no model slot at all and keep their printed label.
     using Knob = typename decltype(Model::knobs)::value_type;

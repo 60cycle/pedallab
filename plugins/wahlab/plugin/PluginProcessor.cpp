@@ -74,6 +74,24 @@ void WahLabProcessor::setModel(const wah::WahModel& m) {
     }
 }
 
+std::vector<LabProcessor::LabModel> WahLabProcessor::labModels() const {
+    std::vector<LabModel> out;
+    for (const auto* m : wah::models::all()) out.push_back({m->id, juce::String::fromUTF8(m->name)});
+    return out;
+}
+
+void WahLabProcessor::selectModel(const juce::String& id) {
+    if (const auto* m = wah::models::find(id.toStdString())) setModel(*m);
+}
+
+// The expression pedal's setup goes with the player's rig, not a sound.
+juce::StringArray WahLabProcessor::setupParameterIds() const {
+    using namespace params::id;
+    return {expression, rangeLow, rangeHigh, autoRange, invert, midiChannel, midiCc, wahOn};
+}
+
+juce::StringArray WahLabProcessor::playingParameterIds() const { return {params::id::pedal}; }
+
 void WahLabProcessor::devPartsSettled() {
     if (devTuning.parts() != builtParts && hostRate > 0.0) configure();  // also measures
     else devTuning.measure();

@@ -8,6 +8,11 @@
 #include <cstdio>
 #include <memory>
 
+#include "BlindTest.h"
+#include "LabParameters.h"
+#include "LabProcessor.h"
+#include "TopBar.h"
+
 namespace editorshot {
 
 // The processor prepared at 48 kHz, and its editor; `native`: at the art's full resolution.
@@ -53,6 +58,49 @@ inline void shootTips(juce::Component& editor, const juce::File& dir) {
         save(editor.createComponentSnapshot(area, true, 1.0f), dir.getChildFile("tip-" + juce::String(++n) + ".png"));
         window->hideTip();
     }
+}
+
+// The top bar's presets and A/B, and blind mode, without touching your presets' folder: a factory
+// preset loaded (preset.png), changed (preset-edited.png, the bar), slot B with another (slot-b.png,
+// the bar), blind (blind.png) and revealed after two picks (blind-reveal.png), the preset list's
+// look (menu.png) and the box for saving one (savebox.png). Leaves slot A playing its preset.
+inline void shootPresets(juce::Component& editor, LabProcessor& lab, const juce::File& dir) {
+    ui::TopBar* bar = nullptr;
+    ui::BlindVeil* veil = nullptr;
+    for (auto* c : editor.getChildren()) {
+        if (auto* b = dynamic_cast<ui::TopBar*>(c)) bar = b;
+        if (auto* v = dynamic_cast<ui::BlindVeil*>(c)) veil = v;
+    }
+    if (bar == nullptr || veil == nullptr) return;
+    auto& presets = lab.presets();
+    const auto& list = presets.list();
+    auto shootBar = [&](const char* name) {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+        save(editor.createComponentSnapshot(bar->getBounds(), true, 1.0f), dir.getChildFile(name));
+    };
+    presets.load(list[1]);
+    shoot(editor, dir.getChildFile("preset.png"));
+    auto* output = lab.apvts.getParameter(params::id::output);
+    output->setValueNotifyingHost(output->convertTo0to1(3.0f));
+    shootBar("preset-edited.png");
+    presets.select(1);
+    presets.load(list.back());
+    shootBar("slot-b.png");
+    presets.select(0);
+    bar->toggleBlind();
+    shoot(editor, dir.getChildFile("blind.png"));
+    veil->prefer(0);
+    veil->prefer(1);
+    veil->reveal();
+    shoot(editor, dir.getChildFile("blind-reveal.png"));
+    veil->done();
+    // The list's look; where it opens is the screen's (it keeps to the part of the editor on a
+    // display, and this one is on none). At once: a menu closes when its app isn't in front.
+    bar->showMenu(&editor);
+    save(editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f), dir.getChildFile("menu.png"));
+    juce::PopupMenu::dismissAllActiveMenus();
+    ui::SaveBox box(presets, false);
+    shoot(box, dir.getChildFile("savebox.png"));
 }
 
 }  // namespace editorshot

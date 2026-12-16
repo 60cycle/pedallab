@@ -88,11 +88,6 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 
 Built once in `core/plugin`, so every lab gets them.
 
-- [ ] Presets: a few factory settings per model ("Shaft-style funk", "Muff doom wall"), and
-      saving your own.
-- [ ] A/B snapshots: two slots to flip between with one click (the models are level-matched,
-      so the comparison is fair). A blind mode that hides which slot plays, for dialing models
-      in by ear.
 - [ ] Expression pedal and MIDI learn in every lab, as WahLab has: the Uni-Vibe's speed (the
       real one came with a speed pedal), FuzzLab's GUITAR knob for volume swells.
 - [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing

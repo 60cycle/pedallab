@@ -14,6 +14,10 @@ class FuzzLabProcessor : public ModelLab<fuzz::FuzzModel, fuzz::Fuzz> {
 public:
     FuzzLabProcessor();
     juce::AudioProcessorEditor* createEditor() override;
+    juce::StringArray setupParameterIds() const override { return {params::id::fuzzOn}; }  // the footswitch
+    // the guitar's volume knob: rolled back and forth while playing
+    juce::StringArray playingParameterIds() const override { return {params::id::guitarVolume}; }
+    std::vector<FactoryPreset> factoryPresets() const override;  // FactoryPresets.cpp
 
 private:
     void startEngine(fuzz::Fuzz& e, const fuzz::FuzzModel& m, const Rotations& knobs) override;
