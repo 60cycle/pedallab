@@ -17,11 +17,11 @@ WahLabProcessor::WahLabProcessor()
     : CircuitLab("WahLab", params::createLayout(), describe(wah::models::all()), params::id::wahOn,
                  params::id::pedal),
       values(apvts),
-      devTuning(apvts.state, tweaks()) {
-    devTuning.onStateChanged = [this] { stateChanged(); };
+      wahGuts(apvts.state, tweaks()) {
+    wahGuts.onStateChanged = [this] { stateChanged(); };
 }
 
-WahLabProcessor::~WahLabProcessor() { devTuning.shutdown(); }
+WahLabProcessor::~WahLabProcessor() { wahGuts.shutdown(); }
 
 void WahLabProcessor::setModel(const wah::WahModel& m) {
     const auto all = wah::models::all();
@@ -31,7 +31,7 @@ void WahLabProcessor::setModel(const wah::WahModel& m) {
 
 juce::NamedValueSet WahLabProcessor::gutsValues(const juce::String& modelId, const juce::ValueTree& changed) const {
     const auto* m = wah::models::find(modelId.toStdString());
-    return m != nullptr ? DevTuning::valuesIn(*m, changed) : juce::NamedValueSet();
+    return m != nullptr ? WahGuts::valuesIn(*m, changed) : juce::NamedValueSet();
 }
 
 juce::StringArray WahLabProcessor::playingParameterIds() const { return {params::id::pedal}; }
@@ -39,9 +39,9 @@ juce::StringArray WahLabProcessor::playingParameterIds() const { return {params:
 // The tuned model for the pedal curve, and the readout once the Guts panel has had one or a value
 // differs (with the peak table that goes with the parts).
 void WahLabProcessor::gutsChanged() {
-    devTuning.setModel(model());
-    devTuning.refresh();
-    if (devTuning.anyChanged() || devTuning.readout().valid) devTuning.measure();
+    wahGuts.setModel(model());
+    wahGuts.refresh();
+    if (wahGuts.anyChanged() || wahGuts.readout().valid) wahGuts.measure();
 }
 
 void WahLabProcessor::buildCircuit(double circuitRate, const std::vector<double>& partValues) {
@@ -64,7 +64,7 @@ void WahLabProcessor::buildCircuit(double circuitRate, const std::vector<double>
 void WahLabProcessor::startCircuit(std::unique_ptr<juce::dsp::Oversampling<float>> os, double circuitRate) {
     osFactor = (int)os->getOversamplingFactor();
     circuit.set(std::move(fresh), std::move(os));
-    curveModel = devTuning.tuned();
+    curveModel = wahGuts.tuned();
     curveStale = true;
     pedalCoeff = 1.0 - std::exp(-1.0 / (kPedalSmoothingSeconds * circuitRate));
     autoCoeff = 1.0 - std::exp(-1.0 / (kAutoSmoothingSeconds * circuitRate));
@@ -113,7 +113,7 @@ void WahLabProcessor::runCircuit(juce::AudioBuffer<float>& buffer, int channels)
     auto up = circuit.up(buffer, channels, active);
     const int n = (int)up.getNumSamples();
 
-    if (devTuning.takeTuned(curveModel)) curveStale = true;  // the Guts panel moved the travel
+    if (wahGuts.takeTuned(curveModel)) curveStale = true;  // the Guts panel moved the travel
     const auto resp = response();
     if (curveStale || !curve.matches(curveModel, resp)) {  // on change only
         curve.build(curveModel, resp);

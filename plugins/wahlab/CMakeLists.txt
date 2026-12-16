@@ -47,10 +47,10 @@ if(PEDALLAB_BUILD_PLUGINS)
     plugin/PluginProcessor.cpp
     plugin/Parameters.cpp
     plugin/FactoryPresets.cpp
-    plugin/DevTuning.cpp
+    plugin/WahGuts.cpp
     plugin/PluginEditor.cpp
     plugin/Overlays.cpp
-    plugin/DevPanel.cpp)
+    plugin/WahGutsPanel.cpp)
   # Link-time optimisation makes every link take minutes and gains nothing measurable
   # here (the DSP hot loop lives in wahdsp). Opt in for release builds only.
   option(WAHLAB_LTO "Link-time optimisation for the plugin (slow link)" OFF)

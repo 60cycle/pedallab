@@ -72,11 +72,11 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
                         Range and Contour, the boost
     Parameters.*        the parameter layout and IDs (hosts and saved projects depend on them)
     AutoWah.h           the auto-wah: envelope follower and LFO
-    DevTuning.*         the Guts panel's pedal travel, background measurement and tuned model
+    WahGuts.*           the Guts panel's pedal travel, background measurement and tuned model
     PluginEditor.*      the editor (PedalEditor): its knobs, the rocker, the wordmark
     FactoryPresets.cpp  the factory presets, and the parameters a preset leaves alone
     Overlays.*          the display, drawn over the art
-    DevPanel.*          the Guts panel (GutsPanel), for dialing a model in by ear
+    WahGutsPanel.*      the Guts panel (GutsPanel), for dialing a model in by ear
     art/                the editor's rendered art, release and preview (see Editor art)
   assets/pedal/         the Blender pedal the art is rendered from
   tools/
@@ -181,7 +181,7 @@ its factory presets and the parameters that are setup, not sound (`plugin/Factor
   keeps your guitar's level. EDITED compares with the preset loaded, leaving out what moves
   while playing (the wah's pedal, FuzzLab's GUITAR).
 - A preset file (`.preset`) is the sound as XML: the lab, the model, a value per parameter in
-  its own units (left out: the default), and the Guts values (a `dev` child with a node for the
+  its own units (left out: the default), and the Guts values (a `guts` child with a node for the
   model, keys as in the state's). Yours live in `60 Cycle/<Lab>/Presets` in the user's
   application data (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%`
   on Windows). Import takes `.preset` files and zips of them; a name you already have gets a

@@ -49,12 +49,15 @@ public:
     };
     virtual std::vector<LabModel> labModels() const = 0;  // in menu order, the first the default
     virtual void selectModel(const juce::String& id) = 0;  // ignores an id the lab hasn't
+    // Where the Guts values are kept, in the state and in a sound (Presets.h): a "guts" child with
+    // a node per model id, a property per value, named by its key (PartTweaks, WahLab's travel).
+    inline static const juce::Identifier kGuts{"guts"};
     // The Guts values in effect for one of the lab's models, with `changed` (the model's node in
-    // the state's "dev" child; invalid: none changed): every value, by its key in that node.
+    // the state's kGuts child; invalid: none changed): every value, by its key in that node.
     // None for a model the lab hasn't.
     virtual juce::NamedValueSet gutsValues(const juce::String& modelId, const juce::ValueTree& changed) const = 0;
     // The fewest values that give `values` for a model: those that differ from its own, as its
-    // node in the state's "dev" child.
+    // node in the state's kGuts child.
     juce::ValueTree changedGuts(const juce::String& modelId, const juce::NamedValueSet& values) const;
     // The same Guts values: the same keys, each value the same to a few parts in a million.
     static bool sameGuts(const juce::NamedValueSet& a, const juce::NamedValueSet& b);

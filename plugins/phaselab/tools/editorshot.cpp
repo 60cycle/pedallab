@@ -1,6 +1,6 @@
 // Renders the plugin editor to PNG files, one per phaser model, the same with the switch down
 // (<id>-down.png) and with the phase off (<id>-off.png), the speed pedal at the toe (toe.png), the
-// Guts panel per model (dev-<id>.png), the gear's settings and About (shootSettings), the support
+// Guts panel per model (guts-<id>.png), the gear's settings and About (shootSettings), the support
 // card (shootSupport), the model menu (model-menu.png), the top bar's presets, A/B and blind mode
 // (shootPresets) and the tooltips (tip-<n>.png), for checking the layout without a host
 // (EditorShot.h). Before each, a quiet tone plays for a while, so the sweep shows its rate.
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
     for (const phase::PhaseModel* m : phase::models::all()) {
         processor.setModel(*m);
         auto panel = PhaseLabEditor::createGutsPanel(processor);
-        editorshot::shoot(*panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
+        editorshot::shoot(*panel, dir.getChildFile("guts-" + juce::String(m->id) + ".png"));
     }
     editorshot::shootSettings(*editor, dir);
     editorshot::shootSupport(*editor, dir);

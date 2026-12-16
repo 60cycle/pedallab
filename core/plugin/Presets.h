@@ -3,10 +3,10 @@
 // A sound is the model, the values of every parameter in it (LabProcessor: all but Quality, the
 // setup and the footswitches) and the model's Guts values, as a "Preset" tree: properties name,
 // lab, model, input (its SOURCE and DRIVE are in it), a "params" child with a property per
-// parameter in its own units (a parameter left out is at its default), and a "dev" child with
+// parameter in its own units (a parameter left out is at its default), and a "guts" child with
 // a node for the model holding every Guts value, its own too, so that a sound stays the same
 // when a later version changes a model's own (keys as in the state's: PartTweaks, WahLab's
-// DevTuning; a value left out is the model's own, as in a factory preset). The state keeps
+// WahGuts; a value left out is the model's own, as in a factory preset). The state keeps
 // only the values that differ from the model's (LabProcessor::changedGuts). A preset file
 // (.preset) is that tree as XML.
 //

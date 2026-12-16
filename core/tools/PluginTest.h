@@ -360,21 +360,21 @@ inline juce::MemoryBlock checkStateRoundTrip(juce::AudioPluginInstance& p, const
 // A model's Guts values by key: its parts' (or another value the lab saves with them).
 using GutsValues = std::vector<std::pair<juce::String, double>>;
 
-// Guts values restored with a project (the state's "dev" node, one model's values at a time):
+// Guts values restored with a project (the state's "guts" node, one model's values at a time):
 // `values` for model `id`. True when the plugin then saves exactly `saved` for it: every key,
 // each value as given.
 inline bool restoreGuts(juce::AudioPluginInstance& p, const char* id, const GutsValues& values,
                         const GutsValues& saved) {
     auto xml = pluginStateXml(p);
     if (xml == nullptr) return false;
-    xml->deleteAllChildElementsWithTagName("dev");
-    auto* node = xml->createNewChildElement("dev")->createNewChildElement(id);
+    xml->deleteAllChildElementsWithTagName("guts");
+    auto* node = xml->createNewChildElement("guts")->createNewChildElement(id);
     for (const auto& [key, v] : values) node->setAttribute(key, v);
     setPluginStateXml(p, *xml);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
     xml = pluginStateXml(p);
-    const auto* dev = xml ? xml->getChildByName("dev") : nullptr;
-    const auto* back = dev != nullptr ? dev->getChildByName(id) : nullptr;
+    const auto* guts = xml ? xml->getChildByName("guts") : nullptr;
+    const auto* back = guts != nullptr ? guts->getChildByName(id) : nullptr;
     if (back == nullptr || back->getNumAttributes() != (int)saved.size()) return false;
     for (const auto& [key, v] : saved)
         if (!back->hasAttribute(key) || std::abs(back->getDoubleAttribute(key) - v) > 1e-9 * std::abs(v)) return false;
@@ -384,7 +384,7 @@ inline bool restoreGuts(juce::AudioPluginInstance& p, const char* id, const Guts
 // Back to the models' own values: no Guts values in the state.
 inline void clearGuts(juce::AudioPluginInstance& p) {
     if (auto xml = pluginStateXml(p)) {
-        xml->deleteAllChildElementsWithTagName("dev");
+        xml->deleteAllChildElementsWithTagName("guts");
         setPluginStateXml(p, *xml);
     }
 }

@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-#include "DevPanel.h"
+#include "WahGutsPanel.h"
 #include "ExpressionSettings.h"
 
 namespace {
@@ -118,7 +118,7 @@ std::unique_ptr<juce::Component> WahLabEditor::createSettingsTop() {
     return std::make_unique<ui::ExpressionSettings>(*processor.pedal(), processor.apvts, "Expression pedal");
 }
 
-std::unique_ptr<juce::Component> WahLabEditor::createGuts() { return std::make_unique<ui::DevPanel>(processor); }
+std::unique_ptr<juce::Component> WahLabEditor::createGuts() { return std::make_unique<ui::WahGutsPanel>(processor); }
 
 void WahLabEditor::modelChanged() { extraKnob.setVisible(processor.model().knobName != nullptr); }
 

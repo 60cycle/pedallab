@@ -1,4 +1,4 @@
-// The Guts panel's engine side, for dialing a model in by ear (see DevPanel): the current
+// The Guts panel's engine side, for dialing a model in by ear (see WahGutsPanel): the current
 // model with its pedal travel and part values changed. Keeps the travel in the plugin state, in
 // the node the part values have there (PartTweaks: per model; a saved project and a preset hold
 // every value), measures what they give in the background, and hands the audio thread the tuned
@@ -18,18 +18,18 @@
 #include "WahModel.h"
 
 // The resonance the tuned model gives (stock Q and Range, Original response).
-struct DevReadout {
+struct GutsReadout {
     wah::PeakInfo heel, mid, toe;
     bool valid = false, measuring = false;
     bool noOperatingPoint = false;  // the part values give the circuit no DC operating point
 };
 
-class DevTuning : private juce::Timer, private juce::AsyncUpdater {
+class WahGuts : private juce::Timer, private juce::AsyncUpdater {
 public:
-    // `state`: the plugin state the travel lives in (a "dev" child, one node per model id), beside
+    // `state`: the plugin state the travel lives in (a "guts" child, one node per model id), beside
     // the part values of `partValues`, which the processor keeps on the same model as this.
-    DevTuning(juce::ValueTree& state, const PartTweaks& partValues);
-    ~DevTuning() override;
+    WahGuts(juce::ValueTree& state, const PartTweaks& partValues);
+    ~WahGuts() override;
     // Stops measuring and the settle timer. The processor calls it first when it goes away.
     void shutdown();
 
@@ -54,7 +54,7 @@ public:
     // hands it to the audio thread.
     void refresh();
     void measure();  // the readout (and the peak table, for changed parts); one running stops
-    DevReadout readout() const;
+    GutsReadout readout() const;
     juce::String summary() const;  // the values in effect, as text to paste back
 
     // The values in effect for `model` with `changed` (its node; invalid: none changed): parts
@@ -85,7 +85,7 @@ private:
 
     std::atomic<int> generation{0};  // a measurement stops when it changes
     mutable std::mutex resultLock;   // the measurement's results:
-    DevReadout readout_;
+    GutsReadout readout_;
     std::array<double, 16> measuredPeaks{};
     const wah::WahModel* measuredModel = nullptr;
     wah::PartValues measuredParts{};

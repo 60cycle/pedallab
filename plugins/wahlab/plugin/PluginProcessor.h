@@ -1,7 +1,7 @@
 // WahLab's processor: a wah model (CircuitLab) whose pedal is the wah's own control: the screen,
 // automation, an expression pedal or the auto-wah moves it, and the response curve takes it to
 // the pot. Q, Range and the model's extra knob (Contour) on top; the boost footswitch after the
-// level; and the Guts panel's pedal travel (DevTuning).
+// level; and the Guts panel's pedal travel (WahGuts).
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -14,7 +14,7 @@
 
 #include "AutoWah.h"
 #include "CircuitLab.h"
-#include "DevTuning.h"
+#include "WahGuts.h"
 #include "Parameters.h"
 #include "Response.h"
 #include "StereoCircuit.h"
@@ -46,15 +46,15 @@ public:
     const wah::WahModel& model() const { return *wah::models::all()[(size_t)modelIndex()]; }
     using CircuitLab::setModel;
     void setModel(const wah::WahModel& m);
-    // Its part values and pedal travel (DevTuning::valuesIn).
+    // Its part values and pedal travel (WahGuts::valuesIn).
     juce::NamedValueSet gutsValues(const juce::String& modelId, const juce::ValueTree& changed) const override;
     juce::StringArray playingParameterIds() const override;
     std::vector<FactoryPreset> factoryPresets() const override;  // FactoryPresets.cpp
-    // The model as it plays: with the Guts panel's pedal travel (DevTuning::tuned).
-    const wah::WahModel& tunedModel() const { return devTuning.tuned(); }
+    // The model as it plays: with the Guts panel's pedal travel (WahGuts::tuned).
+    const wah::WahModel& tunedModel() const { return wahGuts.tuned(); }
 
     // The Guts panel's tuning, beside its part values (tweaks()). Message thread.
-    DevTuning& dev() { return devTuning; }
+    WahGuts& guts() { return wahGuts; }
 
 private:
     void gutsChanged() override;
@@ -66,7 +66,7 @@ private:
     AutoWah::Settings autoSettings() const;
 
     params::Values values;  // after apvts
-    DevTuning devTuning;
+    WahGuts wahGuts;
 
     // What buildCircuit builds, and the controls it built them at, until startCircuit.
     std::array<wah::Wah, 2> fresh;
@@ -80,7 +80,7 @@ private:
     double smoothedPedal = 0.5;
     AutoWah autoWah;
     juce::SmoothedValue<double> qSmooth, rangeSmooth, knobSmooth, outScale;
-    wah::WahModel curveModel = *wah::models::all()[0];  // the pedal curve's model (DevTuning::tuned)
+    wah::WahModel curveModel = *wah::models::all()[0];  // the pedal curve's model (WahGuts::tuned)
     bool curveStale = true;
     wah::ResponseCurve curve;  // pedal -> pot for the current model and response
 
