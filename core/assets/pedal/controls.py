@@ -9,7 +9,7 @@ from mathutils import Vector
 
 from .geometry import assign, cylinder, label, label_left, lathe, mesh_obj, print_line, print_ticks, rounded_box
 from .layout import mm
-from .materials import Nodes, mat_led, mat_plain
+from .materials import mat_led, mat_plain
 
 PANEL_TITLE_DY = 7.5 * mm                              # panel names: this far below the panel's top
 KNOB_R = 12 * mm          # flange radius of every knob
@@ -24,7 +24,7 @@ def knob(name, x, y, z, r, angle, M):
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
     root.location = (x, y, z)
-    black = mat_plain("Bakelite", (0.007, 0.008, 0.011), 0.205)
+    black, metal = M["bakelite"], M["turned_aluminium"]
     # radius, height, scallop depth
     profile = [
         (0, 0, 0),
@@ -86,22 +86,6 @@ def knob(name, x, y, z, r, angle, M):
     body.data.materials.append(black)
     body.data.materials.append(M["paint"])
     body.parent = root
-    metal = mat_plain("Turned aluminium", (0.78, 0.77, 0.75), 0.34, 1.0)
-    n = Nodes(metal)
-    # Concentric tool marks around the spindle axis. The studio lights determine
-    # the highlight, even as the mesh turns under them.
-    tangent = n.new("ShaderNodeTangent")
-    tangent.direction_type = "RADIAL"
-    tangent.axis = "Z"
-    next(i for i in n.bsdf.inputs if i.name in ("Anisotropic", "Anisotropic IOR Level")).default_value = 0.8
-    n.link(tangent.outputs["Tangent"], n.bsdf.inputs["Tangent"])
-    rings = n.new("ShaderNodeTexWave", Scale=1500)
-    rings.wave_type = "RINGS"
-    rings.rings_direction = "Z"
-    n.link(n.new("ShaderNodeTexCoord").outputs["Object"], rings.inputs["Vector"])
-    bump = n.new("ShaderNodeBump", Strength=0.25, Distance=0.004 * mm)
-    n.link(rings.outputs["Fac"], bump.inputs["Height"])
-    n.link(bump.outputs["Normal"], n.bsdf.inputs["Normal"])
     cap = cylinder(name + "cap", r * 0.514, r * 0.032, (0, 0, 1.112 * r), verts=128)
     for f in cap.data.polygons:
         f.use_smooth = False
@@ -117,8 +101,7 @@ def knob(name, x, y, z, r, angle, M):
 def toggle(x, y, z, pos, M, name="toggle_source"):
     """Cream-tipped three-way toggle with a fixed knurled retaining ring.
     pos -1 / 0 / +1 = up (toe, BUF) / centre (SC) / down (heel, HB)."""
-    nickel = mat_plain("satin nickel", (0.66, 0.59, 0.46), 0.27, 0.91)
-    ivory = mat_plain("cream plastic", (0.94, 0.775, 0.47), 0.285)
+    nickel, ivory = M["satin_nickel"], M["cream"]
 
     def part(label, path, mat, parent=None, knurl=False):
         ob = lathe(label, [(a * mm, b * mm) for a, b in path], 160)
@@ -201,20 +184,12 @@ def set_lit(led, on):
     b.inputs["Base Color"].default_value = (1.0, 0.45, 0.08, 1) if on else (0.12, 0.06, 0.015, 1)
 
 
-def footswitch(name, x, y, height):
+def footswitch(name, x, y, height, M):
     """Mount the washer and threaded collar on the deck. Parent only the plunger to the moving root."""
     root = bpy.data.objects.new(name, None)
     bpy.context.collection.objects.link(root)
     root.location = (x, y, height)
-    metal = mat_plain("Nickel", (0.69, 0.61, 0.49), 0.22, 0.96)
-    face = mat_plain("Brushed", (0.32, 0.30, 0.27), 0.4, 0.91)
-    n = face.node_tree
-    noise = n.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 90
-    b = n.nodes.new("ShaderNodeBump")
-    b.inputs["Distance"].default_value = 0.000027
-    n.links.new(noise.outputs[0], b.inputs["Height"])
-    n.links.new(b.outputs[0], n.nodes["Principled BSDF"].inputs["Normal"])
+    metal = M["switch_nickel"]
 
     def disc(r, z, h, m, e=0.15, v=96):
         o = cylinder("part", r * mm, h * mm, (0, 0, (z + h / 2) * mm), verts=v)
@@ -229,7 +204,7 @@ def footswitch(name, x, y, height):
         o.modifiers.new("Normals", "WEIGHTED_NORMAL")
         return o
 
-    disc(9.05, 0, 0.62, mat_plain("Nickel washer", (0.66, 0.64, 0.59), 0.29, 0.94), 0.14)
+    disc(9.05, 0, 0.62, M["switch_washer"], 0.14)
     disc(8.7, 0.62, 2.13, metal, 0.3, 6).rotation_euler.z = 0.28
     profile = [(4.23, 2.7), (5.85, 2.7)]
     for i in range(6):
@@ -241,11 +216,11 @@ def footswitch(name, x, y, height):
     o.location = (x, y, height)
     for f in o.data.polygons:
         f.use_smooth = True
-    disc(4.21, 2.75, 0.4, mat_plain("seal", (0.01, 0.01, 0.01), 0.7))
+    disc(4.21, 2.75, 0.4, M["seal"])
     moving = [
         disc(3.97, -1, 12.5, metal),
         disc(5.18, 11.4, 4.7, metal, 0.48),
-        disc(4.68, 16.08, 0.04, face, 0.015),
+        disc(4.68, 16.08, 0.04, M["brushed"], 0.015),
     ]
 
     for obj in moving:
@@ -331,7 +306,7 @@ def build_controls(layout, M, deck_top):
     def switch(name, text, x, y, mount=None):
         switches.append(name)
         surface = mount(x, y, z) if mount else z
-        footswitch("footswitch_" + name, x, y, surface)
+        footswitch("footswitch_" + name, x, y, surface, M)
         indicator("led_" + name, x, y + 15 * mm, surface, M)
         label(text, x, y - 15 * mm, surface, TITLE, paint).scale.x = 1 / layout.print_height
 

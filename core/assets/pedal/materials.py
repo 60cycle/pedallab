@@ -242,71 +242,25 @@ def mat_chrome(worn_surface_z=None):
 def mat_rubber():
     """Black rubber with dust settled in the grooves and a smoother worn zone under the foot."""
     m = bpy.data.materials.new("rubber")
-    nt = m.node_tree
-    N, link = nt.nodes, nt.links.new
-    bsdf = N["Principled BSDF"]
-    bsdf.inputs["Specular IOR Level"].default_value = 0.3
+    N = Nodes(m)
+    N.bsdf.inputs["Specular IOR Level"].default_value = 0.3
+    ao = N.new("ShaderNodeAmbientOcclusion", Distance=0.002)    # low in the grooves between ribs
+    blotch = N.noise(40.0, 6.0)                                 # uneven dust
+    wear = N.noise(7.0, 2.0)                                    # large worn patch where the foot rests
 
-    def mix(fac, a, b):
-        n = N.new("ShaderNodeMix")
-        n.data_type = "RGBA"
-        link(fac, n.inputs[0])
-        for i, v in ((6, a), (7, b)):
-            if isinstance(v, tuple):
-                n.inputs[i].default_value = v
-            else:
-                link(v, n.inputs[i])
-        return n.outputs[2]
+    groove = N.remap(ao.outputs["AO"], 0.35, 1.0, 1.0, 0.0)
+    dust = N.math("MULTIPLY", groove, N.remap(blotch, 0.4, 0.75, 0.1, 0.5))
+    dust = N.math("ADD", dust, N.remap(blotch, 0.6, 0.85, 0.0, 0.03))  # a light film of dust everywhere
 
-    def remap(src, a, b, c, d):
-        n = N.new("ShaderNodeMapRange")
-        n.inputs["From Min"].default_value, n.inputs["From Max"].default_value = a, b
-        n.inputs["To Min"].default_value, n.inputs["To Max"].default_value = c, d
-        link(src, n.inputs["Value"])
-        return n.outputs["Result"]
+    worn = N.remap(wear, 0.45, 0.65)
+    base_col = N.mix(worn, (0.011, 0.012, 0.014, 1), (0.034, 0.032, 0.029, 1))
+    N.link(N.mix(dust, base_col, (0.085, 0.08, 0.075, 1)), N.bsdf.inputs["Base Color"])
+    rough = N.math("MAXIMUM", N.remap(worn, 0.0, 1.0, 0.68, 0.36), N.remap(dust, 0.0, 1.0, 0.0, 0.95))
+    N.link(rough, N.bsdf.inputs["Roughness"])
 
-    tc = N.new("ShaderNodeTexCoord")
-    ao = N.new("ShaderNodeAmbientOcclusion")      # low in the grooves between ribs
-    ao.inputs["Distance"].default_value = 0.002
-    blotch = N.new("ShaderNodeTexNoise")           # uneven dust
-    blotch.inputs["Scale"].default_value = 40.0
-    blotch.inputs["Detail"].default_value = 6.0
-    link(tc.outputs["Object"], blotch.inputs["Vector"])
-    wear = N.new("ShaderNodeTexNoise")             # large worn patch where the foot rests
-    wear.inputs["Scale"].default_value = 7.0
-    link(tc.outputs["Object"], wear.inputs["Vector"])
-
-    groove = remap(ao.outputs["AO"], 0.35, 1.0, 1.0, 0.0)
-    dust_b = remap(blotch.outputs["Fac"], 0.4, 0.75, 0.1, 0.5)
-    dust = N.new("ShaderNodeMath")
-    dust.operation = "MULTIPLY"
-    dust.use_clamp = True
-    link(groove, dust.inputs[0])
-    link(dust_b, dust.inputs[1])
-    dust_add = N.new("ShaderNodeMath")              # a light film of dust everywhere
-    dust_add.operation = "ADD"
-    dust_add.use_clamp = True
-    link(dust.outputs[0], dust_add.inputs[0])
-    link(remap(blotch.outputs["Fac"], 0.6, 0.85, 0.0, 0.03), dust_add.inputs[1])
-
-    worn = remap(wear.outputs["Fac"], 0.45, 0.65, 0.0, 1.0)
-    base_col = mix(worn, (0.011, 0.012, 0.014, 1), (0.034, 0.032, 0.029, 1))
-    link(mix(dust_add.outputs[0], base_col, (0.085, 0.08, 0.075, 1)), bsdf.inputs["Base Color"])
-    rough = remap(worn, 0.0, 1.0, 0.68, 0.36)
-    r = N.new("ShaderNodeMath")
-    r.operation = "MAXIMUM"
-    link(rough, r.inputs[0])
-    link(remap(dust_add.outputs[0], 0.0, 1.0, 0.0, 0.95), r.inputs[1])
-    link(r.outputs[0], bsdf.inputs["Roughness"])
-
-    noise = N.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 900.0
-    bump = N.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.25
-    bump.inputs["Distance"].default_value = 0.0002
-    link(tc.outputs["Object"], noise.inputs["Vector"])
-    link(noise.outputs["Fac"], bump.inputs["Height"])
-    link(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    bump = N.new("ShaderNodeBump", Strength=0.25, Distance=0.0002)
+    N.link(N.noise(900.0, 2.0), bump.inputs["Height"])
+    N.link(bump.outputs["Normal"], N.bsdf.inputs["Normal"])
     return m
 
 
@@ -365,3 +319,90 @@ def mat_plain(name, rgb, rough, metal=0.0):
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metal
     return m
+
+
+def mat_turned_aluminium():
+    """A knob's cap: concentric tool marks around the spindle axis. The studio lights determine
+    the highlight, even as the mesh turns under them."""
+    metal = mat_plain("Turned aluminium", (0.78, 0.77, 0.75), 0.34, 1.0)
+    n = Nodes(metal)
+    tangent = n.new("ShaderNodeTangent")
+    tangent.direction_type = "RADIAL"
+    tangent.axis = "Z"
+    next(i for i in n.bsdf.inputs if i.name in ("Anisotropic", "Anisotropic IOR Level")).default_value = 0.8
+    n.link(tangent.outputs["Tangent"], n.bsdf.inputs["Tangent"])
+    rings = n.new("ShaderNodeTexWave", Scale=1500)
+    rings.wave_type = "RINGS"
+    rings.rings_direction = "Z"
+    n.link(n.new("ShaderNodeTexCoord").outputs["Object"], rings.inputs["Vector"])
+    bump = n.new("ShaderNodeBump", Strength=0.25, Distance=0.004 * mm)
+    n.link(rings.outputs["Fac"], bump.inputs["Height"])
+    n.link(bump.outputs["Normal"], n.bsdf.inputs["Normal"])
+    return metal
+
+
+def mat_diamond_grip():
+    """A plug's grip: a diamond knurl from two crossed sine ridges."""
+    grip = mat_plain("diamond grip", (0.48, 0.46, 0.43), 0.46, 0.68)
+    n = grip.node_tree
+
+    def node(k):
+        return n.nodes.new("ShaderNode" + k)
+
+    tex = node("TexCoord")
+    waves = []
+    for sign in (-1, 1):
+        dot = node("VectorMath")
+        dot.operation = "DOT_PRODUCT"
+        n.links.new(tex.outputs["Object"], dot.inputs[0])
+        dot.inputs[1].default_value = (6800, 0, sign * 6800)
+        wave = node("Math")
+        wave.operation = "SINE"
+        n.links.new(dot.outputs["Value"], wave.inputs[0])
+        waves.append(wave)
+    add = node("Math")
+    for i, w in enumerate(waves):
+        n.links.new(w.outputs[0], add.inputs[i])
+    bump = node("Bump")
+    bump.inputs["Distance"].default_value = 0.00008
+    n.links.new(add.outputs[0], bump.inputs["Height"])
+    n.links.new(bump.outputs[0], n.nodes["Principled BSDF"].inputs["Normal"])
+    return grip
+
+
+def mat_brushed():
+    """A footswitch's face: fine brushed grain."""
+    face = mat_plain("Brushed", (0.32, 0.30, 0.27), 0.4, 0.91)
+    n = face.node_tree
+    noise = n.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 90
+    b = n.nodes.new("ShaderNodeBump")
+    b.inputs["Distance"].default_value = 0.000027
+    n.links.new(noise.outputs[0], b.inputs["Height"])
+    n.links.new(b.outputs[0], n.nodes["Principled BSDF"].inputs["Normal"])
+    return face
+
+
+def shared(colour):
+    """The materials of a scene, each made once and shared by every part that uses it; colour is
+    the casting's (Layout.colour)."""
+    return dict(base=mat_base(colour), chrome=mat_chrome(), rubber=mat_rubber(),
+                plate=mat_plain("bottom_plate", (0.35, 0.35, 0.36), 0.45, 1.0),
+                feet=mat_plain("feet", (0.02, 0.02, 0.02), 0.8),
+                nickel=mat_plain("nickel", (0.62, 0.6, 0.56), 0.25, 1.0),
+                knob=mat_plain("knob_plastic", (0.015, 0.015, 0.015), 0.32),
+                alu=mat_plain("aluminium", (0.55, 0.55, 0.56), 0.5, 1.0),
+                paint=mat_plain("print_paint", (0.72, 0.71, 0.67), 0.6),
+                glass=mat_plain("display_glass", (0.004, 0.005, 0.006), 0.04),
+                led=mat_led(),
+                cable=mat_plain("black PVC", (0.009, 0.009, 0.01), 0.39),
+                bakelite=mat_plain("Bakelite", (0.007, 0.008, 0.011), 0.205),
+                turned_aluminium=mat_turned_aluminium(),
+                satin_nickel=mat_plain("satin nickel", (0.66, 0.59, 0.46), 0.27, 0.91),
+                cream=mat_plain("cream plastic", (0.94, 0.775, 0.47), 0.285),
+                bright_nickel=mat_plain("bright nickel", (0.68, 0.65, 0.59), 0.31, 0.84),
+                diamond_grip=mat_diamond_grip(),
+                switch_nickel=mat_plain("Nickel", (0.69, 0.61, 0.49), 0.22, 0.96),
+                switch_washer=mat_plain("Nickel washer", (0.66, 0.64, 0.59), 0.29, 0.94),
+                seal=mat_plain("seal", (0.01, 0.01, 0.01), 0.7),
+                brushed=mat_brushed())

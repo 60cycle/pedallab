@@ -9,7 +9,7 @@ from mathutils import Vector
 from .controls import build_controls
 from .geometry import assign, cylinder, rounded_box
 from .layout import DECK_H, DECK_SLOPE, FEET, mm
-from .materials import mat_base, mat_chrome, mat_led, mat_plain, mat_rubber
+from .materials import shared
 
 
 def build(layout):
@@ -19,16 +19,7 @@ def build(layout):
     DECK_W = DECK_X1 - DECK_X0
     DECK_CX = (DECK_X0 + DECK_X1) / 2
     DECK_Y0, DECK_Y1 = TOP_Y0 - DECK_SLOPE, TOP_Y1 + DECK_SLOPE
-    M = dict(base=mat_base(layout.colour), chrome=mat_chrome(), rubber=mat_rubber(),
-             plate=mat_plain("bottom_plate", (0.35, 0.35, 0.36), 0.45, 1.0),
-             feet=mat_plain("feet", (0.02, 0.02, 0.02), 0.8),
-             nickel=mat_plain("nickel", (0.62, 0.6, 0.56), 0.25, 1.0),
-             knob=mat_plain("knob_plastic", (0.015, 0.015, 0.015), 0.32),
-             alu=mat_plain("aluminium", (0.55, 0.55, 0.56), 0.5, 1.0),
-             paint=mat_plain("print_paint", (0.72, 0.71, 0.67), 0.6),
-             glass=mat_plain("display_glass", (0.004, 0.005, 0.006), 0.04),
-             led=mat_led(),
-             cable=mat_plain("black PVC", (0.009, 0.009, 0.01), 0.39))
+    M = shared(layout.colour)
 
     deck_top = FEET + DECK_H
     deck_len = DECK_Y1 - DECK_Y0
@@ -161,8 +152,7 @@ def guitar_cable(sx, hw, jy, jz, M, parent=None):
         return ob
 
     x = hw + 0.5 * mm
-    nickel = mat_plain("bright nickel", (0.68, 0.65, 0.59), 0.31, 0.84)
-    grip = mat_plain("diamond grip", (0.48, 0.46, 0.43), 0.46, 0.68)
+    nickel, grip = M["bright_nickel"], M["diamond_grip"]
     rubber = M["cable"]
 
     def sleeve(offset, length, radius, material, bevel):
@@ -175,29 +165,6 @@ def guitar_cable(sx, hw, jy, jz, M, parent=None):
     for t in (10, 30.5):
         sleeve(t, 0.45, 6.49, rubber, 0.07)
     sleeve(11, 19, 6.58, grip, 0.15)
-    n = grip.node_tree
-
-    def node(k):
-        return n.nodes.new("ShaderNode" + k)
-
-    tex = node("TexCoord")
-    waves = []
-    for sign in (-1, 1):
-        dot = node("VectorMath")
-        dot.operation = "DOT_PRODUCT"
-        n.links.new(tex.outputs["Object"], dot.inputs[0])
-        dot.inputs[1].default_value = (6800, 0, sign * 6800)
-        wave = node("Math")
-        wave.operation = "SINE"
-        n.links.new(dot.outputs["Value"], wave.inputs[0])
-        waves.append(wave)
-    add = node("Math")
-    for i, w in enumerate(waves):
-        n.links.new(w.outputs[0], add.inputs[i])
-    bump = node("Bump")
-    bump.inputs["Distance"].default_value = 0.00008
-    n.links.new(add.outputs[0], bump.inputs["Height"])
-    n.links.new(bump.outputs[0], n.nodes["Principled BSDF"].inputs["Normal"])
     cu = bpy.data.curves.new("spring", "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = 0.43 * mm
