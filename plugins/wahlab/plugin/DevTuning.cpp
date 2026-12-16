@@ -1,94 +1,86 @@
 #include "DevTuning.h"
 
+#include <cmath>
+#include <span>
+
 #include "models/Models.h"
 
 namespace {
 const juce::Identifier kDevTree{"dev"};
-constexpr int kSettleMillis = 250;  // part values: rebuild once they stop changing this long
+constexpr int kSettleMillis = 250;  // the travel: the readout once it stops changing this long
+constexpr DevTuning::Travel kTravel[] = {DevTuning::Travel::taper, DevTuning::Travel::heel, DevTuning::Travel::toe};
+
+const char* keyOf(DevTuning::Travel t) {  // what it is saved by, beside the part values' keys
+    return t == DevTuning::Travel::taper ? "taper" : t == DevTuning::Travel::heel ? "heel" : "toe";
+}
 
 juce::String num(double v) { return juce::String(v, v >= 100.0 ? 0 : v >= 10.0 ? 1 : 3); }
 }  // namespace
 
-bool DevTweaks::any() const {
-    if (!std::isnan(taper) || !std::isnan(heel) || !std::isnan(toe)) return true;
-    for (const double p : parts)
-        if (!std::isnan(p)) return true;
-    return false;
-}
-
-DevTuning::DevTuning(juce::ValueTree& s)
-    : state(s), model_(wah::models::all()[0]), uiModel(*model_), pendingTune(uiModel) {}
+DevTuning::DevTuning(juce::ValueTree& s, const PartTweaks& p)
+    : state(s), partValues(p), model_(wah::models::all()[0]), uiModel(*model_), pendingTune(uiModel) {}
 
 DevTuning::~DevTuning() { shutdown(); }
 
 void DevTuning::shutdown() {
     ++generation;  // running measurements stop
-    pool.removeAllJobs(true, 10000);
+    if (pool != nullptr) pool->removeAllJobs(true, 10000);
     stopTimer();
     cancelPendingUpdate();
 }
 
-DevTweaks DevTuning::tweaks() const {
-    return tweaksIn(*model_, state.getChildWithName(kDevTree).getChildWithName(model_->id));
+juce::ValueTree DevTuning::modelNode() const { return state.getChildWithName(kDevTree).getChildWithName(model_->id); }
+
+double DevTuning::travelIn(const juce::ValueTree& node, Travel t) {
+    const auto v = node.getProperty(keyOf(t));
+    return v.isVoid() ? NAN : (double)v;
 }
 
-DevTweaks DevTuning::tweaksIn(const wah::WahModel& model, const juce::ValueTree& node) {
-    DevTweaks t;
-    if (!node.isValid()) return t;
-    auto get = [&node](const char* key) {
-        const auto v = node.getProperty(key);
-        return v.isVoid() ? DevTweaks::kModel : (double)v;
-    };
-    t.taper = get("taper");
-    t.heel = get("heel");
-    t.toe = get("toe");
-    for (int i = 0; i < model.numParts(); ++i) t.parts[(size_t)i] = PartTweaks::savedIn(node, model.parts[(size_t)i]);
-    return t;
-}
+bool DevTuning::changed(Travel t) const { return !std::isnan(travelIn(modelNode(), t)); }
 
-void DevTuning::setTweaks(const DevTweaks& t) {
+void DevTuning::setTravel(Travel t, double value) {
     auto dev = state.getOrCreateChildWithName(kDevTree, nullptr);
     auto node = dev.getOrCreateChildWithName(model_->id, nullptr);
-    node.removeAllProperties(nullptr);
-    auto put = [&node](const char* key, double v) {
-        if (!std::isnan(v)) node.setProperty(key, v, nullptr);
-    };
-    put("taper", t.taper);
-    put("heel", t.heel);
-    put("toe", t.toe);
-    for (int i = 0; i < model_->numParts(); ++i) put(model_->parts[(size_t)i].key, t.parts[(size_t)i]);
+    if (std::isnan(value)) node.removeProperty(keyOf(t), nullptr);
+    else node.setProperty(keyOf(t), value, nullptr);
     if (node.getNumProperties() == 0) dev.removeChild(node, nullptr);
     if (onStateChanged) onStateChanged();
-    refresh();                   // the travel: at once
-    startTimer(kSettleMillis);  // the parts, and the readout: once it settles
+    refresh();                  // at once
+    startTimer(kSettleMillis);  // the readout: once it settles
 }
 
-wah::PartValues DevTuning::parts() const { return partsFor(*model_, tweaks()); }
-
-wah::PartValues DevTuning::partsFor(const wah::WahModel& model, const DevTweaks& t) {
-    wah::PartValues v = model.defaultParts();
-    for (int i = 0; i < model.numParts(); ++i) {
-        const auto& spec = model.parts[(size_t)i];
-        if (!std::isnan(t.parts[(size_t)i])) v[(size_t)i] = juce::jlimit(spec.min, spec.max, t.parts[(size_t)i]);
-    }
-    return v;
+void DevTuning::resetTravel() {
+    for (const auto t : kTravel)
+        if (changed(t)) setTravel(t, NAN);
 }
 
-wah::WahModel DevTuning::withTravel(const wah::WahModel& base, const DevTweaks& t, const wah::PartValues& p) {
+bool DevTuning::anyChanged() const {
+    for (const auto t : kTravel)
+        if (changed(t)) return true;
+    for (int i = 0; i < partValues.numParts(); ++i)
+        if (partValues.changed(i)) return true;
+    return false;
+}
+
+wah::PartValues DevTuning::parts() const { return partValues.values<wah::kMaxParts>(); }
+
+wah::WahModel DevTuning::withTravel(const wah::WahModel& base, const juce::ValueTree& node, const wah::PartValues& p) {
     wah::WahModel m = base;
-    if (!std::isnan(t.taper)) m.taperBase = juce::jlimit(1.0, 1e6, t.taper);  // the panel's range
+    const double taper = travelIn(node, Travel::taper), heel = travelIn(node, Travel::heel),
+                 toe = travelIn(node, Travel::toe);
+    if (!std::isnan(taper)) m.taperBase = juce::jlimit(1.0, 1e6, taper);  // the panel's range
     else if (base.taperFor != nullptr) m.taperBase = base.taperFor(p);
-    if (!std::isnan(t.heel)) m.heelRotation = juce::jlimit(0.0, 1.0, t.heel);
-    if (!std::isnan(t.toe)) m.toeRotation = juce::jlimit(0.0, 1.0, t.toe);
+    if (!std::isnan(heel)) m.heelRotation = juce::jlimit(0.0, 1.0, heel);
+    if (!std::isnan(toe)) m.toeRotation = juce::jlimit(0.0, 1.0, toe);
     return m;
 }
 
 juce::NamedValueSet DevTuning::valuesIn(const wah::WahModel& model, const juce::ValueTree& changed) {
-    const DevTweaks t = tweaksIn(model, changed);
-    const wah::PartValues p = partsFor(model, t);
-    const wah::WahModel m = withTravel(model, t, p);
-    juce::NamedValueSet out;
-    for (int i = 0; i < model.numParts(); ++i) out.set(model.parts[(size_t)i].key, p[(size_t)i]);
+    const std::span<const pedal::PartSpec> specs(model.parts.data(), (size_t)model.numParts());
+    juce::NamedValueSet out = PartTweaks::valuesIn(specs, changed);
+    wah::PartValues p = model.defaultParts();
+    for (size_t i = 0; i < specs.size(); ++i) p[i] = out[specs[i].key];
+    const wah::WahModel m = withTravel(model, changed, p);
     out.set("taper", m.taperBase);
     out.set("heel", m.heelRotation);
     out.set("toe", m.toeRotation);
@@ -97,14 +89,13 @@ juce::NamedValueSet DevTuning::valuesIn(const wah::WahModel& model, const juce::
 
 void DevTuning::timerCallback() {
     stopTimer();
-    if (onPartsSettled) onPartsSettled();
+    measure();
 }
 
 void DevTuning::refresh() {
     const auto& base = *model_;
-    const DevTweaks t = tweaks();
-    const wah::PartValues p = partsFor(base, t);
-    wah::WahModel m = withTravel(base, t, p);
+    const wah::PartValues p = parts();
+    wah::WahModel m = withTravel(base, modelNode(), p);
     if (p != base.defaultParts()) {  // the SPICE table no longer holds: the measured one, once there
         std::lock_guard<std::mutex> lock(resultLock);
         if (measuredModel == &base && measuredParts == p) m.peakHz = measuredPeaks;
@@ -135,7 +126,8 @@ void DevTuning::measure() {
         std::lock_guard<std::mutex> lock(resultLock);
         readout_.measuring = true;
     }
-    pool.addJob([this, gen, base, resonance, p, table, pots] {
+    if (pool == nullptr) pool = std::make_unique<juce::ThreadPool>(1);  // no idle thread until the panel asks
+    pool->addJob([this, gen, base, resonance, p, table, pots] {
         const auto cancelled = [this, gen] { return generation.load() != gen; };
         const wah::MeasureOptions opt{.parts = p, .cancelled = cancelled};
         DevReadout r;
@@ -180,18 +172,18 @@ DevReadout DevTuning::readout() const {
 juce::String DevTuning::summary() const {
     const auto& base = *model_;
     const auto& m = uiModel;
-    const DevTweaks t = tweaks();
     const wah::PartValues p = parts();
-    auto mark = [](double v) { return std::isnan(v) ? juce::String() : juce::String(" *"); };
+    auto mark = [](bool changed) { return changed ? juce::String(" *") : juce::String(); };
     juce::String s = juce::String::fromUTF8(base.name) + ", Guts values (* = changed):\n";
-    s << "  taperBase " << num(m.taperBase) << mark(t.taper) << " (model " << num(base.taperBase) << ")\n";
-    s << "  heelRotation " << juce::String(m.heelRotation, 3) << mark(t.heel) << " (model "
+    s << "  taperBase " << num(m.taperBase) << mark(changed(Travel::taper)) << " (model " << num(base.taperBase)
+      << ")\n";
+    s << "  heelRotation " << juce::String(m.heelRotation, 3) << mark(changed(Travel::heel)) << " (model "
       << juce::String(base.heelRotation, 3) << ")\n";
-    s << "  toeRotation " << juce::String(m.toeRotation, 3) << mark(t.toe) << " (model "
+    s << "  toeRotation " << juce::String(m.toeRotation, 3) << mark(changed(Travel::toe)) << " (model "
       << juce::String(base.toeRotation, 3) << ")\n";
     for (int i = 0; i < base.numParts(); ++i) {
         const auto& spec = base.parts[(size_t)i];
-        s << "  " << spec.name << " " << num(p[(size_t)i]) << " " << spec.unit << mark(t.parts[(size_t)i])
+        s << "  " << spec.name << " " << num(p[(size_t)i]) << " " << spec.unit << mark(partValues.changed(i))
           << " (model " << num(spec.value) << ")\n";
     }
     const DevReadout r = readout();

@@ -1,7 +1,5 @@
 #include "DevPanel.h"
 
-#include <cmath>
-
 #include "PartText.h"
 #include "Theme.h"
 
@@ -48,25 +46,21 @@ double DevPanel::value(int row) const {
     if (row == kTaper) return t.taperBase;
     if (row == kHeel) return t.heelRotation;
     if (row == kToe) return t.toeRotation;
-    return processor.dev().parts()[(size_t)(row - kFirstPart)];
+    return processor.tweaks().value(row - kFirstPart);
 }
 
-double& DevPanel::tweakOf(DevTweaks& t, int row) {
-    if (row == kTaper) return t.taper;
-    if (row == kHeel) return t.heel;
-    if (row == kToe) return t.toe;
-    return t.parts[(size_t)(row - kFirstPart)];
+DevTuning::Travel DevPanel::travelOf(int row) {
+    return row == kTaper ? DevTuning::Travel::taper : row == kHeel ? DevTuning::Travel::heel : DevTuning::Travel::toe;
 }
 
 bool DevPanel::changed(int row) const {
-    auto t = processor.dev().tweaks();
-    return !std::isnan(tweakOf(t, row));
+    if (row < kFirstPart) return processor.dev().changed(travelOf(row));
+    return processor.tweaks().changed(row - kFirstPart);
 }
 
 void DevPanel::setValue(int row, double value) {
-    auto t = processor.dev().tweaks();
-    tweakOf(t, row) = value;
-    processor.dev().setTweaks(t);
+    if (row < kFirstPart) processor.dev().setTravel(travelOf(row), value);
+    else processor.tweaks().setValue(row - kFirstPart, value);
 }
 
 juce::String DevPanel::readout() const {

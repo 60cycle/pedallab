@@ -36,7 +36,7 @@ public:
     bool changed(int part) const { return !std::isnan(tweak(part)); }
     double value(int part) const;           // in effect: the changed value, or the model's
     void setValue(int part, double value);  // NaN: back to the model's; applies once settled
-    void resetAll();
+    void resetAll();  // every part back to the model's (what else the lab keeps in its node stays)
 
     // The values in effect, in a model's part order (the model's own past numParts()).
     template <size_t N>

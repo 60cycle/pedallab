@@ -44,7 +44,9 @@ void PartTweaks::setValue(int part, double v) {
 
 void PartTweaks::resetAll() {
     auto dev = state.getChildWithName(kDevTree);
-    if (dev.isValid()) dev.removeChild(dev.getChildWithName(id), nullptr);
+    auto node = dev.getChildWithName(id);
+    for (const auto& s : specs) node.removeProperty(s.key, nullptr);
+    if (node.isValid() && node.getNumProperties() == 0) dev.removeChild(node, nullptr);
     changedState();
 }
 

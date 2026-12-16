@@ -16,9 +16,15 @@ WahLabProcessor::WahLabProcessor()
     : LabProcessor("WahLab", params::createLayout()),
       values(apvts),
       pedalSetup(apvts),
-      devTuning(apvts.state) {
-    devTuning.onPartsSettled = [this] { devPartsSettled(); };
+      partTweaks(apvts.state),
+      devTuning(apvts.state, partTweaks) {
+    partTweaks.onSettled = [this] { partsSettled(); };
+    partTweaks.onStateChanged = [this] {
+        stateChanged();
+        devTuning.refresh();  // a taper that follows the parts follows at once
+    };
     devTuning.onStateChanged = [this] { stateChanged(); };
+    setActiveModel(*activeModel);
     apvts.addParameterListener(params::id::source, this);
     apvts.addParameterListener(params::id::quality, this);
 }
@@ -67,6 +73,7 @@ const wah::WahModel& WahLabProcessor::modelFromState() const {
 
 void WahLabProcessor::setActiveModel(const wah::WahModel& m) {
     activeModel = &m;
+    partTweaks.setModel(m.id, m.name, std::span(m.parts.data(), (size_t)m.numParts()));
     devTuning.setModel(m);
 }
 
@@ -104,7 +111,7 @@ juce::StringArray WahLabProcessor::setupParameterIds() const {
 
 juce::StringArray WahLabProcessor::playingParameterIds() const { return {params::id::pedal}; }
 
-void WahLabProcessor::devPartsSettled() {
+void WahLabProcessor::partsSettled() {
     if (devTuning.parts() != builtParts && hostRate > 0.0) configure();  // also measures
     else devTuning.measure();
 }
@@ -152,7 +159,7 @@ void WahLabProcessor::configure() {
     }
     setLatencySamples(osLatency);
     // the readout, and the peak table that goes with the parts
-    if (devTuning.tweaks().any() || devTuning.readout().valid) devTuning.measure();
+    if (devTuning.anyChanged() || devTuning.readout().valid) devTuning.measure();
 }
 
 // Every smoothed value from where its parameter is now (configure(), under configLock).
