@@ -55,6 +55,7 @@ SPICE proves the solver, not the model; the wahs only got right once fitted to m
       aliasing at Normal against High.
 - [ ] The overall output level: every model is trimmed to the Si Face's loudness, which sits at
       about -24 dBFS with the knobs at their start. Pick the reference level.
+- [ ] The GUITAR knob looks like a Fender volume knob (the guitar's own knob, not a pedal's).
 
 ## PhaseLab
 
@@ -95,7 +96,8 @@ Built once in `core/plugin`, so every lab gets them.
 
 - [ ] Expression pedal in FuzzLab, as WahLab and PhaseLab (the speed) have: the GUITAR knob for
       volume swells. It is in core (PedalSetup.h); a ModelLab lab names the knob the pedal is,
-      and its art can stand one beside the pedal (`core/assets/pedal/expression.py`).
+      and its art can stand one beside the pedal (`core/assets/pedal/expression.py`). The foot
+      controller is set up in Settings (the gear icon) as in the other labs, mapped to GUITAR.
 - [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing
       hits the circuit at a real pickup's level (full scale about 1 V). Today the level is a
       guess, and the circuits react strongly to it.
