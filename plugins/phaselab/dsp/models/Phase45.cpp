@@ -129,11 +129,14 @@ const PhaseModel phase45{
     .levelTrimDb = 2.8,
     .build = build,
     .buildLfo = buildLfo,
-    .parts = {{{.name = "R26 trim, wiper to ground", .value = 59e3, .min = 5e3, .max = 245e3, .unit = "ohm"},
-               {.name = "JFET pinch-off |Vp|", .value = -jfet::N2N5952.Vto, .min = 1.3, .max = 3.5, .unit = "V"},
-               {.name = "JFET Idss", .value = 6.0, .min = 4.0, .max = 8.0, .unit = "mA"},
-               {.name = "JFET spread of |Vp|", .value = 0.02, .min = 0.005, .max = 0.8, .unit = "V"},
-               {.name = "Bias line (D1)", .value = 4.0, .min = 3.5, .max = 4.7, .unit = "V"}}},
+    .parts = {{{.key = "r26_trim_wiper_to_ground", .name = "R26 trim, wiper to ground",
+                .value = 59e3, .min = 5e3, .max = 245e3, .unit = "ohm"},
+               {.key = "jfet_pinch_off_vp", .name = "JFET pinch-off |Vp|",
+                .value = -jfet::N2N5952.Vto, .min = 1.3, .max = 3.5, .unit = "V"},
+               {.key = "jfet_idss", .name = "JFET Idss", .value = 6.0, .min = 4.0, .max = 8.0, .unit = "mA"},
+               {.key = "jfet_spread_of_vp", .name = "JFET spread of |Vp|",
+                .value = 0.02, .min = 0.005, .max = 0.8, .unit = "V"},
+               {.key = "bias_line_d1", .name = "Bias line (D1)", .value = 4.0, .min = 3.5, .max = 4.7, .unit = "V"}}},
 };
 
 }  // namespace phase::models

@@ -59,9 +59,10 @@ const WahModel boomerang{
     // reference/out/boomerang/metrics.csv, line source.
     .peakHz = {1337, 1337, 1321, 1321, 1306, 1277, 1247, 1191, 1125, 1050, 946, 834, 718, 604, 502, 408},
     .build = build,
-    .parts = {{{.name = "L1 loss", .value = 95.0, .min = 20.0, .max = 400.0, .unit = "ohm"},
+    .parts = {{{.key = "l1_loss", .name = "L1 loss", .value = 95.0, .min = 20.0, .max = 400.0, .unit = "ohm"},
                // 4.7k on Maestro's schematic; units with 1.5k, and a claim of 1k, reported
-               {.name = "R2 base-tank", .value = 4.7e3, .min = 470.0, .max = 22e3, .unit = "ohm"}}},
+               {.key = "r2_base_tank", .name = "R2 base-tank",
+                .value = 4.7e3, .min = 470.0, .max = 22e3, .unit = "ohm"}}},
     // Oscillates with Q up and Range down, from Q = (range + 13) / 8 (wahtool stability: Q +1
     // from -7 semitones, +0.5 from -9, +0.125 from -13). The limit keeps a semitone away.
     .qMax = [](double range) { return std::clamp((range + 12.0) / 8.0, 0.0, 1.0); },

@@ -38,11 +38,13 @@ const FuzzModel rangemaster{
     // 6 dB louder on hard ones.
     .levelTrimDb = -24.0,
     .build = build,
-    .parts = {{{.name = "Gain (Bf)", .value = pnp::OC44.Bf, .min = 30.0, .max = 600.0},
-               {.name = "Leakage Icbo", .value = icbo(pnp::OC44) * 1e6, .min = 0.08, .max = 30.0, .unit = "uA"},
-               {.name = "fT", .value = 15.0, .min = 0.1, .max = 50.0, .unit = "MHz"},
-               {.name = "R2 base to ground", .value = 68e3, .min = 10e3, .max = 220e3, .unit = "ohm"},
-               {.name = "R3 emitter", .value = 3.9e3, .min = 1e3, .max = 10e3, .unit = "ohm"}}},
+    .parts = {{{.key = "gain_bf", .name = "Gain (Bf)", .value = pnp::OC44.Bf, .min = 30.0, .max = 600.0},
+               {.key = "leakage_icbo", .name = "Leakage Icbo",
+                .value = icbo(pnp::OC44) * 1e6, .min = 0.08, .max = 30.0, .unit = "uA"},
+               {.key = "ft", .name = "fT", .value = 15.0, .min = 0.1, .max = 50.0, .unit = "MHz"},
+               {.key = "r2_base_to_ground", .name = "R2 base to ground",
+                .value = 68e3, .min = 10e3, .max = 220e3, .unit = "ohm"},
+               {.key = "r3_emitter", .name = "R3 emitter", .value = 3.9e3, .min = 1e3, .max = 10e3, .unit = "ohm"}}},
 };
 
 }  // namespace fuzz::models

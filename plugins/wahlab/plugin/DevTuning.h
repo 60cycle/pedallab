@@ -1,6 +1,6 @@
 // The Guts panel's engine side, for dialing a model in by ear (see DevPanel): the current
 // model with its pedal travel and part values changed. Keeps the changes in the plugin state
-// (per model, saved with the project; a preset holds its model's), measures what they give in
+// (per model; a saved project and a preset hold every value), measures what they give in
 // the background, and hands the audio thread the tuned model to build its pedal curve from. No
 // extra CPU while playing.
 #pragma once
@@ -14,6 +14,7 @@
 #include <mutex>
 
 #include "Measure.h"
+#include "PartTweaks.h"
 #include "WahModel.h"
 
 // What the Guts panel changed, per value: NaN where the model's own value holds.
@@ -59,8 +60,8 @@ public:
     DevReadout readout() const;
     juce::String summary() const;  // the values in effect, as text to paste back
 
-    // The values in effect for `model` with `changed` (its node; invalid: none changed): parts,
-    // taper, heel and toe, by their keys.
+    // The values in effect for `model` with `changed` (its node; invalid: none changed): parts
+    // (by their keys), taper, heel and toe.
     static juce::NamedValueSet valuesIn(const wah::WahModel& model, const juce::ValueTree& changed);
 
     // ---- audio thread ----

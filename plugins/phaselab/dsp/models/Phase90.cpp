@@ -123,12 +123,16 @@ const PhaseModel phase90{
     .levelTrimDb = 0.0,
     .build = build,
     .buildLfo = buildLfo,
-    .parts = {{{.name = "R22 trim, wiper to ground", .value = 103e3, .min = 5e3, .max = 245e3, .unit = "ohm"},
-               {.name = "JFET pinch-off |Vp|", .value = -jfet::N2N5952.Vto, .min = 1.3, .max = 3.5, .unit = "V"},
-               {.name = "JFET Idss", .value = 6.0, .min = 4.0, .max = 8.0, .unit = "mA"},
-               {.name = "JFET spread of |Vp|", .value = 0.02, .min = 0.005, .max = 0.8, .unit = "V"},
-               {.name = "Q5 gain (Bf)", .value = pnp::N2N3906.Bf, .min = 50.0, .max = 400.0},
-               {.name = "R15 Block feedback", .value = 22e3, .min = 10e3, .max = 100e3, .unit = "ohm"}}},
+    .parts = {{{.key = "r22_trim_wiper_to_ground", .name = "R22 trim, wiper to ground",
+                .value = 103e3, .min = 5e3, .max = 245e3, .unit = "ohm"},
+               {.key = "jfet_pinch_off_vp", .name = "JFET pinch-off |Vp|",
+                .value = -jfet::N2N5952.Vto, .min = 1.3, .max = 3.5, .unit = "V"},
+               {.key = "jfet_idss", .name = "JFET Idss", .value = 6.0, .min = 4.0, .max = 8.0, .unit = "mA"},
+               {.key = "jfet_spread_of_vp", .name = "JFET spread of |Vp|",
+                .value = 0.02, .min = 0.005, .max = 0.8, .unit = "V"},
+               {.key = "q5_gain_bf", .name = "Q5 gain (Bf)", .value = pnp::N2N3906.Bf, .min = 50.0, .max = 400.0},
+               {.key = "r15_block_feedback", .name = "R15 Block feedback",
+                .value = 22e3, .min = 10e3, .max = 100e3, .unit = "ohm"}}},
 };
 
 }  // namespace phase::models

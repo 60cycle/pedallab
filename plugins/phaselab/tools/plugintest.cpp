@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
             auto* node = xml->createNewChildElement("dev")->createNewChildElement(m.id);
             phase::PartValues parts = m.defaultParts();
             for (const auto& [i, v] : changes) {
-                node->setAttribute("part" + juce::String(i), v);
+                node->setAttribute(m.parts[(size_t)i].key, v);
                 parts[(size_t)i] = v;
             }
             setPluginStateXml(*plugin, *xml);
@@ -200,6 +200,7 @@ int main(int argc, char** argv) {
     }
 
     // 4. Editor opens.
+    checkPartKeys(phase::models::all());
     checkEditor(*plugin);
     plugin.reset();
     return finish();

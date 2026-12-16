@@ -47,12 +47,14 @@ const FuzzModel toneBenderMk2{
     .levelTrimDb = -2.5,
     .build = build,
     // Leakage can't go below the 4.4 uA the OC75 card's Is and Br give (withLeakage).
-    .parts = {{{.name = "Q1 gain (Bf)", .value = pnp::OC75.Bf, .min = 20.0, .max = 400.0},
-               {.name = "Q2 gain (Bf)", .value = pnp::OC75.Bf, .min = 20.0, .max = 400.0},
-               {.name = "Q3 gain (Bf)", .value = pnp::OC75.Bf, .min = 20.0, .max = 400.0},
-               {.name = "Q1 leakage Icbo", .value = icbo(pnp::OC75) * 1e6, .min = 4.3, .max = 60.0, .unit = "uA"},
-               {.name = "Q2, Q3 leakage Icbo", .value = icbo(pnp::OC75) * 1e6, .min = 4.3, .max = 60.0, .unit = "uA"},
-               {.name = "fT (all)", .value = 0.9, .min = 0.1, .max = 20.0, .unit = "MHz"}}},
+    .parts = {{{.key = "q1_gain_bf", .name = "Q1 gain (Bf)", .value = pnp::OC75.Bf, .min = 20.0, .max = 400.0},
+               {.key = "q2_gain_bf", .name = "Q2 gain (Bf)", .value = pnp::OC75.Bf, .min = 20.0, .max = 400.0},
+               {.key = "q3_gain_bf", .name = "Q3 gain (Bf)", .value = pnp::OC75.Bf, .min = 20.0, .max = 400.0},
+               {.key = "q1_leakage_icbo", .name = "Q1 leakage Icbo",
+                .value = icbo(pnp::OC75) * 1e6, .min = 4.3, .max = 60.0, .unit = "uA"},
+               {.key = "q2_q3_leakage_icbo", .name = "Q2, Q3 leakage Icbo",
+                .value = icbo(pnp::OC75) * 1e6, .min = 4.3, .max = 60.0, .unit = "uA"},
+               {.key = "ft_all", .name = "fT (all)", .value = 0.9, .min = 0.1, .max = 20.0, .unit = "MHz"}}},
 };
 
 }  // namespace fuzz::models

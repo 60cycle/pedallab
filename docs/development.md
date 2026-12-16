@@ -16,7 +16,7 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
   dsp/Transistors.h     transistor, JFET and diode parameters, the engine's side of spice/transistors_em.lib
   dsp/OpAmp.h           the op-amp macro models (an amplifier and a follower, output clamped at the rails)
-  dsp/Parts.h           a part value the Guts panel may change (PartSpec)
+  dsp/Parts.h           a part value the Guts panel may change (PartSpec), saved by its key
   spice/transistors*.lib  transistor and diode models: full (Gummel-Poon) and the engine's own
   spice/opamps.lib      the op-amp macros, the SPICE side of dsp/OpAmp.h
   plugin/               JUCE code every plugin shares (library pedalplugin):
@@ -170,6 +170,11 @@ its factory presets and the parameters that are setup, not sound (`plugin/Factor
   application data (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%`
   on Windows). Import takes `.preset` files and zips of them; a name you already have gets a
   number.
+- A saved project does the same: it holds every Guts value of the model playing and of those
+  with values changed, and restoring it keeps in the state only those that differ from the
+  model's (`LabProcessor`).
+- Each part's value is saved by its key (`PartSpec::key`), so parts can be added, reordered or
+  renamed; a key never changes once released.
 - A/B: the slot playing is the plugin's parameters; the other is a sound, kept in the state's
   `ab` child, so it is saved with the project. Flipping applies only what differs, and rebuilds
   the circuit only for a new model or Guts values.
@@ -290,8 +295,9 @@ more faithful circuit that costs more), record a run and commit it with the chan
 3. **C++.** Copy `dsp/models/GCB95.cpp` to `dsp/models/<Name>.cpp`: same netlist,
    `addPot` with end B where the SPICE `Pot` fraction goes, the taper and travel, and
    the `peakHz` table. Values that are estimates can go in `parts` (read by `build`
-   from its `parts` argument): the Guts panel then offers them for dialing in. Declare it in `Models.h`, add it to the list in `Models.cpp`
-   and to `wahdsp` in `CMakeLists.txt`.
+   from its `parts` argument; each with a `key` of its own): the Guts panel then offers them
+   for dialing in. Declare it in `Models.h`, add it to the list in `Models.cpp` and to
+   `wahdsp` in `CMakeLists.txt`.
 4. **Validate.** Build, then `uv run plugins/wahlab/reference/compare.py <id>`. Commit `reference/out/<id>/`.
    Run `build/tools/wahtool loudness` and set the model's `levelTrimDb` to the trim it prints.
 5. **Plugin.** Nothing to do: the model menu lists `models::all()`, and the plugin

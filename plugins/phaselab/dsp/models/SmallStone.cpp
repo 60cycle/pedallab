@@ -200,10 +200,14 @@ const PhaseModel smallstone{
     .levelTrimDb = 6.6,
     .build = build,
     .buildLfo = buildLfo,
-    .parts = {{{.name = "CA3094 gm at 100 uA", .value = ota::kCA3094Gm * 1e3, .min = 1.65, .max = 2.75, .unit = "mS"},
-               {.name = "R18 sweep current", .value = 1e3, .min = 470.0, .max = 2.2e3, .unit = "ohm"},
-               {.name = "C12 LFO timing", .value = 33.0, .min = 10.0, .max = 100.0, .unit = "uF"},
-               {.name = "R10 COLOR feedback", .value = 27e3, .min = 10e3, .max = 100e3, .unit = "ohm"}}},
+    .parts = {{{.key = "ca3094_gm_at_100_ua", .name = "CA3094 gm at 100 uA",
+                .value = ota::kCA3094Gm * 1e3, .min = 1.65, .max = 2.75, .unit = "mS"},
+               {.key = "r18_sweep_current", .name = "R18 sweep current",
+                .value = 1e3, .min = 470.0, .max = 2.2e3, .unit = "ohm"},
+               {.key = "c12_lfo_timing", .name = "C12 LFO timing",
+                .value = 33.0, .min = 10.0, .max = 100.0, .unit = "uF"},
+               {.key = "r10_color_feedback", .name = "R10 COLOR feedback",
+                .value = 27e3, .min = 10e3, .max = 100e3, .unit = "ohm"}}},
 };
 
 }  // namespace phase::models

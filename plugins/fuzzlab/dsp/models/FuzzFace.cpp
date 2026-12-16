@@ -57,9 +57,10 @@ const FuzzModel fuzzfaceSi{
     .vcc = 9.0,
     .knobs = kKnobs,
     .build = buildSi,
-    .parts = {{{.name = "Q1 gain (Bf)", .value = npn::BC109C.Bf, .min = 50.0, .max = 2000.0},
-               {.name = "Q2 gain (Bf)", .value = npn::BC109C.Bf, .min = 50.0, .max = 2000.0},
-               {.name = "R2 top of Q2 load", .value = 330.0, .min = 100.0, .max = 2.2e3, .unit = "ohm"}}},
+    .parts = {{{.key = "q1_gain_bf", .name = "Q1 gain (Bf)", .value = npn::BC109C.Bf, .min = 50.0, .max = 2000.0},
+               {.key = "q2_gain_bf", .name = "Q2 gain (Bf)", .value = npn::BC109C.Bf, .min = 50.0, .max = 2000.0},
+               {.key = "r2_top_of_q2_load", .name = "R2 top of Q2 load",
+                .value = 330.0, .min = 100.0, .max = 2.2e3, .unit = "ohm"}}},
 };
 
 const FuzzModel fuzzfaceGe{
@@ -70,12 +71,15 @@ const FuzzModel fuzzfaceGe{
     // 3 dB louder than the Si Face at their starting rotations (single coil, 220 Hz)
     .levelTrimDb = -3.0,
     .build = buildGe,
-    .parts = {{{.name = "Q1 gain (Bf)", .value = pnp::NKT275.Bf, .min = 20.0, .max = 400.0},
-               {.name = "Q2 gain (Bf)", .value = pnp::NKT275.Bf, .min = 20.0, .max = 400.0},
-               {.name = "Q1 leakage Icbo", .value = icbo(pnp::NKT275) * 1e6, .min = 0.1, .max = 30.0, .unit = "uA"},
-               {.name = "Q2 leakage Icbo", .value = icbo(pnp::NKT275) * 1e6, .min = 0.1, .max = 30.0, .unit = "uA"},
-               {.name = "fT (both)", .value = 0.75, .min = 0.1, .max = 20.0, .unit = "MHz"},
-               {.name = "R2 top of Q2 load", .value = 470.0, .min = 100.0, .max = 2.2e3, .unit = "ohm"}}},
+    .parts = {{{.key = "q1_gain_bf", .name = "Q1 gain (Bf)", .value = pnp::NKT275.Bf, .min = 20.0, .max = 400.0},
+               {.key = "q2_gain_bf", .name = "Q2 gain (Bf)", .value = pnp::NKT275.Bf, .min = 20.0, .max = 400.0},
+               {.key = "q1_leakage_icbo", .name = "Q1 leakage Icbo",
+                .value = icbo(pnp::NKT275) * 1e6, .min = 0.1, .max = 30.0, .unit = "uA"},
+               {.key = "q2_leakage_icbo", .name = "Q2 leakage Icbo",
+                .value = icbo(pnp::NKT275) * 1e6, .min = 0.1, .max = 30.0, .unit = "uA"},
+               {.key = "ft_both", .name = "fT (both)", .value = 0.75, .min = 0.1, .max = 20.0, .unit = "MHz"},
+               {.key = "r2_top_of_q2_load", .name = "R2 top of Q2 load",
+                .value = 470.0, .min = 100.0, .max = 2.2e3, .unit = "ohm"}}},
 };
 
 }  // namespace fuzz::models

@@ -34,6 +34,9 @@ public:
     const juce::String getProgramName(int) override { return "Default"; }
     void changeProgramName(int, const juce::String&) override {}
 
+    // A saved project holds every Guts value of the model playing and of those with values
+    // changed, the models' own too, so it sounds the same when a later version changes a model's
+    // own; the state keeps only those that differ from the model's (changedGuts()).
     void getStateInformation(juce::MemoryBlock& dest) override;
     void setStateInformation(const void* data, int size) override;  // then stateRestored()
 
@@ -50,6 +53,11 @@ public:
     // the state's "dev" child; invalid: none changed): every value, by its key in that node.
     // None for a model the lab hasn't.
     virtual juce::NamedValueSet gutsValues(const juce::String& modelId, const juce::ValueTree& changed) const = 0;
+    // The fewest values that give `values` for a model: those that differ from its own, as its
+    // node in the state's "dev" child.
+    juce::ValueTree changedGuts(const juce::String& modelId, const juce::NamedValueSet& values) const;
+    // The same Guts values: the same keys, each value the same to a few parts in a million.
+    static bool sameGuts(const juce::NamedValueSet& a, const juce::NamedValueSet& b);
     juce::String modelId() const;                          // the model in use
     // A sound (a preset, an A/B slot) is every parameter but Quality and these: the setup that
     // goes with the player's rig (an expression pedal's), and the footswitches.

@@ -20,9 +20,10 @@ constexpr double kLdrMin = 1e3, kLdrMax = 1e6;
 // Part values the Guts panel may change (WahModel::parts), in this order.
 enum { kRL, kLdrLo, kLdrHi };
 constexpr std::array<PartSpec, kMaxParts> kParts{{
-    {.name = "L1 loss", .value = 67.0, .min = 12.0, .max = 400.0, .unit = "ohm"},  // 12 ohm copper + core
-    {.name = "LDR min (toe)", .value = kLdrMin, .min = 100.0, .max = 20e3, .unit = "ohm"},
-    {.name = "LDR max (heel)", .value = kLdrMax, .min = 50e3, .max = 20e6, .unit = "ohm"},
+    {.key = "l1_loss", .name = "L1 loss",
+     .value = 67.0, .min = 12.0, .max = 400.0, .unit = "ohm"},  // 12 ohm copper + core
+    {.key = "ldr_min_toe", .name = "LDR min (toe)", .value = kLdrMin, .min = 100.0, .max = 20e3, .unit = "ohm"},
+    {.key = "ldr_max_heel", .name = "LDR max (heel)", .value = kLdrMax, .min = 50e3, .max = 20e6, .unit = "ohm"},
 }};
 // LDR2 exponential in pedal travel between its ends (see the models below).
 double ldrTaper(const PartValues& v) { return std::max(1.0001, v[kLdrHi] / v[kLdrLo]); }

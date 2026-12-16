@@ -459,7 +459,7 @@ int main(int argc, char** argv) {
             return back != nullptr && back->getChildByName(id) != nullptr;
         };
         {
-            const bool saved = withDev("boomerang", {{"part0", 300.0}, {"heel", 0.8}});
+            const bool saved = withDev("boomerang", {{"l1_loss", 300.0}, {"heel", 0.8}});
             wah::WahModel tuned = wah::models::boomerang;
             tuned.heelRotation = 0.8;
             juce::String detail;
@@ -477,7 +477,7 @@ int main(int argc, char** argv) {
             check(ok && moved > 1.0, "Guts values: boomerang L1 loss 300, heel 0.8" + detail);
         }
         {
-            const bool saved = withDev("badhorsie2", {{"part1", 500.0}, {"part2", 1e6}});  // LDR 22k at mid travel, stock 32k
+            const bool saved = withDev("badhorsie2", {{"ldr_min_toe", 500.0}, {"ldr_max_heel", 1e6}});  // LDR 22k at mid travel, stock 32k
             wah::WahModel tuned = wah::models::badhorsie2;
             tuned.taperBase = 1e6 / 500.0;
             juce::String detail;
@@ -502,6 +502,7 @@ int main(int argc, char** argv) {
     }
 
     // 7. Editor opens.
+    checkPartKeys(wah::models::all());
     checkEditor(*plugin);
     plugin.reset();
     return finish();

@@ -86,9 +86,11 @@ const FuzzModel bigMuff{
     // 16 dB louder than the Si Face at their starting rotations (single coil, 220 Hz)
     .levelTrimDb = -16.0,
     .build = build,
-    .parts = {{{.name = "Gain (Bf, all four)", .value = npn::N2N5088.Bf, .min = 100.0, .max = 3000.0},
-               {.name = "R13 R18 R11 collector loads", .value = 10e3, .min = 4.7e3, .max = 22e3, .unit = "ohm"},
-               {.name = "Diode knee N", .value = diode::D1N914.N, .min = 1.0, .max = 2.5}}},
+    .parts = {{{.key = "gain_bf_all_four", .name = "Gain (Bf, all four)",
+                .value = npn::N2N5088.Bf, .min = 100.0, .max = 3000.0},
+               {.key = "r13_r18_r11_collector_loads", .name = "R13 R18 R11 collector loads",
+                .value = 10e3, .min = 4.7e3, .max = 22e3, .unit = "ohm"},
+               {.key = "diode_knee_n", .name = "Diode knee N", .value = diode::D1N914.N, .min = 1.0, .max = 2.5}}},
 };
 
 }  // namespace fuzz::models
