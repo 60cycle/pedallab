@@ -165,6 +165,12 @@ void GutsPanel::addRow(const juce::String& name, const juce::String& unit, juce:
     rows.push_back(std::move(r));
 }
 
+void GutsPanel::addPartRow(const pedal::PartSpec& spec) {
+    addRow(spec.name, spec.unit, logRange(spec.min, spec.max), spec.value,
+           juce::String(spec.name) + ": " + partText(spec.min) + " .. " + partText(spec.max) + " " + spec.unit +
+               ", the model's value " + partText(spec.value) + ".");
+}
+
 void GutsPanel::fitRows() {
     float widest = 0.0f;
     for (const auto& r : rows) {

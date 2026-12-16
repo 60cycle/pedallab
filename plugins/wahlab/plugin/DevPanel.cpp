@@ -31,12 +31,7 @@ void DevPanel::rebuild() {
     addRow("Heel rotation", {}, {0.0, 1.0, 0.001}, m.heelRotation,
            "How far the pot is turned with the heel down, 0..1 of its rotation (pot position t = 1: the heel end).");
     addRow("Toe rotation", {}, {0.0, 1.0, 0.001}, m.toeRotation, "How far the pot is turned with the toe down, 0..1.");
-    for (int i = 0; i < m.numParts(); ++i) {
-        const auto& spec = m.parts[(size_t)i];
-        addRow(spec.name, spec.unit, logRange(spec.min, spec.max), spec.value,
-               juce::String(spec.name) + ": " + partText(spec.min) + " .. " + partText(spec.max) + " " + spec.unit +
-                   ", the model's value " + partText(spec.value) + ".");
-    }
+    for (int i = 0; i < m.numParts(); ++i) addPartRow(m.parts[(size_t)i]);
     fitRows();
     processor.dev().measure();
 }

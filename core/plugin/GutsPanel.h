@@ -10,6 +10,8 @@
 #include <memory>
 #include <vector>
 
+#include "Parts.h"
+
 namespace ui {
 
 class GutsPanel : public juce::Component, private juce::Timer {
@@ -41,6 +43,9 @@ protected:
     // `unit` may be empty.
     void addRow(const juce::String& name, const juce::String& unit, juce::NormalisableRange<double> range,
                 double modelValue, const juce::String& tip);
+    // A row for one of the model's part values: its range on a log scale, and a tip with the range
+    // and the model's value.
+    void addPartRow(const pedal::PartSpec& spec);
     void fitRows();  // sizes the panel to its rows
 
 private:

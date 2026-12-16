@@ -23,6 +23,8 @@ Known false alarms:
 - The blind shots (`blind.png`, `blind-reveal.png`) differ when the shuffle plays the other slot.
 - plugintest's CPU % swings when renders share the cores.
 - WahLab's LV2 plugintest: its 200 Hz level and "wah off is the dry signal" vary between runs.
+  Once (refactor 2) the dry check failed at -5.67 dB, the wah's own level; ten reruns, on main and
+  on the branch, passed.
 
 ## Checklist
 
@@ -45,7 +47,7 @@ details are in the sections below.
 **2. [Refactors, in order](#refactors-in-order)** (one branch each)
 - [x] 1. Shared plugintest scenarios, plus the missing tests (Guts values, pedal, state)
 - [ ] 1b. Learn: a test that reaches it (no host does; see refactor 1)
-- [ ] 2. WahLab onto the shared processor and Guts storage (3 PRs)
+- [x] 2. WahLab onto the shared processor and Guts storage (3 PRs)
 - [ ] 3. One name and one key for the Guts (before the first release)
 - [ ] 4. Lab editor scaffolding into PedalEditor
 - [ ] 5. Model and engine boilerplate into core/dsp (bit-identical)
@@ -283,6 +285,17 @@ against main.
 2. The processor base
 3. The panel rows (see 4)
 
+**Done.** The base is `CircuitLab` (`core/plugin/CircuitLab.*`). Each lab still starts its engines
+its own way, so the Watch above did not arise. Checked with a scratch host that hashes every
+sample the plugin plays (each model at 44.1/37, 48/512 High and 96/256, with automation and
+CC 11; the model restored before and after prepare; Guts values changed): all three labs are bit
+for bit main's after each part. A throwing engine showed the fallback to the model's own parts.
+What changed on purpose:
+- WahLab saves what the pedal input worked out before a rebuild, as the other labs did.
+- A part value reaches WahLab's tuned model (a taper that follows the parts, the peak table) with
+  the rebuild, once the values settle, not 250 ms before the circuit has them.
+- A rebuild with the model's own part values starts from new engines.
+
 ### 3. One name and one key for the Guts
 
 **What.** One concept has three names today:
@@ -326,7 +339,7 @@ same files.
 - **Small shared pieces.**
   - One `KnobArt` struct, with `drag` (WahLab's addition).
   - `GutsPanel::addPartRow(const PartSpec&)`, for both `DevPanel.cpp:36-41` and
-    `PartsPanel.cpp:16-21`.
+    `PartsPanel.cpp:16-21`. Done with refactor 2.
   - Make `createGuts()` public, so that `EditorShot.h` calls it. Then drop the two `createGutsPanel`
     statics, and WahLab's editorshot no longer builds `DevPanel` itself.
 
