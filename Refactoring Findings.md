@@ -50,7 +50,7 @@ details are in the sections below.
 - [x] 2. WahLab onto the shared processor and Guts storage (3 PRs)
 - [x] 3. One name and one key for the Guts (before the first release)
 - [x] 4. Lab editor scaffolding into PedalEditor
-- [ ] 5. Model and engine boilerplate into core/dsp (bit-identical)
+- [x] 5. Model and engine boilerplate into core/dsp (bit-identical)
 - [ ] 6. Presets.cpp split by job
 - [ ] 7. TopBar.cpp split, shared dialogs, Look owns the colours
 - [ ] 8. Engine tools: one transient runner and argument parser
@@ -416,6 +416,24 @@ explicit, and CompLab copies less.
 **Risk and check.** Low; every model's bench output must hash the same, with unchanged iteration
 counts. **Size.** M.
 
+**Done**, in four commits.
+- `core/dsp/Model.h` (new) has `KnobSpec`, `startRotations`, `Probe`, `BiasPoint` and `findModel`.
+  `knobToPot(i, r)` is now `knobs[i].toPot(r)`. FuzzLab's probes gain PhaseLab's `stage`, which
+  stays 0 there. Each lab's `models::find()` is a one-line call in its `Models.h`.
+- `Parts.h` has `defaultParts` and `numParts` over the spec array. The models keep both as
+  one-line members, because `ModelLab`, `CircuitLab` and the tools call them.
+- `Source.h` has `EngineConfig<PartValues>` (the three configs are aliases) and `InputStage`
+  (the DI compensation).
+- `kThermalVoltage` is in `DKCircuit.h`. FuzzLab's models have part enums (the Fuzz Face has one
+  per model). The Bad Horsie 2 uses `addTrimmer`, and `pedalToPot` uses `taper()`.
+
+The check was a temporary patch to `Bench.h` and the tools, never committed, that hashes every
+run's output. It ran 204 runs: each model at both rates, with six inputs (single coil, line,
+humbucker, the two pickups without DI compensation, and the parts +10 %). All matched a build of
+main bit for bit, with the same iterations and fallbacks. The patch caught a DI stage switched off
+on purpose. Render hashes, plugintests, editorshots and pedaltest matched main, and
+`bench.py --check` passes.
+
 ### 6. Presets.cpp split by job
 
 **What.** `core/plugin/Presets.cpp` (474 lines) does three jobs. Give each its own home. (A
@@ -442,7 +460,7 @@ Smaller changes inside the split:
   parameter arrays and NamedValueSets. Cache an edited flag, or compare without building a tree.
 
 **Risk and check.** Low-medium. The preset and state formats must stay byte-identical
-(`docs/development.md:170-188`). First add sandboxed round trips that cover:
+(`docs/development.md:179-197`). First add sandboxed round trips that cover:
 - playing controls and factory defaults
 - Guts values
 - duplicate names on import
@@ -511,7 +529,7 @@ close the editor while a file chooser is open, and enter blind mode during a pen
 This fixes fix 4.
 
 **Your call:** fuzztool has no `loudness` command. FuzzLab's level trims come from 220 Hz sines
-(e.g. `BigMuff.cpp:86`). WahLab and PhaseLab use the BS.1770 riff (`docs/development.md:318, 606`).
+(e.g. `BigMuff.cpp:89`). WahLab and PhaseLab use the BS.1770 riff (`docs/development.md:233, 610`).
 Matching them would change FuzzLab's levels.
 
 **Risk and check.** Low. Keep the column names, numeric precision, arguments and the Newton
@@ -620,7 +638,7 @@ Watch the Small Stone's LFO flips and the wah's moving inductance.
 These are all bit-identical unless noted. Together they are about S–M.
 
 **DSP**
-- **Remove `Branch::variable`** (`DKCircuit.h:183`). Keep `addResistor`'s argument: it feeds
+- **Remove `Branch::variable`** (`DKCircuit.h:187`). Keep `addResistor`'s argument: it feeds
   `variableIds`.
 - **Remove members with no callers:**
   - `DKCircuit::inductorNodes`, `numOutputs` and `addPjf`.
@@ -630,7 +648,7 @@ These are all bit-identical unless noted. Together they are about S–M.
   - `Photocell::ohms` and `VactrolCell::ohms`.
 - **Narrow these:** make `Wah::setVoicing` private, and let `AudioPath::addOta` return nothing.
 - **`WahModel::rangeMin`.** It is −12 on all six models, which is the Range parameter's own minimum,
-  so it never clamps. Remove it together with its description at `docs/development.md:210`, or keep
+  so it never clamps. Remove it together with its description at `docs/development.md:213`, or keep
   it as a hook: your call.
 - **Use `phase::kSpeed`** where PhaseLab's processor hard-codes the speed pedal's role as `0`
   (`PluginProcessor.cpp:7`).
