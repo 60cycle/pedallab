@@ -13,6 +13,15 @@ const juce::Identifier kName{"name"}, kLab{"lab"}, kModel{"model"}, kInput{"inpu
 const juce::Identifier kAb{"ab"}, kActive{"active"}, kUser{"user"}, kBaseline{"baseline"}, kSound{"sound"};
 const juce::Identifier kSlots[] = {"A", "B"};
 constexpr float kSame = 1e-3f;  // two values, 0..1, closer than this are the same setting
+constexpr double kSameGuts = 1e-5;  // two Guts values closer than this, relatively, are the same
+
+// Six significant digits: 0.15, not the 0.14999998 a round trip through 0..1 left.
+template <typename T>
+juce::String sixDigits(T value) {
+    char text[32];
+    const auto end = std::to_chars(text, text + sizeof(text), value, std::chars_format::general, 6).ptr;
+    return juce::String(text, (size_t)(end - text));
+}
 
 // A sound's value for a parameter, in its own units: what it holds, or the default.
 float valueIn(const juce::ValueTree& sound, const juce::RangedAudioParameter& p) {
@@ -20,11 +29,28 @@ float valueIn(const juce::ValueTree& sound, const juce::RangedAudioParameter& p)
     return v.isVoid() ? p.convertFrom0to1(p.getDefaultValue()) : (float)v;
 }
 
-// `sound` as a tree of another type (a slot's baseline or kept sound), without the Guts values.
-juce::ValueTree retyped(const juce::Identifier& type, const juce::ValueTree& sound, bool withGuts) {
+// A sound's Guts values: its model's node in its "dev" child (invalid if none: the model's own).
+juce::ValueTree gutsIn(const juce::ValueTree& sound) {
+    const auto model = sound[kModel].toString();
+    return model.isEmpty() ? juce::ValueTree() : sound.getChildWithName(kDev).getChildWithName(model);
+}
+
+bool sameGuts(const juce::ValueTree& a, const juce::ValueTree& b) {
+    const int n = a.isValid() ? a.getNumProperties() : 0;
+    if (n != (b.isValid() ? b.getNumProperties() : 0)) return false;
+    for (int i = 0; i < n; ++i) {
+        const auto key = a.getPropertyName(i);
+        if (!b.hasProperty(key)) return false;
+        const double x = a[key], y = b[key];
+        if (std::abs(x - y) > kSameGuts * juce::jmax(std::abs(x), std::abs(y))) return false;
+    }
+    return true;
+}
+
+// `sound` as a tree of another type (a slot's baseline or kept sound).
+juce::ValueTree retyped(const juce::Identifier& type, const juce::ValueTree& sound) {
     juce::ValueTree t(type);
     t.copyPropertiesAndChildrenFrom(sound, nullptr);
-    if (!withGuts) t.removeChild(t.getChildWithName(kDev), nullptr);
     return t;
 }
 
@@ -126,7 +152,7 @@ juce::Array<juce::RangedAudioParameter*> Presets::soundParameters() const {
     return out;
 }
 
-juce::ValueTree Presets::capture(bool withInput, bool withGuts) const {
+juce::ValueTree Presets::capture(bool withInput) const {
     juce::ValueTree sound(kPreset);
     sound.setProperty(kVersion, 1, nullptr);
     sound.setProperty(kLab, lab.getName(), nullptr);
@@ -137,10 +163,11 @@ juce::ValueTree Presets::capture(bool withInput, bool withGuts) const {
         if (withInput || !isInput(p->paramID))
             values.setProperty(p->paramID, p->convertFrom0to1(p->getValue()), nullptr);
     sound.appendChild(values, nullptr);
-    if (withGuts) {
-        const auto guts = lab.apvts.state.getChildWithName(kDev);
-        sound.appendChild(guts.isValid() ? guts.createCopy() : juce::ValueTree(kDev), nullptr);
-    }
+    juce::ValueTree dev(kDev);  // the model's Guts values: none, the model's own
+    if (const auto model = lab.modelId(); model.isNotEmpty())
+        if (const auto guts = lab.apvts.state.getChildWithName(kDev).getChildWithName(model); guts.isValid())
+            dev.appendChild(guts.createCopy(), nullptr);
+    sound.appendChild(dev, nullptr);
     return sound;
 }
 
@@ -154,20 +181,23 @@ void Presets::apply(const juce::ValueTree& sound) {
         p->setValueNotifyingHost(target);
         p->endChangeGesture();
     }
-    // A slot's Guts values: the circuit is rebuilt with them, by the model's change or else here.
-    bool gutsChanged = false;
-    if (const auto guts = sound.getChildWithName(kDev); guts.isValid()) {
-        auto state = lab.apvts.state;
-        const auto now = state.getChildWithName(kDev);
-        const bool empty = guts.getNumChildren() == 0;
-        if (now.isValid() ? !now.isEquivalentTo(guts) : !empty) {
-            state.removeChild(now, nullptr);
-            if (!empty) state.appendChild(guts.createCopy(), nullptr);
-            gutsChanged = true;
-        }
-    }
     const juce::String model = sound[kModel];
-    if (modelName(model).isNotEmpty() && model != lab.modelId()) lab.selectModel(model);
+    if (modelName(model).isEmpty()) return;
+    // Its model's Guts values, none for the model's own (the other models' stay): the circuit is
+    // rebuilt with them, by the model's change or else here.
+    bool gutsChanged = false;
+    const auto guts = gutsIn(sound);
+    auto dev = lab.apvts.state.getChildWithName(kDev);
+    if (const auto now = dev.getChildWithName(model); !sameGuts(now, guts)) {
+        if (!dev.isValid()) {
+            dev = juce::ValueTree(kDev);
+            lab.apvts.state.appendChild(dev, nullptr);
+        }
+        dev.removeChild(now, nullptr);
+        if (guts.isValid() && guts.getNumProperties() > 0) dev.appendChild(guts.createCopy(), nullptr);
+        gutsChanged = true;
+    }
+    if (model != lab.modelId()) lab.selectModel(model);
     else if (gutsChanged) lab.stateRestored();
 }
 
@@ -181,7 +211,7 @@ bool Presets::same(const juce::ValueTree& sound, const juce::ValueTree& preset) 
         const float a = p->convertTo0to1(valueIn(sound, *p)), b = p->convertTo0to1(valueIn(preset, *p));
         if (std::abs(a - b) > kSame) return false;
     }
-    return true;
+    return sameGuts(gutsIn(sound), gutsIn(preset));
 }
 
 // ---- files
@@ -201,7 +231,21 @@ juce::ValueTree Presets::readXml(const juce::String& text, juce::String& error) 
         error = "its model is not in this version";
         return {};
     }
+    // Its Guts values: its model's, numbers only (none: the model's own).
+    juce::ValueTree dev(kDev);
+    if (const auto guts = gutsIn(sound); guts.isValid()) {
+        juce::ValueTree clean(guts.getType());
+        for (int i = 0; i < guts.getNumProperties(); ++i) {
+            const auto key = guts.getPropertyName(i);
+            const auto number = guts[key].toString().trim();
+            auto rest = number.getCharPointer();
+            const double v = juce::CharacterFunctions::readDoubleValue(rest);
+            if (number.isNotEmpty() && rest.isEmpty() && std::isfinite(v)) clean.setProperty(key, v, nullptr);
+        }
+        if (clean.getNumProperties() > 0) dev.appendChild(clean, nullptr);
+    }
     sound.removeChild(sound.getChildWithName(kDev), nullptr);
+    sound.appendChild(dev, nullptr);
     if (sound[kName].toString().trim().isEmpty()) sound.setProperty(kName, "Preset", nullptr);
     return sound;
 }
@@ -213,16 +257,18 @@ juce::ValueTree Presets::readFile(const juce::File& file, juce::String& error) c
 juce::Result Presets::write(const juce::ValueTree& sound, const juce::File& file) const {
     if (!file.getParentDirectory().createDirectory())
         return juce::Result::fail("Couldn't make the folder " + file.getParentDirectory().getFullPathName());
-    // Each value to six significant digits: 0.15, not the 0.14999998 its round trip through 0..1 left.
+    // Each value to six significant digits.
     auto copy = sound.createCopy();
     auto values = copy.getChildWithName(kParams);
     for (int i = 0; i < values.getNumProperties(); ++i) {
         const auto key = values.getPropertyName(i);
-        char text[32];
-        const auto end =
-            std::to_chars(text, text + sizeof(text), (float)values[key], std::chars_format::general, 6).ptr;
-        values.setProperty(key, juce::String(text, (size_t)(end - text)), nullptr);
+        values.setProperty(key, sixDigits((float)values[key]), nullptr);
     }
+    if (auto guts = gutsIn(copy); guts.isValid())
+        for (int i = 0; i < guts.getNumProperties(); ++i) {
+            const auto key = guts.getPropertyName(i);
+            guts.setProperty(key, sixDigits((double)guts[key]), nullptr);
+        }
     const auto xml = copy.createXml();
     if (xml == nullptr || !xml->writeTo(file)) return juce::Result::fail("Couldn't write " + file.getFullPathName());
     return juce::Result::ok();
@@ -243,7 +289,7 @@ Presets::Slot Presets::slot(int index) const {
     const auto t = slotTree(index);
     const auto kept = t.getChildWithName(kSound);
     if (!playing && !kept.isValid()) return slot(active());  // never played: it starts as a copy
-    const auto sound = playing ? capture(true, false) : kept;
+    const auto sound = playing ? capture(true) : kept;
     const auto preset = t.getChildWithName(kBaseline);
     Slot s;
     s.name = t[kName].toString();
@@ -257,14 +303,14 @@ void Presets::setPreset(juce::ValueTree slot, const juce::String& name, bool use
     slot.setProperty(kName, name, nullptr);
     slot.setProperty(kUser, user, nullptr);
     slot.removeChild(slot.getChildWithName(kBaseline), nullptr);
-    if (sound.isValid()) slot.appendChild(retyped(kBaseline, sound, false), nullptr);
+    if (sound.isValid()) slot.appendChild(retyped(kBaseline, sound), nullptr);
 }
 
 void Presets::select(int index) {
     const int now = active();
     if (index == now || index < 0 || index > 1) return;
     auto from = slotTree(now), to = slotTree(index);
-    const auto keep = retyped(kSound, capture(true, true), true);
+    const auto keep = retyped(kSound, capture(true));
     if (const auto kept = to.getChildWithName(kSound); kept.isValid()) {
         apply(kept);
         to.removeChild(kept, nullptr);
@@ -280,7 +326,7 @@ void Presets::copyToOther() {
     const auto from = slotTree(active());
     auto to = slotTree(1 - active());
     setPreset(to, from[kName], from[kUser], from.getChildWithName(kBaseline));
-    replaceChild(to, retyped(kSound, capture(true, true), true));
+    replaceChild(to, retyped(kSound, capture(true)));
     changed();
 }
 
@@ -298,7 +344,7 @@ void Presets::load(const Preset& preset) {
 juce::Result Presets::saveAsNew(const juce::String& name, bool withInput) {
     const auto clean = name.trim();
     if (clean.isEmpty()) return juce::Result::fail("A preset needs a name");
-    auto sound = capture(withInput, false);
+    auto sound = capture(withInput);
     sound.setProperty(kName, clean, nullptr);
     juce::File file;
     if (const auto* existing = find(clean, true)) file = existing->file;
@@ -322,7 +368,7 @@ juce::Result Presets::save() {
     const auto s = slot(active());
     const auto* preset = s.user ? find(s.name, true) : nullptr;
     if (preset == nullptr) return juce::Result::fail("Only your own presets can be saved over");
-    auto sound = capture((bool)preset->sound[kInput], false);
+    auto sound = capture((bool)preset->sound[kInput]);
     sound.setProperty(kName, s.name, nullptr);
     if (auto r = write(sound, preset->file); r.failed()) return r;
     rescan();
@@ -414,7 +460,7 @@ juce::Result Presets::importFiles(const juce::Array<juce::File>& files, int& imp
 juce::Result Presets::exportCurrent(const juce::File& file) const {
     const auto s = slot(active());
     const bool withInput = slotTree(active()).getChildWithName(kBaseline)[kInput];
-    auto sound = capture(withInput, false);
+    auto sound = capture(withInput);
     sound.setProperty(kName, s.name.isEmpty() ? juce::String("Preset") : s.name, nullptr);
     return write(sound, file);
 }

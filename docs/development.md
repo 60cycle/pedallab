@@ -156,19 +156,21 @@ full resolution.
 Every lab has them, from `core/plugin` (Presets.h, TopBar.h, BlindTest.h); a lab only lists
 its factory presets and the parameters that are setup, not sound (`plugin/FactoryPresets.cpp`).
 
-- A sound is the model and every parameter but Quality, the setup (WahLab's expression pedal
-  and MIDI) and the footswitches. SOURCE and DRIVE are in it only if saved with the input (the
-  save box asks; off by default, and factory presets never hold them), so a preset keeps your
-  guitar's level. EDITED compares with the preset loaded, leaving out what moves while playing
-  (the wah's pedal, FuzzLab's GUITAR).
+- A sound is the model, every parameter but Quality, the setup (WahLab's expression pedal and
+  MIDI) and the footswitches, and the model's Guts values (none: the model's own, as in every
+  factory preset; loading a preset sets them, the other models' stay). SOURCE and DRIVE are in
+  it only if saved with the input (the save box asks; off by default, and factory presets never
+  hold them), so a preset keeps your guitar's level. EDITED compares with the preset loaded,
+  leaving out what moves while playing (the wah's pedal, FuzzLab's GUITAR).
 - A preset file (`.preset`) is the sound as XML: the lab, the model, a value per parameter in
-  its own units (left out: the default). Yours live in `60 Cycle/<Lab>/Presets` in the user's
-  application data (`~/.config` on Linux, `~/Library/Application Support` on macOS,
-  `%APPDATA%` on Windows). Import takes `.preset` files and zips of them; a name you already
-  have gets a number.
-- A/B: the slot playing is the plugin's parameters; the other is a sound with its Guts values,
-  kept in the state's `ab` child, so it is saved with the project. Flipping applies only what
-  differs, and rebuilds the circuit only for a new model or Guts values.
+  its own units (left out: the default), and the Guts values that differ from the model's (a
+  `dev` child with the model's node, as in the state). Yours live in `60 Cycle/<Lab>/Presets`
+  in the user's application data (`~/.config` on Linux, `~/Library/Application Support` on
+  macOS, `%APPDATA%` on Windows). Import takes `.preset` files and zips of them; a name you
+  already have gets a number.
+- A/B: the slot playing is the plugin's parameters; the other is a sound, kept in the state's
+  `ab` child, so it is saved with the project. Flipping applies only what differs, and rebuilds
+  the circuit only for a new model or Guts values.
 - Blind mode shuffles which slot is X and Y after every pick, and covers the pedal with a blurred
   picture taken when it starts, so nothing on screen follows the slot playing.
 

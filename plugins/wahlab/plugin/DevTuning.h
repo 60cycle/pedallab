@@ -1,7 +1,8 @@
 // The Guts panel's engine side, for dialing a model in by ear (see DevPanel): the current
 // model with its pedal travel and part values changed. Keeps the changes in the plugin state
-// (per model, saved with the project), measures what they give in the background, and hands
-// the audio thread the tuned model to build its pedal curve from. No extra CPU while playing.
+// (per model, saved with the project; a preset holds its model's), measures what they give in
+// the background, and hands the audio thread the tuned model to build its pedal curve from. No
+// extra CPU while playing.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
