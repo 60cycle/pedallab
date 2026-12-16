@@ -364,13 +364,15 @@ void PedalEditor::paint(juce::Graphics& g) {
     if (!displayArt.isEmpty()) paintDisplay(g);
 }
 
-void PedalEditor::showModelMenu() {
+void PedalEditor::showModelMenu(juce::Component* parent) {
     juce::PopupMenu menu;
+    menu.setLookAndFeel(&look);  // the top bar's menus' look, not JUCE's own
     const int current = modelIndex();
     for (int k = 0; k < modelNames.size(); ++k) menu.addItem(k + 1, modelNames[k], true, k == current);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display), [this](int id) {
-        if (id > 0 && id <= modelNames.size()) chooseModel(id - 1);
-    });
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display).withParentComponent(parent),
+                       [this](int id) {
+                           if (id > 0 && id <= modelNames.size()) chooseModel(id - 1);
+                       });
 }
 
 std::unique_ptr<SettingsCallout> PedalEditor::createSettings() {

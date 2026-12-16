@@ -104,6 +104,16 @@ inline void shootSupport(juce::Component& editor, const juce::File& dir) {
     juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
 }
 
+// The model menu, as the model knob or the display opens it (model-menu.png): the same look as
+// the top bar's. Where it opens is the screen's, as for menu.png (shootPresets).
+inline void shootModelMenu(juce::Component& editor, const juce::File& dir) {
+    auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
+    if (pedal == nullptr) return;
+    pedal->showModelMenu(&editor);
+    save(editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f), dir.getChildFile("model-menu.png"));
+    juce::PopupMenu::dismissAllActiveMenus();
+}
+
 // The top bar's presets and A/B, and blind mode, without touching your presets' folder: a factory
 // preset loaded (preset.png), changed (preset-edited.png, the bar), slot B with another (slot-b.png,
 // the bar), blind (blind.png) and revealed after three picks (blind-reveal.png), the preset list's
