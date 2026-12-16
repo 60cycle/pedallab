@@ -81,6 +81,11 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
       flipping fast). What is left: fewer Newton iterations on hard transients (a better
       predictor, or the step's factors reused across samples), which changes the output at
       the solver's tolerance and needs the bench to count full and reused steps apart.
+- [ ] The speed pedal's release art is 29 of the art's 37 MB (WahLab's whole art: 25 MB): its 64
+      frames are 1494 x 2528 px, because the patch reaches 42 mm past the treadle on every side
+      for its shadow (`Expression.SHADOW_MM`). About 20 mm would roughly halve it; check that
+      the shadow is not cut off at the toe-down and heel-down frames, then render release
+      again (about 50 minutes).
 - Left out: Boss TR-2 (its VCA chip is a black box), brownface harmonic tremolo (tubes),
   Mu-Tron Bi-Phase (too many controls). Later, maybe: Maestro PS-1 (six JFET stages).
 
@@ -89,7 +94,8 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 Built once in `core/plugin`, so every lab gets them.
 
 - [ ] Expression pedal in FuzzLab, as WahLab and PhaseLab (the speed) have: the GUITAR knob for
-      volume swells. It is in core (PedalSetup.h); a ModelLab lab names the knob it moves.
+      volume swells. It is in core (PedalSetup.h); a ModelLab lab names the knob the pedal is,
+      and its art can stand one beside the pedal (`core/assets/pedal/expression.py`).
 - [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing
       hits the circuit at a real pickup's level (full scale about 1 V). Today the level is a
       guess, and the circuits react strongly to it.
