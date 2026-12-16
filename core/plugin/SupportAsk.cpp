@@ -3,7 +3,7 @@
 #include <BinaryData.h>
 
 #include "Icons.h"
-#include "Presets.h"
+#include "MakerFolder.h"
 #include "Theme.h"
 
 namespace ui {
@@ -14,7 +14,7 @@ constexpr int kFirstAsk = 10;  // sessions of a lab before it asks
 constexpr juce::int64 kFirstWait = 2 * kDay, kLater = 14 * kDay, kUnanswered = kDay;
 
 // Every lab writes it too.
-std::unique_ptr<juce::PropertiesFile> settings() { return Presets::makerSettings("SupportAsk"); }
+std::unique_ptr<juce::PropertiesFile> settings() { return makerSettings("SupportAsk"); }
 
 juce::int64 longValue(juce::PropertiesFile& s, const juce::String& key) { return s.getValue(key).getLargeIntValue(); }
 

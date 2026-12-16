@@ -53,11 +53,7 @@ public:
 
     const std::vector<Preset>& list() const { return all; }  // factory, then yours by name
     void rescan();                                          // reads your folder again
-    juce::File folder() const;                              // where yours are
-    static juce::File makerFolder();  // 60 Cycle's, where each lab's folder and what they share are
-    // A settings file there, every instance's (`name`.settings): read fresh each time, as other
-    // instances write it too, and saved only when asked (saveIfNeeded).
-    static std::unique_ptr<juce::PropertiesFile> makerSettings(const juce::String& name);
+    juce::File folder() const;                              // where yours are (in makerFolder())
     const Preset* find(const juce::String& name, bool user) const;
     int indexOf(const juce::String& name, bool user) const;  // in list(); -1 if none
     juce::String modelName(const juce::String& modelId) const;
