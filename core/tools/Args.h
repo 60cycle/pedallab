@@ -3,6 +3,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -10,6 +11,24 @@
 #include "Source.h"
 
 namespace args {
+
+// Whether the last argument is `flag` (such as nocomp). It is taken off the arguments, so it is
+// never read as a path or a number.
+inline bool takeLast(int& argc, char** argv, const char* flag) {
+    if (argc < 3 || std::strcmp(argv[argc - 1], flag) != 0) return false;
+    --argc;
+    return true;
+}
+
+// The file at `path`, opened for writing; one that can't be opened ends the tool.
+inline FILE* output(const char* path) {
+    FILE* fh = std::fopen(path, "w");
+    if (fh == nullptr) {
+        std::fprintf(stderr, "cannot write %s\n", path);
+        std::exit(1);
+    }
+    return fh;
+}
 
 // line, single or humbucker; anything else ends the tool.
 inline pedal::Source source(const std::string& s) {

@@ -83,7 +83,7 @@ int response(const std::string& source, double fs, const char* path, bool comp) 
             db[k][f] = 20.0 * std::log10(std::abs(acc));
         }
     }
-    FILE* fh = std::fopen(path, "w");
+    FILE* fh = args::output(path);
     std::fprintf(fh, "freq_hz");
     for (double t : pots) std::fprintf(fh, ",pot_%.4g", t);
     std::fprintf(fh, "\n");
@@ -100,7 +100,7 @@ int tran(const std::string& source, double fs, double pot, double freq, double a
          const char* path, bool comp) {
     Wah w = make(fs, source, comp);
     w.setPot(pot);
-    FILE* fh = std::fopen(path, "w");
+    FILE* fh = args::output(path);
     std::fprintf(fh, "t,vin,vout\n");
     const int n = (int)(secs * fs);
     int maxIt = 0;
@@ -270,12 +270,12 @@ int main(int argc, char** argv) {
         for (const WahModel* m : models::all()) std::printf("%s\t%s\n", m->id, m->name);
         return 0;
     }
-    const bool nocomp = std::strcmp(argv[argc - 1], "nocomp") == 0;
+    const bool nocomp = args::takeLast(argc, argv, "nocomp");
     if (cmd == "response" && argc >= 5) return response(argv[2], std::atof(argv[3]), argv[4], !nocomp);
     if (cmd == "tran" && argc >= 9)
         return tran(argv[2], std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6]),
                     std::atof(argv[7]), argv[8], !nocomp);
-    if (cmd == "response") {
+    if (cmd == "response" && argc == 2) {
         const char* names[] = {"original", "even", "linear", "fastheel", "fasttoe"};
         std::printf("%-10s", "pedal");
         for (int i = 0; i <= 10; ++i) std::printf("%7.1f", i / 10.0);

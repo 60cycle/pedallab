@@ -58,7 +58,7 @@ int tran(const std::string& source, double fs, const std::string& pots, double f
     Fuzz f;
     f.setPositions(parsePositions(pots));
     f.prepare(*gModel, fs, {.source = args::source(source), .diCompensation = comp});
-    FILE* fh = std::fopen(path, "w");
+    FILE* fh = args::output(path);
     std::fprintf(fh, "t,vin,vout\n");
     const int n = (int)(secs * fs);
     int maxIt = 0;
@@ -160,7 +160,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     }
-    const bool nocomp = std::strcmp(argv[argc - 1], "nocomp") == 0;
+    const bool nocomp = args::takeLast(argc, argv, "nocomp");
     if (cmd == "tran" && argc >= 9)
         return tran(argv[2], std::atof(argv[3]), argv[4], std::atof(argv[5]), std::atof(argv[6]), std::atof(argv[7]),
                     argv[8], !nocomp);
