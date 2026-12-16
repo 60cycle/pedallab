@@ -33,11 +33,9 @@ public:
     void setControls(const std::array<double, kMaxKnobs>& rotations, double guitarVolume);
     // The pots' positions directly (the SPICE references sweep these). One matrix update.
     void setPositions(const Positions& t);
-    const Positions& positions() const { return pos; }
 
     double process(double vin);
 
-    const FuzzModel& model() const { return *model_; }
     const DKCircuit& circuit() const { return dk; }
     // The model's probes (FuzzCircuit::probes) at the DC operating point prepare() found.
     const std::array<BiasPoint, kMaxProbes>& bias() const { return bias_; }

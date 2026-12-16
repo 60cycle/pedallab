@@ -63,7 +63,6 @@ class AudioPath {
 public:
     virtual DKCircuit& dk() = 0;     // the circuit being built
     virtual int vcc() const = 0;     // its supply node
-    virtual int stage() const = 0;   // its index, from 0
 
     // Ends this circuit at `node` and starts the next with it: a source there holds the
     // node's voltage (its node returned). The rest of the path then draws nothing from the
@@ -86,8 +85,8 @@ public:
     // Or a vactrol's cell, lit by the LFO's LED (LfoCircuit::led): photocell k as well.
     virtual void addVactrol(int a, int b, const VactrolParams& cell) = 0;
     // An OTA (DKCircuit::addOta) whose bias is an equal share of the LFO's bias current
-    // (LfoCircuit::bias). Returns its id in this circuit.
-    virtual int addOta(int inPos, int inNeg, int out, const OtaParams& p) = 0;
+    // (LfoCircuit::bias).
+    virtual void addOta(int inPos, int inNeg, int out, const OtaParams& p) = 0;
     // A knob's pot (addPot or addRheostat), by role.
     virtual void setKnob(int role, const Pot& pot) = 0;
     // A contact of the Mode switch: a variable resistor (DKCircuit id) and its resistance with

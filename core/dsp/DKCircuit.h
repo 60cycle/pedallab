@@ -24,7 +24,6 @@
 // conductance is a hidden variable resistor across it (setInductor()).
 #pragma once
 
-#include <utility>
 #include <vector>
 
 #include "Dense.h"
@@ -77,8 +76,7 @@ struct DiodeParams {
 // with vgst = vgs - Vto, and none at all below pinch-off (vgst <= 0). For vds < 0 the drain
 // and source swap roles, so the channel is a resistor for small vds either way: 1 / (2 Beta
 // vgst), with an even-order bend. The gate is two junctions, to the source and to the drain:
-// i = Is (exp(v / (N Vt)) - 1). No series resistances and no capacitances. A P-channel JFET
-// (addPjf) runs the same on reversed voltages.
+// i = Is (exp(v / (N Vt)) - 1). No series resistances and no capacitances.
 struct JfetParams {
     double Vto = -2.0;      // threshold (pinch-off) voltage (V): negative for an N-channel JFET
     double Beta = 1e-4;     // transconductance parameter (A/V^2): Idss = Beta Vto^2
@@ -133,7 +131,6 @@ public:
     void addNpn(int c, int b, int e, const NpnParams& p);
     void addPnp(int c, int b, int e, const NpnParams& p);
     void addNjf(int d, int g, int s, const JfetParams& p);
-    void addPjf(int d, int g, int s, const JfetParams& p);
     void addDiode(int anode, int cathode, const DiodeParams& p);
     // Two equal diodes antiparallel between a and b (a clipping pair), as one port.
     void addDiodePair(int a, int b, const DiodeParams& p);
@@ -156,8 +153,6 @@ public:
     double conductanceVolts(int id) const { return v[(size_t)(firstConductancePort() + id)]; }
     void setInductor(int id, double henries);
     double inductance(int id) const { return reactives[(size_t)id].value; }
-    // The nodes an inductor connects (a, b).
-    std::pair<int, int> inductorNodes(int id) const { return {reactives[(size_t)id].a, reactives[(size_t)id].b}; }
 
     // Builds the discrete system for this sample rate, finds the DC operating
     // point for the given source voltages and initialises the states from it.
@@ -169,11 +164,10 @@ public:
     // filament at the temperature its current keeps it), and starts from it.
     void solveOperatingPoint(const std::vector<double>& dcSources) { solveDc(dcSources); }
 
-    // One time step. u: source voltages (size numInputs), y: outputs (size numOutputs).
+    // One time step. u: source voltages (size numInputs), y: the outputs (addOutput's).
     void process(const double* u, double* y);
 
     int numInputs() const { return (int)sources.size(); }
-    int numOutputs() const { return (int)outputs.size(); }
     int lastIterations() const { return iterations; }
     // Whether the last step's Newton solve failed to converge in its 60 iterations and fell back
     // to solveFlip(): 60 to 80 iterations for a latch's flip it has made before, a few hundred
@@ -184,7 +178,7 @@ public:
     const std::vector<double>& dcNodeVoltages() const { return dcVoltages; }
 
 private:
-    struct Branch { int a, b; double value; bool variable; double base = 0; };  // base: a variable one's value in K0
+    struct Branch { int a, b; double value; double base = 0; };  // base: a variable one's value in K0
     // gx: trapezoidal conductance now; gxBase: the one stamped by buildBase (a variable inductor's
     // difference is its resistor `delta`); vLast: its voltage at the last step.
     struct Reactive { int a, b; double value; bool inductor; double gx = 0, gxBase = 0, vLast = 0; int delta = -1; };

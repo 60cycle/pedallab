@@ -75,7 +75,6 @@ public:
         g += (to - g) * (to > g ? attack : release);
     }
     double conductance() const { return g; }
-    double ohms() const { return 1.0 / g; }
     // The settled conductance in this light.
     double target(double light) const { return 1.0 / q.darkOhms + std::pow(std::max(light, 0.0), q.gamma) / q.ohms; }
 
@@ -115,7 +114,6 @@ public:
         g = std::max(0.0, g + 0.5 * dt * (d0 + rate(G, g1)));
     }
     double conductance() const { return g + 1.0 / q.darkOhms; }
-    double ohms() const { return 1.0 / conductance(); }
 
 private:
     double generation(double amps) const { return amps > 0.0 ? q.sens * std::pow(amps / 1e-3, q.m) : 0.0; }

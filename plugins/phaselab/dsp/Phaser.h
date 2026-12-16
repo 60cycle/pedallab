@@ -53,9 +53,7 @@ public:
     void setControls(const std::array<double, kMaxKnobs>& rotations);
     // The pots' positions directly (the SPICE references sweep these). One matrix update.
     void setPositions(const Positions& t);
-    const Positions& positions() const { return pos; }
     void setMode(int position);  // the Mode switch: 0 up, 1 down
-    int mode() const { return mode_; }
 
     // Holds the controls and the photocells at these values, the LFO's own ignored: the static
     // responses the SPICE reference checks. nullopt: the LFO drives them again.
@@ -63,12 +61,8 @@ public:
 
     double process(double vin);
 
-    int numControls() const { return numControls_; }
     int numCells() const { return numCells_; }
     int numOtas() const { return numOtas_; }
-    // The control voltages of the last sample (the JFET gates), and the LFO's alone.
-    double control(int k) const { return controlVolts[(size_t)k]; }
-    double lfoOutput(int k) const { return lfoY[(size_t)k]; }
     double cellOhms(int k) const;  // photocell k's resistance now
     bool hasLamp() const { return sweep.lamp >= 0; }
     double lampAmps() const;
@@ -81,7 +75,6 @@ public:
     // conductance itself (how far a tremolo dips the level: most of its log is the dark).
     double sweepSignal() const;
 
-    const PhaseModel& model() const { return *model_; }
     int numStages() const { return numStages_; }
     const DKCircuit& stage(int s) const { return stages[(size_t)s].dk; }
     const DKCircuit& lfoCircuit() const { return lfo; }
@@ -141,7 +134,7 @@ private:
     void addPot(int role, int circuit, const Pot& pot);
     void addContact(int circuit, int id, double up, double down);
     DKCircuit& circuit(int c) { return c == kLfo ? lfo : stages[(size_t)c].dk; }
-    // Role k's pots to position t, the switch's contacts to mode(): the circuits they are in
+    // Role k's pots to position t, the switch's contacts to mode_: the circuits they are in
     // marked in `moved`, whose matrices updateMoved() then updates.
     void movePots(int role, double t, Moved& moved);
     void moveSwitch(Moved& moved);

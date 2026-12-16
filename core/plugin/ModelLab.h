@@ -107,7 +107,9 @@ protected:
     StereoCircuit<Engine> circuit;  // what startCircuit puts in and processBlock runs
 
 private:
-    void gutsChanged() override { measureBias(); }
+    void gutsChanged() override {  // not on a Source or Quality change: the bias uses neither
+        if (&model() != biasModel || parts() != biasParts) measureBias();
+    }
 
     void buildCircuit(double circuitRate, const std::vector<double>& partValues) override {
         const Model& m = model();
@@ -139,9 +141,11 @@ private:
 
     // The DC solve of the circuit alone (a line source): well under a millisecond.
     void measureBias() {
+        biasModel = &model();
+        biasParts = parts();
         try {
             Engine e;
-            e.prepare(model(), 48000.0, {.source = pedal::Source::Line, .parts = parts()});
+            e.prepare(model(), 48000.0, {.source = pedal::Source::Line, .parts = biasParts});
             bias = e.bias();
             biasValid = true;
         } catch (const std::exception&) {
@@ -161,6 +165,8 @@ private:
     const std::array<const char*, kKnobs> knobIds;
     std::remove_cvref_t<decltype(std::declval<const Engine&>().bias())> bias{};
     bool biasValid = false;
+    const Model* biasModel = nullptr;  // what the bias is for
+    Parts biasParts{};
     std::array<std::atomic<float>*, kKnobs> knobParams{};
 
     std::array<Engine, 2> fresh;  // buildCircuit's, until startCircuit

@@ -30,7 +30,6 @@ public:
 
     DKCircuit& dk() override { return here().dk; }
     int vcc() const override { return ph.stages[(size_t)current].vcc; }
-    int stage() const override { return current; }
 
     int split(int node) override {
         const int from = current;
@@ -69,11 +68,9 @@ public:
         if (ph.numControls_ >= kMaxControls) throw std::logic_error("too many controls");
         feed(dk().addVoltageSource(node, gnd), {Feed::kControl, ph.numControls_++});
     }
-    int addOta(int inPos, int inNeg, int out, const OtaParams& p) override {
+    void addOta(int inPos, int inNeg, int out, const OtaParams& p) override {
         if (ph.numOtas_ >= kMaxOtas) throw std::logic_error("too many OTAs");
-        const int id = dk().addOta(inPos, inNeg, out, -1, p);
-        ph.otas[(size_t)ph.numOtas_++] = {current, id};
-        return id;
+        ph.otas[(size_t)ph.numOtas_++] = {current, dk().addOta(inPos, inNeg, out, -1, p)};
     }
     void addCell(int a, int b, const PhotocellParams& params) override { newCell(a, b).params = params; }
     void addVactrol(int a, int b, const VactrolParams& params) override {
