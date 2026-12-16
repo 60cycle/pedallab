@@ -29,7 +29,8 @@ JUCE's FLAC, Ogg Vorbis, Opus and WebP codecs are turned off (each plugin's `CMa
 
 ## Used at run time, not included
 
-- **Linux:** the system's FreeType and Fontconfig libraries.
+- **Linux:** the system's FreeType and Fontconfig libraries, and libcurl if it is installed (loaded only
+  when the settings check for a newer release).
 
 ## Circuits
 

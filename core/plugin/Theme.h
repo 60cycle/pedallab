@@ -18,6 +18,7 @@ inline const juce::Colour kRaised{0xff222224};    // the top bar's menus and box
 inline const juce::Colour kHover{0xff2e2e31};     // a control under the mouse
 inline const juce::Colour kLine{0xff3a3a3d};      // outlines, rules
 inline const juce::Colour kBrass{0xffb08850};     // the preset window's dim amber
+inline const juce::Colour kGlassEdge{0xff4a4238};  // the glass's outline (the preset window, notices)
 
 // The panels' type: the platform's sans, `kerning` spreading capitals apart.
 inline juce::Font font(float height, bool bold, float kerning = 0.0f) {

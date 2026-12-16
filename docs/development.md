@@ -38,8 +38,11 @@ core/                   shared by every plugin, no framework dependencies (libra
     GutsPanel.*         the Guts panel's base: a row per value, readout, Copy and Reset all
     PartTweaks.*, PartsPanel.*  the part values a Guts panel changed, kept per model in the
                         state, and the panel for a lab whose Guts are part values (FuzzLab, PhaseLab)
-    QualitySettings.*   the settings' Quality, CPU load (CpuMeter.h) and Guts button, and the
-                        gear's callout with them alone (SettingsCallout)
+    Settings.*          the gear's callout: the lab's own setup, Quality and CPU load
+                        (CpuMeter.h), the Guts and About rows, the update and Ko-fi notices
+    About.*             About, from the settings: the 60 Cycle logo, the version, links, licence
+    UpdateCheck.*       asks GitHub for the latest release, once a session (the settings' notice)
+    Icons.h             the bar's and the settings' icons
   tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h)
                         share, and the offline tools' arguments (Args.h), WAV files (Wav.h),
                         loudness (Loudness.h) and CPU benchmark (Bench.h)
@@ -60,7 +63,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     PluginEditor.*      the editor (PedalEditor): its knobs, the rocker, the wordmark
     FactoryPresets.cpp  the factory presets, and the parameters a preset leaves alone
     Overlays.*          the display, drawn over the art
-    SettingsPanel.*     the gear's callout: expression pedal, quality, CPU
+    ExpressionSettings.*  the expression pedal's part of the gear's callout
     DevPanel.*          the Guts panel (GutsPanel), for dialing a model in by ear
     art/                the editor's rendered art, release and preview (see Editor art)
   assets/pedal/         the Blender pedal the art is rendered from

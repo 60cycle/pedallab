@@ -8,14 +8,12 @@
 #include <memory>
 
 #include "PedalEditor.h"
-#include "QualitySettings.h"
 #include "PluginProcessor.h"
 
 class FuzzLabEditor : public ui::PedalEditor {
 public:
     explicit FuzzLabEditor(FuzzLabProcessor&);
-    // The gear's callout (its Guts button not connected) and the Guts panel, also for editorshot.
-    static std::unique_ptr<ui::SettingsCallout> createSettingsCallout(FuzzLabProcessor& p);
+    // The Guts panel, also for editorshot.
     static std::unique_ptr<juce::Component> createGutsPanel(FuzzLabProcessor& p);
 
 private:
@@ -28,7 +26,6 @@ private:
     int modelIndex() const override { return proc.modelIndex(); }
     void chooseModel(int index) override { proc.setModel(index); }
     void paintDisplay(juce::Graphics& g) override;
-    std::unique_ptr<juce::Component> createSettings() override;
     std::unique_ptr<juce::Component> createGuts() override;
     void controlMoved(const juce::String& label, juce::RangedAudioParameter& param) override;
     bool controlAvailable(const juce::String& id) const override;

@@ -18,7 +18,7 @@ private:
     int modelIndex() const override;
     void chooseModel(int index) override;
     void paintDisplay(juce::Graphics& g) override;
-    std::unique_ptr<juce::Component> createSettings() override;
+    std::unique_ptr<juce::Component> createSettingsTop() override;
     std::unique_ptr<juce::Component> createGuts() override;
     void modelChanged() override;
     void update() override;

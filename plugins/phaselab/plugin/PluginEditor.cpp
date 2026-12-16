@@ -40,7 +40,9 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
     : PedalEditor(p, p.modelNames()), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)) {
     modelKnob.setTooltip("Which phaser circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the phaser circuit.");
-    setSettingsTip("Quality, and the Guts: the circuit's parts");
+    setSettingsTip("Settings: quality, the Guts (the circuit's parts) and About");
+    setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
+    setAboutLine("Classic phasers, a Uni-Vibe and a tremolo, each rebuilt from its real circuit.");
 
     for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
     addToggle("toggle_source", params::id::source, "SOURCE",
@@ -50,18 +52,6 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
               "Mode: the model's switch, named beside it (the Phase 90's Script and Block). Drag or click.");
     addSwitch("footswitch_phase", params::id::phaseOn, "PHASE", "Phase on / off. Off is a clean bypass.");
     start();
-}
-
-std::unique_ptr<juce::Component> PhaseLabEditor::createSettings() {
-    auto panel = createSettingsCallout(proc);
-    panel->settings.onGuts = [this] { openGuts(); };
-    return panel;
-}
-
-std::unique_ptr<ui::SettingsCallout> PhaseLabEditor::createSettingsCallout(PhaseLabProcessor& p) {
-    return std::make_unique<ui::SettingsCallout>(
-        p.apvts, params::id::quality, p.cpuMeter(),
-        "For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
 }
 
 std::unique_ptr<juce::Component> PhaseLabEditor::createGuts() { return createGutsPanel(proc); }
