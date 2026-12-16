@@ -22,9 +22,10 @@ core/                   shared by every plugin, no framework dependencies (libra
   plugin/               JUCE code every plugin shares (library pedalplugin):
     LabProcessor.*      the processor's base: buses, state, the model's id, the meters
     LabParameters.*     the parameters every lab has (Source, Drive, Output, Quality) and a knob's
-    ModelLab.h          the processor of a lab whose models are an engine with knobs by role and
-                        Guts part values (FuzzLab, PhaseLab): the model, its bias, the rebuilds,
-                        the oversampled circuit behind the footswitch
+    CircuitLab.*        every lab's processor: the model, its Guts part values, the rebuilds,
+                        the oversampled circuit behind the footswitch, the expression pedal
+    ModelLab.h          the processor of a lab whose models are an engine with knobs by role
+                        (FuzzLab, PhaseLab): the knobs, the engines, the bias
     StereoCircuit.h     the circuit oversampled, an engine per channel (one for a mono source)
     Bypass.h            the on/off footswitch's crossfade with the delayed dry signal, the level
     PedalEditor.*       the editor's base: the top bar over the pedal art, its knobs, toggles and
@@ -61,10 +62,11 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     Measure.*           a model's impulse response, resonant peak and stability (plugin and wahtool)
     models/             one file per wah model, and the list of all models (Models.cpp)
   plugin/               JUCE plugin
-    PluginProcessor.*   the processor: configuration, the oversampled circuit, the mix
+    PluginProcessor.*   the processor (core's CircuitLab): the pedal curve, the auto-wah, Q,
+                        Range and Contour, the boost
     Parameters.*        the parameter layout and IDs (hosts and saved projects depend on them)
     AutoWah.h           the auto-wah: envelope follower and LFO
-    DevTuning.*         the Guts panel's tweaks, background measurement and tuned model
+    DevTuning.*         the Guts panel's pedal travel, background measurement and tuned model
     PluginEditor.*      the editor (PedalEditor): its knobs, the rocker, the wordmark
     FactoryPresets.cpp  the factory presets, and the parameters a preset leaves alone
     Overlays.*          the display, drawn over the art

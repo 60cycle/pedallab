@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "PluginEditor.h"
@@ -13,88 +14,19 @@ constexpr int kPedalUpdateInterval = 8;  // oversampled samples between pot upda
 }  // namespace
 
 WahLabProcessor::WahLabProcessor()
-    : LabProcessor("WahLab", params::createLayout()),
+    : CircuitLab("WahLab", params::createLayout(), describe(wah::models::all()), params::id::wahOn,
+                 params::id::pedal),
       values(apvts),
-      pedalSetup(apvts),
-      partTweaks(apvts.state),
-      devTuning(apvts.state, partTweaks) {
-    partTweaks.onSettled = [this] { partsSettled(); };
-    partTweaks.onStateChanged = [this] {
-        stateChanged();
-        devTuning.refresh();  // a taper that follows the parts follows at once
-    };
+      devTuning(apvts.state, tweaks()) {
     devTuning.onStateChanged = [this] { stateChanged(); };
-    setActiveModel(*activeModel);
-    apvts.addParameterListener(params::id::source, this);
-    apvts.addParameterListener(params::id::quality, this);
 }
 
-WahLabProcessor::~WahLabProcessor() {
-    devTuning.shutdown();
-    cancelPendingUpdate();
-    apvts.removeParameterListener(params::id::source, this);
-    apvts.removeParameterListener(params::id::quality, this);
-}
-
-void WahLabProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    hostRate = sampleRate;
-    maxBlock = samplesPerBlock;
-    numChannels = juce::jmin(2, getTotalNumOutputChannels());
-    cpu.prepare(sampleRate, samplesPerBlock);
-    configure();
-}
-
-void WahLabProcessor::parameterChanged(const juce::String&, float) {
-    needsConfigure.store(true);
-    triggerAsyncUpdate();
-}
-
-void WahLabProcessor::stateRestored() {
-    pedalSetup.stateRestored();
-    needsConfigure.store(true);  // the model may have changed
-    triggerAsyncUpdate();
-}
-
-void WahLabProcessor::handleAsyncUpdate() {
-    if (needsConfigure.exchange(false)) {
-        if (hostRate > 0.0) configure();
-        else {  // restored before prepareToPlay: the saved model, for the editor and its Guts panel
-            setActiveModel(modelFromState());
-            devTuning.refresh();
-        }
-    }
-    pedalSetup.save();  // what the pedal input worked out on its own
-}
-
-const wah::WahModel& WahLabProcessor::modelFromState() const {
-    if (const auto* m = wah::models::find(savedModelId().toStdString())) return *m;
-    return *wah::models::all()[0];  // new instance, or a model this build doesn't have
-}
-
-void WahLabProcessor::setActiveModel(const wah::WahModel& m) {
-    activeModel = &m;
-    partTweaks.setModel(m.id, m.name, std::span(m.parts.data(), (size_t)m.numParts()));
-    devTuning.setModel(m);
-}
+WahLabProcessor::~WahLabProcessor() { devTuning.shutdown(); }
 
 void WahLabProcessor::setModel(const wah::WahModel& m) {
-    if (&m == activeModel) return;
-    saveModelId(m.id);
-    if (hostRate > 0.0) configure();
-    else {
-        setActiveModel(m);
-        devTuning.refresh();
-    }
-}
-
-std::vector<LabProcessor::LabModel> WahLabProcessor::labModels() const {
-    std::vector<LabModel> out;
-    for (const auto* m : wah::models::all()) out.push_back({m->id, juce::String::fromUTF8(m->name)});
-    return out;
-}
-
-void WahLabProcessor::selectModel(const juce::String& id) {
-    if (const auto* m = wah::models::find(id.toStdString())) setModel(*m);
+    const auto all = wah::models::all();
+    const auto it = std::find(all.begin(), all.end(), &m);
+    if (it != all.end()) setModel((int)(it - all.begin()));
 }
 
 juce::NamedValueSet WahLabProcessor::gutsValues(const juce::String& modelId, const juce::ValueTree& changed) const {
@@ -102,116 +34,59 @@ juce::NamedValueSet WahLabProcessor::gutsValues(const juce::String& modelId, con
     return m != nullptr ? DevTuning::valuesIn(*m, changed) : juce::NamedValueSet();
 }
 
-// The expression pedal's setup goes with the player's rig, not a sound.
-juce::StringArray WahLabProcessor::setupParameterIds() const {
-    auto ids = params::pedalSetupIds();
-    ids.add(params::id::wahOn);
-    return ids;
-}
-
 juce::StringArray WahLabProcessor::playingParameterIds() const { return {params::id::pedal}; }
 
-void WahLabProcessor::partsSettled() {
-    if (devTuning.parts() != builtParts && hostRate > 0.0) configure();  // also measures
-    else devTuning.measure();
-}
-
-void WahLabProcessor::configure() {
-    auto os = makeOversampling(hostRate, params::isOn(values.quality), numChannels, maxBlock);
-    const int factor = (int)os->getOversamplingFactor();
-    const double circuitRate = hostRate * factor;
-    const int osLatency = (int)std::lround(os->getLatencyInSamples());
-
-    const wah::WahModel& m = modelFromState();
-    setActiveModel(m);
-    wah::PartValues parts = devTuning.parts();
-    std::array<wah::Wah, 2> fresh;
-    const double q = values.q->load(), range = values.range->load(), knob = values.contour->load();
-    auto build = [&] {
-        const wah::WahConfig cfg{.source = params::toSource((int)values.source->load()), .parts = parts};
-        for (auto& e : fresh) {
-            e.prepare(m, circuitRate, cfg);
-            e.setControls(wah::pedalToPot(m, response(), effectivePedal.load(std::memory_order_relaxed)), q, range,
-                          knob);
-        }
-    };
-    try {
-        build();
-    } catch (const std::exception&) {  // Guts values with no DC operating point: the model's own
-        parts = m.defaultParts();
-        build();
-    }
-    builtParts = parts;
+// The tuned model for the pedal curve, and the readout once the Guts panel has had one or a value
+// differs (with the peak table that goes with the parts).
+void WahLabProcessor::gutsChanged() {
+    devTuning.setModel(model());
     devTuning.refresh();
-
-    {
-        std::lock_guard<std::mutex> lock(configLock);
-        circuit.set(std::move(fresh), std::move(os));
-        curveModel = devTuning.tuned();
-        curveStale = true;
-        osFactor = factor;
-        pedalCoeff = 1.0 - std::exp(-1.0 / (kPedalSmoothingSeconds * circuitRate));
-        autoCoeff = 1.0 - std::exp(-1.0 / (kAutoSmoothingSeconds * circuitRate));
-        modelTrim = juce::Decibels::decibelsToGain(m.levelTrimDb);
-        resetSmoothers(circuitRate, q, range, knob);
-        bypass.prepare(hostRate, numChannels, osLatency, maxBlock, isWahOn(), outputGain());
-        autoWah.prepare(hostRate, juce::jmax(1, maxBlock));
-    }
-    setLatencySamples(osLatency);
-    // the readout, and the peak table that goes with the parts
     if (devTuning.anyChanged() || devTuning.readout().valid) devTuning.measure();
 }
 
-// Every smoothed value from where its parameter is now (configure(), under configLock).
-void WahLabProcessor::resetSmoothers(double circuitRate, double q, double range, double knob) {
-    const double voltsFullScale = juce::Decibels::decibelsToGain((double)values.drive->load());
-    inScale.reset(circuitRate, 0.02);
-    inScale.setCurrentAndTargetValue(voltsFullScale);
-    outScale.reset(circuitRate, 0.02);
-    outScale.setCurrentAndTargetValue(modelTrim / voltsFullScale);
-    qSmooth.reset(circuitRate, 0.03);
-    qSmooth.setCurrentAndTargetValue(q);
-    knobSmooth.reset(circuitRate, 0.03);
-    knobSmooth.setCurrentAndTargetValue(knob);
-    rangeSmooth.reset(circuitRate, 0.03);
-    rangeSmooth.setCurrentAndTargetValue(range);
-}
-
-void WahLabProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    juce::ScopedNoDenormals noDenormals;
-    const CpuMeter::Block timed(cpu, buffer.getNumSamples());
-    std::unique_lock<std::mutex> lock(configLock, std::try_to_lock);
-    if (!lock.owns_lock() || !circuit.ready()) {
-        buffer.clear();
-        return;
+void WahLabProcessor::buildCircuit(double circuitRate, const std::vector<double>& partValues) {
+    const wah::WahModel& m = model();
+    wah::PartValues parts{};
+    std::copy_n(partValues.begin(), std::min(partValues.size(), parts.size()), parts.begin());
+    builtQ = values.q->load();
+    builtRange = values.range->load();
+    builtKnob = values.contour->load();
+    const wah::WahConfig cfg{.source = sourceChoice(), .parts = parts};
+    fresh = {};
+    for (auto& e : fresh) {
+        e.prepare(m, circuitRate, cfg);
+        e.setControls(wah::pedalToPot(m, response(), effectivePedal.load(std::memory_order_relaxed)), builtQ,
+                      builtRange, builtKnob);
     }
-
-    const double pedalTarget = pedalSetup.readBlock(midi);
-    if (pedalSetup.hasSomethingToSave()) triggerAsyncUpdate();  // into parameters, on the message thread
-    updateTargets();
-
-    const int channels = juce::jmin(numChannels, buffer.getNumChannels());
-    inPreparedPieces(buffer, channels, maxBlock, [&](juce::AudioBuffer<float>& piece) {
-        const int numSamples = piece.getNumSamples();
-        inPeak.raise(piece, channels, numSamples);
-        bypass.takeDry(piece, channels, numSamples);
-        const bool autoOn = autoWah.process(autoSettings(), piece.getArrayOfReadPointers(), channels, numSamples);
-        runCircuit(piece, channels, pedalTarget, autoOn);
-        outPeak.raise(bypass.mix(piece, channels, numSamples));
-    });
-    effectivePedal.store((float)smoothedPedal, std::memory_order_relaxed);
 }
 
-void WahLabProcessor::updateTargets() {
-    // Volts at digital full scale: drives the circuit harder without changing loudness. The
-    // model's level trim on the way out, so switching models keeps the loudness too.
-    const double voltsFullScale = juce::Decibels::decibelsToGain((double)values.drive->load());
-    inScale.setTargetValue(voltsFullScale);
-    outScale.setTargetValue(modelTrim / voltsFullScale);
+// Every smoothed value from where the engines were built.
+void WahLabProcessor::startCircuit(std::unique_ptr<juce::dsp::Oversampling<float>> os, double circuitRate) {
+    osFactor = (int)os->getOversamplingFactor();
+    circuit.set(std::move(fresh), std::move(os));
+    curveModel = devTuning.tuned();
+    curveStale = true;
+    pedalCoeff = 1.0 - std::exp(-1.0 / (kPedalSmoothingSeconds * circuitRate));
+    autoCoeff = 1.0 - std::exp(-1.0 / (kAutoSmoothingSeconds * circuitRate));
+    outScale.reset(circuitRate, 0.02);
+    outScale.setCurrentAndTargetValue(levelTrim() / driveGain());
+    qSmooth.reset(circuitRate, 0.03);
+    qSmooth.setCurrentAndTargetValue(builtQ);
+    knobSmooth.reset(circuitRate, 0.03);
+    knobSmooth.setCurrentAndTargetValue(builtKnob);
+    rangeSmooth.reset(circuitRate, 0.03);
+    rangeSmooth.setCurrentAndTargetValue(builtRange);
+    autoWah.prepare(hostSampleRate(), juce::jmax(1, maxBlockSize()));
+}
+
+void WahLabProcessor::startBlock(double pedalPosition) {
+    pedalTarget = pedalPosition;
+    // Drive undone on the way out, so it drives the circuit harder without changing loudness, and
+    // the model's level trim, so switching models keeps the loudness too.
+    outScale.setTargetValue(levelTrim() / driveGain());
     qSmooth.setTargetValue((double)values.q->load());
     knobSmooth.setTargetValue((double)values.contour->load());
     rangeSmooth.setTargetValue((double)values.range->load());
-    bypass.setTargets(isWahOn(), outputGain());
 }
 
 // Level out, and the boost footswitch on top: after the wah, on the wah and the dry signal.
@@ -230,8 +105,10 @@ AutoWah::Settings WahLabProcessor::autoSettings() const {
             .rateHz = values.rate->load()};
 }
 
-// The circuit (StereoCircuit), the pedal moving it.
-void WahLabProcessor::runCircuit(juce::AudioBuffer<float>& buffer, int channels, double pedalTarget, bool autoOn) {
+// The circuit (StereoCircuit), the pedal moving it; the auto-wah follows the input.
+void WahLabProcessor::runCircuit(juce::AudioBuffer<float>& buffer, int channels) {
+    const bool autoOn =
+        autoWah.process(autoSettings(), buffer.getArrayOfReadPointers(), channels, buffer.getNumSamples());
     int active = 0;
     auto up = circuit.up(buffer, channels, active);
     const int n = (int)up.getNumSamples();
@@ -250,14 +127,12 @@ void WahLabProcessor::runCircuit(juce::AudioBuffer<float>& buffer, int channels,
         const double qv = qSmooth.getNextValue(), rv = rangeSmooth.getNextValue(), kv = knobSmooth.getNextValue();
         if (s % kPedalUpdateInterval == 0)
             for (int c = 0; c < active; ++c) circuit[c].setControls(curve(pedalNow), qv, rv, kv);
-        const double gin = inScale.getNextValue(), gout = outScale.getNextValue();
-        for (int c = 0; c < active; ++c) {
-            double y = circuit[c].process(up.getSample(c, s) * gin) * gout;
-            if (!std::isfinite(y)) y = 0.0;
-            up.setSample(c, s, (float)juce::jlimit(-8.0, 8.0, y));
-        }
+        const double gin = nextDrive(), gout = outScale.getNextValue();
+        for (int c = 0; c < active; ++c)
+            up.setSample(c, s, asSample(circuit[c].process(up.getSample(c, s) * gin) * gout));
     }
     circuit.down(buffer, channels);
+    effectivePedal.store((float)smoothedPedal, std::memory_order_relaxed);
 }
 
 double WahLabProcessor::displayPeakHz() const {

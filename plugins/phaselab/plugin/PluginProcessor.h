@@ -14,13 +14,6 @@ class PhaseLabProcessor : public ModelLab<phase::PhaseModel, phase::Phaser> {
 public:
     PhaseLabProcessor();
     juce::AudioProcessorEditor* createEditor() override;
-    // The footswitch, and the speed pedal's setup, go with the player's rig (where the pedal is,
-    // SPEED, is the sound).
-    juce::StringArray setupParameterIds() const override {
-        auto ids = params::pedalSetupIds();
-        ids.add(params::id::phaseOn);
-        return ids;
-    }
     std::vector<FactoryPreset> factoryPresets() const override;  // FactoryPresets.cpp
 
     const SweepMeter& sweep() const { return sweepMeter; }
