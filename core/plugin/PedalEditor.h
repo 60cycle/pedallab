@@ -157,6 +157,8 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
     std::unique_ptr<juce::DocumentWindow> gutsWindow;
+    juce::Component::SafePointer<juce::CallOutBox> gearCallout;  // Settings or About, while open
+    juce::uint32 gearClosedAt = 0;  // when it closed: a click on the gear closing it opens nothing
     juce::String gutsTip, aboutLine;
     juce::SharedResourcePointer<UpdateCheck> updates;  // its thread lives while the editor does
     BlindTest blindTest;
