@@ -3,7 +3,10 @@ from dataclasses import dataclass
 import math
 
 import bpy
-from pedal import assign, brushed_grain, cable, cylinder, elbow, mat_base, mat_plain, mm, rounded_box, screw
+from .geometry import assign, cylinder, rounded_box
+from .layout import mm
+from .materials import brushed_grain, mat_base, mat_plain
+from .model import cable, elbow, screw
 
 
 @dataclass
