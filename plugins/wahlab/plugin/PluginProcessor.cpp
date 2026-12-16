@@ -50,7 +50,13 @@ void WahLabProcessor::stateRestored() {
 }
 
 void WahLabProcessor::handleAsyncUpdate() {
-    if (needsConfigure.exchange(false) && hostRate > 0.0) configure();
+    if (needsConfigure.exchange(false)) {
+        if (hostRate > 0.0) configure();
+        else {  // restored before prepareToPlay: the saved model, for the editor and its Guts panel
+            setActiveModel(modelFromState());
+            devTuning.refresh();
+        }
+    }
     pedalSetup.save();  // what the pedal input worked out on its own
 }
 
