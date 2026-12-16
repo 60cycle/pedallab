@@ -1,7 +1,8 @@
 // The Guts panel's part values, for labs whose models offer them (pedal::PartSpec): what the
 // panel changed for the current model, kept in the plugin state per model id and saved with the
-// project (a "dev" child, a node per model, a "part<i>" property per changed part). The lab
-// rebuilds its circuit once the values stop changing for a moment (onSettled).
+// project (a "dev" child, a node per model, a "part<i>" property per changed part); a preset
+// holds its model's node (Presets). The lab rebuilds its circuit once the values stop changing
+// for a moment (onSettled).
 #pragma once
 
 #include <juce_data_structures/juce_data_structures.h>

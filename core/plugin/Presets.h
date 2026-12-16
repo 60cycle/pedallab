@@ -1,17 +1,19 @@
 // Every lab's presets and A/B slots, what its top bar (TopBar.h) works on.
 //
-// A sound is the model and the values of every parameter in it (LabProcessor: all but Quality,
-// the setup and the footswitches), as a "Preset" tree: properties name, lab, model, input (its
-// SOURCE and DRIVE are in it), a "params" child with a property per parameter in its own units
-// (a parameter left out is at its default). A preset file (.preset) is that tree as XML.
+// A sound is the model, the values of every parameter in it (LabProcessor: all but Quality, the
+// setup and the footswitches) and the model's Guts values, as a "Preset" tree: properties name,
+// lab, model, input (its SOURCE and DRIVE are in it), a "params" child with a property per
+// parameter in its own units (a parameter left out is at its default), and a "dev" child with
+// the model's node of the state's (PartTweaks, WahLab's DevTuning; none: the model's own
+// values). A preset file (.preset) is that tree as XML.
 //
 // Presets: the lab's factory presets, in its order, then yours, files in a folder per lab
 // (folder()), by name. A preset leaves the input alone unless it holds one (saving one asks).
 //
 // A/B: two slots; the one playing is the lab's parameters, the other a sound kept in the state
-// with the Guts values (an "ab" child, saved with the project): flipping keeps what plays in its
-// slot and puts the other's in place. Each slot knows the preset it came from, and whether it
-// differs from it now (edited).
+// (an "ab" child, saved with the project): flipping keeps what plays in its slot and puts the
+// other's in place. Each slot knows the preset it came from, and whether it differs from it now
+// (edited).
 //
 // Message thread only.
 #pragma once
@@ -84,7 +86,7 @@ public:
 private:
     juce::Array<juce::RangedAudioParameter*> soundParameters() const;
     static bool isInput(const juce::String& paramId);
-    juce::ValueTree capture(bool withInput, bool withGuts) const;  // what plays
+    juce::ValueTree capture(bool withInput) const;  // what plays
     void apply(const juce::ValueTree& sound);
     bool same(const juce::ValueTree& sound, const juce::ValueTree& preset) const;
     juce::ValueTree readFile(const juce::File& file, juce::String& error) const;

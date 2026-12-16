@@ -81,7 +81,7 @@ void DevTuning::refresh() {
     const DevTweaks t = tweaks();
     const wah::PartValues p = parts();
     wah::WahModel m = base;
-    if (!std::isnan(t.taper)) m.taperBase = t.taper;
+    if (!std::isnan(t.taper)) m.taperBase = juce::jlimit(1.0, 1e6, t.taper);  // the panel's range
     else if (base.taperFor != nullptr) m.taperBase = base.taperFor(p);
     if (!std::isnan(t.heel)) m.heelRotation = juce::jlimit(0.0, 1.0, t.heel);
     if (!std::isnan(t.toe)) m.toeRotation = juce::jlimit(0.0, 1.0, t.toe);
