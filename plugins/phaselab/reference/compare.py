@@ -31,16 +31,15 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "core" / "spice"))
+import ngspice
 from phasers import PHASERS, Phaser, taper
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
 SPICE = ROOT / "spice"
-CORE_SPICE = REPO / "core" / "spice"
 OUT = ROOT / "out"
 TOOL = REPO / "build" / "tools" / "phasetool"
-NGSPICE = subprocess.run([str(REPO / "tools" / "get-ngspice.sh")], check=True, capture_output=True,
-                         text=True).stdout.strip()
 FS = 96000.0
 SECS = 0.3
 WINDOW = 0.05  # the last 50 ms are compared
@@ -48,28 +47,14 @@ GUITAR = ("Rpu src p1 6k\nLpu p1 in 2.5\nCpu in 0 400p")  # core/dsp/Source.cpp,
 LINE = "Rs src in 1"
 
 
-def out_dir(p: Phaser) -> Path:
-    d = OUT / p.id
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def run_spice(body: str, data: Path, what: str) -> np.ndarray:
-    """Runs a deck, looser tolerances until ngspice finds the operating point by Newton's method.
-    Its last resort, a pseudo-transient, can stop at the wrong point (abstol 1e-14 here)."""
-    with tempfile.TemporaryDirectory() as tmp:
-        cir = Path(tmp) / "t.cir"
-        for tol in (".options reltol=1e-6 abstol=1e-12 vntol=1e-9 method=trap\n",
-                    ".options reltol=1e-5 abstol=1e-12 vntol=1e-7 method=trap\n"):
-            cir.write_text(body.replace("{tol}", tol))
-            r = subprocess.run([NGSPICE, "-b", str(cir)], capture_output=True, text=True)
-            if r.returncode == 0 and data.exists() and "source stepping failed" not in r.stdout + r.stderr:
-                return np.loadtxt(data)
-    raise RuntimeError(f"ngspice failed: {what}")
+# Looser in turn until ngspice finds the operating point by Newton's method (ngspice.run).
+TOLERANCES = (".options reltol=1e-6 abstol=1e-12 vntol=1e-9 method=trap\n",
+              ".options reltol=1e-5 abstol=1e-12 vntol=1e-7 method=trap\n")
 
 
 def header(p: Phaser, lfo: bool = False) -> str:
-    return (f"* {p.name}\n.include {CORE_SPICE / 'transistors_em.lib'}\n.include {CORE_SPICE / 'opamps.lib'}\n"
+    core = ngspice.CORE_SPICE
+    return (f"* {p.name}\n.include {core / 'transistors_em.lib'}\n.include {core / 'opamps.lib'}\n"
             f".include {SPICE / p.lib}\nVcc vcc 0 DC {p.lfo_supply if lfo else p.vcc}\n")
 
 
@@ -112,17 +97,15 @@ def audio(p: Phaser, mode: int, held: Held) -> str:
 # ---- response
 
 def spice_response(p: Phaser, mode: int, held: Held) -> tuple[np.ndarray, np.ndarray]:
-    with tempfile.TemporaryDirectory() as tmp:
-        data = Path(tmp) / "r.txt"
-        d = run_spice(header(p) + f"""Vsig in 0 DC 0 AC 1
+    d = ngspice.run(header(p) + f"""Vsig in 0 DC 0 AC 1
 {audio(p, mode, held)}
 Rload out 0 1Meg
 {{tol}}.control
 ac dec 96 20 20k
-wrdata {data} vdb(out)
+wrdata {{data}} vdb(out)
 .endc
 .end
-""", data, f"{p.id} ac {mode} {held_arg(held)}")
+""", f"{p.id} ac {mode} {held_arg(held)}", TOLERANCES)
     return d[:, 0], d[:, 1]
 
 
@@ -181,7 +164,7 @@ def check_responses(p: Phaser) -> tuple[list[str], float]:
         ax.grid(alpha=0.3, which="both")
         ax.legend(fontsize=8)
     fig.tight_layout()
-    fig.savefig(out_dir(p) / "dsp_vs_spice_response.png", dpi=100)
+    fig.savefig(ngspice.out_dir(OUT, p.id) / "dsp_vs_spice_response.png", dpi=100)
     plt.close(fig)
     return lines, worst
 
@@ -190,18 +173,16 @@ def check_responses(p: Phaser) -> tuple[list[str], float]:
 
 def spice_tran(p: Phaser, mode: int, held: Held, single: bool, freq: float, amp: float):
     step = 1.0 / FS / 4
-    with tempfile.TemporaryDirectory() as tmp:
-        data = Path(tmp) / "t.txt"
-        d = run_spice(header(p) + f"""Vsig src 0 DC 0 SIN(0 {amp} {freq})
+    d = ngspice.run(header(p) + f"""Vsig src 0 DC 0 SIN(0 {amp} {freq})
 {GUITAR if single else LINE}
 {audio(p, mode, held)}
 Rload out 0 1Meg
 {{tol}}.control
 tran {step} {SECS} 0 {step}
-wrdata {data} v(out)
+wrdata {{data}} v(out)
 .endc
 .end
-""", data, f"{p.id} tran {mode} {held_arg(held)} {freq} {amp}")
+""", f"{p.id} tran {mode} {held_arg(held)} {freq} {amp}", TOLERANCES)
     return d[:, 0], d[:, 1]
 
 
@@ -214,17 +195,6 @@ def dsp_tran(p: Phaser, mode: int, held: Held, single: bool, freq: float, amp: f
                            check=True, capture_output=True, text=True)
         d = np.loadtxt(path, delimiter=",", skiprows=1)
     return d[:, 0], d[:, 2], r.stdout.strip()
-
-
-def harmonics(y: np.ndarray, freq: float, n: int = 5) -> np.ndarray:
-    """Levels (dBV) of the fundamental and harmonics over a whole number of periods."""
-    per = FS / freq
-    periods = int(len(y) // per)
-    seg = y[-int(round(periods * per)):]
-    win = np.hanning(len(seg))
-    spec = np.abs(np.fft.rfft((seg - seg.mean()) * win)) / (np.sum(win) / 2)
-    bins = [int(round(h * freq * len(seg) / FS)) for h in range(1, n + 1)]
-    return 20 * np.log10(np.array([spec[b - 2:b + 3].max() for b in bins]) + 1e-15)
 
 
 # (label, mode, the sweep held (control V, or LDR ohms), single coil, Hz, input V peak)
@@ -301,10 +271,9 @@ def check_transients(p: Phaser) -> tuple[list[str], float]:
         ts, ys = spice_tran(p, mode, held, single, freq, amp)
         ysi = np.interp(td, ts, ys)
         win = td > SECS - WINDOW
-        ac = ysi[win] - ysi[win].mean()
-        err = np.sqrt(np.mean((yd[win] - ysi[win]) ** 2)) / np.sqrt(np.mean(ac ** 2))
+        err = ngspice.rms_error(yd[win], ysi[win])
         worst = max(worst, err)
-        hd, hs = harmonics(yd[win], freq), harmonics(ysi[win], freq)
+        hd, hs = ngspice.harmonics(yd[win], freq, FS), ngspice.harmonics(ysi[win], freq, FS)
         hstr = " ".join(f"{a:6.1f}/{b:6.1f}" for a, b in zip(hd, hs))
         if p.bias:
             shown = f"{held * 1e6:>4.0f}uA"
@@ -323,7 +292,7 @@ def check_transients(p: Phaser) -> tuple[list[str], float]:
     axes.flat[0].set_ylabel("V out")
     axes.flat[0].legend()
     fig.tight_layout()
-    fig.savefig(out_dir(p) / "dsp_vs_spice_transient.png", dpi=100)
+    fig.savefig(ngspice.out_dir(OUT, p.id) / "dsp_vs_spice_transient.png", dpi=100)
     plt.close(fig)
     return lines, worst
 
@@ -358,16 +327,14 @@ X2 lampk {' '.join(gs)} {p.id}_ldrs"""
     else:
         x = f"X1 {' '.join(p.controls)} vcc kick {p.id}_lfo params: Speed={speed}"
         vectors = f"v({p.controls[0]})"
-    with tempfile.TemporaryDirectory() as tmp:
-        data = Path(tmp) / "l.txt"
-        d = run_spice(header(p, lfo=True) + f"""Vkick kick 0 PWL(0 0 1u 1 10u 1 11u 0)
+    d = ngspice.run(header(p, lfo=True) + f"""Vkick kick 0 PWL(0 0 1u 1 10u 1 11u 0)
 {x}
 {{tol}}.control
 tran {step * 4} {secs} 0 {step}
-wrdata {data} {vectors}
+wrdata {{data}} {vectors}
 .endc
 .end
-""", data, f"{p.id} lfo {speed} {depth}")
+""", f"{p.id} lfo {speed} {depth}", TOLERANCES)
     t, v = d[:, 0], d[:, 1::2]
     if p.bias:
         v = np.log(np.maximum(v, 1e-12))
@@ -458,4 +425,4 @@ if __name__ == "__main__":
     for ph in [PHASERS[a] for a in sys.argv[1:]] or PHASERS.values():
         text = validate(ph)
         print(text)
-        (out_dir(ph) / "validation.txt").write_text(text + "\n")
+        (ngspice.out_dir(OUT, ph.id) / "validation.txt").write_text(text + "\n")

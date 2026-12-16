@@ -9,8 +9,8 @@
 
 Writes reference/out/<id>/validation.txt and plots.
 
-    uv run reference/compare.py            # every model in wahs.py
-    uv run reference/compare.py gcb95
+    uv run plugins/wahlab/reference/compare.py            # every model in wahs.py
+    uv run plugins/wahlab/reference/compare.py gcb95
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "core" / "spice"))
+import ngspice
 import run_sweep as rs
 from wahs import POTS, Wah, variants
 
@@ -75,31 +77,24 @@ def small_signal(wah: Wah) -> list[str]:
             ax.set_xlim(20, 20e3)
             ax.grid(True, which="both", alpha=0.3)
     fig.tight_layout()
-    fig.savefig(rs.out_dir(wah) / "dsp_vs_spice_response.png", dpi=110)
+    fig.savefig(ngspice.out_dir(rs.OUT, wah.id) / "dsp_vs_spice_response.png", dpi=110)
     plt.close(fig)
     return lines
 
 
 def spice_tran(wah: Wah, pot: float, freq: float, amp: float, secs: float) -> tuple[np.ndarray, np.ndarray]:
-    with tempfile.TemporaryDirectory() as tmp:
-        data = Path(tmp) / "t.txt"
-        step = 1.0 / FS / 4
-        cir = Path(tmp) / "t.cir"
-        source, buffered = variants(wah)["line"]
-        # Tight tolerances; if ngspice gives up ("timestep too small", seen once on the Bad
-        # Horsie's op-amp nodes at start-up), ten times looser, still far below the errors
-        # being measured.
-        for tol in (".options reltol=1e-6 abstol=1e-14 vntol=1e-9 method=trap\n",
-                    ".options reltol=1e-5 abstol=1e-13 vntol=1e-8 method=trap\n"):
-            cir.write_text(rs.netlist(wah, pot, source, buffered, transistors="transistors_em.lib",
-                                      analysis=f"tran {step} {secs} 0 {step}\nwrdata {data} v(out)",
-                                      sig=f"SIN(0 {amp} {freq})", options=tol))
-            if subprocess.run([rs.NGSPICE, "-b", str(cir)], capture_output=True).returncode == 0:
-                break
-        else:
-            raise RuntimeError(f"ngspice transient failed: {wah.id} pot {pot} {freq} Hz {amp} V")
-        t, y = np.loadtxt(data, usecols=(0, 1), unpack=True)
-    return t, y
+    step = 1.0 / FS / 4
+    source, buffered = variants(wah)["line"]
+    deck = rs.netlist(wah, pot, source, buffered, transistors="transistors_em.lib",
+                      analysis=f"tran {step} {secs} 0 {step}\nwrdata {{data}} v(out)",
+                      sig=f"SIN(0 {amp} {freq})", options="{tol}")
+    # Tight tolerances; if ngspice gives up ("timestep too small", seen once on the Bad
+    # Horsie's op-amp nodes at start-up), ten times looser, still far below the errors
+    # being measured.
+    d = ngspice.run(deck, f"{wah.id} transient, pot {pot} {freq} Hz {amp} V",
+                    (".options reltol=1e-6 abstol=1e-14 vntol=1e-9 method=trap\n",
+                     ".options reltol=1e-5 abstol=1e-13 vntol=1e-8 method=trap\n"))
+    return d[:, 0], d[:, 1]
 
 
 def dsp_tran(wah: Wah, pot: float, freq: float, amp: float, secs: float) -> tuple[np.ndarray, np.ndarray]:
@@ -108,16 +103,6 @@ def dsp_tran(wah: Wah, pot: float, freq: float, amp: float, secs: float) -> tupl
         wahtool(wah, "tran", "line", str(FS), str(pot), str(freq), str(amp), str(secs), str(path), "nocomp")
         d = np.loadtxt(path, delimiter=",", skiprows=1)
     return d[:, 0], d[:, 2]
-
-
-def harmonics(y: np.ndarray, freq: float, n: int = 5) -> np.ndarray:
-    """Levels (dBV) of the fundamental and harmonics over a whole number of periods."""
-    per = int(round(FS / freq))
-    periods = len(y) // per
-    seg = y[-periods * per:] * np.hanning(periods * per)
-    spec = np.abs(np.fft.rfft(seg)) / (np.sum(np.hanning(periods * per)) / 2)
-    bins = [int(round(h * freq * periods * per / FS)) for h in range(1, n + 1)]
-    return 20 * np.log10(np.array([spec[b - 2:b + 3].max() for b in bins]) + 1e-15)
 
 
 def large_signal(wah: Wah) -> list[str]:
@@ -131,8 +116,8 @@ def large_signal(wah: Wah) -> list[str]:
         ts, ys = spice_tran(wah, pot, freq, amp, secs)
         ysi = np.interp(td, ts, ys)
         win = td > secs - 0.05
-        err = np.sqrt(np.mean((yd[win] - ysi[win]) ** 2)) / np.sqrt(np.mean(ysi[win] ** 2))
-        hd, hs = harmonics(yd[win], freq), harmonics(ysi[win], freq)
+        err = ngspice.rms_error(yd[win], ysi[win])
+        hd, hs = ngspice.harmonics(yd[win], freq, FS), ngspice.harmonics(ysi[win], freq, FS)
         hstr = " ".join(f"{a:6.1f}/{b:6.1f}" for a, b in zip(hd, hs))
         lines.append(f"  {pot:>7.4g} {freq:>6.0f} {amp:>7.2f} {np.max(np.abs(ysi[win])):>8.2f} {100 * err:>7.2f}%   {hstr}")
         show = td > secs - 3.0 / freq
@@ -144,7 +129,7 @@ def large_signal(wah: Wah) -> list[str]:
     axes[0].set_ylabel("V out")
     axes[0].legend()
     fig.tight_layout()
-    fig.savefig(rs.out_dir(wah) / "dsp_vs_spice_transient.png", dpi=110)
+    fig.savefig(ngspice.out_dir(rs.OUT, wah.id) / "dsp_vs_spice_transient.png", dpi=110)
     plt.close(fig)
     return lines
 
@@ -153,4 +138,4 @@ if __name__ == "__main__":
     for wah in rs.selected(sys.argv[1:]):
         text = "\n".join(small_signal(wah) + large_signal(wah))
         print(text)
-        (rs.out_dir(wah) / "validation.txt").write_text(text + "\n")
+        (ngspice.out_dir(rs.OUT, wah.id) / "validation.txt").write_text(text + "\n")

@@ -3,8 +3,8 @@
 Runs ngspice AC analyses across the pot for each source variant of a model and
 writes CSVs and plots to reference/out/<id>/.
 
-    uv run reference/run_sweep.py            # every model in wahs.py
-    uv run reference/run_sweep.py gcb95      # just these
+    uv run plugins/wahlab/reference/run_sweep.py            # every model in wahs.py
+    uv run plugins/wahlab/reference/run_sweep.py gcb95      # just these
 """
 
 from __future__ import annotations
@@ -21,33 +21,26 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "core" / "spice"))
+import ngspice
 from wahs import POTS, WAHS, Wah, variants
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
 SPICE = ROOT / "spice"
-CORE_SPICE = REPO / "core" / "spice"  # transistor models shared by every pedal
 OUT = ROOT / "out"
-NGSPICE = subprocess.run(
-    [str(REPO / "tools" / "get-ngspice.sh")], check=True, capture_output=True, text=True
-).stdout.strip()
-
-
-def out_dir(wah: Wah) -> Path:
-    d = OUT / wah.id
-    d.mkdir(parents=True, exist_ok=True)
-    return d
 
 
 def netlist(wah: Wah, pot: float, source: str, buffered: bool, *, transistors: str = "transistors.lib",
-            params: dict[str, float] | None = None, analysis: str = "ac dec 200 20 20k\nwrdata {out} v(out)",
+            params: dict[str, float] | None = None, analysis: str = "ac dec 200 20 20k\nwrdata {data} v(out)",
             sig: str = "AC 1", options: str = "") -> str:
+    """The model's deck; "{data}" and "{tol}" (in `options`) as ngspice.run takes them."""
     core_in = "bin" if buffered else "in"
     buf = f"Xbuf in bin vcc {wah.buffer}\n" if buffered else ""
     extra = "".join(f".param {k}={v}\n" for k, v in (params or {}).items())
     return f"""* {wah.name} reference
-.include {CORE_SPICE / transistors}
-.include {CORE_SPICE / 'opamps.lib'}
+.include {ngspice.CORE_SPICE / transistors}
+.include {ngspice.CORE_SPICE / 'opamps.lib'}
 .include {SPICE / wah.lib}
 {extra}Vcc vcc 0 DC {wah.vcc}
 Vsig src 0 DC 0 {sig}
@@ -61,15 +54,16 @@ Rload out 0 1Meg
 """
 
 
+def ac_db(deck: str, what: str) -> tuple[np.ndarray, np.ndarray]:
+    """An AC deck's frequencies and gain in dB (its wrdata of v(out)): the core of this script's,
+    fit_gcb95.py's and measured.py's runs."""
+    d = ngspice.run(deck, what)
+    return d[:, 0], 20 * np.log10(np.hypot(d[:, 1], d[:, 2]))
+
+
 def run(wah: Wah, pot: float, source: str, buffered: bool, **kw) -> tuple[np.ndarray, np.ndarray]:
     """AC response at one pot position: frequencies and gain in dB."""
-    with tempfile.TemporaryDirectory() as tmp:
-        data = Path(tmp) / "ac.txt"
-        cir = Path(tmp) / "wah.cir"
-        cir.write_text(netlist(wah, pot, source, buffered, **kw).replace("{out}", str(data)))
-        subprocess.run([NGSPICE, "-b", str(cir)], check=True, capture_output=True)
-        f, re, im = np.loadtxt(data, usecols=(0, 1, 2), unpack=True)
-    return f, 20 * np.log10(np.hypot(re, im))
+    return ac_db(netlist(wah, pot, source, buffered, **kw), f"{wah.id} ac, pot {pot:g}")
 
 
 def bias_point(wah: Wah) -> str:
@@ -77,7 +71,7 @@ def bias_point(wah: Wah) -> str:
         cir = Path(tmp) / "op.cir"
         source, buffered = variants(wah)["line"]
         cir.write_text(netlist(wah, 0.5, source, buffered, analysis="op\nprint all"))
-        r = subprocess.run([NGSPICE, "-b", str(cir)], check=True, capture_output=True, text=True)
+        r = subprocess.run([ngspice.binary(), "-b", str(cir)], check=True, capture_output=True, text=True)
     return "\n".join(l for l in r.stdout.splitlines() if " = " in l)
 
 
@@ -96,7 +90,7 @@ def metrics(f: np.ndarray, db: np.ndarray) -> tuple[float, float, float]:
 
 
 def sweep(wah: Wah) -> None:
-    out = out_dir(wah)
+    out = ngspice.out_dir(OUT, wah.id)
     print(f"== {wah.name} ({wah.id})\nBias point (line source, pot at middle):")
     print(bias_point(wah))
 

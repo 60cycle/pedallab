@@ -22,6 +22,8 @@ core/                   shared by every plugin, no framework dependencies (libra
                         finding a model by id
   spice/transistors*.lib  transistor and diode models: full (Gummel-Poon) and the engine's own
   spice/opamps.lib      the op-amp macros, the SPICE side of dsp/OpAmp.h
+  spice/ngspice.py      what the labs' reference scripts share: ngspice, found when first needed,
+                        a deck run at looser tolerances until it succeeds, harmonics, RMS error
   plugin/               JUCE code every plugin shares (library pedalplugin):
     LabProcessor.*      the processor's base: buses, state, the model's id, the meters
     LabParameters.*     the parameters every lab has (Source, Drive, Output, Quality) and a knob's
@@ -103,6 +105,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     run_sweep.py        SPICE sweep across the pot -> out/<id>/
     compare.py          engine vs SPICE -> out/<id>/validation.txt
     fit_gcb95.py        GCB-95 inductor losses and pedal taper from published measurements
+    measured.py         the other models against measurements of real pedals -> out/measured.txt
     out/<id>/           reference curves, metrics, plots, validation report (tracked)
     collected/          third-party wah schematics, unmodified (see its README)
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
