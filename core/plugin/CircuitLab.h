@@ -54,6 +54,7 @@ public:
     // a pedal that turns a knob stands is the sound).
     juce::StringArray setupParameterIds() const override;
 
+    bool isOn() const { return params::isOn(on); }  // the footswitch: on, or bypassed
     // The expression pedal's setup (the settings panel), if the lab has one. Message thread.
     PedalSetup* pedal() { return pedalSetup.get(); }
     // The Guts panel's part values for the current model. Message thread.

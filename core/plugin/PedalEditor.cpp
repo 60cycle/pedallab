@@ -333,6 +333,40 @@ void PedalEditor::paintTitle(juce::Graphics& g, juce::Rectangle<float> row, floa
              on ? amber : dim);
 }
 
+PedalEditor::DisplayRows PedalEditor::displayRows(bool withMiddle) const {
+    DisplayRows rows;
+    auto r = glass().reduced(24.0f);
+    const float h = r.getHeight();
+    rows.top = r.removeFromTop(h * (withMiddle ? 0.3f : 0.32f));
+    r.removeFromTop(h * 0.05f);
+    const float gap = h * 0.03f;
+    const int n = withMiddle ? 3 : 2;
+    const float row = (r.getHeight() - gap * (float)(n - 1)) / (float)n;
+    if (withMiddle) {
+        rows.middle = r.removeFromTop(row);
+        r.removeFromTop(gap);
+    }
+    rows.in = r.removeFromTop(row);
+    r.removeFromTop(gap);
+    rows.out = r;
+    return rows;
+}
+
+void PedalEditor::paintDisplayFrame(juce::Graphics& g, const DisplayStyle& style, const MiddleRow& middle) {
+    const auto glassArea = glass();
+    const auto amber = kAmber.brighter(0.15f);
+    const auto dim = amber.withAlpha(0.8f);
+    const bool hover = display.isMouseOver(true);
+    paintGlass(g, glassArea, glassCorner(), amber, hover);
+
+    const auto rows = displayRows(middle != nullptr);
+    paintTitle(g, rows.top, style.nameHeight, pedalOn(), hover, amber, dim);
+    if (middle != nullptr) middle(rows.middle, amber, dim);
+    paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, style.meterSegments, style.meterText);
+    paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, style.meterSegments, style.meterText);
+    paintReflection(g, glassArea, glassCorner());
+}
+
 void PedalEditor::timerCallback() {
     if (const int m = modelIndex(); m != shownModel) {  // also after the host restored a project
         shownModel = m;
@@ -360,6 +394,10 @@ void PedalEditor::timerCallback() {
             p->shown = now;
             repaint(toScreen(p->layer.rect));
         }
+    }
+    if (const bool on = lab.isOn(); on != shownOn) {  // here, or by the host
+        shownOn = on;
+        repaintDisplay();
     }
     update();
     bar.update();

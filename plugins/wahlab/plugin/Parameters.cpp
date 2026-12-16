@@ -93,7 +93,6 @@ Values::Values(juce::AudioProcessorValueTreeState& apvts)
       attack(apvts.getRawParameterValue(id::attack)),
       release(apvts.getRawParameterValue(id::release)),
       rate(apvts.getRawParameterValue(id::rate)),
-      wahOn(apvts.getRawParameterValue(id::wahOn)),
       boost(apvts.getRawParameterValue(id::boost)),
       boostDb(apvts.getRawParameterValue(id::boostDb)) {}
 

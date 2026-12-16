@@ -17,12 +17,6 @@ public:
     explicit PhaseLabEditor(PhaseLabProcessor&);
 
 private:
-    // The display's rows, in layout units: the model (or a control being turned), the sweep,
-    // the level meters.
-    struct DisplayRows {
-        juce::Rectangle<float> top, sweep, in, out;
-    };
-
     void paintDisplay(juce::Graphics& g) override;
     void paintOverArt(juce::Graphics& g) override;
     std::unique_ptr<juce::Component> createGuts() override;
@@ -32,15 +26,12 @@ private:
     void modelChanged() override;
     void update() override;
 
-    DisplayRows displayRows() const;
     juce::String modeName(int position) const;  // the model's name for it, or UP / DOWN
 
     PhaseLabProcessor& proc;
-    std::atomic<float>* phaseOn;
     std::atomic<float>* speed;  // the treadle's
 
     // What the display shows, to repaint only on change.
-    bool shownOn = true;
     float shownSweep = -1.0f;
     juce::String shownRate;
 

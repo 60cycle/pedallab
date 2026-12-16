@@ -43,7 +43,6 @@ struct Values {
     std::atomic<float>* attack;
     std::atomic<float>* release;
     std::atomic<float>* rate;
-    std::atomic<float>* wahOn;
     std::atomic<float>* boost;
     std::atomic<float>* boostDb;
 };

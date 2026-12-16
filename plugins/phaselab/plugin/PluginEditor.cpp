@@ -31,8 +31,7 @@ juce::String rateText(float hz) {
 }  // namespace
 
 PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
-    : PedalEditor(p), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)),
-      speed(p.apvts.getRawParameterValue(params::id::speed)) {
+    : PedalEditor(p), proc(p), speed(p.apvts.getRawParameterValue(params::id::speed)) {
     modelKnob.setTooltip("Which phaser circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the phaser circuit.");
     setSettingsTip("Settings: the speed pedal, quality, the Guts (the circuit's parts) and About");
@@ -104,10 +103,6 @@ void PhaseLabEditor::update() {
         shownRate = rate;
         repaintDisplay();
     }
-    if (const bool on = params::isOn(phaseOn); on != shownOn) {
-        shownOn = on;
-        repaintDisplay();
-    }
 }
 
 // The Mode switch's names, printed beside its LEDs like the SOURCE names.
@@ -121,36 +116,11 @@ void PhaseLabEditor::paintOverArt(juce::Graphics& g) {
                    juce::Justification::centredLeft);
 }
 
-PhaseLabEditor::DisplayRows PhaseLabEditor::displayRows() const {
-    DisplayRows rows;
-    auto r = glass().reduced(24.0f);
-    const float h = r.getHeight();
-    rows.top = r.removeFromTop(h * 0.3f);
-    r.removeFromTop(h * 0.05f);
-    const float gap = h * 0.03f;
-    const float row = (r.getHeight() - gap * 2.0f) / 3.0f;
-    rows.sweep = r.removeFromTop(row);
-    r.removeFromTop(gap);
-    rows.in = r.removeFromTop(row);
-    r.removeFromTop(gap);
-    rows.out = r;
-    return rows;
-}
-
 // The display: the model (click for the list), or for a moment the control being turned and its
 // value; the sweep, where it is and its rate; the input and output level meters.
 void PhaseLabEditor::paintDisplay(juce::Graphics& g) {
-    const auto glassArea = glass();
-    const auto amber = ui::kAmber.brighter(0.15f);
-    const auto dim = amber.withAlpha(0.8f);
-    const bool hover = display.isMouseOver(true);
-    ui::paintGlass(g, glassArea, glassCorner(), amber, hover);
-
-    const auto rows = displayRows();
-    paintTitle(g, rows.top, 38.0f, shownOn, hover, amber, dim);
-    const auto& sweep = proc.sweep();
-    ui::paintSweep(g, rows.sweep, 84.0f, "SWEEP", sweep.position(), rateText(sweep.hz()), amber, dim);
-    ui::paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, 12, 25.0f);
-    ui::paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, 12, 25.0f);
-    ui::paintReflection(g, glassArea, glassCorner());
+    paintDisplayFrame(g, {38.0f, 12, 25.0f}, [&](juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim) {
+        const auto& sweep = proc.sweep();
+        ui::paintSweep(g, row, 84.0f, "SWEEP", sweep.position(), rateText(sweep.hz()), amber, dim);
+    });
 }

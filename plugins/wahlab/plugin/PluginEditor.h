@@ -21,14 +21,11 @@ private:
     void modelChanged() override;
     void update() override;
     void layOut() override;
-    ui::DisplayState displayState();
 
     WahLabProcessor& processor;
     ui::HiddenSlider* extraKnob = nullptr;  // the model's extra knob (WahModel::knobName), a row on the display
 
-    // What the display shows, to repaint only on change.
-    double shownPeak = -1.0;
-    bool shownWahOn = true;
+    double shownPeak = -1.0;  // what the display shows, to repaint only on change
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WahLabEditor)
 };

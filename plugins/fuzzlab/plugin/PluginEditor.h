@@ -15,30 +15,18 @@ public:
     explicit FuzzLabEditor(FuzzLabProcessor&);
 
 private:
-    // The display's rows, in layout units: the model (or a control being turned), the model's
-    // Tone if it has one, the level meters.
-    struct DisplayRows {
-        juce::Rectangle<float> top, tone, in, out;
-    };
-
     void paintDisplay(juce::Graphics& g) override;
     std::unique_ptr<juce::Component> createGuts() override;
     void controlMoved(const juce::String& label, juce::RangedAudioParameter& param) override;
     bool controlAvailable(const juce::String& id) const override;
     void modelChanged() override;
-    void update() override;
     void layOut() override;
 
     bool hasTone() const { return proc.model().numKnobs() > 2; }
-    DisplayRows displayRows() const;
 
     FuzzLabProcessor& proc;
-    std::atomic<float>* fuzzOn;
     std::atomic<float>* source;
     ui::HiddenSlider* tone = nullptr;  // on the display's TONE row
-
-    // What the display shows, to repaint only on change.
-    bool shownOn = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(FuzzLabEditor)
 };

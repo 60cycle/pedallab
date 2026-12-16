@@ -28,8 +28,9 @@ core/                   shared by every plugin, no framework dependencies (libra
                         (FuzzLab, PhaseLab): the knobs, the engines, the bias
     StereoCircuit.h     the circuit oversampled, an engine per channel (one for a mono source)
     Bypass.h            the on/off footswitch's crossfade with the delayed dry signal, the level
-    PedalEditor.*       the editor's base: the top bar over the pedal art, its knobs, toggles and
-                        switches, the MODEL knob and menu, the display's value and meters, the Guts window
+    PedalEditor.*       the editor's base: the top bar over the pedal art, its knobs, toggles,
+                        switches and treadle, the MODEL knob and menu, the display (its title row,
+                        value and meters; FuzzLab's and PhaseLab's frame), the Guts window
     Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display
     TopBar.*            the bar over every pedal: A/B, copy, blind, the preset window and its
                         list (save, rename, delete, import, export), the gear
@@ -75,7 +76,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     WahGuts.*           the Guts panel's pedal travel, background measurement and tuned model
     PluginEditor.*      the editor (PedalEditor): its knobs, the rocker, the wordmark
     FactoryPresets.cpp  the factory presets, and the parameters a preset leaves alone
-    Overlays.*          the display, drawn over the art
+    Overlays.*          the display's rows and its resonant peak, drawn over the art
     WahGutsPanel.*      the Guts panel (GutsPanel), for dialing a model in by ear
     art/                the editor's rendered art, release and preview (see Editor art)
   assets/pedal/         the Blender pedal the art is rendered from

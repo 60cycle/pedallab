@@ -68,7 +68,8 @@ protected:
 
     // ---- what the lab provides
 
-    // The display, over glass() in layout units: its glass, what it shows, its reflection.
+    // The display, over glass() in layout units: its glass, what it shows, its reflection
+    // (FuzzLab's and PhaseLab's: paintDisplayFrame).
     virtual void paintDisplay(juce::Graphics& g) = 0;
     // The lab's own setup, on top of the gear's callout at its own height (WahLab's expression
     // pedal); none by default.
@@ -134,6 +135,24 @@ protected:
     void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                     juce::Colour amber, juce::Colour dim) const;
 
+    // The display as FuzzLab and PhaseLab show it, in layout units: the title row, a row of the
+    // lab's own if it has one (`middle`), the input and output meters.
+    struct DisplayRows {
+        juce::Rectangle<float> top, middle, in, out;
+    };
+    DisplayRows displayRows(bool withMiddle) const;
+    // Its sizes: the model's name, the meters' segments and their names.
+    struct DisplayStyle {
+        float nameHeight;
+        int meterSegments;
+        float meterText;
+    };
+    // Paints the lab's own row, in the display's colours (lit and dim).
+    using MiddleRow = std::function<void(juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim)>;
+    // That display over glass(): the glass (lit while the mouse is over it), the rows, `middle`
+    // painting its own if given, the reflection.
+    void paintDisplayFrame(juce::Graphics& g, const DisplayStyle& style, const MiddleRow& middle);
+
     int barHeight() const { return TopBar::kHeight; }  // over the art
     juce::AffineTransform artTransform() const;        // art pixels -> editor: fitted under the bar
     juce::Rectangle<int> toScreen(juce::Rectangle<int> art) const;     // art pixels -> editor
@@ -143,8 +162,9 @@ protected:
     float artScale() const { return scale; }      // art pixels per layout unit
     juce::Image& background() { return backgroundImage; }
 
-    // What the display shows: a control being turned (showValue), and the levels (dBFS,
-    // falling slowly).
+    // What the display shows: the footswitch (BYPASS while off), a control being turned
+    // (showValue), and the levels (dBFS, falling slowly).
+    bool pedalOn() const { return shownOn; }
     bool showingValue() const { return valueUntil != 0; }
     const juce::String& valueLabel() const { return shownLabel; }
     const juce::String& valueText() const { return shownText; }
@@ -199,6 +219,7 @@ private:
     Tooltips tooltips{this};
 
     int shownModel = -1;
+    bool shownOn = true;
     float meterIn = -100.0f, meterOut = -100.0f;
     juce::String shownLabel, shownText;
     juce::uint32 valueUntil = 0;

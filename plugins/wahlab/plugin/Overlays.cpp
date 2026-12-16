@@ -7,33 +7,13 @@
 
 namespace ui {
 
-namespace {
-// The model's name and a menu arrow, or the control being turned.
-void paintTopRow(juce::Graphics& g, juce::Rectangle<float> top, const DisplayState& s, juce::Colour amber,
-                 juce::Colour dim) {
-    if (s.showingValue) {
-        glowText(g, s.valueLabel, top.removeFromLeft(top.getWidth() * 0.42f), 22.0f, false,
-                 juce::Justification::centredLeft, dim);
-        glowText(g, s.valueText, top, 30.0f, true, juce::Justification::centredRight, amber);
-        return;
-    }
-    juce::Path arrow;  // ▾: the display is a menu
-    const auto ab = top.removeFromRight(20.0f).withSizeKeepingCentre(14.0f, 9.0f);
-    arrow.addTriangle(ab.getX(), ab.getY(), ab.getRight(), ab.getY(), ab.getCentreX(), ab.getBottom());
-    g.setColour(s.hover ? amber : dim);
-    g.fillPath(arrow);
-    glowText(g, juce::String::fromUTF8(s.model->name).toUpperCase(), top.withTrimmedRight(6.0f), 26.0f, false,
-             juce::Justification::centredLeft, amber);
-}
-
 // Peak frequency on the right, the scale 100 Hz .. 5 kHz to its left: a thin lit line with decade
 // ticks, the model's sweep as a brighter band, a glowing dot at the current peak.
-void paintSweep(juce::Graphics& g, juce::Rectangle<float> mid, const DisplayState& s, juce::Colour amber,
-                juce::Colour dim) {
-    const auto& m = *s.model;
-    const double peak = s.peakHz;
+void paintPeakRow(juce::Graphics& g, juce::Rectangle<float> mid, const wah::WahModel& m, double peakHz,
+                  double rangeShift, bool on, juce::Colour amber, juce::Colour dim) {
+    const double peak = peakHz;
     const auto readout = mid.removeFromRight(104.0f);
-    if (!s.wahOn) glowText(g, "BYPASS", readout, 22.0f, true, juce::Justification::centredRight, dim);
+    if (!on) glowText(g, "BYPASS", readout, 22.0f, true, juce::Justification::centredRight, dim);
     else if (peak > 0.0) glowText(g, hzText(peak), readout, 26.0f, true, juce::Justification::centredRight, amber);
     const auto bar = mid.withTrimmedRight(14.0f);
     const double lo = std::log(100.0), hi = std::log(5000.0);
@@ -48,7 +28,7 @@ void paintSweep(juce::Graphics& g, juce::Rectangle<float> mid, const DisplayStat
         g.fillRect(xAt((double)hz) - 0.75f, axis - h / 2.0f, 1.5f, h);
     }
     // Range moves the whole sweep
-    const double heel = m.peakHzAt(m.pedalToPot(0.0)) * s.rangeShift, toe = m.peakHzAt(m.pedalToPot(1.0)) * s.rangeShift;
+    const double heel = m.peakHzAt(m.pedalToPot(0.0)) * rangeShift, toe = m.peakHzAt(m.pedalToPot(1.0)) * rangeShift;
     if (heel > 0.0 && toe > 0.0) {
         const float x0 = xAt(std::min(heel, toe)), x1 = xAt(std::max(heel, toe));
         juce::Path band;
@@ -59,7 +39,7 @@ void paintSweep(juce::Graphics& g, juce::Rectangle<float> mid, const DisplayStat
     }
     if (peak > 0.0) {
         const float x = xAt(peak);
-        const float a = s.wahOn ? 1.0f : 0.35f;
+        const float a = on ? 1.0f : 0.35f;
         g.setGradientFill(juce::ColourGradient(amber.withAlpha(0.45f * a), x, axis, amber.withAlpha(0.0f), x + 16.0f,
                                                axis, true));
         g.fillEllipse(juce::Rectangle<float>(32.0f, 32.0f).withCentre({x, axis}));
@@ -67,11 +47,10 @@ void paintSweep(juce::Graphics& g, juce::Rectangle<float> mid, const DisplayStat
         g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({x, axis}));
     }
 }
-}  // namespace
 
-DisplayRows displayRows(juce::Rectangle<float> glass, bool withExtra) {
+WahDisplayRows wahDisplayRows(juce::Rectangle<float> glass, bool withExtra) {
     auto r = glass.reduced(16.0f, 10.0f);
-    DisplayRows rows;
+    WahDisplayRows rows;
     if (withExtra) {  // tighter, to make room for the extra knob's row
         rows.top = r.removeFromTop(38.0f);
         r.removeFromTop(2.0f);
@@ -88,26 +67,6 @@ DisplayRows displayRows(juce::Rectangle<float> glass, bool withExtra) {
         rows.meters = r.removeFromTop(30.0f);
     }
     return rows;
-}
-
-void paintDisplay(juce::Graphics& g, juce::Rectangle<float> glass, float corner, const DisplayState& s) {
-    const auto amber = kAmber.brighter(0.15f);
-    const auto dim = amber.withAlpha(0.8f);
-    paintGlass(g, glass, corner, amber, s.hover);
-
-    const bool withExtra = s.model->knobName != nullptr;
-    const auto rows = displayRows(glass, withExtra);
-    paintTopRow(g, rows.top, s, amber, dim);
-    paintSweep(g, rows.mid, s, amber, dim);
-    auto meters = rows.meters;
-    paintMeter(g, meters.removeFromLeft(meters.getWidth() * 0.5f).withTrimmedRight(8.0f), "IN", s.meterInDb, amber,
-               dim);
-    paintMeter(g, meters.withTrimmedLeft(8.0f), "OUT", s.meterOutDb, amber, dim);
-    if (withExtra)
-        paintSlider(g, rows.extra, 124.0f, juce::String::fromUTF8(s.model->knobName), s.extraKnob, s.extraKnobActive,
-                    amber, dim);
-
-    paintReflection(g, glass, corner);
 }
 
 }  // namespace ui

@@ -1,5 +1,9 @@
-// What WahLab's display above the rocker shows, drawn over the rendered artwork with vectors, in
-// layout units (Screen.h, which also draws the settings gear).
+// WahLab's display above the rocker, drawn over the rendered glass like a backlit amber LCD, with
+// vectors in layout units (Screen.h). WahLabEditor::paintDisplay puts it together:
+//   top:    the model (click for the list), or for a moment the control being turned (paintTitle)
+//   middle: the resonant peak on a log scale over the model's heel-to-toe sweep (paintPeakRow)
+//   bottom: input and output level meters, side by side
+//   and, for a model with an extra knob, a row with its slider.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -10,31 +14,15 @@
 namespace ui {
 
 // The display's rows; `extra` is empty unless the model has an extra knob.
-struct DisplayRows {
+struct WahDisplayRows {
     juce::Rectangle<float> top, mid, meters, extra;
 };
-DisplayRows displayRows(juce::Rectangle<float> glass, bool withExtra);
+WahDisplayRows wahDisplayRows(juce::Rectangle<float> glass, bool withExtra);
 
-// What the display shows.
-struct DisplayState {
-    const wah::WahModel* model = nullptr;  // with the Guts panel's travel
-    bool hover = false;                    // the mouse is over it (it opens the model menu)
-    bool showingValue = false;             // a control is being turned: its name and value
-    juce::String valueLabel, valueText;
-    double peakHz = 0.0;  // resonant peak now; 0: unknown
-    bool wahOn = true;
-    double rangeShift = 1.0;               // what Range does to the sweep
-    float meterInDb = -100.0f, meterOutDb = -100.0f;
-    float extraKnob = 0.0f;                // the model's extra knob, 0..1
-    bool extraKnobActive = false;          // under the mouse or dragged
-};
-
-// The screen above the rocker, drawn over the rendered glass like a backlit amber LCD:
-//   top:    the model (click for the list), or for a moment the control being turned and its value
-//   middle: the resonant peak on a log scale over the model's heel-to-toe sweep, with its frequency
-//   bottom: input and output level meters
-//   and, for a model with an extra knob, a row with its slider.
-// `corner`: the rendered glass's corner radius, in layout units.
-void paintDisplay(juce::Graphics& g, juce::Rectangle<float> glass, float corner, const DisplayState& state);
+// The resonant peak `peakHz` (0: unknown) on a log scale, 100 Hz .. 5 kHz, over `model`'s
+// heel-to-toe sweep moved by Range (`rangeShift`), and its frequency on the right; there BYPASS
+// while the wah is off (`on` false).
+void paintPeakRow(juce::Graphics& g, juce::Rectangle<float> row, const wah::WahModel& model, double peakHz,
+                  double rangeShift, bool on, juce::Colour amber, juce::Colour dim);
 
 }  // namespace ui

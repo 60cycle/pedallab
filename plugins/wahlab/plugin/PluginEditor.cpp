@@ -4,8 +4,9 @@
 
 #include <cmath>
 
-#include "WahGutsPanel.h"
 #include "ExpressionSettings.h"
+#include "Theme.h"
+#include "WahGutsPanel.h"
 
 namespace {
 // Every rendered knob on a parameter.
@@ -97,31 +98,32 @@ void WahLabEditor::update() {
         shownPeak = peak;
         repaintDisplay();
     }
-    if (const bool on = processor.isWahOn(); on != shownWahOn) {
-        shownWahOn = on;
-        repaintDisplay();
-    }
 }
 
 void WahLabEditor::layOut() {
-    extraKnob->setBounds(toScreen(ui::displayRows(glass(), true).extra.expanded(0.0f, 4.0f)));
+    extraKnob->setBounds(toScreen(ui::wahDisplayRows(glass(), true).extra.expanded(0.0f, 4.0f)));
 }
 
-ui::DisplayState WahLabEditor::displayState() {
-    ui::DisplayState s;
-    s.model = &processor.tunedModel();
-    s.hover = display.isMouseOver(true);
-    s.showingValue = showingValue();
-    s.valueLabel = valueLabel();
-    s.valueText = valueText();
-    s.peakHz = shownPeak;
-    s.wahOn = shownWahOn;
-    s.rangeShift = processor.rangeShift();
-    s.meterInDb = meterInDb();
-    s.meterOutDb = meterOutDb();
-    s.extraKnob = (float)extraKnob->valueToProportionOfLength(extraKnob->getValue());
-    s.extraKnobActive = extraKnob->isMouseOverOrDragging();
-    return s;
-}
+// The screen above the rocker (Overlays.h).
+void WahLabEditor::paintDisplay(juce::Graphics& g) {
+    const auto glassArea = glass();
+    const auto amber = ui::kAmber.brighter(0.15f);
+    const auto dim = amber.withAlpha(0.8f);
+    const bool hover = display.isMouseOver(true);
+    ui::paintGlass(g, glassArea, glassCorner(), amber, hover);
 
-void WahLabEditor::paintDisplay(juce::Graphics& g) { ui::paintDisplay(g, glass(), glassCorner(), displayState()); }
+    const auto& m = processor.tunedModel();  // with the Guts panel's travel
+    const bool withExtra = m.knobName != nullptr;
+    const auto rows = ui::wahDisplayRows(glassArea, withExtra);
+    paintTitle(g, rows.top, 26.0f, true, hover, amber, dim);  // BYPASS shows in the peak's row
+    ui::paintPeakRow(g, rows.mid, m, shownPeak, processor.rangeShift(), pedalOn(), amber, dim);
+    auto meters = rows.meters;
+    ui::paintMeter(g, meters.removeFromLeft(meters.getWidth() * 0.5f).withTrimmedRight(8.0f), "IN", meterInDb(),
+                   amber, dim);
+    ui::paintMeter(g, meters.withTrimmedLeft(8.0f), "OUT", meterOutDb(), amber, dim);
+    if (withExtra)
+        ui::paintSlider(g, rows.extra, 124.0f, juce::String::fromUTF8(m.knobName),
+                        (float)extraKnob->valueToProportionOfLength(extraKnob->getValue()),
+                        extraKnob->isMouseOverOrDragging(), amber, dim);
+    ui::paintReflection(g, glassArea, glassCorner());
+}
