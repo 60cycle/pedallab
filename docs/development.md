@@ -64,6 +64,8 @@ core/                   shared by every plugin, no framework dependencies (libra
                         files (Wav.h), loudness (Loudness.h) and CPU benchmark (Bench.h)
     pedaltest.cpp       the expression pedal's Learn, Invert and Reset, which no host reaches
                         (they start from the settings), on a stand-in lab (build/tools/pedaltest)
+    presettest.cpp      the presets and A/B slots as the top bar drives them, on a stand-in lab
+                        (build/tools/presettest)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies

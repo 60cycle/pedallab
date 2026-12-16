@@ -1,4 +1,4 @@
-// A test tool's checks (plugintest, pedaltest): each printed as it is made, pass or FAIL, and the
+// A test tool's checks (plugintest, pedaltest, presettest): each printed as it is made, pass or FAIL, and the
 // failures counted for the tool's exit code.
 #pragma once
 

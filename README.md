@@ -140,8 +140,8 @@ Silicon and Intel; `-DPEDALLAB_BUILD_PLUGINS=OFF` builds only the simulator and 
 tools, without JUCE. Plugin-specific options are on each plugin's page.
 
 GitHub Actions (`.github/workflows/build.yml`) builds every platform on each push, runs
-plugintest on the VST3 and the LV2, pedaltest (the expression pedal's setup) and auval on the
-Audio Unit, and keeps a `PedalLab-<platform>.zip`, with its licences, as the run's artifacts.
+plugintest on the VST3 and the LV2, pedaltest (the expression pedal's setup), presettest (the
+presets and A/B) and auval on the Audio Unit, and keeps a `PedalLab-<platform>.zip`, with its licences, as the run's artifacts.
 
 ## License
 
