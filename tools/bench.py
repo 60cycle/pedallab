@@ -7,7 +7,8 @@
     tools/bench.py --check      Newton iterations and fallbacks against the history: exit 1
                                 on a rise (one run)
     tools/bench.py --open       ... and open the report in the browser
-    tools/bench.py --report     no run: write the report from the history only (with --open to show it)
+    tools/bench.py --report     no run and no build: write the report from the history only (with
+                                --open to show it)
 
 It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
 `bench` command (core/tools/Bench.h), pinned to one core where taskset exists.
@@ -27,6 +28,7 @@ import argparse
 import csv
 import datetime
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -41,6 +43,7 @@ REPORT = ROOT / "bench" / "report.html"
 TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
 SUMMARY = ROOT / "bench" / "README.md"
 LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool")]
+RATES = ["96000", "192000"]  # the circuit's rate at Normal and at High quality (Bench.h's kRates)
 FIELDS = ["date", "commit", "dirty", "compiler", "lab", "model", "rate", "instr", "instr_peak",
           "iter_mean", "iter_max", "iter_peak", "fallbacks"]
 ITER_RISE = 0.05   # --check fails on mean or busiest-block iterations this much above the last recorded
@@ -68,11 +71,15 @@ def build():
         stdout=subprocess.DEVNULL)
 
 
-def tool(name):
+def built(name):
     for p in (BUILD / "tools" / name, BUILD / "tools" / "Release" / f"{name}.exe"):
         if p.exists():
             return str(p)
-    sys.exit(f"{name} was not built")
+    return None
+
+
+def tool(name):
+    return built(name) or sys.exit(f"{name} was not built")
 
 
 def machine():
@@ -111,7 +118,10 @@ def compiler():
 
 def measure(runs):
     """Every model's line from the three tools, with the date, commit, machine and compiler of the run."""
-    pin = ["taskset", "-c", "2"] if shutil.which("taskset") else []
+    pin = []
+    if shutil.which("taskset"):  # core 2, off the system's busiest, where the machine has it
+        cores = os.sched_getaffinity(0)
+        pin = ["taskset", "-c", str(2 if 2 in cores else max(cores))]
     stamp = {"date": datetime.datetime.now().isoformat(timespec="seconds"),
              "commit": git("rev-parse", "--short", "HEAD"),
              "dirty": "1" if git("status", "--porcelain", "--", ".", ":!bench") else "0",
@@ -125,10 +135,13 @@ def measure(runs):
 
 
 def model_names():
-    """Display name of every model, keyed lab/model."""
+    """Display name of every model, keyed lab/model; none for a lab whose tool is not built (the
+    report then shows the model's id)."""
     names = {}
     for lab, exe in LABS:
-        for line in run([tool(exe), "models"], capture_output=True).stdout.splitlines():
+        if not built(exe):
+            continue
+        for line in run([built(exe), "models"], capture_output=True).stdout.splitlines():
             parts = line.split("\t")
             names[f"{lab}/{parts[0]}"] = parts[1]
     return names
@@ -173,9 +186,9 @@ def table(rows, history, names):
     print(f"\n{'model':<26}{'Normal':>9}{'High':>9}{'slowest':>9}{'instr/sample':>14}{'':>9}"
           f"{'busiest':>9}{'iter/sample':>13}{'fallbacks':>11}")
     for r in rows:
-        if r["rate"] != "96000":
+        if r["rate"] != RATES[0]:
             continue
-        hi = by.get((r["lab"], r["model"], "192000"), r)
+        hi = by.get((r["lab"], r["model"], RATES[1]), r)
         name = names.get(f"{r['lab']}/{r['model']}", r["model"])
         print(f"{name:<26}{float(r['cpu_pct']):8.1f}%{float(hi['cpu_pct']):8.1f}%{float(hi['peak_pct']):8.0f}%"
               f"{float(r['instr']):14,.0f}{change(r, before.get(key(r)), 'instr', INSTR_RISE):>9}"
@@ -214,7 +227,8 @@ def check(rows, history):
 
 def report(history, current, recorded, names):
     data = {"history": history, "current": current, "recorded": recorded, "names": names,
-            "iterRise": ITER_RISE, "instrRise": INSTR_RISE, "noise": NOISE}
+            "iterRise": ITER_RISE, "instrRise": INSTR_RISE, "noise": NOISE,
+            "labs": LAB_NAMES, "rates": RATES, "look": LOOK}
     page = TEMPLATE.read_text().replace("/*DATA*/null", json.dumps(data).replace("</", "<\\/"))
     REPORT.parent.mkdir(exist_ok=True)
     REPORT.write_text(page)
@@ -222,7 +236,7 @@ def report(history, current, recorded, names):
 
 
 LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
-# The chart in the plugins' look (core/plugin/Theme.h): dark panels, cream text, amber.
+# The chart and the report page in the plugins' look (core/plugin/Theme.h): dark panels, cream text, amber.
 LOOK = {"panel": "#222224", "inset": "#1b1b1d", "text": "#e9e4d8", "dim": "#8f8f94", "grid": "#333336",
         "axis": "#4a4a4e", "normal": "#4a8bd8", "high": "#eaa03c"}
 FONT = "system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"
@@ -232,9 +246,9 @@ def models_of(rows, names):
     """(lab, model name, Normal %, High %) per model."""
     out, by = [], {key(r): float(r["cpu_pct"]) for r in rows}
     for r in rows:
-        if r["rate"] == "96000":
+        if r["rate"] == RATES[0]:
             out.append((r["lab"], names.get(f"{r['lab']}/{r['model']}", r["model"]), by[key(r)],
-                        by.get((r["lab"], r["model"], "192000"), 0.0)))
+                        by.get((r["lab"], r["model"], RATES[1]), 0.0)))
     return out
 
 
@@ -327,7 +341,8 @@ def main():
     if not (a.check or a.report) and not counter_allowed():
         sys.exit(COUNTER_HELP)
 
-    build()
+    if not a.report:
+        build()
     history = read_history()
     names = model_names()
     if a.report:

@@ -130,7 +130,7 @@ docs/           development notes and model research
 ```sh
 cmake -S . -B build              # fetches JUCE on the first run
 cmake --build build -j
-build/tools/plugintest "build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3"   # loads it like a DAW and checks it
+build/tools/wahplugintest "build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3"   # loads it like a DAW and checks it
 cp -r "build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3" ~/.vst3/
 ```
 

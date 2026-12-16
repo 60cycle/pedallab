@@ -2,7 +2,7 @@
 
 # The phaser engine on the core simulator: no framework dependencies, shared by the plugin and
 # the tools. A file per circuit in dsp/models/, the models listed in dsp/models/Models.cpp.
-add_library(phasedsp STATIC
+pedallab_add_engine(phasedsp TOOL phasetool SOURCES
   dsp/Phaser.cpp
   dsp/models/Models.cpp
   dsp/models/Phase90.cpp
@@ -10,17 +10,6 @@ add_library(phasedsp STATIC
   dsp/models/UniVibe.cpp
   dsp/models/SmallStone.cpp
   dsp/models/Tremulator.cpp)
-target_include_directories(phasedsp PUBLIC dsp)
-target_link_libraries(phasedsp PUBLIC pedalcore)
-set_target_properties(phasedsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
-if(NOT MSVC)
-  target_compile_options(phasedsp PRIVATE -Wall -Wextra)
-endif()
-
-add_executable(phasetool tools/phasetool.cpp)
-target_link_libraries(phasetool PRIVATE phasedsp)
-target_include_directories(phasetool PRIVATE ${PROJECT_SOURCE_DIR}/core/tools)
-set_target_properties(phasetool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
 if(PEDALLAB_BUILD_PLUGINS)
   juce_add_plugin(PhaseLab

@@ -21,6 +21,27 @@ if(NOT MSVC)
   target_compile_options(pedalcore PRIVATE -Wall -Wextra)
 endif()
 
+# A lab's engine on the simulator, no framework dependencies either: the static library <dsp>,
+# with the lab's dsp/ to include, shared by its plugin and its tools; and its command-line tool
+# <tool> (tools/<tool>.cpp, helpers in core/tools/) in build/tools/.
+#
+#   pedallab_add_engine(<dsp> TOOL <tool> SOURCES <file>...)
+function(pedallab_add_engine dsp)
+  cmake_parse_arguments(ENGINE "" "TOOL" "SOURCES" ${ARGN})
+  add_library(${dsp} STATIC ${ENGINE_SOURCES})
+  target_include_directories(${dsp} PUBLIC dsp)
+  target_link_libraries(${dsp} PUBLIC pedalcore)
+  set_target_properties(${dsp} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  if(NOT MSVC)
+    target_compile_options(${dsp} PRIVATE -Wall -Wextra)
+  endif()
+
+  add_executable(${ENGINE_TOOL} tools/${ENGINE_TOOL}.cpp)
+  target_link_libraries(${ENGINE_TOOL} PRIVATE ${dsp})
+  target_include_directories(${ENGINE_TOOL} PRIVATE ${PROJECT_SOURCE_DIR}/core/tools)
+  set_target_properties(${ENGINE_TOOL} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+endfunction()
+
 option(PEDALLAB_BUILD_PLUGINS "Build the JUCE plugins (off: only the simulators and their tools)" ON)
 if(PEDALLAB_BUILD_PLUGINS)
   include(FetchContent)

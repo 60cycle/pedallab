@@ -97,8 +97,9 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   tools/
     wahtool.cpp         offline engine checks (responses, transients, CPU), used by compare.py
     plugintest.cpp      loads the built VST3 or LV2 like a DAW and checks it end to end
+                        (build/tools/wahplugintest)
     editorshot.cpp      renders the editor to PNGs, one per model, its panels and the top bar's
-                        presets, A/B and blind mode (layout checks)
+                        presets, A/B and blind mode (layout checks; build/tools/waheditorshot)
   reference/
     wahs.py             the models that have a SPICE reference (Python side of dsp/models/)
     spice/<id>.lib      each model's circuit as a SPICE subcircuit
@@ -179,10 +180,10 @@ PhaseLab, the smaller pedals, open in smaller windows, and the floor's boards ma
 
 `art` does nothing when that quality's art was already rendered from the current pedal (the
 manifest records the sha256 of each file it was made from), and `art release` picks up where an
-interrupted run stopped. CMake warns when the art a build uses is older than
-the pedal, so render the release art again before a release. `-- scene` opens the pedal in
-Blender's window, and `build/tools/editorshot <dir> --native` shows the editor at the art's
-full resolution.
+interrupted run stopped. CMake warns when the art a build uses is older than the pedal, so
+render the release art again before a release. `-- scene` opens the pedal in Blender's window,
+and a lab's editorshot with `--native` (`build/tools/waheditorshot <dir> --native`) shows the
+editor at the art's full resolution.
 
 ## Presets and A/B
 
@@ -334,8 +335,8 @@ more faithful circuit that costs more), record a run and commit it with the chan
 4. **Validate.** Build, then `uv run plugins/wahlab/reference/compare.py <id>`. Commit `reference/out/<id>/`.
    Run `build/tools/wahtool loudness` and set the model's `levelTrimDb` to the trim it prints.
 5. **Plugin.** Nothing to do: the model menu lists `models::all()`, and the plugin
-   saves the choice by id. `build/tools/plugintest` checks every model through the
-   VST3 against the engine; `build/tools/editorshot <dir>` shows the editor with it.
+   saves the choice by id. `build/tools/wahplugintest` checks every model through the
+   VST3 against the engine; `build/tools/waheditorshot <dir>` shows the editor with it.
 
 The `id` is permanent: it is stored in users' projects. Never rename or reuse one.
 
