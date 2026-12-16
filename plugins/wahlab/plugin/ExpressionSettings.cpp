@@ -24,6 +24,7 @@ ExpressionSettings::ExpressionSettings(WahLabProcessor& p) : processor(p) {
     invertButton.setClickingTogglesState(true);
     invertAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.apvts,
                                                                                       params::id::invert, invertButton);
+    invertButton.onClick = [this] { processor.pedal().remember(); };  // after the attachment set it
     learnButton.onClick = [this] {
         auto& pedal = processor.pedal();
         if (pedal.isLearning()) {

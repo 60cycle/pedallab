@@ -26,7 +26,7 @@ DevPanel::DevPanel(WahLabProcessor& p)
 void DevPanel::rebuild() {
     const auto& m = processor.model();
     shownModel = &m;
-    clearRows(juce::String::fromUTF8(m.name), m.id);
+    clearRows(juce::String::fromUTF8(m.name));
     addRow("Taper base", {}, logRange(1.0, 1e6), m.taperBase,
            "How the pot's resistance follows the pedal: 1 = linear, higher = more of the sweep near the heel "
            "(t = (base^r - 1) / (base - 1)).");

@@ -36,8 +36,8 @@ protected:
     virtual juce::String summary() const = 0;  // the values in effect, as text to paste back
 
     // ---- for rebuild()
-    // `model`: its name; `id`: its id in the code, dim beside it.
-    void clearRows(const juce::String& model, const juce::String& id);
+    // `model`: its name, as the lab shows it.
+    void clearRows(const juce::String& model);
     // `unit` may be empty.
     void addRow(const juce::String& name, const juce::String& unit, juce::NormalisableRange<double> range,
                 double modelValue, const juce::String& tip);
@@ -54,7 +54,7 @@ private:
     const juce::String readoutName;
     juce::AttributedString hintText;
     juce::TextLayout hint;
-    juce::String model, modelId, readoutText;
+    juce::String model, readoutText;
     bool anyChanged = false;
     int nameWidth = 0;
     std::vector<std::unique_ptr<Row>> rows;

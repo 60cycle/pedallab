@@ -58,6 +58,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     juce::ScopedJuceInitialiser_GUI juceInit;
+    const tools::Sandbox sandbox;  // not your 60 Cycle folder
     Host host(argv[1]);
     auto plugin = host.load();
     if (!plugin) return 1;

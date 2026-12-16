@@ -14,6 +14,8 @@
 #include <numbers>
 #include <optional>
 
+#include "Sandbox.h"
+
 namespace plugintest {
 
 inline constexpr double kPi = std::numbers::pi;

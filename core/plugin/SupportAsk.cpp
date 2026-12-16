@@ -13,17 +13,8 @@ constexpr juce::int64 kHour = 60 * 60 * 1000, kDay = 24 * kHour;
 constexpr int kFirstAsk = 10;  // sessions of a lab before it asks
 constexpr juce::int64 kFirstWait = 2 * kDay, kLater = 14 * kDay, kUnanswered = kDay;
 
-// Read fresh each time: other instances, and other labs, write it too.
-std::unique_ptr<juce::PropertiesFile> settings() {
-    static juce::InterProcessLock lock("PedalLabSupportAsk");
-    juce::PropertiesFile::Options options;
-    options.storageFormat = juce::PropertiesFile::storeAsXML;
-    options.millisecondsBeforeSaving = -1;  // saved when asked
-    options.processLock = &lock;
-    const auto folder = Presets::makerFolder();
-    folder.createDirectory();
-    return std::make_unique<juce::PropertiesFile>(folder.getChildFile("SupportAsk.settings"), options);
-}
+// Every lab writes it too.
+std::unique_ptr<juce::PropertiesFile> settings() { return Presets::makerSettings("SupportAsk"); }
 
 juce::int64 longValue(juce::PropertiesFile& s, const juce::String& key) { return s.getValue(key).getLargeIntValue(); }
 

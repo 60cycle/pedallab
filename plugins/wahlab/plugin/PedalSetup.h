@@ -1,7 +1,9 @@
 // The expression pedal as the plugin uses it: PedalInput fed from the Pedal and Expression
 // parameters and from MIDI, and its setup (channel, controller, range, invert) kept in
 // parameters, so it is saved with the project. Learn and Reset change that setup; the settings
-// panel shows its status.
+// panel shows its status. The setup last made with Learn, Invert or Reset in any WahLab is also
+// kept in WahLabPedal.settings (the 60 Cycle folder): a new instance starts from it, a project
+// restores its own.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -31,6 +33,7 @@ public:
     void startLearn() { input.startLearn(); }
     bool finishLearn();  // false if the pedal barely moved (settings unchanged)
     void reset();        // back to automatic: any controller, auto range
+    void remember() const;  // the setup as it is now, for new instances (Invert calls it)
     juce::String rangeText() const;
     juce::String midiText() const;
     // The settings panel's two lines: what Learn has found so far while learning, otherwise
@@ -42,6 +45,7 @@ public:
 
 private:
     PedalSettings settings() const;
+    void recall();  // the setup last remembered, if any
 
     juce::AudioProcessorValueTreeState& apvts;
     const params::Values& values;

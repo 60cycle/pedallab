@@ -1,11 +1,33 @@
 #include "PedalSetup.h"
 
+#include "Presets.h"
+
 namespace {
 constexpr float kLearnMargin = 0.02f;  // learned ends pulled in so they are reached reliably
-}
+// The setup a new instance starts from, as Learn, Invert or Reset last left it (not what automatic
+// mode found: a new instance finds the pedal plugged in then): the pedal and how it is read.
+constexpr const char* kRig[] = {params::id::midiChannel, params::id::midiCc, params::id::autoRange,
+                                params::id::rangeLow,    params::id::rangeHigh, params::id::invert};
+std::unique_ptr<juce::PropertiesFile> rigFile() { return Presets::makerSettings("WahLabPedal"); }
+}  // namespace
 
 PedalSetup::PedalSetup(juce::AudioProcessorValueTreeState& state, const params::Values& v)
-    : apvts(state), values(v), lastExpression(v.expression->load()) {}  // not the default: only real moves count
+    : apvts(state), values(v) {
+    recall();
+    lastExpression = v.expression->load();  // not the default: only real moves count
+}
+
+void PedalSetup::remember() const {
+    auto file = rigFile();
+    for (const auto* id : kRig) file->setValue(id, apvts.getRawParameterValue(id)->load());
+    file->saveIfNeeded();
+}
+
+void PedalSetup::recall() {
+    const auto file = rigFile();
+    for (const auto* id : kRig)
+        if (file->containsKey(id)) params::set(apvts, id, (float)file->getDoubleValue(id));
+}
 
 PedalSettings PedalSetup::settings() const {
     PedalSettings s;
@@ -79,6 +101,7 @@ bool PedalSetup::finishLearn() {
     params::set(apvts, params::id::rangeLow, lo + margin);
     params::set(apvts, params::id::rangeHigh, hi - margin);
     params::set(apvts, params::id::autoRange, 0.0f);
+    remember();
     return true;
 }
 
@@ -91,6 +114,7 @@ void PedalSetup::reset() {
     params::set(apvts, params::id::midiChannel, 0.0f);
     params::set(apvts, params::id::midiCc, -1.0f);
     input.requestReset();
+    remember();
 }
 
 juce::String PedalSetup::rangeText() const {
