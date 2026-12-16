@@ -24,11 +24,6 @@ public:
         rate = hostRate;
         pedal_.assign((size_t)std::max(1, maxBlock), 0.0f);
     }
-    // For a host that sends more samples than it promised (allocates).
-    void ensureCapacity(int numSamples) {
-        if ((int)pedal_.size() < numSamples) pedal_.resize((size_t)numSamples);
-    }
-
     // Works out the pedal for numSamples samples of the input (the loudest channel drives the
     // envelope). False when off: the pedal is the player's, and the envelope starts from silence.
     bool process(const Settings& s, const float* const* in, int channels, int numSamples) {

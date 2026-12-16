@@ -70,10 +70,8 @@ std::unique_ptr<juce::Component> FuzzLabEditor::createGutsPanel(FuzzLabProcessor
 
 // The pedal's own knobs by the model's names; the source by short names.
 void FuzzLabEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
-    if (param.paramID == params::id::source)
-        showValue(label, params::sourceName(juce::roundToInt(param.convertFrom0to1(param.getValue()))));
-    else if (const auto* knob = proc.knobFor(param.paramID)) showKnob(knob->name, param);
-    else showValue(label, withUnit(param));
+    if (const auto* knob = proc.knobFor(param.paramID)) showKnob(knob->name, param);
+    else PedalEditor::controlMoved(label, param);
 }
 
 bool FuzzLabEditor::controlAvailable(const juce::String& id) const {

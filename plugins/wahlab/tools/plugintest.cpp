@@ -115,6 +115,7 @@ int main(int argc, char** argv) {
             plugin->releaseResources();
         }
     }
+    checkOversizedBlocks(host);
 
     // 2. The plugin path (scaling + oversampling) must reproduce the validated engine.
     std::printf("Gain through the plugin vs the engine alone (line source, pedal 50%%, -40 dBFS = 10 mV):\n");

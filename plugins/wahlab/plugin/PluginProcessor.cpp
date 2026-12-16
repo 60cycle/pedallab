@@ -50,7 +50,13 @@ void WahLabProcessor::stateRestored() {
 }
 
 void WahLabProcessor::handleAsyncUpdate() {
-    if (needsConfigure.exchange(false) && hostRate > 0.0) configure();
+    if (needsConfigure.exchange(false)) {
+        if (hostRate > 0.0) configure();
+        else {  // restored before prepareToPlay: the saved model, for the editor and its Guts panel
+            setActiveModel(modelFromState());
+            devTuning.refresh();
+        }
+    }
     pedalSetup.save();  // what the pedal input worked out on its own
 }
 
@@ -111,13 +117,22 @@ void WahLabProcessor::configure() {
 
     const wah::WahModel& m = modelFromState();
     setActiveModel(m);
-    const wah::PartValues parts = devTuning.parts();
-    const wah::WahConfig cfg{.source = params::toSource((int)values.source->load()), .parts = parts};
+    wah::PartValues parts = devTuning.parts();
     std::array<wah::Wah, 2> fresh;
     const double q = values.q->load(), range = values.range->load(), knob = values.contour->load();
-    for (auto& e : fresh) {
-        e.prepare(m, circuitRate, cfg);
-        e.setControls(wah::pedalToPot(m, response(), effectivePedal.load(std::memory_order_relaxed)), q, range, knob);
+    auto build = [&] {
+        const wah::WahConfig cfg{.source = params::toSource((int)values.source->load()), .parts = parts};
+        for (auto& e : fresh) {
+            e.prepare(m, circuitRate, cfg);
+            e.setControls(wah::pedalToPot(m, response(), effectivePedal.load(std::memory_order_relaxed)), q, range,
+                          knob);
+        }
+    };
+    try {
+        build();
+    } catch (const std::exception&) {  // Guts values with no DC operating point: the model's own
+        parts = m.defaultParts();
+        build();
     }
     builtParts = parts;
     devTuning.refresh();
@@ -169,14 +184,14 @@ void WahLabProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     updateTargets();
 
     const int channels = juce::jmin(numChannels, buffer.getNumChannels());
-    const int numSamples = buffer.getNumSamples();
-    autoWah.ensureCapacity(numSamples);  // the host sent more than promised
-
-    inPeak.raise(buffer, channels, numSamples);
-    bypass.takeDry(buffer, channels, numSamples);
-    const bool autoOn = autoWah.process(autoSettings(), buffer.getArrayOfReadPointers(), channels, numSamples);
-    runCircuit(buffer, channels, pedalTarget, autoOn);
-    outPeak.raise(bypass.mix(buffer, channels, numSamples));
+    inPreparedPieces(buffer, channels, maxBlock, [&](juce::AudioBuffer<float>& piece) {
+        const int numSamples = piece.getNumSamples();
+        inPeak.raise(piece, channels, numSamples);
+        bypass.takeDry(piece, channels, numSamples);
+        const bool autoOn = autoWah.process(autoSettings(), piece.getArrayOfReadPointers(), channels, numSamples);
+        runCircuit(piece, channels, pedalTarget, autoOn);
+        outPeak.raise(bypass.mix(piece, channels, numSamples));
+    });
     effectivePedal.store((float)smoothedPedal, std::memory_order_relaxed);
 }
 

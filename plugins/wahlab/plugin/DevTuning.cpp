@@ -139,13 +139,22 @@ void DevTuning::measure() {
         const auto cancelled = [this, gen] { return generation.load() != gen; };
         const wah::MeasureOptions opt{.parts = p, .cancelled = cancelled};
         DevReadout r;
-        r.heel = wah::measurePeak(*resonance, pots[0], opt);
-        r.mid = wah::measurePeak(*resonance, pots[1], opt);
-        r.toe = wah::measurePeak(*resonance, pots[2], opt);
         std::array<double, 16> peaks{};
-        if (table)  // at the pot positions of WahModel::peakHz
-            for (int k = 0; k < 16 && !cancelled(); ++k)
-                peaks[(size_t)k] = wah::measurePeak(*resonance, std::pow(10.0, -3.0 + k / 5.0), opt).hz;
+        try {
+            r.heel = wah::measurePeak(*resonance, pots[0], opt);
+            r.mid = wah::measurePeak(*resonance, pots[1], opt);
+            r.toe = wah::measurePeak(*resonance, pots[2], opt);
+            if (table)  // at the pot positions of WahModel::peakHz
+                for (int k = 0; k < 16 && !cancelled(); ++k)
+                    peaks[(size_t)k] = wah::measurePeak(*resonance, std::pow(10.0, -3.0 + k / 5.0), opt).hz;
+        } catch (const std::exception&) {  // no DC operating point: nothing to measure
+            if (cancelled()) return;
+            DevReadout none;
+            none.noOperatingPoint = true;
+            std::lock_guard<std::mutex> lock(resultLock);
+            readout_ = none;
+            return;
+        }
         if (cancelled()) return;
         r.valid = true;
         {

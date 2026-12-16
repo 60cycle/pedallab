@@ -1,9 +1,9 @@
 // Renders the plugin editor to PNG files, one per fuzz model, the same with the fuzz off
 // (<id>-off.png), the Guts panel per model (dev-<id>.png) and with a value changed
-// (dev-edited.png), the gear's settings and About (shootSettings), the support card
-// (shootSupport), the top bar's presets, A/B and blind mode (shootPresets) and the tooltips
-// (tip-<n>.png). The buffered source (buffered.png) shows the taped guitar knob.
-// Check the layout without a host (EditorShot.h) with
+// (dev-edited.png), the gear's settings and About (shootSettings), the support card (shootSupport),
+// the model menu (model-menu.png), the top bar's presets, A/B and blind mode (shootPresets) and the
+// tooltips (tip-<n>.png). The buffered source (buffered.png) shows the taped guitar knob. Check the
+// layout without a host (EditorShot.h) with
 //
 //   fuzzeditorshot <out-dir> [--native]
 #include <cstdio>
@@ -51,6 +51,7 @@ int main(int argc, char** argv) {
     }
     editorshot::shootSettings(*editor, dir);
     editorshot::shootSupport(*editor, dir);
+    editorshot::shootModelMenu(*editor, dir);
     editorshot::shootPresets(*editor, processor, dir);
     editorshot::shootTips(*editor, dir);
     editor.reset();

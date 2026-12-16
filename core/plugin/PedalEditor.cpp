@@ -215,7 +215,9 @@ Footswitch& PedalEditor::addSwitch(const char* layerId, const char* paramId, con
 }
 
 void PedalEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
-    showValue(label, param.getCurrentValueAsText());
+    if (param.paramID == params::id::source)
+        showValue(label, params::sourceName(juce::roundToInt(param.convertFrom0to1(param.getValue()))));
+    else showValue(label, withUnit(param));
 }
 
 void PedalEditor::Shape::checkBounds(juce::Rectangle<int>& bounds, const juce::Rectangle<int>& previous,
@@ -362,13 +364,15 @@ void PedalEditor::paint(juce::Graphics& g) {
     if (!displayArt.isEmpty()) paintDisplay(g);
 }
 
-void PedalEditor::showModelMenu() {
+void PedalEditor::showModelMenu(juce::Component* parent) {
     juce::PopupMenu menu;
+    menu.setLookAndFeel(&look);  // the top bar's menus' look, not JUCE's own
     const int current = modelIndex();
     for (int k = 0; k < modelNames.size(); ++k) menu.addItem(k + 1, modelNames[k], true, k == current);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display), [this](int id) {
-        if (id > 0 && id <= modelNames.size()) chooseModel(id - 1);
-    });
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&display).withParentComponent(parent),
+                       [this](int id) {
+                           if (id > 0 && id <= modelNames.size()) chooseModel(id - 1);
+                       });
 }
 
 std::unique_ptr<SettingsCallout> PedalEditor::createSettings() {

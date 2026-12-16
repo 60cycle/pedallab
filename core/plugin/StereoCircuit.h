@@ -29,6 +29,24 @@ inline std::unique_ptr<juce::dsp::Oversampling<float>> makeOversampling(double h
     return os;
 }
 
+// The host's block in pieces the oversampling was prepared for, at most `maxBlock` samples (what
+// prepareToPlay promised), each through `process`. An LV2 host may send more; JUCE's VST3 and AU
+// wrappers refuse it. A block within the promise is one piece: the buffer itself.
+template <typename Process>
+void inPreparedPieces(juce::AudioBuffer<float>& buffer, int channels, int maxBlock, Process&& process) {
+    const int numSamples = buffer.getNumSamples(), most = juce::jmax(1, maxBlock);
+    if (numSamples <= most) {
+        process(buffer);
+        return;
+    }
+    for (int start = 0; start < numSamples; start += most) {
+        // refers to the buffer's samples: no allocation
+        juce::AudioBuffer<float> piece(buffer.getArrayOfWritePointers(), channels, start,
+                                       juce::jmin(most, numSamples - start));
+        process(piece);
+    }
+}
+
 template <typename Engine>
 class StereoCircuit {
 public:

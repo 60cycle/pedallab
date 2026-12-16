@@ -44,6 +44,9 @@ public:
     // away unanswered (public for editorshot).
     void askForSupport(int sessions);
     void closeSupport();
+    // The model menu, as the model knob and the display open it; in `parent` if given, as
+    // editorshot does to take a picture of it (public for editorshot).
+    void showModelMenu(juce::Component* parent = nullptr);
 
 protected:
     // `models`: their names, in menu order: the MODEL knob's positions.
@@ -62,7 +65,7 @@ protected:
     virtual std::unique_ptr<juce::Component> createSettingsTop() { return nullptr; }
     virtual std::unique_ptr<juce::Component> createGuts() = 0;  // the Guts panel, put in a window
     // A control the user moved: the display shows something for it for a moment (showValue).
-    // By default its label and the parameter's value.
+    // By default its label and the parameter's value with its unit; for SOURCE, its short name.
     virtual void controlMoved(const juce::String& label, juce::RangedAudioParameter& param);
     // Print over the art, in layout units, that changes with the model (PhaseLab's Mode names).
     virtual void paintOverArt(juce::Graphics&) {}
@@ -148,7 +151,6 @@ private:
     void timerCallback() override;
     void parentHierarchyChanged() override;  // on screen: a session, maybe the support card
     Layer layerOf(const char* id) const;
-    void showModelMenu();
     void showSettings();
     void showAbout();
     void showBelowGear(std::unique_ptr<juce::Component> content);  // a callout from the gear, under it

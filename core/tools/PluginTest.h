@@ -160,6 +160,52 @@ inline void setPluginStateXml(juce::AudioPluginInstance& p, const juce::XmlEleme
     setPluginStateBase64(p, inner.toBase64Encoding());
 }
 
+// A block larger than the plugin was prepared for, as an LV2 host may send one (JUCE's VST3 wrapper
+// refuses it): the plugin plays what an instance prepared for that size plays. Two fresh
+// instances, prepared for 37 and 512 samples, get the same true-stereo tone in blocks of 512.
+inline void checkOversizedBlocks(Host& host) {
+    constexpr double fs = 48000.0;
+    constexpr int block = 512, small = 37, n = 24000;  // 0.5 s
+    std::printf("A block larger than prepared (an LV2 host may send one):\n");
+    auto small37 = host.create(fs, small), full = host.create(fs, block);
+    if (small37 == nullptr || full == nullptr) {
+        check(false, "instantiates twice more");
+        return;
+    }
+    if (!isLv2(*small37)) {
+        std::printf("  [skip] VST3 refuses such a block\n");
+        return;
+    }
+    auto play = [&](juce::AudioPluginInstance& p, int prepared) {
+        p.setPlayConfigDetails(2, 2, fs, prepared);
+        p.prepareToPlay(fs, prepared);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        juce::AudioBuffer<float> all(2, n);
+        for (int c = 0; c < 2; ++c)
+            for (int k = 0; k < n; ++k)
+                all.setSample(c, k, (float)(0.1 * std::sin(2.0 * kPi * 220.0 * k / fs + 0.7 * c)));
+        juce::MidiBuffer midi;
+        for (int pos = 0; pos < n; pos += block) {
+            juce::AudioBuffer<float> view(all.getArrayOfWritePointers(), 2, pos, std::min(block, n - pos));
+            p.processBlock(view, midi);
+        }
+        p.releaseResources();
+        return all;
+    };
+    const auto a = play(*small37, small), b = play(*full, block);
+    double most = 0.0, peak = 0.0;
+    bool finite = true;
+    for (int c = 0; c < 2; ++c)
+        for (int k = 0; k < n; ++k) {
+            finite &= std::isfinite(a.getSample(c, k));
+            most = std::max(most, (double)std::abs(a.getSample(c, k) - b.getSample(c, k)));
+            peak = std::max(peak, (double)std::abs(b.getSample(c, k)));
+        }
+    check(finite && peak > 0.001 && most == 0.0,
+          juce::String::formatted("blocks of %d, prepared for %d: the same as prepared for %d (largest difference %g)",
+                                  block, small, block, most));
+}
+
 // Level (dB) of a sine at freq in a signal, over whole periods at the end of the buffer.
 inline double toneLevelDb(const float* y, int n, double freq, double fs) {
     const double periods = std::max(1.0, std::floor(0.25 * freq));  // ~0.25 s of whole periods

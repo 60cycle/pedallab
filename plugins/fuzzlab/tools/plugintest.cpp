@@ -106,6 +106,7 @@ int main(int argc, char** argv) {
     }
     set(*plugin, "Fuzz", 1.0f);
     set(*plugin, "Guitar volume", 1.0f);
+    checkOversizedBlocks(host);
 
     // 2. Every model, chosen through the saved state, plays its engine: a quiet tone with the
     // guitar turned down, where the circuits are nearly linear, at the same level as the

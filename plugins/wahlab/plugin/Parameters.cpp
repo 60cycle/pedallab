@@ -37,7 +37,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
         })));
     layout.add(std::make_unique<AudioParameterFloat>(
         ParameterID{id::range, 1}, "Range", NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
-        AudioParameterFloatAttributes().withLabel("st").withStringFromValueFunction([](float v, int) {
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) {
             return std::abs(v) < 0.05f ? String("stock") : (v > 0 ? "+" : "") + String(v, 1) + " st";
         })));
 
@@ -58,7 +58,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) {
             return (v < 0 ? "down " : v > 0 ? "up " : "") + String(roundToInt(std::abs(v) * 100.0f)) + " %";
         })));
-    auto ms = AudioParameterFloatAttributes().withLabel("ms").withStringFromValueFunction(
+    // The unit (ms or s) is in the text, so no label: it would show twice.
+    auto ms = AudioParameterFloatAttributes().withStringFromValueFunction(
         [](float v, int) { return v >= 1000.0f ? String(v / 1000.0f, 2) + " s" : String(roundToInt(v)) + " ms"; });
     layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::attack, 1}, "Auto attack",
                                                      logRange(1.0f, 200.0f, 15.0f), 10.0f, ms));
@@ -66,7 +67,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
                                                      logRange(20.0f, 2000.0f, 200.0f), 250.0f, ms));
     layout.add(std::make_unique<AudioParameterFloat>(
         ParameterID{id::rate, 1}, "Auto rate", logRange(0.1f, 10.0f, 1.0f), 1.5f,
-        AudioParameterFloatAttributes().withLabel("Hz").withStringFromValueFunction(
+        AudioParameterFloatAttributes().withStringFromValueFunction(
             [](float v, int) { return String(v, v < 1.0f ? 2 : 1) + " Hz"; })));
 
     // Footswitches and the boost after the wah.

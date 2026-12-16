@@ -128,7 +128,7 @@ int lfo(double fs, const std::string& knobs, double secs, const char* path, int 
     const int n = (int)(secs * fs), cells = p.numCells();
     std::vector<double> c((size_t)n), amps((size_t)n);
     std::vector<std::vector<double>> ohms((size_t)cells, std::vector<double>((size_t)n));
-    FILE* fh = std::fopen(path, "w");
+    FILE* fh = args::output(path);
     std::fprintf(fh, "t,control,lamp_mA,lamp_K");
     for (int j = 0; j < cells; ++j) std::fprintf(fh, ",ldr%d", j + 1);
     std::fprintf(fh, "\n");
@@ -180,7 +180,7 @@ int tran(const std::string& source, double fs, int mode, const std::string& held
     p.setMode(mode);
     p.hold(parseHeld(held));
     p.prepare(*gModel, fs, {.source = args::source(source), .diCompensation = comp, .parts = parts()});
-    FILE* fh = std::fopen(path, "w");
+    FILE* fh = args::output(path);
     std::fprintf(fh, "t,vin,vout\n");
     const int n = (int)(secs * fs);
     int maxIt = 0;
@@ -212,7 +212,7 @@ int response(double fs, int mode, const std::string& held, const char* path) {
     const int n = (int)fs;
     std::vector<double> h((size_t)n);
     for (int k = 0; k < n; ++k) h[(size_t)k] = (p.process(k == 0 ? amp : 0.0) - rest.process(0.0)) / amp;
-    FILE* fh = std::fopen(path, "w");
+    FILE* fh = args::output(path);
     std::fprintf(fh, "f,db,deg\n");
     std::vector<double> f, db;
     for (double hz = 20.0; hz <= 20000.0; hz *= std::pow(2.0, 1.0 / 48.0)) {
@@ -352,7 +352,7 @@ int main(int argc, char** argv) {
     if (cmd == "op") return op();
     if (cmd == "lfo" && argc >= 6)
         return lfo(std::atof(argv[2]), argv[3], std::atof(argv[4]), argv[5], argc >= 7 ? std::atoi(argv[6]) : 0);
-    const bool nocomp = std::strcmp(argv[argc - 1], "nocomp") == 0;
+    const bool nocomp = args::takeLast(argc, argv, "nocomp");
     if (cmd == "tran" && argc >= 10)
         return tran(argv[2], std::atof(argv[3]), std::atoi(argv[4]), argv[5], std::atof(argv[6]), std::atof(argv[7]),
                     std::atof(argv[8]), argv[9], !nocomp);

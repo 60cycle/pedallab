@@ -17,9 +17,14 @@ Nothing was built or run.
 - for a DSP change, also hashed bench output: it must be bit for bit the same, with the same
   iteration and fallback counts
 
-Two known false alarms:
-- Shots with decaying meters (the phaser `-off` and Tremulator shots, tip-2) differ between runs.
+Known false alarms:
+- Shots with meters differ between runs: the IN/OUT peak ends in every PhaseLab shot, and the
+  decaying ones (the phaser `-off` and Tremulator shots, tip-2).
+- The blind shots (`blind.png`, `blind-reveal.png`) differ when the shuffle plays the other slot.
 - plugintest's CPU % swings when renders share the cores.
+- WahLab's LV2 plugintest fails "a new instance starts from the remembered pedal setup" on main
+  too (VST3 passes). Its 200 Hz level and "wah off is the dry signal" vary between LV2 runs.
+  Not looked into yet.
 
 ## Checklist
 
@@ -31,12 +36,12 @@ details are in the sections below.
 - [ ] Decide what to do with the three original review files (keep or delete)
 
 **1. [Fix first](#fix-first)** (one branch, one commit per fix)
-- [ ] WahLab: set the model on a restore that comes before prepareToPlay
-- [ ] WahLab: fall back to the model's own parts when there is no DC operating point
-- [ ] Process oversized LV2 blocks in pieces, and add a test that sends one
-- [ ] Tools: check every fopen, and parse `nocomp` properly
-- [ ] WahLab: give each parameter its unit in one place, then show units and the short source name
-- [ ] Model menu: use the editor's look, and add a shot of it
+- [x] WahLab: set the model on a restore that comes before prepareToPlay
+- [x] WahLab: fall back to the model's own parts when there is no DC operating point
+- [x] Process oversized LV2 blocks in pieces, and add a test that sends one
+- [x] Tools: check every fopen, and parse `nocomp` properly
+- [x] WahLab: give each parameter its unit in one place, then show units and the short source name
+- [x] Model menu: use the editor's look, and add a shot of it
 
 **2. [Refactors, in order](#refactors-in-order)** (one branch each)
 - [ ] 1. Shared plugintest scenarios, plus the missing tests (Guts values, Learn, pedal, state)
