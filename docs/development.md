@@ -37,8 +37,11 @@ core/                   shared by every plugin, no framework dependencies (libra
     Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display
     TopBar.*            the bar over every pedal: A/B, copy, blind, the preset window and its
                         list (save, rename, delete, import, export), the gear
-    Presets.*           the factory presets (each lab's plugin/FactoryPresets.cpp), yours, the
-                        A/B slots kept in the state (see Presets and A/B)
+    Presets.*           the presets: the factory presets (each lab's plugin/FactoryPresets.cpp)
+                        and yours, their files (see Presets and A/B)
+    Sounds.*            what a preset and an A/B slot hold: a sound, captured, played,
+                        compared, read and written as a preset file
+    AbSlots.*           the A/B slots, kept in the state
     MakerFolder.*       the 60 Cycle folder in the user's application data, each lab's folder
                         and the settings files every lab shares there (the expression pedal's
                         setup, the support card's); PEDALLAB_HOME moves it, and the test tools
@@ -175,8 +178,8 @@ full resolution.
 
 ## Presets and A/B
 
-Every lab has them, from `core/plugin` (Presets.h, TopBar.h, BlindTest.h); a lab only lists
-its factory presets and the parameters that are setup, not sound (`plugin/FactoryPresets.cpp`).
+Every lab has them, from `core/plugin` (Presets.h, AbSlots.h, TopBar.h, BlindTest.h); a lab only
+lists its factory presets and the parameters that are setup, not sound (`plugin/FactoryPresets.cpp`).
 
 - A sound is the model, every parameter but Quality, the setup (the expression pedal and
   MIDI) and the footswitches, and the model's Guts values: every one, its own too, so a preset

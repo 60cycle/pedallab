@@ -212,7 +212,7 @@ private:
     juce::SharedResourcePointer<UpdateCheck> updates;  // its thread lives while the editor does
     BlindTest blindTest;
     TopBar bar{lab, blindTest};
-    BlindVeil veil{blindTest, lab.presets()};
+    BlindVeil veil{blindTest, lab};
     Toast toast;
     std::unique_ptr<SupportCard> supportCard;
     bool counted = false;  // this window's session, once it is on screen

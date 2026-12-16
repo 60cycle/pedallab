@@ -145,10 +145,10 @@ inline void shootPresets(juce::Component& editor, LabProcessor& lab, const juce:
     auto* output = lab.apvts.getParameter(params::id::output);
     output->setValueNotifyingHost(output->convertTo0to1(3.0f));
     shootBar("preset-edited.png");
-    presets.select(1);
+    presets.slots().select(1);
     presets.load(list.back());
     shootBar("slot-b.png");
-    presets.select(0);
+    presets.slots().select(0);
     bar->toggleBlind();
     shoot(editor, dir.getChildFile("blind.png"));
     for (int slot : {0, 0, 1}) veil->prefer(veil->xyOf(slot));  // A preferred, 2 of 3
@@ -160,7 +160,7 @@ inline void shootPresets(juce::Component& editor, LabProcessor& lab, const juce:
     bar->showMenu(&editor);
     save(editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f), dir.getChildFile("menu.png"));
     juce::PopupMenu::dismissAllActiveMenus();
-    ui::SaveBox box(presets, false);
+    ui::SaveBox box(lab, false);
     shoot(box, dir.getChildFile("savebox.png"));
 }
 

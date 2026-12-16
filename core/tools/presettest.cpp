@@ -1,8 +1,9 @@
-// Checks the presets and the A/B slots (Presets.h) as the top bar drives them: factory presets,
-// the controls that move while playing, Guts values, saving, importing (names already taken, and
-// files that are no preset), exporting, renaming, a project reloaded, and deleting. A stand-in lab
-// has a lab's parameters (LabParameters.h), two models and their Guts values; the presets are in
-// the run's own folder (Sandbox.h). No host reaches these: they start from the top bar.
+// Checks the presets and the A/B slots (Presets.h, AbSlots.h) as the top bar drives them: factory
+// presets, the controls that move while playing, Guts values, saving, importing (names already
+// taken, and files that are no preset), exporting, renaming, a project reloaded, and deleting. A
+// stand-in lab has a lab's parameters (LabParameters.h), two models and their Guts values; the
+// presets are in the run's own folder (Sandbox.h). No host reaches these: they start from the top
+// bar.
 //
 // Deleting moves a preset to the bin: on Linux the run's own (HOME and XDG_DATA_HOME in its
 // folder); elsewhere that check is left out, as it would fill yours.
@@ -88,7 +89,7 @@ private:
 
 bool near(double a, double b) { return std::abs(a - b) <= 1e-6 * std::max(1.0, std::abs(b)); }
 
-juce::String describe(const Presets::Slot& s) {
+juce::String describe(const AbSlots::Slot& s) {
     return (s.name.isEmpty() ? juce::String("(none)") : s.name) + (s.user ? " (yours)" : "") + ", " + s.model +
            (s.edited ? ", edited" : "");
 }
@@ -163,26 +164,26 @@ int main(int argc, char** argv) {
     check(lab.modelId() == "alpha" && near(lab.value(params::id::output), lab.defaultOf(params::id::output)),
           "what a factory preset leaves out is at its default (output " +
               juce::String(lab.value(params::id::output)) + ")");
-    check(describe(presets.slot(presets.active())) == "Clean, alpha", "slot A plays it: " + describe(presets.slot(0)));
+    check(describe(presets.slots().slot(presets.slots().active())) == "Clean, alpha", "slot A plays it: " + describe(presets.slots().slot(0)));
     lab.set(params::id::pedal, 0.1f);
-    check(!presets.slot(0).edited, "moving the wah's pedal is no edit");
+    check(!presets.slots().slot(0).edited, "moving the wah's pedal is no edit");
     lab.set(kTone, 0.4f);
-    check(presets.slot(0).edited, "turning a knob is: " + describe(presets.slot(0)));
+    check(presets.slots().slot(0).edited, "turning a knob is: " + describe(presets.slots().slot(0)));
     lab.set(kTone, 0.2f);
-    check(!presets.slot(0).edited, "and turning it back is none");
+    check(!presets.slots().slot(0).edited, "and turning it back is none");
     lab.set(kTone, 0.2005f);
-    check(!presets.slot(0).edited, "nor is a knob a hair off the preset's");
+    check(!presets.slots().slot(0).edited, "nor is a knob a hair off the preset's");
     lab.set(params::id::drive, -6.0f);
-    check(!presets.slot(0).edited, "nor is DRIVE, which a preset without the input leaves alone");
+    check(!presets.slots().slot(0).edited, "nor is DRIVE, which a preset without the input leaves alone");
 
     std::printf("Guts values and saving:\n");
     presets.load(*presets.find("Dirty", false));
     lab.setGuts("beta", "c1", 2.2e-6);
-    check(presets.slot(0).edited, "a changed Guts value is an edit");
+    check(presets.slots().slot(0).edited, "a changed Guts value is an edit");
     auto r = presets.saveAsNew("Mine", false);
     check(r.wasOk() && folder.getChildFile("Mine.preset").existsAsFile(), "save as new: " + files(folder));
-    check(describe(presets.slot(0)) == "Mine (yours), beta" && !presets.canSave(),
-          "the slot plays it, unedited: " + describe(presets.slot(0)));
+    check(describe(presets.slots().slot(0)) == "Mine (yours), beta" && !presets.canSave(),
+          "the slot plays it, unedited: " + describe(presets.slots().slot(0)));
     const auto mine = read(folder.getChildFile("Mine.preset"));
     const auto saved = mine.getChildWithName("guts").getChildWithName("beta");
     check(mine["name"].toString() == "Mine" && !(bool)mine["input"] && saved["c1"].toString() == "2.2e-06" &&
@@ -218,7 +219,7 @@ int main(int argc, char** argv) {
     const bool couldSave = presets.canSave();
     r = presets.save();
     const auto tone = read(folder.getChildFile("Mine.preset")).getChildWithName("params")[kTone].toString();
-    check(couldSave && r.wasOk() && !presets.slot(0).edited && tone == "0.6",
+    check(couldSave && r.wasOk() && !presets.slots().slot(0).edited && tone == "0.6",
           "save: over yours (tone " + tone + "), the slot unedited");
     r = presets.saveAsNew("Mine", false);
     check(r.wasOk() && files(folder) == "Alpha.preset, Mine.preset",
@@ -269,30 +270,30 @@ int main(int argc, char** argv) {
 
     std::printf("A/B slots: renaming, a project reloaded, deleting:\n");
     presets.load(*presets.find("Mine", true));
-    presets.copyToOther();
-    check(describe(presets.slot(1)) == "Mine (yours), beta",
-          "copy to the other slot: B is " + describe(presets.slot(1)));
+    presets.slots().copyToOther();
+    check(describe(presets.slots().slot(1)) == "Mine (yours), beta",
+          "copy to the other slot: B is " + describe(presets.slots().slot(1)));
     r = presets.rename("Yours");
-    check(r.wasOk() && describe(presets.slot(0)) == "Yours (yours), beta" &&
-              describe(presets.slot(1)) == "Yours (yours), beta" && !folder.getChildFile("Mine.preset").exists() &&
+    check(r.wasOk() && describe(presets.slots().slot(0)) == "Yours (yours), beta" &&
+              describe(presets.slots().slot(1)) == "Yours (yours), beta" && !folder.getChildFile("Mine.preset").exists() &&
               folder.getChildFile("Yours.preset").existsAsFile(),
           "rename: the file, and both slots follow");
     check(presets.rename("Alpha").failed(), "not to a name you have");
     lab.set(kTone, 0.1f);
-    presets.select(1);
-    check(presets.active() == 1 && near(lab.value(kTone), 0.6) && describe(presets.slot(1)) == "Yours (yours), beta" &&
-              describe(presets.slot(0)) == "Yours (yours), beta, edited",
-          "B plays its sound; A keeps the edit: " + describe(presets.slot(0)));
+    presets.slots().select(1);
+    check(presets.slots().active() == 1 && near(lab.value(kTone), 0.6) && describe(presets.slots().slot(1)) == "Yours (yours), beta" &&
+              describe(presets.slots().slot(0)) == "Yours (yours), beta, edited",
+          "B plays its sound; A keeps the edit: " + describe(presets.slots().slot(0)));
     juce::MemoryBlock state;
     lab.getStateInformation(state);
     Lab reloaded;
     reloaded.setStateInformation(state.getData(), (int)state.getSize());
     auto& again = reloaded.presets();
-    check(again.active() == 1 && describe(again.slot(0)) == describe(presets.slot(0)) &&
-              describe(again.slot(1)) == describe(presets.slot(1)) && near(reloaded.value(kTone), 0.6),
-          "a project reloaded has both slots: A " + describe(again.slot(0)) + "; B " + describe(again.slot(1)));
-    again.select(0);
-    check(near(reloaded.value(kTone), 0.1) && describe(again.slot(0)) == "Yours (yours), beta, edited",
+    check(again.slots().active() == 1 && describe(again.slots().slot(0)) == describe(presets.slots().slot(0)) &&
+              describe(again.slots().slot(1)) == describe(presets.slots().slot(1)) && near(reloaded.value(kTone), 0.6),
+          "a project reloaded has both slots: A " + describe(again.slots().slot(0)) + "; B " + describe(again.slots().slot(1)));
+    again.slots().select(0);
+    check(near(reloaded.value(kTone), 0.1) && describe(again.slots().slot(0)) == "Yours (yours), beta, edited",
           "and A's edit plays when chosen");
     dump.save("3-slots", folder, {{"state.xml", lab.stateXml()}, {"reloaded.xml", reloaded.stateXml()}});
 #if JUCE_LINUX
@@ -301,9 +302,9 @@ int main(int argc, char** argv) {
               bin.getChildFile("Trash/files/Yours.preset").existsAsFile() && presets.find("Yours", true) == nullptr,
           "delete: to the bin (" + files(bin.getChildFile("Trash/files")) + ")" +
               (r.failed() ? ": " + r.getErrorMessage() : juce::String()));
-    check(near(lab.value(kTone), 0.6) && describe(presets.slot(1)) == "Yours (yours), beta, edited" &&
-              describe(presets.slot(0)) == "Yours (yours), beta, edited" && !presets.canSave(),
-          "what played stays, unsaved, in both slots: " + describe(presets.slot(1)));
+    check(near(lab.value(kTone), 0.6) && describe(presets.slots().slot(1)) == "Yours (yours), beta, edited" &&
+              describe(presets.slots().slot(0)) == "Yours (yours), beta, edited" && !presets.canSave(),
+          "what played stays, unsaved, in both slots: " + describe(presets.slots().slot(1)));
     check(presets.remove().failed(), "deleting it again: there is nothing to delete");
     dump.save("4-deleted", folder, {{"state.xml", lab.stateXml()}});
 #else

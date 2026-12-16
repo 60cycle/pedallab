@@ -1,8 +1,8 @@
 // What every lab's processor has, whatever its circuit: mono or stereo, the same in and out; its
 // parameters (apvts), saved with the project together with what else the lab keeps in their
 // tree, such as the model's id; no programs; the meters its editor shows; its presets and A/B
-// slots (Presets.h). The lab adds its circuit (prepareToPlay, processBlock), the editor, its
-// models and its factory presets.
+// slots (Presets.h, AbSlots.h). The lab adds its circuit (prepareToPlay, processBlock), the
+// editor, its models and its factory presets.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -42,14 +42,14 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // ---- what presets and A/B need of the lab (Presets.h), message thread
+    // ---- what presets and A/B need of the lab (Presets.h, Sounds.h), message thread
 
     struct LabModel {
         juce::String id, name;
     };
     virtual std::vector<LabModel> labModels() const = 0;  // in menu order, the first the default
     virtual void selectModel(const juce::String& id) = 0;  // ignores an id the lab hasn't
-    // Where the Guts values are kept, in the state and in a sound (Presets.h): a "guts" child with
+    // Where the Guts values are kept, in the state and in a sound (Sounds.h): a "guts" child with
     // a node per model id, a property per value, named by its key (PartTweaks, WahLab's travel).
     inline static const juce::Identifier kGuts{"guts"};
     // The Guts values in effect for one of the lab's models, with `changed` (the model's node in
@@ -62,6 +62,13 @@ public:
     // The same Guts values: the same keys, each value the same to a few parts in a million.
     static bool sameGuts(const juce::NamedValueSet& a, const juce::NamedValueSet& b);
     juce::String modelId() const;                          // the model in use
+    juce::String modelName(const juce::String& id) const;  // one of labModels()'s; empty for none
+    // Plays a sound's model with its Guts values: `guts` in the state, as those that differ from
+    // the model's own (the other models' stay), then the model, or else the circuit rebuilt with
+    // them. Nothing for a model the lab hasn't.
+    void playModel(const juce::String& modelId, const juce::NamedValueSet& guts);
+    // The state changed other than through a parameter: the host should save the project.
+    void stateChanged();
     // A sound (a preset, an A/B slot) is every parameter but Quality and these: the setup that
     // goes with the player's rig (an expression pedal's), and the footswitches.
     virtual juce::StringArray setupParameterIds() const = 0;
@@ -82,8 +89,6 @@ protected:
     juce::String savedModelId() const;
     void saveModelId(const char* id);  // and tells the host the project changed
 
-    // The state changed other than through a parameter: the host should save the project.
-    void stateChanged();
     // The host restored a project: the model, and settings that rebuild the circuit, may have
     // changed.
     virtual void stateRestored() {}
@@ -92,6 +97,5 @@ protected:
     PeakMeter inPeak, outPeak;
 
 private:
-    friend class Presets;  // applies sounds: the model, the Guts values
     std::unique_ptr<Presets> presetsOwned;  // made on first use: it asks the lab's overrides
 };
