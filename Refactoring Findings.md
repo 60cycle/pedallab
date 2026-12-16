@@ -61,7 +61,7 @@ details are in the sections below.
 - [ ] 11b. DKCircuit's port table, with CompLab's first new device type
 
 **3. [Cleanups](#cleanups)**
-- [ ] Remove dead DSP members, measure the bias once, use `kSpeed`
+- [x] Remove dead DSP members, measure the bias once, use `kSpeed`
 - [ ] Remove the art fallbacks (795 px after the preview re-render), tidy UpdateCheck
 - [ ] Fix the build and bench nits, and the stale comments
 
@@ -782,6 +782,12 @@ These are all bit-identical unless noted. Together they are about S–M.
   (`gutsChanged`, `ModelLab.h:110`), so also on Source and Quality changes, though the measurement
   uses neither. Each is a full `Engine::prepare` on the message thread. (Measuring twice when the
   part values settle went with refactor 2.)
+
+**Done**, the DSP ones but `rangeMin` (your call). ModelLab keeps the model and part values it
+measured the bias for, and measures again only when one differs. DKCircuit.h lost `<utility>`
+with `inductorNodes`. Checked: every model's output hashed (204 runs) the same, with the same
+iterations and fallbacks; the plugins' render hashes, plugintests and shots, the Guts panels'
+bias included, as before.
 
 **Plugin UI**
 - **Tooltips to the front.** Replace the `dynamic_cast` loop at `PedalEditor.cpp:505-506` with
