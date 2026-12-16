@@ -11,6 +11,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "Look.h"
+
 namespace ui {
 
 // The editor's tooltip window, in that look; over the editor, as its child.
@@ -20,7 +22,7 @@ public:
     ~Tooltips() override;
 
 private:
-    struct Look : juce::LookAndFeel_V4 {
+    struct Look : ui::Look {
         juce::Rectangle<int> getTooltipBounds(const juce::String& tip, juce::Point<int> pos,
                                               juce::Rectangle<int> parentArea) override;
         void drawTooltip(juce::Graphics&, const juce::String& tip, int width, int height) override;

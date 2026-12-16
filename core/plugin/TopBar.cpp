@@ -16,78 +16,6 @@ const juce::Colour kBlindOn{0xff3a2c17};
 juce::String slotName(int slot) { return slot == 0 ? "A" : "B"; }
 }  // namespace
 
-// ---- the preset list's look
-
-MenuLook::MenuLook() {
-    setColour(juce::PopupMenu::backgroundColourId, kRaised);
-    setColour(juce::PopupMenu::textColourId, kText);
-    setColour(juce::PopupMenu::headerTextColourId, kDim);
-    setColour(juce::PopupMenu::highlightedBackgroundColourId, kHover);
-    setColour(juce::PopupMenu::highlightedTextColourId, kText);
-}
-
-juce::Font MenuLook::getPopupMenuFont() { return font(15.0f, false); }
-
-// Rows with room around the text (JUCE's own are 1.3 times the font).
-void MenuLook::getIdealPopupMenuItemSize(const juce::String& text, bool isSeparator, int standardHeight, int& width,
-                                         int& height) {
-    LookAndFeel_V4::getIdealPopupMenuItemSize(text, isSeparator, standardHeight, width, height);
-    height = isSeparator ? 9 : 28;
-}
-
-void MenuLook::drawPopupMenuBackground(juce::Graphics& g, int width, int height) {
-    g.fillAll(kRaised);
-    g.setColour(kLine);
-    g.drawRect(0, 0, width, height);
-}
-
-void MenuLook::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
-                                          const juce::String& name) {
-    g.setFont(font(11.0f, true, 0.14f));
-    g.setColour(kDim);
-    g.drawText(name.toUpperCase(), area.reduced(12, 0).withTrimmedTop(4), juce::Justification::centredLeft);
-}
-
-// The model tag (or why an action is off) on the right, dim; the preset playing ticked in amber.
-void MenuLook::drawPopupMenuItem(juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
-                                 bool isHighlighted, bool isTicked, bool, const juce::String& text,
-                                 const juce::String& tag, const juce::Drawable*, const juce::Colour* textColour) {
-    if (isSeparator) {
-        g.setColour(kLine);
-        g.fillRect(area.reduced(8, 0).withSizeKeepingCentre(area.getWidth() - 16, 1));
-        return;
-    }
-    auto r = area.reduced(4, 1).toFloat();
-    if (isHighlighted && isActive) {
-        g.setColour(kHover);
-        g.fillRoundedRectangle(r, 4.0f);
-    }
-    r.removeFromLeft(4.0f);
-    const auto tickBox = r.removeFromLeft(18.0f).withSizeKeepingCentre(10.0f, 10.0f);
-    if (isTicked) {
-        juce::Path tick;
-        tick.startNewSubPath(tickBox.getX(), tickBox.getCentreY());
-        tick.lineTo(tickBox.getX() + 3.5f, tickBox.getBottom() - 1.0f);
-        tick.lineTo(tickBox.getRight(), tickBox.getY() + 1.0f);
-        g.setColour(kAmber);
-        g.strokePath(tick, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
-    r.removeFromRight(8.0f);
-    const bool isModel = tag == tag.toUpperCase();  // or a hint, in words
-    const auto tagFont = isModel ? font(10.0f, true, 0.1f) : font(12.0f, false);
-    const float tagW = tag.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth(tagFont, tag) + 2.0f;
-    if (tag.isNotEmpty()) {
-        g.setColour(kDim.withAlpha(isActive ? 1.0f : 0.7f));
-        g.setFont(tagFont);
-        g.drawText(tag, r.removeFromRight(tagW), juce::Justification::centredRight, false);
-        r.removeFromRight(12.0f);
-    }
-    const auto colour = textColour != nullptr ? *textColour : kText;
-    g.setColour(isActive ? colour : colour.withAlpha(0.35f));
-    g.setFont(getPopupMenuFont());
-    g.drawText(text, r, juce::Justification::centredLeft, true);
-}
-
 // The presets in the menu, factory then yours: at most kListRows rows tall, scrolling past that,
 // so the actions under it stay in view however many presets there are. Opens with the one
 // playing in view.
@@ -99,7 +27,7 @@ public:
         bool ticked = false;
     };
 
-    PresetList(MenuLook& l, std::vector<Row> r, std::function<void(int)> chosen)
+    PresetList(Look& l, std::vector<Row> r, std::function<void(int)> chosen)
         : CustomComponent(false), look(l), rows(std::move(r)), onChosen(std::move(chosen)), content(*this) {
         int w = 0;
         look.getIdealPopupMenuItemSize("Ag", false, -1, w, rowH);
@@ -169,7 +97,7 @@ private:
         int hover = -1;
     };
 
-    MenuLook& look;
+    Look& look;
     std::vector<Row> rows;
     std::function<void(int)> onChosen;
     int rowH = 24;
@@ -189,8 +117,6 @@ public:
         text.setText(b + "'s settings are replaced by " + a + "'s.", juce::dontSendNotification);
         text.setFont(font(13.0f, false));
         text.setColour(juce::Label::textColourId, kDim);
-        styleButton(cancel);
-        styleButton(ok);
         ok.setToggleState(true, juce::dontSendNotification);  // amber: the one to press
         cancel.onClick = [this] { close(); };
         ok.onClick = [this] {
@@ -688,11 +614,6 @@ SaveBox::SaveBox(Presets& p, bool rename) : presets(p), renaming(rename) {
         if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
     };
 
-    withInput.setColour(juce::ToggleButton::tickColourId, kAmber);
-    withInput.setColour(juce::ToggleButton::textColourId, kText);
-    withInput.setColour(juce::ToggleButton::tickDisabledColourId, kDim);
-    styleButton(cancel);
-    styleButton(ok);
     ok.setToggleState(true, juce::dontSendNotification);  // amber: the one to press
     cancel.onClick = [this] {
         if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();

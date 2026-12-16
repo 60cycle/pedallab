@@ -38,10 +38,28 @@ inline void save(const juce::Image& image, const juce::File& file) {
     std::printf("%s\n", file.getFullPathName().toRawUTF8());
 }
 
-// Renders a component to a PNG once its timers have run for `waitMillis`; prints the path.
+// Renders a component to a PNG once its timers have run for `waitMillis`; prints the path. One
+// shown on its own (a panel, not the editor) gets the look it has in the editor.
 inline void shoot(juce::Component& c, const juce::File& file, int waitMillis = 150) {
+    ui::Look look;
+    const bool alone = c.getParentComponent() == nullptr && dynamic_cast<ui::PedalEditor*>(&c) == nullptr;
+    if (alone) c.setLookAndFeel(&look);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(waitMillis);
     save(c.createComponentSnapshot(c.getLocalBounds(), true, 1.0f), file);
+    if (alone) c.setLookAndFeel(nullptr);
+}
+
+// A callout from the gear as it opens over the editor, its frame and shadow included; prints the path.
+inline void shootCallout(juce::Component& editor, std::unique_ptr<juce::Component> content, const juce::File& file) {
+    ui::TopBar* bar = nullptr;
+    for (auto* c : editor.getChildren())
+        if (auto* b = dynamic_cast<ui::TopBar*>(c)) bar = b;
+    if (bar == nullptr) return;
+    const auto gear = bar->gearBounds() + bar->getPosition();
+    juce::CallOutBox box(*content, gear, &editor);
+    box.updatePosition(gear, editor.getLocalBounds().withTop(gear.getBottom() - 4));
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+    save(editor.createComponentSnapshot(box.getBounds(), true, 1.0f), file);
 }
 
 // Shows each tooltip of the editor's controls as its tooltip window draws it, over the control,
@@ -63,15 +81,15 @@ inline void shootTips(juce::Component& editor, const juce::File& dir) {
 }
 
 // The gear's callout as it opens, up to date (settings.png) and with a newer release out
-// (settings-update.png), and About (about.png). Asks no one: the update check's answer is made up.
+// (settings-update.png), and About (about.png), each in its callout. Asks no one: the update check's answer is made up.
 inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
     if (pedal == nullptr) return;
     ui::UpdateCheck::pretend(ui::UpdateCheck::State::upToDate, ui::UpdateCheck::current());
-    shoot(*pedal->createSettings(), dir.getChildFile("settings.png"));
+    shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings.png"));
     ui::UpdateCheck::pretend(ui::UpdateCheck::State::available, "9.9.0");
-    shoot(*pedal->createSettings(), dir.getChildFile("settings-update.png"));
-    shoot(*pedal->createAbout(), dir.getChildFile("about.png"));
+    shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-update.png"));
+    shootCallout(editor, pedal->createAbout(), dir.getChildFile("about.png"));
 }
 
 // The card asking for a coffee over the pedal, 24 sessions in (support.png). Writes nothing: the

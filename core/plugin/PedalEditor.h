@@ -22,6 +22,7 @@
 #include "BlindTest.h"
 #include "Controls.h"
 #include "LabProcessor.h"
+#include "Look.h"
 #include "Settings.h"
 #include "SupportAsk.h"
 #include "Tooltips.h"
@@ -136,6 +137,7 @@ protected:
     ClickArea display;  // opens the model menu
 
 private:
+    Look look;  // the design system's, for all JUCE draws in the editor
     // The window's shape when its corner is dragged: the art's aspect under the bar's fixed height.
     struct Shape : juce::ComponentBoundsConstrainer {
         double artAspect = 1.0;

@@ -43,6 +43,9 @@ core/                   shared by every plugin, no framework dependencies (libra
     About.*             About, from the settings: the 60 Cycle logo, the version, links, licence
     UpdateCheck.*       asks GitHub for the latest release, once a session (the settings' notice)
     Icons.h             the bar's and the settings' icons
+    Theme.h, Look.*     the design system in code: its colours and type (Theme.h), and the look
+                        JUCE draws with in the editor and the Guts window: buttons, callouts,
+                        menus, tick boxes (Look)
   tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h)
                         share, and the offline tools' arguments (Args.h), WAV files (Wav.h),
                         loudness (Loudness.h) and CPU benchmark (Bench.h)

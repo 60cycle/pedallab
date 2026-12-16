@@ -18,6 +18,7 @@ class GutsWindow : public juce::DocumentWindow {
 public:
     explicit GutsWindow(std::unique_ptr<juce::Component> panel)
         : juce::DocumentWindow(juce::String(JucePlugin_Name) + " Guts", kPanel, juce::DocumentWindow::closeButton) {
+        setLookAndFeel(&look);
         setUsingNativeTitleBar(true);
         setContentOwned(panel.release(), true);
         setResizable(false, false);
@@ -25,7 +26,14 @@ public:
         centreWithSize(getWidth(), getHeight());
         setVisible(true);
     }
+    ~GutsWindow() override {
+        clearContentComponent();  // before its look goes
+        setLookAndFeel(nullptr);
+    }
     void closeButtonPressed() override { setVisible(false); }
+
+private:
+    Look look;
 };
 
 // A callout's content at most `room` tall, scrolling past that: in an editor too short for it,
@@ -67,6 +75,7 @@ private:
 
 PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
     : AudioProcessorEditor(&p), lab(p), modelNames(models) {
+    setLookAndFeel(&look);  // its callouts and dialogs too
     const auto manifest = loadManifest();
     layers = manifest["layers"];
     const auto size = manifest["size"];
@@ -110,7 +119,7 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
     addChildComponent(toast);
 }
 
-PedalEditor::~PedalEditor() = default;
+PedalEditor::~PedalEditor() { setLookAndFeel(nullptr); }
 
 void PedalEditor::start() {
     // Every pedal opens at the same scale, WahLab's 363.6 mm tall frame at 795 px, so a smaller

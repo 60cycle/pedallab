@@ -30,7 +30,6 @@ void SettingsRow::paintButton(juce::Graphics& g, bool over, bool) {
 // ---- a notice
 
 Notice::Notice(juce::Path i, const juce::String& action, const juce::String& url) : icon(std::move(i)), button(action) {
-    styleButton(button);
     button.setToggleState(true, juce::dontSendNotification);  // amber: the one to press
     button.setTooltip(url);
     button.onClick = [url] { juce::URL(url).launchInDefaultBrowser(); };
@@ -68,7 +67,7 @@ void Notice::paint(juce::Graphics& g) {
 }
 
 void Notice::resized() {
-    const int w = juce::roundToInt(juce::GlyphArrangement::getStringWidth(font(15.0f, false), button.getButtonText())) + 26;
+    const int w = juce::roundToInt(juce::GlyphArrangement::getStringWidth(font(13.0f, true), button.getButtonText())) + 28;
     button.setBounds(getLocalBounds().reduced(12, 0).removeFromRight(w).withSizeKeepingCentre(w, 28));
 }
 
