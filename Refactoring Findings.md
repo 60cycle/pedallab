@@ -62,7 +62,7 @@ details are in the sections below.
 
 **3. [Cleanups](#cleanups)**
 - [x] Remove dead DSP members, measure the bias once, use `kSpeed`
-- [ ] Remove the art fallbacks (795 px after the preview re-render), tidy UpdateCheck
+- [x] Remove the art fallbacks (795 px after the preview re-render), tidy UpdateCheck
 - [ ] Fix the build and bench nits, and the stale comments
 
 **[Your call](#later-or-your-call), any time**
@@ -805,6 +805,12 @@ bias included, as before.
 - **Unused signatures.**
   - `loadManifest`'s `file` parameter is always defaulted.
   - `addKnob`, `addToggle` and `addSwitch` return values that every caller ignores.
+
+**Done**, all of the plugin UI ones (`addKnob` returned nothing already). The previews were
+re-rendered with `height_mm`, so the 795 px fallback went too. UpdateCheck's up to date and failed
+are one state, `nothingNew`. With the code touched, two of the small runtime points below: the
+wrap-safe timers and the model menu's SafePointer. Checked: the plugins' render hashes,
+plugintests and shots as before.
 
 **Build and tools**
 - **WahLab's build.**

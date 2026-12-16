@@ -203,7 +203,7 @@ void GutsPanel::timerCallback() {
         readoutText = text;
         repaint(readoutArea());
     }
-    if (copiedUntil != 0 && juce::Time::getMillisecondCounter() > copiedUntil) {
+    if (copiedUntil != 0 && (juce::int32)(juce::Time::getMillisecondCounter() - copiedUntil) > 0) {  // wrap-safe
         copiedUntil = 0;
         copy.setButtonText("Copy values");
         copy.setColour(juce::TextButton::textColourOffId, kText);

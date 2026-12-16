@@ -115,10 +115,10 @@ protected:
     // shows it and lays it out; a double-click returns it to the parameter's default. The display
     // repaints as it moves.
     HiddenSlider& addDisplaySlider(const char* paramId, const juce::String& tooltip);
-    Toggle& addToggle(const char* layerId, const char* paramId, const juce::String& label,
-                              const juce::String& tooltip);
-    Footswitch& addSwitch(const char* layerId, const char* paramId, const juce::String& label,
-                          const juce::String& tooltip);
+    void addToggle(const char* layerId, const char* paramId, const juce::String& label,
+                   const juce::String& tooltip);
+    void addSwitch(const char* layerId, const char* paramId, const juce::String& label,
+                   const juce::String& tooltip);
 
     void openGuts();
     void setSettingsTip(const juce::String& tip) { bar.settingsTip = tip; }  // the gear's

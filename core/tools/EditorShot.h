@@ -87,7 +87,7 @@ inline void shootTips(juce::Component& editor, const juce::File& dir) {
 inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
     if (pedal == nullptr) return;
-    ui::UpdateCheck::pretend(ui::UpdateCheck::State::upToDate, ui::UpdateCheck::current());
+    ui::UpdateCheck::pretend(ui::UpdateCheck::State::nothingNew, ui::UpdateCheck::current());
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings.png"));
     ui::UpdateCheck::pretend(ui::UpdateCheck::State::available, "9.9.0");
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-update.png"));

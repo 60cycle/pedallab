@@ -57,7 +57,7 @@ public:
 private:
     static constexpr int kWidth = 300, kPad = 16;
     void timerCallback() override;
-    void showUpdates();  // the About row's line and the update notice, from updates' state
+    void showUpdates();  // the update notice, if updates has found a newer release
     int heightNeeded() const;
     void close();
 

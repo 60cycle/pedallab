@@ -13,7 +13,7 @@
 namespace ui {
 
 juce::Image loadImage(const juce::String& file);  // from BinaryData; invalid if missing
-juce::var loadManifest(const juce::String& file = "manifest.json");
+juce::var loadManifest();  // the art's manifest.json
 juce::Rectangle<int> rectOf(const juce::var& layer);  // a manifest layer's rect, in art pixels
 float radiusOf(const juce::var& layer);  // its corner radius (the display glass's), in art pixels; 0 if none
 int frameFor(float proportion, int frames);           // the frame for a control at 0..1
@@ -33,8 +33,6 @@ public:
 private:
     juce::String name;
     int feather = 1;
-    float fixedCapRadius = 0.0f;  // fraction of patch width, for art with baked-in rotating highlights
-    juce::Image capReference;
     std::map<int, juce::Image> cache;  // a few recently used frames
     std::vector<int> recent;
 };

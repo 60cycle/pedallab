@@ -25,7 +25,7 @@ UpdateCheck::UpdateCheck() : juce::Thread("PedalLab update check") {}
 
 UpdateCheck::~UpdateCheck() {
     {
-        const juce::ScopedLock sl(streamLock);
+        const std::lock_guard<std::mutex> l(streamLock);
         if (stream != nullptr) stream->cancel();
     }
     stopThread(kTimeoutMs + 1000);
@@ -72,7 +72,7 @@ void UpdateCheck::run() {
     web->withExtraHeaders("Accept: application/vnd.github+json\r\nUser-Agent: PedalLab/" + current())
         .withConnectionTimeout(kTimeoutMs);
     {
-        const juce::ScopedLock sl(streamLock);
+        const std::lock_guard<std::mutex> l(streamLock);
         stream = std::move(web);
     }
     juce::String version;
@@ -81,15 +81,13 @@ void UpdateCheck::run() {
         version = json["tag_name"].toString().trimCharactersAtStart("vV");
     }
     {
-        const juce::ScopedLock sl(streamLock);
+        const std::lock_guard<std::mutex> l(streamLock);
         stream.reset();
     }
     if (threadShouldExit()) return;  // the destructor sets the state back
     const std::lock_guard<std::mutex> l(result().lock);
     result().latest = version;
-    result().state = version.isEmpty()            ? State::failed
-                     : isNewer(version, current()) ? State::available
-                                                   : State::upToDate;
+    result().state = !version.isEmpty() && isNewer(version, current()) ? State::available : State::nothingNew;
 }
 
 }  // namespace ui
