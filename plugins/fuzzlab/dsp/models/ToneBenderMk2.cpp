@@ -10,6 +10,9 @@ namespace fuzz::models {
 
 namespace {
 
+// Part values the Guts panel may change (FuzzModel::parts), in this order.
+enum { kQ1Gain, kQ2Gain, kQ3Gain, kQ1Icbo, kQ23Icbo, kFt };
+
 FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     const int gnd = DKCircuit::ground;
     const int b1 = dk.addNode(), c1 = dk.addNode(), b2 = dk.addNode(), c2 = dk.addNode();
@@ -19,12 +22,12 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     dk.addCapacitor(in, gnd, 10e-9);    // C1  input to ground
     dk.addCapacitor(in, b1, 5e-6);      // C2  input coupling
     dk.addResistor(b1, gnd, 10e3);      // R1  Q1 base to ground, its only bias
-    dk.addPnp(c1, b1, gnd, germanium(pnp::OC75, parts[0], parts[3], parts[5]));  // Q1  booster
+    dk.addPnp(c1, b1, gnd, germanium(pnp::OC75, parts[kQ1Gain], parts[kQ1Icbo], parts[kFt]));  // Q1  booster
     dk.addResistor(vcc, c1, 10e3);      // R2  Q1 collector load
     dk.addCapacitor(c1, b2, 0.1e-6);    // C3  Q1 to Q2 coupling
-    dk.addPnp(c2, b2, gnd, germanium(pnp::OC75, parts[1], parts[4], parts[5]));  // Q2
+    dk.addPnp(c2, b2, gnd, germanium(pnp::OC75, parts[kQ2Gain], parts[kQ23Icbo], parts[kFt]));  // Q2
     dk.addResistor(vcc, c2, 47e3);      // R3  Q2 collector load
-    dk.addPnp(c3, c2, e3, germanium(pnp::OC75, parts[2], parts[4], parts[5]));  // Q3, base straight from Q2's collector
+    dk.addPnp(c3, c2, e3, germanium(pnp::OC75, parts[kQ3Gain], parts[kQ23Icbo], parts[kFt]));  // Q3, base straight from Q2's collector
     dk.addResistor(e3, b2, 100e3);      // R6  feedback, Q3 emitter to Q2 base
     const Pot attack = addPot(dk, e3, aw, gnd, 1e3);  // VR1 Attack, 1k linear
     dk.addCapacitor(aw, gnd, 5e-6);     // C4  Attack bypass

@@ -10,6 +10,9 @@ namespace fuzz::models {
 
 namespace {
 
+// Part values the Guts panel may change (FuzzModel::parts), in this order.
+enum { kGain, kIcbo, kFt, kR2, kR3 };
+
 FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     const int gnd = DKCircuit::ground;
     const int b1 = dk.addNode(), c1 = dk.addNode(), e1 = dk.addNode(), bw = dk.addNode();
@@ -17,9 +20,9 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
 
     dk.addCapacitor(in, b1, 5e-9);      // C1  input coupling
     dk.addResistor(vcc, b1, 470e3);     // R1  base bias to the rail
-    dk.addResistor(b1, gnd, parts[3]);  // R2  base bias to ground (select on test)
-    dk.addPnp(c1, b1, e1, germanium(pnp::OC44, parts[0], parts[1], parts[2]));  // Q1
-    dk.addResistor(e1, gnd, parts[4]);  // R3  emitter (select on test)
+    dk.addResistor(b1, gnd, parts[kR2]);  // R2  base bias to ground (select on test)
+    dk.addPnp(c1, b1, e1, germanium(pnp::OC44, parts[kGain], parts[kIcbo], parts[kFt]));  // Q1
+    dk.addResistor(e1, gnd, parts[kR3]);  // R3  emitter (select on test)
     dk.addCapacitor(e1, gnd, 47e-6);    // C3  emitter bypass
     const Pot boost = addPot(dk, c1, bw, vcc, 10e3);  // VR1 Boost: the collector load
     dk.addCapacitor(bw, out, 10e-9);    // C2  output coupling, from the wiper
