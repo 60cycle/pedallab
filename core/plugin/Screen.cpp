@@ -89,39 +89,4 @@ void paintSweep(juce::Graphics& g, juce::Rectangle<float> row, float nameWidth, 
     g.fillEllipse(juce::Rectangle<float>(12.0f, 12.0f).withCentre({x, y}));
 }
 
-juce::Rectangle<float> gearArea() { return {kLayoutWidth - 106.0f, 26.0f, 80.0f, 80.0f}; }
-
-void paintGear(juce::Graphics& g, juce::Rectangle<float> disc, bool hover) {
-    const auto r = disc.reduced(14.0f);
-    const auto c = r.getCentre();
-    juce::Path gear;
-    const int teeth = 8;
-    const float ro = r.getWidth() * 0.46f, ri = ro * 0.74f;
-    for (int i = 0; i < teeth * 2; ++i) {
-        const float a0 = juce::MathConstants<float>::twoPi * (float)i / (float)(teeth * 2);
-        const float a1 = juce::MathConstants<float>::twoPi * (float)(i + 1) / (float)(teeth * 2);
-        const float rad = (i % 2 == 0) ? ro : ri;
-        const auto p0 = c.getPointOnCircumference(rad, a0), p1 = c.getPointOnCircumference(rad, a1);
-        if (i == 0) gear.startNewSubPath(p0);
-        else gear.lineTo(p0);
-        gear.lineTo(p1);
-    }
-    gear.closeSubPath();
-    gear.addEllipse(juce::Rectangle<float>(ro * 0.8f, ro * 0.8f).withCentre(c));
-    gear.setUsingNonZeroWinding(false);
-
-    // Dark badge so the gear reads against the busy wood floor.
-    g.setColour(juce::Colours::black.withAlpha(0.45f));
-    g.fillEllipse(disc.translated(0.0f, 3.0f));
-    g.setColour(kInk.withAlpha(0.85f));
-    g.fillEllipse(disc);
-    g.setColour(hover ? kAmber.withAlpha(0.85f) : juce::Colours::white.withAlpha(0.12f));
-    g.drawEllipse(disc.reduced(0.75f), 1.5f);
-
-    g.setColour(juce::Colours::black.withAlpha(0.6f));
-    g.fillPath(gear, juce::AffineTransform::translation(0.0f, 2.0f));
-    g.setColour(hover ? kAmber.brighter(0.15f) : kText);
-    g.fillPath(gear);
-}
-
 }  // namespace ui

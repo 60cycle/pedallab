@@ -45,6 +45,7 @@ if(PEDALLAB_BUILD_PLUGINS)
   pedallab_add_lab(WahLab DSP wahdsp PLUGINTEST plugintest EDITORSHOT editorshot SOURCES
     plugin/PluginProcessor.cpp
     plugin/Parameters.cpp
+    plugin/FactoryPresets.cpp
     plugin/PedalInput.cpp
     plugin/PedalSetup.cpp
     plugin/DevTuning.cpp

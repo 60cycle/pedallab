@@ -1,11 +1,12 @@
-// What every lab's editor is: a rendered top-down photo of its pedal (Art.h), at any size. The
-// background holds everything static; each moving part (a knob, toggle, footswitch or rocker) is
-// a patch showing the frame for its control's state, with the control over it drawing nothing
-// (Controls.h). Over the photo, drawn with vectors in layout units (Screen.h): the display, which
-// the lab paints (the model, for a moment the control being turned, the level meters), and the
-// settings gear, whose callout opens the lab's Guts window.
+// What every lab's editor is: the top bar (TopBar.h: A/B, presets, the settings gear, whose callout
+// opens the lab's Guts window), and under it a rendered top-down photo of its pedal (Art.h), at
+// any size. The background holds everything static; each moving part (a knob, toggle, footswitch
+// or rocker) is a patch showing the frame for its control's state, with the control over it
+// drawing nothing (Controls.h). Over the photo, drawn with vectors in layout units (Screen.h): the
+// display, which the lab paints (the model, for a moment the control being turned, the meters).
+// In blind mode a veil hides the pedal (BlindTest.h).
 //
-// The MODEL knob, the display's model menu, the gear and the Guts window are here. A lab's editor
+// The MODEL knob, the display's model menu, the bar and the Guts window are here. A lab's editor
 // adds its controls in its constructor, then calls start().
 #pragma once
 
@@ -16,9 +17,11 @@
 #include <vector>
 
 #include "Art.h"
+#include "BlindTest.h"
 #include "Controls.h"
 #include "LabProcessor.h"
 #include "Tooltips.h"
+#include "TopBar.h"
 
 namespace ui {
 
@@ -82,6 +85,7 @@ protected:
                           const juce::String& tooltip);
 
     void openGuts();
+    void setSettingsTip(const juce::String& tip) { bar.settingsTip = tip; }  // the gear's
     // Shows a control's name and value on the display for a moment.
     void showValue(const juce::String& label, const juce::String& value);
     // Show an available knob by the name the model gives it.
@@ -94,6 +98,7 @@ protected:
     void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                     juce::Colour amber, juce::Colour dim) const;
 
+    int barHeight() const;  // the top bar's, over the art
     juce::Rectangle<int> toScreen(juce::Rectangle<int> art) const;     // art pixels -> editor
     juce::Rectangle<int> toScreen(juce::Rectangle<float> layout) const;  // layout units -> editor
     juce::Rectangle<float> glass() const;  // the display, in layout units
@@ -111,13 +116,14 @@ protected:
 
     LabProcessor& lab;
     HiddenSlider modelKnob;
-    ClickArea display, gear;  // the display opens the model menu, the gear the settings
+    ClickArea display;  // opens the model menu
 
 private:
     void timerCallback() override;
     Layer layerOf(const char* id) const;
     void showModelMenu();
     void showSettings();
+    void blindChanged();  // the veil shows while the test is on
 
     juce::var layers;  // the art's manifest: where every patch is
     juce::Image backgroundImage;
@@ -131,6 +137,10 @@ private:
     std::vector<std::unique_ptr<juce::Component>> controls;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> sliderAttachments;
     std::unique_ptr<juce::DocumentWindow> gutsWindow;
+    BlindTest blindTest;
+    TopBar bar{lab, blindTest};
+    BlindVeil veil{blindTest, lab.presets()};
+    Toast toast;
     Tooltips tooltips{this};
 
     int shownModel = -1;

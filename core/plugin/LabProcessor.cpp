@@ -36,4 +36,17 @@ void LabProcessor::saveModelId(const char* id) {
     stateChanged();
 }
 
+juce::String LabProcessor::modelId() const {
+    const auto models = labModels();
+    const auto id = savedModelId();
+    for (const auto& m : models)
+        if (m.id == id) return id;
+    return models.empty() ? juce::String() : models.front().id;
+}
+
+Presets& LabProcessor::presets() {
+    if (presetsOwned == nullptr) presetsOwned = std::make_unique<Presets>(*this);
+    return *presetsOwned;
+}
+
 void LabProcessor::stateChanged() { updateHostDisplay(ChangeDetails{}.withNonParameterStateChanged(true)); }

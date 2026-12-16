@@ -71,7 +71,7 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p, wahNames()), pro
     printWordmark(background(), artScale());
     modelKnob.setTooltip("Which wah circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the wah circuit.");
-    gear.setTooltip("Expression pedal and quality settings");
+    setSettingsTip("Expression pedal and quality settings");
 
     auto& rocker = addPatch("pedal", [this](int frames) { return ui::frameFor(processor.getEffectivePedal(), frames); });
     rocker.cover(pedal, rocker.layer.rect.reduced(rocker.layer.rect.getWidth() / 10, 0));

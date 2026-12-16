@@ -63,24 +63,33 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
     display.onClick = [this] { showModelMenu(); };
     display.onHover = [this] { repaintDisplay(); };
     addAndMakeVisible(display);
-    gear.onClick = [this] { showSettings(); };
-    gear.onHover = [this] { repaint(gear.getBounds()); };
-    addAndMakeVisible(gear);
+
+    bar.onSettings = [this] { showSettings(); };
+    bar.onBlind = [this] { blindChanged(); };
+    bar.notify = [this](const juce::String& line) { toast.show(line); };
+    addAndMakeVisible(bar);
+    veil.onChanged = [this] { blindChanged(); };
+    addChildComponent(veil);
+    addChildComponent(toast);
 }
 
 PedalEditor::~PedalEditor() = default;
 
 void PedalEditor::start() {
     setResizable(true, true);
-    const double aspect = (double)artSize.x / (double)artSize.y;
+    // The art's own aspect, with the bar over it: the bar's height follows the width.
+    const double artAspect = (double)artSize.x / (double)artSize.y;
+    const double barPerWidth = TopBar::kHeight / TopBar::kWidth;
+    const double aspect = 1.0 / (1.0 / artAspect + barPerWidth);
     getConstrainer()->setFixedAspectRatio(aspect);
     // Every pedal opens at the same scale, WahLab's 363.6 mm tall frame at 795 px, so a smaller
     // pedal (and its floor) gets a smaller window. Art without height_mm opens at 795 px.
     constexpr double pxPerMm = 795.0 / 363.6;
     const int initialHeight = heightMm > 0.0 ? juce::roundToInt(heightMm * pxPerMm) : 795;
-    const int minHeight = juce::roundToInt(initialHeight * 0.6);
-    setResizeLimits(juce::roundToInt(minHeight * aspect), minHeight, artSize.x, artSize.y);
-    setSize(juce::roundToInt(initialHeight * aspect), initialHeight);
+    const int minWidth = juce::roundToInt(initialHeight * 0.6 * artAspect);
+    const int width = juce::roundToInt(initialHeight * artAspect);
+    setResizeLimits(minWidth, juce::roundToInt(minWidth / aspect), artSize.x, juce::roundToInt(artSize.x / aspect));
+    setSize(width, juce::roundToInt(width / aspect));
     startTimerHz(30);
     timerCallback();
 }
@@ -161,9 +170,13 @@ void PedalEditor::controlMoved(const juce::String& label, juce::RangedAudioParam
     showValue(label, param.getCurrentValueAsText());
 }
 
+int PedalEditor::barHeight() const { return juce::roundToInt((float)getWidth() * TopBar::kHeight / TopBar::kWidth); }
+
 juce::Rectangle<int> PedalEditor::toScreen(juce::Rectangle<int> art) const {
     const float s = (float)getWidth() / (float)artSize.x;
-    return art.toFloat().transformedBy(juce::AffineTransform::scale(s)).getSmallestIntegerContainer();
+    return art.toFloat()
+        .transformedBy(juce::AffineTransform::scale(s).translated(0.0f, (float)barHeight()))
+        .getSmallestIntegerContainer();
 }
 
 juce::Rectangle<int> PedalEditor::toScreen(juce::Rectangle<float> layout) const {
@@ -176,7 +189,10 @@ void PedalEditor::resized() {
     for (auto& p : patches)
         if (p->control != nullptr) p->control->setBounds(toScreen(p->hit));
     display.setBounds(toScreen(displayArt));
-    gear.setBounds(toScreen((gearArea() * scale).toNearestInt()));
+    bar.setBounds(0, 0, getWidth(), barHeight());
+    auto art = getLocalBounds().withTrimmedTop(barHeight());
+    veil.setBounds(art);
+    toast.setBounds(art.removeFromBottom(juce::roundToInt((float)getWidth() * 60.0f / TopBar::kWidth)));
     layOut();
 }
 
@@ -246,6 +262,7 @@ void PedalEditor::timerCallback() {
         }
     }
     update();
+    bar.update();
     // meters: jump up to a new peak, fall at 30 dB/s
     auto meter = [this](float& shown, float peakNow) {
         const float next = juce::jmax(toDb(peakNow), shown - 1.0f);
@@ -262,6 +279,7 @@ void PedalEditor::timerCallback() {
 
 void PedalEditor::paint(juce::Graphics& g) {
     g.fillAll(kBackdrop);
+    g.setOrigin(0, barHeight());  // the art, under the bar
     const float s = (float)getWidth() / (float)artSize.x;
     g.addTransform(juce::AffineTransform::scale(s));
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
@@ -278,7 +296,6 @@ void PedalEditor::paint(juce::Graphics& g) {
     g.addTransform(juce::AffineTransform::scale(scale));
     paintOverArt(g);
     if (!displayArt.isEmpty()) paintDisplay(g);
-    paintGear(g, gearArea(), gear.isMouseOver());
 }
 
 void PedalEditor::showModelMenu() {
@@ -291,7 +308,18 @@ void PedalEditor::showModelMenu() {
 }
 
 void PedalEditor::showSettings() {
-    juce::CallOutBox::launchAsynchronously(createSettings(), gear.getBounds(), this);
+    juce::CallOutBox::launchAsynchronously(createSettings(), bar.gearBounds() + bar.getPosition(), this);
+}
+
+void PedalEditor::blindChanged() {
+    if (blindTest.on && !veil.isVisible()) {
+        veil.cover(createComponentSnapshot(veil.getBounds(), true, 1.0f));  // the pedal, before the veil
+        veil.setVisible(true);
+    } else if (!blindTest.on) {
+        veil.setVisible(false);
+    }
+    veil.repaint();
+    bar.repaint();
 }
 
 void PedalEditor::openGuts() {

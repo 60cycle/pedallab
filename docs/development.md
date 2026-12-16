@@ -27,9 +27,14 @@ core/                   shared by every plugin, no framework dependencies (libra
                         the oversampled circuit behind the footswitch
     StereoCircuit.h     the circuit oversampled, an engine per channel (one for a mono source)
     Bypass.h            the on/off footswitch's crossfade with the delayed dry signal, the level
-    PedalEditor.*       the editor's base: the pedal art, its knobs, toggles and switches, the
-                        MODEL knob and menu, the display's value and meters, the gear, the Guts window
-    Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display and gear
+    PedalEditor.*       the editor's base: the top bar over the pedal art, its knobs, toggles and
+                        switches, the MODEL knob and menu, the display's value and meters, the Guts window
+    Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display
+    TopBar.*            the bar over every pedal: A/B, copy, blind, the preset window and its
+                        list (save, rename, delete, import, export), the gear
+    Presets.*           the factory presets (each lab's plugin/FactoryPresets.cpp), yours, the
+                        A/B slots kept in the state (see Presets and A/B)
+    BlindTest.*         blind mode: X and Y shuffled, the veil over the pedal, the reveal
     GutsPanel.*         the Guts panel's base: a row per value, readout, Copy and Reset all
     PartTweaks.*, PartsPanel.*  the part values a Guts panel changed, kept per model in the
                         state, and the panel for a lab whose Guts are part values (FuzzLab, PhaseLab)
@@ -53,6 +58,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     AutoWah.h           the auto-wah: envelope follower and LFO
     DevTuning.*         the Guts panel's tweaks, background measurement and tuned model
     PluginEditor.*      the editor (PedalEditor): its knobs, the rocker, the wordmark
+    FactoryPresets.cpp  the factory presets, and the parameters a preset leaves alone
     Overlays.*          the display, drawn over the art
     SettingsPanel.*     the gear's callout: expression pedal, quality, CPU
     DevPanel.*          the Guts panel (GutsPanel), for dialing a model in by ear
@@ -61,7 +67,8 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   tools/
     wahtool.cpp         offline engine checks (responses, transients, CPU), used by compare.py
     plugintest.cpp      loads the built VST3 or LV2 like a DAW and checks it end to end
-    editorshot.cpp      renders the editor to PNGs, one per model, and its panels (layout checks)
+    editorshot.cpp      renders the editor to PNGs, one per model, its panels and the top bar's
+                        presets, A/B and blind mode (layout checks)
   reference/
     wahs.py             the models that have a SPICE reference (Python side of dsp/models/)
     spice/<id>.lib      each model's circuit as a SPICE subcircuit
@@ -140,6 +147,27 @@ interrupted run stopped. CMake warns when the art a build uses is older than
 the pedal, so render the release art again before a release. `-- scene` opens the pedal in
 Blender's window, and `build/tools/editorshot <dir> --native` shows the editor at the art's
 full resolution.
+
+## Presets and A/B
+
+Every lab has them, from `core/plugin` (Presets.h, TopBar.h, BlindTest.h); a lab only lists
+its factory presets and the parameters that are setup, not sound (`plugin/FactoryPresets.cpp`).
+
+- A sound is the model and every parameter but Quality, the setup (WahLab's expression pedal
+  and MIDI) and the footswitches. SOURCE and DRIVE are in it only if saved with the input (the
+  save box asks; off by default, and factory presets never hold them), so a preset keeps your
+  guitar's level. EDITED compares with the preset loaded, leaving out what moves while playing
+  (the wah's pedal, FuzzLab's GUITAR).
+- A preset file (`.preset`) is the sound as XML: the lab, the model, a value per parameter in
+  its own units (left out: the default). Yours live in `60 Cycle/<Lab>/Presets` in the user's
+  application data (`~/.config` on Linux, `~/Library/Application Support` on macOS,
+  `%APPDATA%` on Windows). Import takes `.preset` files and zips of them; a name you already
+  have gets a number.
+- A/B: the slot playing is the plugin's parameters; the other is a sound with its Guts values,
+  kept in the state's `ab` child, so it is saved with the project. Flipping applies only what
+  differs, and rebuilds the circuit only for a new model or Guts values.
+- Blind mode shuffles which slot is X and Y after every pick, and covers the pedal with a blurred
+  picture taken when it starts, so nothing on screen follows the slot playing.
 
 ## Controls, inside the plugin
 
@@ -278,8 +306,8 @@ plugins/fuzzlab/
   dsp/models/           a file per circuit (FuzzFace.cpp: silicon and germanium), and the list of
                         all models (Models.cpp)
   plugin/               JUCE plugin: processor (core's ModelLab, with the guitar's volume and a
-                        DC blocker), parameters, the editor (its knobs and display, the gear's
-                        settings and the Guts panel, core's PartsPanel)
+                        DC blocker), parameters, the factory presets, the editor (its knobs and
+                        display, the gear's settings and the Guts panel, core's PartsPanel)
   tools/fuzztool.cpp    offline engine checks and renders, used by compare.py
   tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/fuzzplugintest)
   reference/fuzzes.py   the models that have a SPICE reference (Python side of dsp/models/)

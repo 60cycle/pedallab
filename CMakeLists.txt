@@ -35,6 +35,7 @@ if(PEDALLAB_BUILD_PLUGINS)
   target_include_directories(pedalplugin INTERFACE core/plugin)
   target_sources(pedalplugin INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Art.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/BlindTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/GutsPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/LabParameters.cpp
@@ -42,9 +43,11 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartsPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartTweaks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalEditor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Presets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/QualitySettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Tooltips.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Tooltips.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/TopBar.cpp)
 
   include(core/assets/pedal/Art.cmake)
 

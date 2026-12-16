@@ -40,7 +40,7 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
     : PedalEditor(p, p.modelNames()), proc(p), phaseOn(p.apvts.getRawParameterValue(params::id::phaseOn)) {
     modelKnob.setTooltip("Which phaser circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the phaser circuit.");
-    gear.setTooltip("Quality, and the Guts: the circuit's parts");
+    setSettingsTip("Quality, and the Guts: the circuit's parts");
 
     for (const auto& k : kKnobs) addKnob(k.layer, k.param, k.label, k.tooltip);
     addToggle("toggle_source", params::id::source, "SOURCE",

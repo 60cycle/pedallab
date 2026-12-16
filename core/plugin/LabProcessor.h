@@ -1,13 +1,18 @@
 // What every lab's processor has, whatever its circuit: mono or stereo, the same in and out; its
 // parameters (apvts), saved with the project together with what else the lab keeps in their
-// tree, such as the model's id; no programs; the meters its editor shows. The lab adds its
-// circuit: prepareToPlay, processBlock and the editor.
+// tree, such as the model's id; no programs; the meters its editor shows; its presets and A/B
+// slots (Presets.h). The lab adds its circuit (prepareToPlay, processBlock), the editor, its
+// models and its factory presets.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <memory>
+#include <vector>
+
 #include "CpuMeter.h"
 #include "PeakMeter.h"
+#include "Presets.h"
 
 class LabProcessor : public juce::AudioProcessor {
 public:
@@ -34,6 +39,23 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    // ---- what presets and A/B need of the lab (Presets.h), message thread
+
+    struct LabModel {
+        juce::String id, name;
+    };
+    virtual std::vector<LabModel> labModels() const = 0;  // in menu order, the first the default
+    virtual void selectModel(const juce::String& id) = 0;  // ignores an id the lab hasn't
+    juce::String modelId() const;                          // the model in use
+    // A sound (a preset, an A/B slot) is every parameter but Quality and these: the setup that
+    // goes with the player's rig (an expression pedal's), and the footswitches.
+    virtual juce::StringArray setupParameterIds() const = 0;
+    // Parameters in a sound that move while playing (a wah's pedal): moving them is no edit.
+    virtual juce::StringArray playingParameterIds() const { return {}; }
+    virtual std::vector<FactoryPreset> factoryPresets() const = 0;
+
+    Presets& presets();
+
     CpuMeter& cpuMeter() { return cpu; }  // for the settings panel
     // The levels in and out (PeakMeter), for the display's meters.
     PeakMeter& inputMeter() { return inPeak; }
@@ -53,4 +75,8 @@ protected:
 
     CpuMeter cpu;
     PeakMeter inPeak, outPeak;
+
+private:
+    friend class Presets;  // applies sounds: the model, the Guts values
+    std::unique_ptr<Presets> presetsOwned;  // made on first use: it asks the lab's overrides
 };
