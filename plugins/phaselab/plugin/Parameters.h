@@ -1,5 +1,5 @@
 // PhaseLab's parameters: those every lab has (LabParameters.h), the pedal's knobs and its Mode
-// switch, and the footswitch.
+// switch, the footswitch, and the speed pedal (an expression pedal taking SPEED to full).
 //
 // IDs, names and the order are what hosts automate and projects save: never change them.
 // The pedal's knobs and its Mode switch are parameters by role (PhaseModel::knobs order, the

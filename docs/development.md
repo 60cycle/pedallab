@@ -43,6 +43,9 @@ core/                   shared by every plugin, no framework dependencies (libra
     About.*             About, from the settings: the 60 Cycle logo, the version, links, licence
     UpdateCheck.*       asks GitHub for the latest release, once a session (the settings' notice)
     Icons.h             the bar's and the settings' icons
+    PedalInput.*, PedalSetup.*  the expression pedal (WahLab's wah, PhaseLab's speed): MIDI CC,
+                        auto range, Learn, Reset, its status, and the setup new instances start from
+    ExpressionSettings.*  the expression pedal's part of the gear's callout
     Theme.h, Look.*     the design system in code: its colours and type (Theme.h), and the look
                         JUCE draws with in the editor and the Guts window: buttons, callouts,
                         menus, tick boxes (Look)
@@ -59,14 +62,11 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   plugin/               JUCE plugin
     PluginProcessor.*   the processor: configuration, the oversampled circuit, the mix
     Parameters.*        the parameter layout and IDs (hosts and saved projects depend on them)
-    PedalInput.*        expression pedal input: MIDI CC, auto range, learn
-    PedalSetup.*        the pedal's learn, reset and status text, and saving them
     AutoWah.h           the auto-wah: envelope follower and LFO
     DevTuning.*         the Guts panel's tweaks, background measurement and tuned model
     PluginEditor.*      the editor (PedalEditor): its knobs, the rocker, the wordmark
     FactoryPresets.cpp  the factory presets, and the parameters a preset leaves alone
     Overlays.*          the display, drawn over the art
-    ExpressionSettings.*  the expression pedal's part of the gear's callout
     DevPanel.*          the Guts panel (GutsPanel), for dialing a model in by ear
     art/                the editor's rendered art, release and preview (see Editor art)
   assets/pedal/         the Blender pedal the art is rendered from
@@ -159,7 +159,7 @@ full resolution.
 Every lab has them, from `core/plugin` (Presets.h, TopBar.h, BlindTest.h); a lab only lists
 its factory presets and the parameters that are setup, not sound (`plugin/FactoryPresets.cpp`).
 
-- A sound is the model, every parameter but Quality, the setup (WahLab's expression pedal and
+- A sound is the model, every parameter but Quality, the setup (the expression pedal and
   MIDI) and the footswitches, and the model's Guts values: every one, its own too, so a preset
   sounds the same after an update changes a model's own values (factory presets hold none, and
   follow them). Loading a preset sets them, the other models' stay, and the Guts panel lights

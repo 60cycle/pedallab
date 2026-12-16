@@ -49,4 +49,50 @@ std::unique_ptr<AudioParameterFloat> knobParameter(const char* paramId, const ch
             [](float v, int) { return String(v * 10.0f, 1); }));
 }
 
+std::unique_ptr<AudioParameterFloat> pedalParameter(float rest) {
+    return std::make_unique<AudioParameterFloat>(
+        ParameterID{id::pedal, 1}, "Pedal", NormalisableRange<float>(0.0f, 1.0f), rest,
+        AudioParameterFloatAttributes().withLabel("heel..toe").withStringFromValueFunction(
+            [](float v, int) { return String(roundToInt(v * 100.0f)) + " %"; }));
+}
+
+std::unique_ptr<AudioParameterFloat> expressionParameter() {
+    return std::make_unique<AudioParameterFloat>(
+        ParameterID{id::expression, 1}, "Expression", NormalisableRange<float>(0.0f, 1.0f), 0.0f,
+        AudioParameterFloatAttributes().withLabel("MIDI learn").withStringFromValueFunction(
+            [](float v, int) { return String(roundToInt(v * 127.0f)); }));
+}
+
+void addPedalSetup(AudioProcessorValueTreeState::ParameterLayout& layout) {
+    auto percent = AudioParameterFloatAttributes().withAutomatable(false).withStringFromValueFunction(
+        [](float v, int) { return String(v * 100.0f, 1) + " %"; });
+    layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::rangeLow, 1}, "Pedal range low",
+                                                     NormalisableRange<float>(0.0f, 1.0f), 0.0f, percent));
+    layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::rangeHigh, 1}, "Pedal range high",
+                                                     NormalisableRange<float>(0.0f, 1.0f), 1.0f, percent));
+    layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::autoRange, 1}, "Pedal auto range", true,
+                                                    AudioParameterBoolAttributes().withAutomatable(false)));
+    layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::invert, 1}, "Pedal invert", false,
+                                                    AudioParameterBoolAttributes().withAutomatable(false)));
+    layout.add(std::make_unique<AudioParameterInt>(
+        ParameterID{id::midiChannel, 1}, "MIDI channel", 0, 16, 0,
+        AudioParameterIntAttributes().withAutomatable(false).withStringFromValueFunction(
+            [](int v, int) { return v == 0 ? String("Any") : String(v); })));
+    layout.add(std::make_unique<AudioParameterInt>(
+        ParameterID{id::midiCc, 1}, "MIDI CC", -1, 127, -1,
+        AudioParameterIntAttributes().withAutomatable(false).withStringFromValueFunction(
+            [](int v, int) { return v < 0 ? String("Auto") : String(v); })));
+}
+
+StringArray pedalSetupIds() {
+    return {id::expression, id::rangeLow, id::rangeHigh, id::autoRange, id::invert, id::midiChannel, id::midiCc};
+}
+
+void set(AudioProcessorValueTreeState& apvts, const char* paramId, float value) {
+    auto* prm = apvts.getParameter(paramId);
+    prm->beginChangeGesture();
+    prm->setValueNotifyingHost(prm->convertTo0to1(value));
+    prm->endChangeGesture();
+}
+
 }  // namespace params

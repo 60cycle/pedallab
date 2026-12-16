@@ -3,6 +3,7 @@
 //   phaseplugintest "<path>/PhaseLab.vst3"
 //
 // Exit code 0 when every check passes.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -67,7 +68,8 @@ int main(int argc, char** argv) {
     for (auto* prm : plugin->getParameters())
         if (!prm->getName(32).startsWith("MIDI CC"))
             std::printf("    %-14s = %s\n", prm->getName(32).toRawUTF8(), prm->getCurrentValueAsText().toRawUTF8());
-    for (auto name : {"Speed", "Depth", "Mode", "Source", "Drive", "Output", "Quality", "Phase on"})
+    for (auto name : {"Speed", "Depth", "Mode", "Source", "Drive", "Output", "Quality", "Phase on", "Pedal",
+                      "Expression", "MIDI CC"})
         check(param(*plugin, name) != nullptr, juce::String("has parameter ") + name);
 
     // 1. Robustness and CPU across rates and block sizes, the speed automated every block and
@@ -107,6 +109,62 @@ int main(int argc, char** argv) {
     }
     set(*plugin, "Speed", 0.5f);
     set(*plugin, "Mode", 0.0f);
+
+    // 1b. The speed pedal: at the heel Speed is the knob's, at the toe full whatever the knob, and
+    // MIDI CC 11 moves it. Measured as how often a tone's level (10 ms windows) swings across its
+    // middle as the sweep moves.
+    std::printf("The speed pedal:\n");
+    {
+        const double fs = 48000.0;
+        const int block = 256;
+        auto swings = [&](juce::AudioPluginInstance& p, float speed, float pedal, int cc11) {
+            set(p, "Speed", speed);
+            set(p, "Pedal", pedal);
+            prepare(p, fs, block);
+            juce::AudioBuffer<float> buf(2, block);
+            std::vector<double> env;
+            double acc = 0.0;
+            int count = 0;
+            for (int pos = 0; pos < (int)(4.0 * fs); pos += block) {
+                juce::MidiBuffer midi;
+                if (cc11 >= 0) midi.addEvent(juce::MidiMessage::controllerEvent(1, 11, cc11), 0);
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < block; ++k)
+                        buf.setSample(c, k, (float)(0.1 * std::sin(2.0 * kPi * 700.0 * (pos + k) / fs)));
+                p.processBlock(buf, midi);
+                for (int k = 0; k < block; ++k) {
+                    acc += (double)buf.getSample(0, k) * buf.getSample(0, k);
+                    if (++count == (int)(0.01 * fs)) {
+                        env.push_back(std::sqrt(acc / count));
+                        acc = 0.0;
+                        count = 0;
+                    }
+                }
+            }
+            p.releaseResources();
+            env.erase(env.begin(), env.begin() + 50);  // the first half second: the knobs settle
+            const auto [lo, hi] = std::minmax_element(env.begin(), env.end());
+            const double mid = 0.5 * (*lo + *hi), band = 0.2 * (*hi - *lo);
+            int n = 0, side = 0;
+            for (const double v : env) {
+                const int now = v > mid + band ? 1 : v < mid - band ? -1 : side;
+                if (now != side && side != 0) ++n;
+                side = now;
+            }
+            return n;
+        };
+        const int heel = swings(*plugin, 0.0f, 0.0f, -1);
+        const int toe = swings(*plugin, 0.0f, 1.0f, -1);
+        const int full = swings(*plugin, 1.0f, 0.0f, -1);
+        auto fresh = host.create(fs, block);
+        const int midi = swings(*fresh, 0.0f, 0.0f, 127);
+        const auto near = [](int a, int b) { return std::abs(a - b) <= std::max(2, b / 5); };
+        check(toe > 4 * heel + 4 && near(toe, full) && near(midi, full),
+              juce::String::formatted("Speed 0: %d swings in 3.5 s at the heel, %d at the toe, %d with CC 11 at "
+                                      "127; Speed full: %d",
+                                      heel, toe, midi, full));
+        set(*plugin, "Pedal", 0.0f);
+    }
 
     // 2. Every model, chosen through the saved state, plays its engine: a quiet tone through
     // the sweep, at the same level as the engine at the circuit's rate (the LFO starts with

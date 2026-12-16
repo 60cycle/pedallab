@@ -88,8 +88,8 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 
 Built once in `core/plugin`, so every lab gets them.
 
-- [ ] Expression pedal and MIDI learn in every lab, as WahLab has: the Uni-Vibe's speed (the
-      real one came with a speed pedal), FuzzLab's GUITAR knob for volume swells.
+- [ ] Expression pedal in FuzzLab, as WahLab and PhaseLab (the speed) have: the GUITAR knob for
+      volume swells. It is in core (PedalSetup.h); a ModelLab lab names the knob it moves.
 - [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing
       hits the circuit at a real pickup's level (full scale about 1 V). Today the level is a
       guess, and the circuits react strongly to it.

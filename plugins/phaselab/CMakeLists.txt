@@ -33,7 +33,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     LV2URI urn:60cycle:PhaseLab  # how LV2 hosts identify the plugin: never change
     LV2_PLUGIN_CLASS PhaserPlugin
     IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_INPUT TRUE  # the speed pedal (PedalSetup.h)
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE

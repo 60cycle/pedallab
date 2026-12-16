@@ -108,7 +108,8 @@ Then restart your DAW.
 | **Top bar** | Presets | Factory presets for each model, and your own. The arrows, or the wheel over it, step through them; a click opens the list, with Save, Import and Export. EDITED: changed since it was loaded. A preset leaves SOURCE and DRIVE alone, unless you saved it with the input. |
 | | A/B | Two settings to flip between with one click, saved with the project. The copy button puts the one playing into the other. |
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
-| **Gear ⚙** | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |
+| **Gear ⚙** | Speed pedal | An expression pedal (MIDI) on SPEED, as the Uni-Vibe's own: at the heel SPEED is where the knob is, at the toe full, so rocking it changes no preset. Just move it: PhaseLab finds it and learns its range by itself. **Learn** sets the range exactly, **Invert** swaps heel and toe, and a new PhaseLab or WahLab starts with what you set. No MIDI from your host? Map the pedal to the *Expression* parameter with its MIDI learn. |
+| | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |
 | | Guts | The current model's parts, for dialing it in by ear (see Questions). |
 | | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. |
 | | Updates | Opening the gear asks GitHub, once a session, whether a newer PedalLab is out, and shows it with a Download button. Nothing else is sent. |

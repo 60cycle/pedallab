@@ -209,9 +209,9 @@ int main(int argc, char** argv) {
         }
 
         // 3c''. A new instance starts from the setup Learn, Invert or Reset last left in any
-        //       WahLab (WahLabPedal.settings, here in the run's own folder); without it, automatic.
+        //       WahLab (ExpressionPedal.settings, here in the run's own folder); without it, automatic.
         {
-            const auto file = sandbox.folder.getChildFile("WahLabPedal.settings");
+            const auto file = sandbox.folder.getChildFile("ExpressionPedal.settings");
             {
                 juce::PropertiesFile::Options options;
                 options.storageFormat = juce::PropertiesFile::storeAsXML;

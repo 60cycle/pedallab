@@ -47,12 +47,9 @@ if(PEDALLAB_BUILD_PLUGINS)
     plugin/PluginProcessor.cpp
     plugin/Parameters.cpp
     plugin/FactoryPresets.cpp
-    plugin/PedalInput.cpp
-    plugin/PedalSetup.cpp
     plugin/DevTuning.cpp
     plugin/PluginEditor.cpp
     plugin/Overlays.cpp
-    plugin/ExpressionSettings.cpp
     plugin/DevPanel.cpp)
   # Link-time optimisation makes every link take minutes and gains nothing measurable
   # here (the DSP hot loop lives in wahdsp). Opt in for release builds only.

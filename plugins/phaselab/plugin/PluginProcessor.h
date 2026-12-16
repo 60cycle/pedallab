@@ -1,5 +1,5 @@
-// PhaseLab's processor: a phaser model (ModelLab), its Mode switch, and the sweep the display
-// shows.
+// PhaseLab's processor: a phaser model (ModelLab), its Mode switch, the speed pedal (ModelLab's
+// expression pedal on SPEED, as the Uni-Vibe's), and the sweep the display shows.
 #pragma once
 
 #include <atomic>
@@ -14,7 +14,13 @@ class PhaseLabProcessor : public ModelLab<phase::PhaseModel, phase::Phaser> {
 public:
     PhaseLabProcessor();
     juce::AudioProcessorEditor* createEditor() override;
-    juce::StringArray setupParameterIds() const override { return {params::id::phaseOn}; }  // the footswitch
+    // The footswitch, and the speed pedal: where it is and its setup go with the player's rig.
+    juce::StringArray setupParameterIds() const override {
+        auto ids = params::pedalSetupIds();
+        ids.add(params::id::pedal);
+        ids.add(params::id::phaseOn);
+        return ids;
+    }
     std::vector<FactoryPreset> factoryPresets() const override;  // FactoryPresets.cpp
 
     const SweepMeter& sweep() const { return sweepMeter; }

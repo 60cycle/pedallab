@@ -115,7 +115,7 @@ void WahLabEditor::chooseModel(int index) {
 }
 
 std::unique_ptr<juce::Component> WahLabEditor::createSettingsTop() {
-    return std::make_unique<ui::ExpressionSettings>(processor);
+    return std::make_unique<ui::ExpressionSettings>(processor.pedal(), processor.apvts, "Expression pedal");
 }
 
 std::unique_ptr<juce::Component> WahLabEditor::createGuts() { return std::make_unique<ui::DevPanel>(processor); }
