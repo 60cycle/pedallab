@@ -34,7 +34,7 @@
         534,
         534
       ],
-      "frames": 128,
+      "frames": 129,
       "angle": [
         -148.5,
         148.5
@@ -42,7 +42,8 @@
       "variants": [
         "single_coil",
         "humbucker"
-      ]
+      ],
+      "bare": 128
     },
     "knob_volume": {
       "rect": [

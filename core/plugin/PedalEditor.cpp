@@ -157,13 +157,16 @@ void PedalEditor::addKnobs(std::span<const KnobArt> knobs) {
 void PedalEditor::addKnob(const KnobArt& k) {
     auto owned = std::make_unique<HiddenSlider>();
     auto& sl = *owned;
-    const int variants = juce::jmax(1, layers[k.layer]["variants"].size());
-    auto& patch = addPatch(k.layer, [this, &sl, variants, id = juce::String(k.param)](int frames) {
-        const int steps = frames / variants;
+    const auto& info = layers[k.layer];
+    const int variants = juce::jmax(1, info["variants"].size());
+    const int bare = info.getProperty("bare", -1);
+    auto& patch = addPatch(k.layer, [this, &sl, variants, bare, id = juce::String(k.param)](int frames) {
+        const int steps = (bare >= 0 ? bare : frames) / variants;
         const int variant = variants > 1 ? juce::jlimit(0, variants - 1, knobVariant(id)) : 0;
         return variant * steps + frameFor((float)sl.valueToProportionOfLength(sl.getValue()), steps);
     });
     patch.paramId = k.param;
+    patch.bare = bare;
     patch.cover(sl, patch.layer.rect.reduced(patch.layer.rect.getWidth() / 5));
     sl.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     sl.setMouseDragSensitivity(k.drag);
@@ -381,7 +384,8 @@ void PedalEditor::timerCallback() {
                 p->control->setVisible(available);
                 if (!available && p->tape.isNull()) {
                     const auto* switchUp = dynamic_cast<Toggle*>(p->control) ? &p->layer.frame(0) : nullptr;
-                    p->tape = tapedControl(backgroundImage, p->layer.rect, switchUp);
+                    const auto* bare = p->bare >= 0 ? &p->layer.frame(p->bare) : nullptr;
+                    p->tape = tapedControl(backgroundImage, p->layer.rect, switchUp, bare);
                 }
                 repaint(toScreen(p->layer.rect));
             }
@@ -421,9 +425,10 @@ void PedalEditor::paint(juce::Graphics& g) {
     for (auto& p : patches) {
         const auto pos = p->layer.rect.getPosition();
         if (p->tape.isValid() && !p->control->isVisible()) {
-            // Over the control's own frame, not the bare background: the art renders the two a
-            // pixel or two apart, and the scale and label would jump when the tape goes on.
-            if (p->layer.frames > 0) g.drawImageAt(p->layer.frame(juce::jmax(0, p->shown)), pos.x, pos.y);
+            // Over the control's own frame (or its bare one), not the bare background: the art renders
+            // the two a pixel or two apart, and the scale and label would jump when the tape goes on.
+            const int under = p->bare >= 0 ? p->bare : juce::jmax(0, p->shown);
+            if (p->layer.frames > 0) g.drawImageAt(p->layer.frame(under), pos.x, pos.y);
             g.drawImageAt(p->tape, pos.x, pos.y);
         } else if (p->layer.frames > 0 && p->shown >= 0)
             g.drawImageAt(p->layer.frame(p->shown), pos.x, pos.y);

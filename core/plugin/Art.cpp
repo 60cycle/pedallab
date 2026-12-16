@@ -71,7 +71,8 @@ const juce::Image& Layer::frame(int index) {
 
 // Work in the release art's pixels (48 mm across a knob patch, 44 mm across a toggle).
 // The photo already contains the controls at rest, including the switch's retaining ring.
-juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image* switchUp) {
+juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image* switchUp,
+                         const juce::Image* bare) {
     if (rect.isEmpty() || background.isNull()) return {};
     juce::Image img(juce::Image::ARGB, rect.getWidth(), rect.getHeight(), true);
     juce::Graphics g(img);
@@ -104,12 +105,17 @@ juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rec
 
     g.addTransform(toImage);
     if (switchUp == nullptr) {
-        // Blend back into the panel just inside the scale marks.
-        const auto panel = background.getPixelAt(rect.getCentreX(), rect.getCentreY() - juce::roundToInt(137 * scale));
-        juce::ColourGradient blend(panel, 0, 0, panel.withAlpha(0.0f), 150, 0, true);
-        blend.addColour(0.79, panel);
-        g.setGradientFill(blend);
-        g.fillEllipse(-150, -150, 300, 300);
+        // Blend back into the panel just inside the scale marks, unless the bare frame shows the
+        // panel there already; then the hole the knob was on.
+        const auto panel = bare != nullptr
+                               ? bare->getPixelAt(rect.getWidth() / 2, rect.getHeight() / 2)
+                               : background.getPixelAt(rect.getCentreX(), rect.getCentreY() - juce::roundToInt(137 * scale));
+        if (bare == nullptr) {
+            juce::ColourGradient blend(panel, 0, 0, panel.withAlpha(0.0f), 150, 0, true);
+            blend.addColour(0.79, panel);
+            g.setGradientFill(blend);
+            g.fillEllipse(-150, -150, 300, 300);
+        }
         g.setColour(panel.brighter(0.22f));
         g.fillEllipse(-67, -67, 134, 134);
         g.setColour(juce::Colour(0xff100f10));
