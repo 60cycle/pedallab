@@ -1,9 +1,9 @@
 // Renders the plugin editor to PNG files, one per phaser model, the same with the switch down
 // (<id>-down.png) and with the phase off (<id>-off.png), the Guts panel per model (dev-<id>.png),
-// the gear's settings and About (shootSettings), the top bar's presets, A/B and blind mode (shootPresets)
-// and the tooltips (tip-<n>.png), for checking the layout
-// without a host (EditorShot.h). Before each, a quiet tone plays for a while, so the sweep shows
-// its rate.
+// the gear's settings and About (shootSettings), the support card (shootSupport), the top bar's
+// presets, A/B and blind mode (shootPresets) and the tooltips (tip-<n>.png), for checking the
+// layout without a host (EditorShot.h). Before each, a quiet tone plays for a while, so the sweep
+// shows its rate.
 //
 //   phaseeditorshot <out-dir> [--native]
 #include <cmath>
@@ -59,6 +59,7 @@ int main(int argc, char** argv) {
         editorshot::shoot(*panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
     }
     editorshot::shootSettings(*editor, dir);
+    editorshot::shootSupport(*editor, dir);
     editorshot::shootPresets(*editor, processor, dir);
     editorshot::shootTips(*editor, dir);
     editor.reset();

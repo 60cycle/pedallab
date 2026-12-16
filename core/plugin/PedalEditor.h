@@ -4,7 +4,8 @@
 // or rocker) is a patch showing the frame for its control's state, with the control over it
 // drawing nothing (Controls.h). Over the photo, drawn with vectors in layout units (Screen.h): the
 // display, which the lab paints (the model, for a moment the control being turned, the meters).
-// In blind mode a veil hides the pedal (BlindTest.h).
+// In blind mode a veil hides the pedal (BlindTest.h). Once a lab is used regularly, a card asks
+// for a coffee as its window opens (SupportAsk.h).
 //
 // The MODEL knob, the display's model menu, the bar, the settings, About and the Guts window are
 // here. A lab's editor adds its controls in its constructor, then calls start().
@@ -22,6 +23,7 @@
 #include "Controls.h"
 #include "LabProcessor.h"
 #include "Settings.h"
+#include "SupportAsk.h"
 #include "Tooltips.h"
 #include "TopBar.h"
 #include "UpdateCheck.h"
@@ -37,6 +39,10 @@ public:
     // The gear's callout and the About panel, as the gear opens them (public for editorshot).
     std::unique_ptr<SettingsCallout> createSettings();
     std::unique_ptr<AboutPanel> createAbout();
+    // The support card over the pedal, as `sessions` in (SupportAsk.h); closeSupport() takes it
+    // away unanswered (public for editorshot).
+    void askForSupport(int sessions);
+    void closeSupport();
 
 protected:
     // `models`: their names, in menu order: the MODEL knob's positions.
@@ -138,6 +144,7 @@ private:
                          const juce::Rectangle<int>& limits, bool top, bool left, bool bottom, bool right) override;
     } shape;
     void timerCallback() override;
+    void parentHierarchyChanged() override;  // on screen: a session, maybe the support card
     Layer layerOf(const char* id) const;
     void showModelMenu();
     void showSettings();
@@ -165,6 +172,8 @@ private:
     TopBar bar{lab, blindTest};
     BlindVeil veil{blindTest, lab.presets()};
     Toast toast;
+    std::unique_ptr<SupportCard> supportCard;
+    bool counted = false;  // this window's session, once it is on screen
     Tooltips tooltips{this};
 
     int shownModel = -1;

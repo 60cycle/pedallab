@@ -47,6 +47,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Presets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Settings.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/SupportAsk.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Tooltips.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/TopBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/UpdateCheck.cpp)

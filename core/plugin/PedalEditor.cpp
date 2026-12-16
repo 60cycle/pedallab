@@ -244,6 +244,7 @@ void PedalEditor::resized() {
     bar.setBounds(0, 0, getWidth(), barHeight());
     auto art = getLocalBounds().withTrimmedTop(barHeight());
     veil.setBounds(art);
+    if (supportCard != nullptr) supportCard->setBounds(art);
     toast.setBounds(art.removeFromBottom(60));
     layOut();
 }
@@ -396,6 +397,40 @@ void PedalEditor::showBelowGear(std::unique_ptr<juce::Component> content) {
         std::make_unique<FitIn>(std::move(content), below.getHeight() - 2 * border, closed), gear, this);
     box.updatePosition(gear, below);
     gearCallout = &box;
+}
+
+void PedalEditor::parentHierarchyChanged() {
+    // Counted once the host has put the window on screen; editorshot and plugintest never do.
+    if (counted || getPeer() == nullptr) return;
+    counted = true;
+    const int sessions = SupportAsk::opened(lab.getName());
+    if (sessions == 0) return;
+    // a moment after the pedal shows, not over it as the window appears
+    juce::Timer::callAfterDelay(700, [safe = SafePointer<PedalEditor>(this), sessions] {
+        if (safe != nullptr && !safe->blindTest.on) safe->askForSupport(sessions);
+    });
+}
+
+void PedalEditor::askForSupport(int sessions) {
+    supportCard = std::make_unique<SupportCard>(lab.getName(), sessions);
+    supportCard->onAnswer = [this](SupportAsk::Answer answer) {
+        SupportAsk::answered(answer);
+        closeSupport();
+    };
+    addAndMakeVisible(*supportCard);
+    for (auto* c : getChildren())  // its tooltips over it
+        if (dynamic_cast<juce::TooltipWindow*>(c) != nullptr) c->toFront(false);
+    resized();
+    if (isShowing()) supportCard->grabKeyboardFocus();
+}
+
+void PedalEditor::closeSupport() {
+    if (supportCard == nullptr) return;
+    supportCard->setVisible(false);
+    // deleted after the click that answered it has been handled
+    juce::MessageManager::callAsync([safe = SafePointer<PedalEditor>(this)] {
+        if (safe != nullptr) safe->supportCard.reset();
+    });
 }
 
 void PedalEditor::blindChanged() {

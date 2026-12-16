@@ -1,6 +1,7 @@
 // Renders the plugin editor to PNG files, one per wah model, the Guts panel for the models with
-// part values (dev-<id>.png), the gear's settings and About (shootSettings), the top bar's presets, A/B
-// and blind mode (EditorShot.h: shootPresets) and the tooltips (tip-<n>.png), for checking the layout without a host (EditorShot.h):
+// part values (dev-<id>.png), the gear's settings and About (shootSettings), the support card
+// (shootSupport), the top bar's presets, A/B and blind mode (shootPresets) and the tooltips
+// (tip-<n>.png), for checking the layout without a host (EditorShot.h):
 //
 //   editorshot <out-dir> [--native]
 #include <cstdio>
@@ -31,6 +32,7 @@ int main(int argc, char** argv) {
         editorshot::shoot(panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"), 1500);  // the background readout
     }
     editorshot::shootSettings(*editor, dir);
+    editorshot::shootSupport(*editor, dir);
     editorshot::shootPresets(*editor, processor, dir);
     editorshot::shootTips(*editor, dir);
     editor.reset();
