@@ -25,14 +25,15 @@ private:
     juce::Path icon;
 };
 
-// A notice on glass: an optional icon, a title over a dim line, an amber button opening a page.
+// A notice on glass: an optional icon, a title (over a dim line, if any), an amber button opening
+// a page.
 class Notice : public juce::Component {
 public:
     Notice(juce::Path icon, const juce::String& action, const juce::String& url);
     void setText(const juce::String& title, const juce::String& line, bool lit);
     void paint(juce::Graphics& g) override;
     void resized() override;
-    static constexpr int kHeight = 54;
+    int height() const { return line.isEmpty() ? 44 : 54; }
 
 private:
     juce::Path icon;

@@ -59,6 +59,10 @@ void Notice::paint(juce::Graphics& g) {
     }
     g.setColour(lit ? kAmber : kText);
     g.setFont(font(13.0f, true));
+    if (line.isEmpty()) {
+        g.drawText(title, r, juce::Justification::centredLeft, true);
+        return;
+    }
     g.drawText(title, r.removeFromTop(18.0f), juce::Justification::centredLeft, true);
     r.removeFromTop(2.0f);
     g.setColour(kDim);
@@ -124,7 +128,7 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
         close();
         if (open) open();
     };
-    support.setText("Enjoying PedalLab?", "It's free. Support it on Ko-fi.", false);
+    support.setText("Enjoying PedalLab?", {}, false);
 
     for (auto* c : std::initializer_list<juce::Component*>{&qualityLabel, &cpuLabel, &quality, &guts, &about, &support})
         addAndMakeVisible(c);
@@ -156,8 +160,8 @@ int SettingsCallout::heightNeeded() const {
     if (top != nullptr) h += top->getHeight() + 2 * kPad + 1;
     h += 20 + 8 + 32;                                // Quality, its box
     h += kPad + 1 + 8 + 2 * SettingsRow::kHeight;    // the rule, the rows
-    if (update.isVisible()) h += 8 + Notice::kHeight;
-    h += 8 + Notice::kHeight + kPad;                 // support
+    if (update.isVisible()) h += 8 + update.height();
+    h += 8 + support.height() + kPad;                // support
     return h;
 }
 
@@ -183,10 +187,10 @@ void SettingsCallout::resized() {
     place(about, SettingsRow::kHeight, kPad - 8, w + 16);
     if (update.isVisible()) {
         y += 8;
-        place(update, Notice::kHeight);
+        place(update, update.height());
     }
     y += 8;
-    place(support, Notice::kHeight);
+    place(support, support.height());
 }
 
 void SettingsCallout::paint(juce::Graphics& g) {
