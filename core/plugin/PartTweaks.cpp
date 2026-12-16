@@ -60,7 +60,7 @@ void PartTweaks::timerCallback() {
 
 juce::String PartTweaks::summary(const juce::String& heading) const {
     juce::String s;
-    s << heading << ", " << juce::String::fromUTF8(name) << " (" << id << "):\n";
+    s << heading << ", " << juce::String::fromUTF8(name) << ":\n";
     for (int i = 0; i < numParts(); ++i) {
         const auto& p = spec(i);
         s << "  " << p.name << " = " << ui::partText(value(i)) << " " << p.unit;

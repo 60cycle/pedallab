@@ -12,7 +12,7 @@ PartsPanel::PartsPanel(PartTweaks& t, const juce::String& h, const juce::String&
 
 void PartsPanel::rebuild() {
     shownModel = tweaks.modelId();
-    clearRows(juce::String::fromUTF8(tweaks.modelName()), tweaks.modelId());
+    clearRows(juce::String::fromUTF8(tweaks.modelName()));
     for (int i = 0; i < tweaks.numParts(); ++i) {
         const auto& spec = tweaks.spec(i);
         addRow(spec.name, spec.unit, logRange(spec.min, spec.max), spec.value,

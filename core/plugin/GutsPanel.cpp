@@ -123,10 +123,9 @@ void GutsPanel::start() {
     startTimerHz(10);
 }
 
-void GutsPanel::clearRows(const juce::String& name, const juce::String& id) {
+void GutsPanel::clearRows(const juce::String& name) {
     rows.clear();  // a component leaves its parent when deleted
     model = name;
-    modelId = id;
     repaint();
 }
 
@@ -217,7 +216,7 @@ juce::Rectangle<int> GutsPanel::readoutArea() const {
 void GutsPanel::paint(juce::Graphics& g) {
     g.fillAll(kPanel);
 
-    // the model on glass, as the top bar's preset window: GUTS, the name lit, EDITED, the id
+    // the model on glass, as the top bar's preset window: GUTS, the name lit, EDITED
     const auto header = headerArea().toFloat();
     paintGlassPanel(g, header);
     auto r = header.reduced(14.0f, 0.0f);
@@ -226,12 +225,7 @@ void GutsPanel::paint(juce::Graphics& g) {
     g.setFont(labelFont);
     g.drawText("GUTS", r.removeFromLeft(textWidth(labelFont, "GUTS") + 2.0f), juce::Justification::centredLeft);
     r.removeFromLeft(12.0f);
-    const auto idFont = font(11.0f, true, 0.12f);
-    const auto id = modelId.toUpperCase();
-    g.setFont(idFont);
-    g.drawText(id, r.removeFromRight(textWidth(idFont, id) + 2.0f), juce::Justification::centredRight);
     if (anyChanged) {
-        r.removeFromRight(10.0f);
         const auto tagFont = font(10.0f, true, 0.1f);
         const float w = textWidth(tagFont, "EDITED") + 10.0f;
         const auto tag = r.removeFromRight(w).withSizeKeepingCentre(w, 16.0f);
