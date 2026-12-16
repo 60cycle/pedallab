@@ -49,9 +49,10 @@ core/                   shared by every plugin, no framework dependencies (libra
     Theme.h, Look.*     the design system in code: its colours and type (Theme.h), and the look
                         JUCE draws with in the editor and the Guts window: buttons, callouts,
                         menus, tick boxes (Look)
-  tools/                what every lab's plugintest (PluginTest.h) and editorshot (EditorShot.h)
-                        share, and the offline tools' arguments (Args.h), WAV files (Wav.h),
-                        loudness (Loudness.h) and CPU benchmark (Bench.h)
+  tools/                what every lab's plugintest (PluginTest.h: the host, and the checks every
+                        lab, or every lab with an expression pedal, makes) and editorshot
+                        (EditorShot.h) share, and the offline tools' arguments (Args.h), WAV
+                        files (Wav.h), loudness (Loudness.h) and CPU benchmark (Bench.h)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies

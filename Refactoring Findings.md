@@ -22,9 +22,10 @@ Known false alarms:
   decaying ones (the phaser `-off` and Tremulator shots, tip-2).
 - The blind shots (`blind.png`, `blind-reveal.png`) differ when the shuffle plays the other slot.
 - plugintest's CPU % swings when renders share the cores.
-- WahLab's LV2 plugintest fails "a new instance starts from the remembered pedal setup" on main
-  too (VST3 passes). Its 200 Hz level and "wah off is the dry signal" vary between LV2 runs.
-  Not looked into yet.
+- WahLab's LV2 plugintest: its 200 Hz level and "wah off is the dry signal" vary between runs.
+
+A known failure, not a false alarm: WahLab's and PhaseLab's LV2 plugintests fail "a new instance
+starts from the remembered pedal setup" until [fix 7](#7-lv2-hosts-dont-see-the-recalled-pedal-setup).
 
 ## Checklist
 
@@ -42,9 +43,11 @@ details are in the sections below.
 - [x] Tools: check every fopen, and parse `nocomp` properly
 - [x] WahLab: give each parameter its unit in one place, then show units and the short source name
 - [x] Model menu: use the editor's look, and add a shot of it
+- [ ] LV2: tell the host the pedal setup a new instance recalls (found by refactor 1's tests)
 
 **2. [Refactors, in order](#refactors-in-order)** (one branch each)
-- [ ] 1. Shared plugintest scenarios, plus the missing tests (Guts values, Learn, pedal, state)
+- [x] 1. Shared plugintest scenarios, plus the missing tests (Guts values, pedal, state)
+- [ ] 1b. Learn: a test that reaches it (no host does; see refactor 1)
 - [ ] 2. WahLab onto the shared processor and Guts storage (3 PRs)
 - [ ] 3. One name and one key for the Guts (before the first release)
 - [ ] 4. Lab editor scaffolding into PedalEditor
@@ -76,6 +79,7 @@ These are small defects. None of them needs a refactor first.
 | 4 | [The engine tools crash on an unwritable path and take `nocomp` as a file name](#4-engine-tools-unchecked-fopen-and-nocomp) | S |
 | 5 | [WahLab's display shows values without units, and SOURCE by its long name](#5-wahlabs-display-text) | S |
 | 6 | [The model menu draws in JUCE's default look](#6-the-model-menus-look) | S |
+| 7 | [LV2 hosts don't see the recalled pedal setup](#7-lv2-hosts-dont-see-the-recalled-pedal-setup) | S |
 
 ### 1. WahLab keeps the old model after an early restore
 
@@ -151,6 +155,21 @@ menu.
 
 **Fix:** `menu.setLookAndFeel(&look)`, and add a shot of the menu to editorshot.
 
+### 7. LV2 hosts don't see the recalled pedal setup
+
+`PedalSetup`'s constructor recalls `ExpressionPedal.settings` into the pedal's parameters
+(`core/plugin/PedalSetup.cpp:30`). An LV2 host never hears of it:
+- JUCE's LV2 wrapper reports only the changes made once it listens, after construction.
+- JUCE's LV2 host fills its own copy of the parameters with the TTL defaults
+  (`juce_LV2PluginFormatImpl.h:3078-3082`) and keeps them until the plugin reports a change.
+
+The plugin plays with the recalled setup (its saved state has it), but the host shows the defaults.
+VST3 is fine. plugintest catches it in WahLab and PhaseLab: "a new instance starts from the
+remembered pedal setup".
+
+**Fix:** recall once the wrapper listens (on the message thread, just after construction), unless a
+project's state arrived first. Check: both LV2 plugintests pass.
+
 ## Refactors, in order
 
 | # | Refactor | Risk | Size |
@@ -208,6 +227,10 @@ Keep the printed check lines the same, so that runs can be compared. In WahLab, 
 is missing. Run all three hosts against VST3 and LV2.
 
 **Size.** M.
+
+**Done, except Learn.** No host reaches Learn: it starts from the settings panel. A test needs
+`PedalSetup` itself, which pulls in `Presets` (for the settings file) and through it
+`LabProcessor`. The new checks found [fix 7](#7-lv2-hosts-dont-see-the-recalled-pedal-setup).
 
 ### 2. WahLab onto the shared processor and Guts storage
 

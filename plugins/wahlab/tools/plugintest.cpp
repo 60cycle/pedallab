@@ -3,10 +3,8 @@
 //   plugintest "<path>/WahLab.vst3"
 //
 // Exit code 0 when every check passes.
-#include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <optional>
 
 #include "PluginTest.h"
@@ -16,33 +14,11 @@
 using namespace plugintest;
 
 namespace {
-// Sets a parameter from text in the plugin's own units ("6", "Envelope", "On"; an LV2 host takes
-// a toggle's label, not "1").
-void setText(juce::AudioPluginInstance& p, const juce::String& name, const juce::String& text) {
-    if (auto* prm = param(p, name)) prm->setValueNotifyingHost(prm->getValueForText(text));
-}
-
-void setChoice(juce::AudioPluginInstance& p, const juce::String& name, int index, int count) {
-    if (auto* prm = param(p, name)) prm->setValueNotifyingHost((float)index / (float)(count - 1));
-}
-
-// Renders a sine through the plugin and returns the output level at the sine's frequency.
+// Plays a sine at `ampDb` (dBFS) through the plugin; the level it comes out at (dBFS).
 double renderTone(juce::AudioPluginInstance& p, double fs, int block, double freq, double ampDb, double seconds,
-                  juce::MidiBuffer* firstBlockMidi = nullptr) {
-    const int n = (int)(seconds * fs);
-    const int ch = p.getTotalNumOutputChannels();
-    juce::AudioBuffer<float> all(ch, n);
-    const double amp = juce::Decibels::decibelsToGain(ampDb);
-    for (int c = 0; c < ch; ++c)
-        for (int k = 0; k < n; ++k) all.setSample(c, k, (float)(amp * std::sin(2.0 * kPi * freq * k / fs)));
-    juce::MidiBuffer empty;
-    for (int pos = 0; pos < n; pos += block) {
-        const int len = std::min(block, n - pos);
-        juce::AudioBuffer<float> view(all.getArrayOfWritePointers(), ch, pos, len);
-        p.processBlock(view, pos == 0 && firstBlockMidi ? *firstBlockMidi : empty);
-    }
-    const int latency = p.getLatencySamples();
-    return toneLevelDb(all.getReadPointer(0), n - latency, freq, fs);
+                  const juce::MidiBuffer* firstBlockMidi = nullptr) {
+    const auto out = render(p, fs, block, freq, juce::Decibels::decibelsToGain(ampDb), seconds, firstBlockMidi);
+    return toneLevelDb(out.getReadPointer(0), out.getNumSamples() - p.getLatencySamples(), freq, fs);
 }
 
 // Same tone straight through the engine at the circuit rate (no oversampling filters), plus the
@@ -56,6 +32,17 @@ double engineTone(const wah::WahModel& model, double circuitFs, wah::Source src,
     std::vector<float> y((size_t)n);
     for (int k = 0; k < n; ++k) y[(size_t)k] = (float)w.process(amp * std::sin(2.0 * kPi * freq * k / circuitFs));
     return toneLevelDb(y.data(), n, freq, circuitFs) + model.levelTrimDb;
+}
+
+// What WahLab saves for a model's Guts values: every part's value, and the pedal travel they give
+// (`tuned`, the model with that travel).
+GutsValues savedGuts(const wah::WahModel& tuned, const wah::PartValues& parts) {
+    GutsValues saved;
+    for (int i = 0; i < tuned.numParts(); ++i) saved.emplace_back(tuned.parts[(size_t)i].key, parts[(size_t)i]);
+    saved.emplace_back("taper", tuned.taperFor != nullptr ? tuned.taperFor(parts) : tuned.taperBase);
+    saved.emplace_back("heel", tuned.heelRotation);
+    saved.emplace_back("toe", tuned.toeRotation);
+    return saved;
 }
 }  // namespace
 
@@ -82,51 +69,31 @@ int main(int argc, char** argv) {
 
     // 1. Robustness and CPU across rates and block sizes, pedal automated every block.
     std::printf("Rendering with the pedal moving (single coil, quality high):\n");
-    for (double fs : {44100.0, 48000.0, 96000.0}) {
-        for (int block : {37, 512}) {
-            plugin->setPlayConfigDetails(2, 2, fs, block);
-            plugin->prepareToPlay(fs, block);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
-            const int n = (int)(4.0 * fs);
-            juce::AudioBuffer<float> buf(2, block);
-            juce::MidiBuffer midi;
-            double peak = 0.0, cpu = 0.0;
-            bool finite = true;
-            for (int pos = 0; pos < n; pos += block) {
-                param(*plugin, "Pedal")->setValueNotifyingHost((float)(0.5 + 0.5 * std::sin(2.0 * kPi * 1.5 * pos / fs)));
-                for (int c = 0; c < 2; ++c)
-                    for (int k = 0; k < block; ++k)
-                        buf.setSample(c, k, (float)(0.25 * std::sin(2.0 * kPi * 196.0 * (pos + k) / fs +
-                                                            (block == 37 ? 0.7 * c : 0.0))));
-                const auto t0 = std::chrono::steady_clock::now();
-                plugin->processBlock(buf, midi);
-                cpu += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-                for (int c = 0; c < 2; ++c)
-                    for (int k = 0; k < block; ++k) {
-                        const float v = buf.getSample(c, k);
-                        finite &= std::isfinite(v);
-                        peak = std::max(peak, (double)std::abs(v));
-                    }
-            }
-            check(finite && peak > 0.01 && peak < 8.0,
-                  juce::String::formatted("%6.0f Hz, block %3d, %s: finite, peak %.2f, latency %d, CPU %.1f%% of a core",
-                                          fs, block, block == 37 ? "true stereo  " : "mono in stereo", peak,
-                                          plugin->getLatencySamples(), 100.0 * cpu / 4.0));
-            plugin->releaseResources();
-        }
-    }
+    checkRendering(*plugin, 4.0, [&](int pos, double fs) {
+        set(*plugin, "Pedal", (float)(0.5 + 0.5 * std::sin(2.0 * kPi * 1.5 * pos / fs)));
+    });
     checkOversizedBlocks(host);
 
     // 2. The plugin path (scaling + oversampling) must reproduce the validated engine.
     std::printf("Gain through the plugin vs the engine alone (line source, pedal 50%%, -40 dBFS = 10 mV):\n");
     {
         const double fs = 48000.0;
-        setChoice(*plugin, "Source", 0, 3);
-        setChoice(*plugin, "Quality", 1, 2);
-        param(*plugin, "Pedal")->setValueNotifyingHost(0.5f);
-        plugin->setPlayConfigDetails(2, 2, fs, 256);
-        plugin->prepareToPlay(fs, 256);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        const PedalProbe probe{
+            .pedal = "Pedal",
+            .unit = " dB",
+            .tolerance = 0.1,
+            .setUp =
+                [&](juce::AudioPluginInstance& p) {
+                    set(p, "Source", 0.0f);   // line
+                    set(p, "Quality", 1.0f);  // normal
+                    prepare(p, fs, 256);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+                },
+            .play = [&](juce::AudioPluginInstance& p, const juce::MidiBuffer* midi, double seconds) {
+                return renderTone(p, fs, 256, 2000.0, -40.0, seconds, midi) + 40.0;  // the gain at 2 kHz
+            }};
+        set(*plugin, "Pedal", 0.5f);
+        probe.setUp(*plugin);
         for (double f : {200.0, 700.0, 1200.0, 3000.0, 8000.0}) {
             const double got = renderTone(*plugin, fs, 256, f, -40.0, 1.5);
             const double want = engineTone(*wah::models::all()[0], 192000.0, wah::Source::Line, 0.5, f, 0.01, 1.5) + 40.0;
@@ -134,190 +101,24 @@ int main(int argc, char** argv) {
                   juce::String::formatted("%5.0f Hz: plugin %+6.2f dB, engine %+6.2f dB", f, got + 40.0, want));
         }
 
-        // 3. MIDI CC 11 rocks the pedal: toe down boosts 2 kHz relative to heel down.
+        // 3. MIDI CC 11 rocks the pedal: toe down boosts 2 kHz relative to heel down. Then the pedal
+        //    is found, calibrated and set up as every lab's expression pedal is.
         juce::MidiBuffer heel, toe;
         heel.addEvent(juce::MidiMessage::controllerEvent(1, 11, 0), 0);
         toe.addEvent(juce::MidiMessage::controllerEvent(1, 11, 127), 0);
-        const double atHeel = renderTone(*plugin, fs, 256, 2000.0, -40.0, 1.0, &heel);
-        const double atToe = renderTone(*plugin, fs, 256, 2000.0, -40.0, 1.0, &toe);
+        const double atHeel = probe.play(*plugin, &heel, 1.0);
+        const double atToe = probe.play(*plugin, &toe, 1.0);
         check(atToe - atHeel > 15.0,
               juce::String::formatted("MIDI CC 11: 2 kHz is %.1f dB louder toe down than heel down", atToe - atHeel));
-
-        auto send = [&](juce::AudioPluginInstance& p, int cc, int value, double secs) {
-            juce::MidiBuffer mb;
-            mb.addEvent(juce::MidiMessage::controllerEvent(1, cc, value), 0);
-            return renderTone(p, fs, 256, 2000.0, -40.0, secs, &mb);
-        };
-
-        // 3b. Once CC 11 was seen, other controllers (a keyboard's mod wheel) don't take over.
-        {
-            double lvl = 0.0;
-            for (int v : {10, 30, 50, 70, 90, 110}) lvl = send(*plugin, 1, v, 0.1);
-            lvl = renderTone(*plugin, fs, 256, 2000.0, -40.0, 1.0);
-            check(std::abs(lvl - atToe) < 0.1,
-                  juce::String::formatted("mod wheel (CC 1) ignored after CC 11: %.2f dB change", lvl - atToe));
-        }
-
-        // 3c. A cheap pedal on CC 7, channel 1, sending only 0..29 (a real user's pedal):
-        //     picked up and calibrated automatically on a fresh instance.
-        {
-            auto fresh = host.create(fs, 256);
-            setChoice(*fresh, "Source", 0, 3);
-            setChoice(*fresh, "Quality", 1, 2);
-            fresh->setPlayConfigDetails(2, 2, fs, 256);
-            fresh->prepareToPlay(fs, 256);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
-            for (int v : {2, 10, 20, 29, 20, 7, 0, 7, 18, 29}) send(*fresh, 7, v, 0.05);
-            const double h = send(*fresh, 7, 0, 1.0);
-            const double t = send(*fresh, 7, 29, 1.0);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
-            const auto ccText = param(*fresh, "MIDI CC")->getCurrentValueAsText();
-            const auto chText = param(*fresh, "MIDI channel")->getCurrentValueAsText();
-            const auto hiText = param(*fresh, "Pedal range high")->getCurrentValueAsText();
-            check(std::abs(h - atHeel) < 0.1 && std::abs(t - atToe) < 0.1 && ccText == "7" && chText == "1",
-                  juce::String::formatted("CC 7 pedal (0..29) auto-adopted: heel %+.2f dB (full heel %+.2f), "
-                                          "toe %+.2f dB (full toe %+.2f); saved as CC %s, channel %s, range high %s",
-                                          h + 40.0, atHeel + 40.0, t + 40.0, atToe + 40.0, ccText.toRawUTF8(),
-                                          chText.toRawUTF8(), hiText.toRawUTF8()));
-            fresh->releaseResources();
-        }
-
-        // 3c'. The same kind of pedal in another mode: CC 0 (bank select) on channel 11,
-        //      0..84. Adopted too: a run of changing values is not a bank change.
-        {
-            auto fresh = host.create(fs, 256);
-            setChoice(*fresh, "Source", 0, 3);
-            setChoice(*fresh, "Quality", 1, 2);
-            fresh->setPlayConfigDetails(2, 2, fs, 256);
-            fresh->prepareToPlay(fs, 256);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
-            auto sendOn = [&](int ch, int cc, int value, double secs) {
-                juce::MidiBuffer m;
-                m.addEvent(juce::MidiMessage::controllerEvent(ch, cc, value), 0);
-                return renderTone(*fresh, fs, 256, 2000.0, -40.0, secs, &m);
-            };
-            for (int v : {20, 41, 59, 74, 84, 60, 22, 0, 41, 77, 84}) sendOn(11, 0, v, 0.05);
-            const double h = sendOn(11, 0, 0, 1.0);
-            const double t = sendOn(11, 0, 84, 1.0);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
-            const auto ccText = param(*fresh, "MIDI CC")->getCurrentValueAsText();
-            const auto chText = param(*fresh, "MIDI channel")->getCurrentValueAsText();
-            check(std::abs(h - atHeel) < 0.1 && std::abs(t - atToe) < 0.1 && ccText == "0" && chText == "11",
-                  juce::String::formatted("CC 0 pedal on channel 11 (0..84) auto-adopted: heel %+.2f dB, toe %+.2f dB; "
-                                          "saved as CC %s, channel %s",
-                                          h + 40.0, t + 40.0, ccText.toRawUTF8(), chText.toRawUTF8()));
-            fresh->releaseResources();
-        }
-
-        // 3c''. A new instance starts from the setup Learn, Invert or Reset last left in any
-        //       WahLab (ExpressionPedal.settings, here in the run's own folder); without it, automatic.
-        {
-            const auto file = sandbox.folder.getChildFile("ExpressionPedal.settings");
-            {
-                juce::PropertiesFile::Options options;
-                options.storageFormat = juce::PropertiesFile::storeAsXML;
-                juce::PropertiesFile rig(file, options);
-                rig.setValue("midichannel", 3);
-                rig.setValue("midicc", 4);
-                rig.setValue("autorange", 0);
-                rig.setValue("rangelow", 0.2);
-                rig.setValue("rangehigh", 0.8);
-                rig.setValue("invert", 1);
-                rig.saveIfNeeded();
-            }
-            auto text = [](juce::AudioPluginInstance& p) {
-                juce::StringArray t;
-                for (auto* name : {"MIDI channel", "MIDI CC", "Pedal auto range", "Pedal range low",
-                                   "Pedal range high", "Pedal invert"})
-                    t.add(param(p, name)->getCurrentValueAsText());
-                return t.joinIntoString(", ");
-            };
-            const auto remembered = text(*host.create(fs, 256));
-            file.deleteFile();
-            const auto automatic = text(*host.create(fs, 256));
-            check(remembered.startsWith("3, 4, Off") && remembered.endsWith("On") && automatic.endsWith("Off") &&
-                      automatic != remembered,
-                  "a new instance starts from the remembered pedal setup (" + remembered +
-                      "), and without one from automatic (" + automatic + ")");
-        }
-
-        // 3d. Plectrify-style host MIDI learn: the same pedal arrives as value/127 on the
-        //     Expression parameter; auto range makes 0..29 sweep fully.
-        {
-            auto fresh = host.create(fs, 256);
-            setChoice(*fresh, "Source", 0, 3);
-            setChoice(*fresh, "Quality", 1, 2);
-            fresh->setPlayConfigDetails(2, 2, fs, 256);
-            fresh->prepareToPlay(fs, 256);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
-            auto* expr = param(*fresh, "Expression");
-            for (int v : {20, 17, 7, 0, 11, 21, 29, 19, 8}) {
-                expr->setValueNotifyingHost((float)v / 127.0f);
-                renderTone(*fresh, fs, 256, 2000.0, -40.0, 0.05);
-            }
-            expr->setValueNotifyingHost(0.0f);
-            const double h = renderTone(*fresh, fs, 256, 2000.0, -40.0, 1.0);
-            expr->setValueNotifyingHost(29.0f / 127.0f);
-            const double t = renderTone(*fresh, fs, 256, 2000.0, -40.0, 1.0);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
-            const auto hiText = param(*fresh, "Pedal range high")->getCurrentValueAsText();
-            check(std::abs(h - atHeel) < 0.1 && std::abs(t - atToe) < 0.1,
-                  juce::String::formatted("Expression parameter at 0..29/127 (host MIDI learn): heel %+.2f dB (full %+.2f), "
-                                          "toe %+.2f dB (full %+.2f), saved range high %s",
-                                          h + 40.0, atHeel + 40.0, t + 40.0, atToe + 40.0, hiText.toRawUTF8()));
-            fresh->releaseResources();
-        }
-
-        // 4. Learned range and invert apply to the Expression input: with a 20..80 % range,
-        //    80 % is full toe; inverted, 20 % is. The Pedal parameter stays unscaled.
-        param(*plugin, "Pedal")->setValueNotifyingHost(1.0f);
-        const double fullToe = renderTone(*plugin, fs, 256, 2000.0, -40.0, 1.0);
-        param(*plugin, "Pedal auto range")->setValueNotifyingHost(0.0f);
-        param(*plugin, "Pedal range low")->setValueNotifyingHost(0.2f);
-        param(*plugin, "Pedal range high")->setValueNotifyingHost(0.8f);
-        param(*plugin, "Expression")->setValueNotifyingHost(0.8f);
-        const double calibrated = renderTone(*plugin, fs, 256, 2000.0, -40.0, 1.0);
-        param(*plugin, "Pedal invert")->setValueNotifyingHost(1.0f);
-        param(*plugin, "Expression")->setValueNotifyingHost(0.2f);
-        const double inverted = renderTone(*plugin, fs, 256, 2000.0, -40.0, 1.0);
-        param(*plugin, "Pedal")->setValueNotifyingHost(0.999f);
-        param(*plugin, "Pedal")->setValueNotifyingHost(1.0f);
-        const double rocker = renderTone(*plugin, fs, 256, 2000.0, -40.0, 1.0);
-        param(*plugin, "Pedal invert")->setValueNotifyingHost(0.0f);
-        param(*plugin, "Pedal auto range")->setValueNotifyingHost(1.0f);
-        param(*plugin, "Pedal range low")->setValueNotifyingHost(0.0f);
-        param(*plugin, "Pedal range high")->setValueNotifyingHost(1.0f);
-        check(std::abs(calibrated - fullToe) < 0.05 && std::abs(inverted - fullToe) < 0.05 &&
-                  std::abs(rocker - fullToe) < 0.05,
-              juce::String::formatted("range: Expression 80 %% of 20..80 %% %.2f dB, inverted 20 %% %.2f dB, "
-                                      "Pedal 100 %% unscaled %.2f dB, full toe %.2f dB",
-                                      calibrated + 40.0, inverted + 40.0, rocker + 40.0, fullToe + 40.0));
+        checkExpressionPedal(host, *plugin, probe, atHeel, atToe, sandbox.folder);
         plugin->releaseResources();
     }
 
-    // 5. State round trip, with audio running between the steps as in a host (an LV2 host passes
-    //    parameter changes on with the audio, both ways).
+    // 4. State round trip, with audio running between the steps as in a host: the Expression saved
+    //    away from its default first, then the Pedal and the source (humbucker).
     {
-        plugin->prepareToPlay(48000.0, 256);
-        auto play = [&] {
-            renderTone(*plugin, 48000.0, 256, 1000.0, -40.0, 0.01);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
-        };
-        param(*plugin, "Expression")->setValueNotifyingHost(0.2f);  // saved away from its default
-        play();
-        param(*plugin, "Pedal")->setValueNotifyingHost(0.8f);
-        setChoice(*plugin, "Source", 2, 3);
-        play();
-        juce::MemoryBlock state;
-        plugin->getStateInformation(state);
-        param(*plugin, "Pedal")->setValueNotifyingHost(0.1f);
-        setChoice(*plugin, "Source", 0, 3);
-        play();
-        plugin->setStateInformation(state.getData(), (int)state.getSize());
-        play();
-        check(std::abs(param(*plugin, "Pedal")->getValue() - 0.8f) < 1e-4f &&
-                  param(*plugin, "Source")->getCurrentValueAsText() == "Vintage + humbucker",
-              "state save and restore");
+        const auto state = checkStateRoundTrip(*plugin, {{"Expression", 0.2f}, {"Pedal", 0.8f}, {"Source", 1.0f}},
+                                               {{"Pedal", 0.1f}, {"Source", 0.0f}});
 
         // A new instance given the state (a project loading, or an LV2 host preparing it) plays
         // the saved Pedal: the saved Expression is not a pedal move.
@@ -334,15 +135,14 @@ int main(int argc, char** argv) {
         fresh->releaseResources();
     }
 
-    // 5b. The newer controls: wah on/off, level and boost, Q, Range and the auto-wah.
+    // 5. The newer controls: wah on/off, level and boost, Q, Range and the auto-wah.
     std::printf("Footswitches, voicing and auto-wah (line source, Dunlop GCB-95, pedal 50%%):\n");
     {
         const double fs = 48000.0;
-        setChoice(*plugin, "Source", 0, 3);
-        param(*plugin, "Pedal")->setValueNotifyingHost(0.5f);
-        plugin->setPlayConfigDetails(2, 2, fs, 256);
-        plugin->prepareToPlay(fs, 256);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        set(*plugin, "Source", 0.0f);
+        set(*plugin, "Pedal", 0.5f);
+        prepare(*plugin, fs, 256);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
         auto tone = [&](double f, double db = -40.0) { return renderTone(*plugin, fs, 256, f, db, 1.0) - db; };
 
         setText(*plugin, "Wah on", "Off");
@@ -407,12 +207,12 @@ int main(int argc, char** argv) {
         setText(*plugin, "Auto sens", "5");
         setText(*plugin, "Auto depth", "1");
         const double quiet = tone(2000.0, -70.0), loud = tone(2000.0, -20.0);
-        param(*plugin, "Pedal")->setValueNotifyingHost(1.0f);
+        set(*plugin, "Pedal", 1.0f);
         setText(*plugin, "Auto mode", "Off");
         const double toe = tone(2000.0, -70.0);
-        param(*plugin, "Pedal")->setValueNotifyingHost(0.0f);
+        set(*plugin, "Pedal", 0.0f);
         const double heel = tone(2000.0, -70.0);
-        param(*plugin, "Pedal")->setValueNotifyingHost(0.5f);
+        set(*plugin, "Pedal", 0.5f);
         check(std::abs(quiet - heel) < 0.5 && loud - quiet > 12.0,
               juce::String::formatted("auto envelope: 2 kHz gain loud %+.1f dB, quiet %+.1f dB (rocker heel %+.1f, "
                                       "toe %+.1f)", loud, quiet, heel, toe));
@@ -424,22 +224,16 @@ int main(int argc, char** argv) {
     std::printf("Every model through the plugin (state restore; line source, pedal 50%%, -40 dBFS):\n");
     {
         const double fs = 48000.0;
-        plugin->setPlayConfigDetails(2, 2, fs, 256);
-        plugin->prepareToPlay(fs, 256);
-        auto withModel = [&](const char* id) {
-            auto xml = pluginStateXml(*plugin);
-            if (xml == nullptr) return juce::String("(no state)");
-            xml->setAttribute("model", id);
-            setPluginStateXml(*plugin, *xml);
-            setChoice(*plugin, "Source", 0, 3);
-            setChoice(*plugin, "Quality", 1, 2);
-            param(*plugin, "Pedal")->setValueNotifyingHost(0.5f);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
-            xml = pluginStateXml(*plugin);
-            return xml ? xml->getStringAttribute("model") : juce::String("(no state)");
+        prepare(*plugin, fs, 256);
+        auto choose = [&](const char* id) {
+            const auto saved = withModel(*plugin, id);
+            set(*plugin, "Source", 0.0f);   // line
+            set(*plugin, "Quality", 1.0f);  // normal
+            set(*plugin, "Pedal", 0.5f);
+            return saved;
         };
         for (const wah::WahModel* m : wah::models::all()) {
-            const juce::String saved = withModel(m->id);
+            const juce::String saved = choose(m->id);
             juce::String detail;
             bool ok = saved == m->id;
             for (double f : {500.0, 1500.0}) {
@@ -450,7 +244,7 @@ int main(int argc, char** argv) {
             }
             check(ok, juce::String(m->id).paddedRight(' ', 11) + detail);
         }
-        withModel("no-such-model");
+        choose("no-such-model");
         const double got = renderTone(*plugin, fs, 256, 1500.0, -40.0, 1.5) + 40.0;
         const double want =
             engineTone(*wah::models::all()[0], 192000.0, wah::Source::Line, 0.5, 1500.0, 0.01, 1.5) + 40.0;
@@ -460,7 +254,7 @@ int main(int argc, char** argv) {
         // A model's extra knob (CONTOUR on the Bad Horsie 2 Contour) moves its response, and
         // no other model's.
         auto contourSwing = [&](const char* id) {
-            withModel(id);
+            choose(id);
             double most = 0.0;
             for (double f : {500.0, 1000.0, 2500.0}) {
                 setText(*plugin, "Contour", "0");
@@ -478,31 +272,23 @@ int main(int argc, char** argv) {
                                       contour, other));
 
         // Guts values, restored with a project: the plugin runs the circuit with those part
-        // values and that pedal travel (the Bad Horsie's taper follows its LDR range).
-        auto withDev = [&](const char* id, std::initializer_list<std::pair<const char*, double>> values) {
-            withModel(id);
-            auto xml = pluginStateXml(*plugin);
-            if (xml == nullptr) return false;
-            xml->deleteAllChildElementsWithTagName("dev");  // one model's values at a time
-            auto* node = xml->createNewChildElement("dev")->createNewChildElement(id);
-            for (const auto& [key, v] : values) node->setAttribute(key, v);
-            setPluginStateXml(*plugin, *xml);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
-            xml = pluginStateXml(*plugin);
-            const auto* back = xml ? xml->getChildByName("dev") : nullptr;
-            return back != nullptr && back->getChildByName(id) != nullptr;
+        // values and that pedal travel (the Bad Horsie's taper follows its LDR range), and the
+        // project then saves every value.
+        auto withDev = [&](const char* id, const GutsValues& values, const GutsValues& saved) {
+            choose(id);
+            return restoreGuts(*plugin, id, values, saved);
         };
         {
-            const bool saved = withDev("boomerang", {{"l1_loss", 300.0}, {"heel", 0.8}});
             wah::WahModel tuned = wah::models::boomerang;
             tuned.heelRotation = 0.8;
+            const wah::PartValues parts{300.0, 4.7e3, 0.0, 0.0};
+            const bool saved = withDev("boomerang", {{"l1_loss", 300.0}, {"heel", 0.8}}, savedGuts(tuned, parts));
             juce::String detail;
             bool ok = saved;
             double moved = 0.0;
             for (double f : {500.0, 1000.0}) {
                 const double got = renderTone(*plugin, fs, 256, f, -40.0, 1.5) + 40.0;
-                const double want = engineTone(tuned, 192000.0, wah::Source::Line, 0.5, f, 0.01, 1.5,
-                                               wah::PartValues{300.0, 4.7e3, 0.0, 0.0}) + 40.0;
+                const double want = engineTone(tuned, 192000.0, wah::Source::Line, 0.5, f, 0.01, 1.5, parts) + 40.0;
                 const double stock = engineTone(wah::models::boomerang, 192000.0, wah::Source::Line, 0.5, f, 0.01, 1.5) + 40.0;
                 ok &= std::abs(got - want) < 0.25;
                 moved = std::max(moved, std::abs(got - stock));
@@ -511,16 +297,17 @@ int main(int argc, char** argv) {
             check(ok && moved > 1.0, "Guts values: boomerang L1 loss 300, heel 0.8" + detail);
         }
         {
-            const bool saved = withDev("badhorsie2", {{"ldr_min_toe", 500.0}, {"ldr_max_heel", 1e6}});  // LDR 22k at mid travel, stock 32k
             wah::WahModel tuned = wah::models::badhorsie2;
             tuned.taperBase = 1e6 / 500.0;
+            const wah::PartValues parts{67.0, 500.0, 1e6, 0.0};
+            const bool saved = withDev("badhorsie2", {{"ldr_min_toe", 500.0}, {"ldr_max_heel", 1e6}},  // LDR 22k at mid travel, stock 32k
+                                       savedGuts(tuned, parts));
             juce::String detail;
             bool ok = saved;
             double moved = 0.0;
             for (double f : {500.0, 1500.0}) {
                 const double got = renderTone(*plugin, fs, 256, f, -40.0, 1.5) + 40.0;
-                const double want = engineTone(tuned, 192000.0, wah::Source::Line, 0.5, f, 0.01, 1.5,
-                                               wah::PartValues{67.0, 500.0, 1e6, 0.0}) + 40.0;
+                const double want = engineTone(tuned, 192000.0, wah::Source::Line, 0.5, f, 0.01, 1.5, parts) + 40.0;
                 const double stock = engineTone(wah::models::badhorsie2, 192000.0, wah::Source::Line, 0.5, f, 0.01, 1.5) + 40.0;
                 ok &= std::abs(got - want) < 0.25;
                 moved = std::max(moved, std::abs(got - stock));
@@ -528,14 +315,11 @@ int main(int argc, char** argv) {
             }
             check(ok && moved > 1.0, "Guts values: badhorsie2 LDR 500..1M" + detail);
         }
-        if (auto xml = pluginStateXml(*plugin)) {  // back to the models' own values
-            xml->deleteAllChildElementsWithTagName("dev");
-            setPluginStateXml(*plugin, *xml);
-        }
+        clearGuts(*plugin);
         plugin->releaseResources();
     }
 
-    // 7. Editor opens.
+    // 7. Every part's key, and the editor.
     checkPartKeys(wah::models::all());
     checkEditor(*plugin);
     plugin.reset();
