@@ -29,6 +29,7 @@ struct DevTweaks {
 struct DevReadout {
     wah::PeakInfo heel, mid, toe;
     bool valid = false, measuring = false;
+    bool noOperatingPoint = false;  // the part values give the circuit no DC operating point
 };
 
 class DevTuning : private juce::Timer, private juce::AsyncUpdater {

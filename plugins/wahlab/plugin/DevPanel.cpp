@@ -71,6 +71,7 @@ void DevPanel::setValue(int row, double value) {
 
 juce::String DevPanel::readout() const {
     const auto ro = processor.dev().readout();
+    if (ro.noOperatingPoint) return "no DC operating point with these values";
     if (!ro.valid) return "measuring...";
     juce::String text = "Heel " + peakText(ro.heel) + "    Mid " + peakText(ro.mid) + "    Toe " + peakText(ro.toe);
     if (ro.measuring) text << "   ...";

@@ -117,13 +117,22 @@ void WahLabProcessor::configure() {
 
     const wah::WahModel& m = modelFromState();
     setActiveModel(m);
-    const wah::PartValues parts = devTuning.parts();
-    const wah::WahConfig cfg{.source = params::toSource((int)values.source->load()), .parts = parts};
+    wah::PartValues parts = devTuning.parts();
     std::array<wah::Wah, 2> fresh;
     const double q = values.q->load(), range = values.range->load(), knob = values.contour->load();
-    for (auto& e : fresh) {
-        e.prepare(m, circuitRate, cfg);
-        e.setControls(wah::pedalToPot(m, response(), effectivePedal.load(std::memory_order_relaxed)), q, range, knob);
+    auto build = [&] {
+        const wah::WahConfig cfg{.source = params::toSource((int)values.source->load()), .parts = parts};
+        for (auto& e : fresh) {
+            e.prepare(m, circuitRate, cfg);
+            e.setControls(wah::pedalToPot(m, response(), effectivePedal.load(std::memory_order_relaxed)), q, range,
+                          knob);
+        }
+    };
+    try {
+        build();
+    } catch (const std::exception&) {  // Guts values with no DC operating point: the model's own
+        parts = m.defaultParts();
+        build();
     }
     builtParts = parts;
     devTuning.refresh();
