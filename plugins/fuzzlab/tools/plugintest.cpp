@@ -32,6 +32,21 @@ int main(int argc, char** argv) {
     for (auto name : {"Volume", "Fuzz", "Tone", "Guitar volume", "Source", "Drive", "Output", "Quality", "Fuzz on"})
         check(param(*plugin, name) != nullptr, juce::String("has parameter ") + name);
 
+    // Both guitar knobs read 0..10, and switching the pickup keeps the volume.
+    if (auto* guitar = param(*plugin, "Guitar volume")) {
+        if (isLv2(*plugin))
+            std::printf("  [skip] Guitar volume markings: an LV2 host shows the port's 0..1, not the text\n");
+        else
+            for (int n = 0; n <= 10; ++n)
+                check(guitar->getText(n / 10.0f, 32).getFloatValue() == n, "Guitar volume marking " + juce::String(n));
+        set(*plugin, "Guitar volume", 0.4f);
+        for (float source : {1.0f, 0.0f, 0.5f}) {
+            set(*plugin, "Source", source);
+            check(std::abs(guitar->getValue() - 0.4f) < 0.0001f, "Source preserves guitar volume");
+        }
+        set(*plugin, "Guitar volume", 1.0f);
+    }
+
     // 1. Robustness and CPU across rates and block sizes, the knobs automated every block.
     std::printf("Rendering with the knobs moving (single coil, quality high):\n");
     checkRendering(*plugin, 3.0, [&](int pos, double fs) {

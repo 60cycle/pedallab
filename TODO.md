@@ -55,7 +55,6 @@ SPICE proves the solver, not the model; the wahs only got right once fitted to m
       aliasing at Normal against High.
 - [ ] The overall output level: every model is trimmed to the Si Face's loudness, which sits at
       about -24 dBFS with the knobs at their start. Pick the reference level.
-- [ ] The GUITAR knob looks like a Fender volume knob (the guitar's own knob, not a pedal's).
 
 ## PhaseLab
 

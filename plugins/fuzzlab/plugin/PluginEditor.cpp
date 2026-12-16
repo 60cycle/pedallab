@@ -62,6 +62,11 @@ bool FuzzLabEditor::controlAvailable(const juce::String& id) const {
     return proc.knobAvailable(id);
 }
 
+// The guitar's volume knob: a single coil's (and taped for BUF), or a humbucker's.
+int FuzzLabEditor::knobVariant(const juce::String& id) const {
+    return id == params::id::guitarVolume && params::toSource((int)source->load()) == pedal::Source::Humbucker ? 1 : 0;
+}
+
 void FuzzLabEditor::modelChanged() { tone->setVisible(hasTone()); }
 
 void FuzzLabEditor::layOut() { tone->setBounds(toScreen(displayRows(true).middle)); }
