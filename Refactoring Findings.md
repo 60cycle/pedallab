@@ -63,7 +63,7 @@ details are in the sections below.
 **3. [Cleanups](#cleanups)**
 - [x] Remove dead DSP members, measure the bias once, use `kSpeed`
 - [x] Remove the art fallbacks (795 px after the preview re-render), tidy UpdateCheck
-- [ ] Fix the build and bench nits, and the stale comments
+- [x] Fix the build and bench nits, and the stale comments
 
 **[Your call](#later-or-your-call), any time**
 - [ ] `rangeMin`, FuzzLab loudness, lug nodes, one Cry Baby core, OpAmp π
@@ -825,6 +825,12 @@ plugintests and shots as before.
   - `bench-report.html` has a duplicate `.mini` rule (L62-63), and repeats the lab, colour and rate
     tables that `bench.py` holds.
 - **`collect-licenses.sh:2`** says "every WahLab binary", but it is used for every lab.
+
+**Done**, all of them. `--check` still builds: it measures, and CI's main build does not make
+the engine tools. WahLab's test tools are `wahplugintest` and `waheditorshot`; a build folder
+keeps the old `plugintest` and `editorshot` binaries until they are removed. Checked: the plugins'
+render hashes, plugintests and shots as before; `bench.py --report` from a folder with no build;
+the report page's screenshot the same pixels as before.
 
 **Small runtime points.** Each has a low payoff, so do them when touching the code:
 - **The Learn race.** `PedalInput::startLearn` sets `learnReset` and then `learning`. If Learn
