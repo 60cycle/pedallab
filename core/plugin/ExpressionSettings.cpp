@@ -4,8 +4,10 @@
 
 namespace ui {
 
-ExpressionSettings::ExpressionSettings(WahLabProcessor& p) : processor(p) {
-    title.setText("Expression pedal", juce::dontSendNotification);
+ExpressionSettings::ExpressionSettings(PedalSetup& p, juce::AudioProcessorValueTreeState& apvts,
+                                       const juce::String& name)
+    : pedal(p) {
+    title.setText(name, juce::dontSendNotification);
     title.setFont(juce::FontOptions(14.0f, juce::Font::bold));
     title.setColour(juce::Label::textColourId, kText);
     for (auto* l : {&rangeStatus, &midiStatus}) {
@@ -22,11 +24,10 @@ ExpressionSettings::ExpressionSettings(WahLabProcessor& p) : processor(p) {
     invertButton.setTooltip("Swap heel and toe, for pedals that send the reverse direction.");
     resetButton.setTooltip("Back to automatic: any expression pedal, range calibrated as you play.");
     invertButton.setClickingTogglesState(true);
-    invertAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.apvts,
-                                                                                      params::id::invert, invertButton);
-    invertButton.onClick = [this] { processor.pedal().remember(); };  // after the attachment set it
+    invertAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, params::id::invert,
+                                                                                      invertButton);
+    invertButton.onClick = [this] { pedal.remember(); };  // after the attachment set it
     learnButton.onClick = [this] {
-        auto& pedal = processor.pedal();
         if (pedal.isLearning()) {
             if (!pedal.finishLearn()) learnFailedTicks = 45;  // ~3 s message
         } else {
@@ -34,7 +35,7 @@ ExpressionSettings::ExpressionSettings(WahLabProcessor& p) : processor(p) {
             learnFailedTicks = 0;
         }
     };
-    resetButton.onClick = [this] { processor.pedal().reset(); };
+    resetButton.onClick = [this] { pedal.reset(); };
     setSize(268, 92);  // the callout sets the width
     startTimerHz(15);
     timerCallback();
@@ -54,7 +55,6 @@ void ExpressionSettings::resized() {
 }
 
 void ExpressionSettings::timerCallback() {
-    const auto& pedal = processor.pedal();
     const bool learning = pedal.isLearning();
     learnButton.setButtonText(learning ? "Done" : "Learn");
     learnButton.setToggleState(learning, juce::dontSendNotification);

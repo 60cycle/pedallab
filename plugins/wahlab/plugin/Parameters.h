@@ -12,8 +12,6 @@
 namespace params {
 
 namespace id {
-inline constexpr const char* pedal = "pedal";
-inline constexpr const char* expression = "expression";
 inline constexpr const char* response = "response";
 inline constexpr const char* q = "q";
 inline constexpr const char* range = "range";
@@ -27,12 +25,6 @@ inline constexpr const char* rate = "rate";
 inline constexpr const char* wahOn = "wahon";
 inline constexpr const char* boost = "boost";
 inline constexpr const char* boostDb = "boostdb";
-inline constexpr const char* rangeLow = "rangelow";
-inline constexpr const char* rangeHigh = "rangehigh";
-inline constexpr const char* autoRange = "autorange";
-inline constexpr const char* invert = "invert";
-inline constexpr const char* midiChannel = "midichannel";
-inline constexpr const char* midiCc = "midicc";
 }  // namespace id
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -40,8 +32,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 // Every parameter's value, bound once.
 struct Values {
     explicit Values(juce::AudioProcessorValueTreeState& apvts);
-    std::atomic<float>* pedal;
-    std::atomic<float>* expression;
     std::atomic<float>* source;
     std::atomic<float>* drive;
     std::atomic<float>* output;
@@ -59,15 +49,6 @@ struct Values {
     std::atomic<float>* wahOn;
     std::atomic<float>* boost;
     std::atomic<float>* boostDb;
-    std::atomic<float>* rangeLow;
-    std::atomic<float>* rangeHigh;
-    std::atomic<float>* autoRange;
-    std::atomic<float>* invert;
-    std::atomic<float>* midiChannel;
-    std::atomic<float>* midiCc;
 };
-
-// Sets a parameter as one gesture, telling the host (message thread).
-void set(juce::AudioProcessorValueTreeState& apvts, const char* id, float value);
 
 }  // namespace params

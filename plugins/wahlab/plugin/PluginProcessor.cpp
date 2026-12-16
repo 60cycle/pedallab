@@ -15,7 +15,7 @@ constexpr int kPedalUpdateInterval = 8;  // oversampled samples between pot upda
 WahLabProcessor::WahLabProcessor()
     : LabProcessor("WahLab", params::createLayout()),
       values(apvts),
-      pedalSetup(apvts, values),
+      pedalSetup(apvts),
       devTuning(apvts.state) {
     devTuning.onPartsSettled = [this] { devPartsSettled(); };
     devTuning.onStateChanged = [this] { stateChanged(); };
@@ -91,8 +91,9 @@ juce::NamedValueSet WahLabProcessor::gutsValues(const juce::String& modelId, con
 
 // The expression pedal's setup goes with the player's rig, not a sound.
 juce::StringArray WahLabProcessor::setupParameterIds() const {
-    using namespace params::id;
-    return {expression, rangeLow, rangeHigh, autoRange, invert, midiChannel, midiCc, wahOn};
+    auto ids = params::pedalSetupIds();
+    ids.add(params::id::wahOn);
+    return ids;
 }
 
 juce::StringArray WahLabProcessor::playingParameterIds() const { return {params::id::pedal}; }

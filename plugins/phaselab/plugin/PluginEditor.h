@@ -29,6 +29,7 @@ private:
     void paintDisplay(juce::Graphics& g) override;
     void paintOverArt(juce::Graphics& g) override;
     std::unique_ptr<juce::Component> createGuts() override;
+    std::unique_ptr<juce::Component> createSettingsTop() override;  // the speed pedal's setup
     void controlMoved(const juce::String& label, juce::RangedAudioParameter& param) override;
     bool controlAvailable(const juce::String& id) const override;
     void modelChanged() override;

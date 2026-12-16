@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 
+#include "ExpressionSettings.h"
 #include "PartsPanel.h"
 #include "Screen.h"
 #include "Theme.h"
@@ -55,6 +56,10 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
 }
 
 std::unique_ptr<juce::Component> PhaseLabEditor::createGuts() { return createGutsPanel(proc); }
+
+std::unique_ptr<juce::Component> PhaseLabEditor::createSettingsTop() {
+    return std::make_unique<ui::ExpressionSettings>(*proc.pedal(), proc.apvts, "Speed pedal");
+}
 
 // The Guts panel: the current model's part values, and the DC bias they give.
 std::unique_ptr<juce::Component> PhaseLabEditor::createGutsPanel(PhaseLabProcessor& p) {

@@ -20,16 +20,8 @@ juce::NormalisableRange<float> logRange(float lo, float hi, float centre) {
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout layout;
-    layout.add(std::make_unique<AudioParameterFloat>(
-        ParameterID{id::pedal, 1}, "Pedal", NormalisableRange<float>(0.0f, 1.0f), 0.5f,
-        AudioParameterFloatAttributes().withLabel("heel..toe").withStringFromValueFunction(
-            [](float v, int) { return String(roundToInt(v * 100.0f)) + " %"; })));
-    // For the host's MIDI learn: map an expression pedal here. Auto range and Learn
-    // calibrate it, so pedals that only send part of their range still sweep fully.
-    layout.add(std::make_unique<AudioParameterFloat>(
-        ParameterID{id::expression, 1}, "Expression", NormalisableRange<float>(0.0f, 1.0f), 0.0f,
-        AudioParameterFloatAttributes().withLabel("MIDI learn").withStringFromValueFunction(
-            [](float v, int) { return String(roundToInt(v * 127.0f)); })));
+    layout.add(pedalParameter(0.5f));
+    layout.add(expressionParameter());
     layout.add(sourceParameter());
     layout.add(driveParameter(0.0f, 36.0f));
     layout.add(outputParameter(-36.0f, 12.0f));
@@ -84,32 +76,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
         ParameterID{id::boostDb, 1}, "Boost", NormalisableRange<float>(0.0f, 12.0f, 0.1f), 6.0f,
         AudioParameterFloatAttributes().withLabel("dB")));
 
-    // Expression pedal setup. Saved with the project; filled in automatically or by Learn.
-    auto percent = AudioParameterFloatAttributes().withAutomatable(false).withStringFromValueFunction(
-        [](float v, int) { return String(v * 100.0f, 1) + " %"; });
-    layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::rangeLow, 1}, "Pedal range low",
-                                                     NormalisableRange<float>(0.0f, 1.0f), 0.0f, percent));
-    layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::rangeHigh, 1}, "Pedal range high",
-                                                     NormalisableRange<float>(0.0f, 1.0f), 1.0f, percent));
-    layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::autoRange, 1}, "Pedal auto range", true,
-                                                    AudioParameterBoolAttributes().withAutomatable(false)));
-    layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::invert, 1}, "Pedal invert", false,
-                                                    AudioParameterBoolAttributes().withAutomatable(false)));
-    layout.add(std::make_unique<AudioParameterInt>(
-        ParameterID{id::midiChannel, 1}, "MIDI channel", 0, 16, 0,
-        AudioParameterIntAttributes().withAutomatable(false).withStringFromValueFunction(
-            [](int v, int) { return v == 0 ? String("Any") : String(v); })));
-    layout.add(std::make_unique<AudioParameterInt>(
-        ParameterID{id::midiCc, 1}, "MIDI CC", -1, 127, -1,
-        AudioParameterIntAttributes().withAutomatable(false).withStringFromValueFunction(
-            [](int v, int) { return v < 0 ? String("Auto") : String(v); })));
+    addPedalSetup(layout);
     return layout;
 }
 
 Values::Values(juce::AudioProcessorValueTreeState& apvts)
-    : pedal(apvts.getRawParameterValue(id::pedal)),
-      expression(apvts.getRawParameterValue(id::expression)),
-      source(apvts.getRawParameterValue(id::source)),
+    : source(apvts.getRawParameterValue(id::source)),
       drive(apvts.getRawParameterValue(id::drive)),
       output(apvts.getRawParameterValue(id::output)),
       quality(apvts.getRawParameterValue(id::quality)),
@@ -125,19 +97,6 @@ Values::Values(juce::AudioProcessorValueTreeState& apvts)
       rate(apvts.getRawParameterValue(id::rate)),
       wahOn(apvts.getRawParameterValue(id::wahOn)),
       boost(apvts.getRawParameterValue(id::boost)),
-      boostDb(apvts.getRawParameterValue(id::boostDb)),
-      rangeLow(apvts.getRawParameterValue(id::rangeLow)),
-      rangeHigh(apvts.getRawParameterValue(id::rangeHigh)),
-      autoRange(apvts.getRawParameterValue(id::autoRange)),
-      invert(apvts.getRawParameterValue(id::invert)),
-      midiChannel(apvts.getRawParameterValue(id::midiChannel)),
-      midiCc(apvts.getRawParameterValue(id::midiCc)) {}
-
-void set(juce::AudioProcessorValueTreeState& apvts, const char* paramId, float value) {
-    auto* prm = apvts.getParameter(paramId);
-    prm->beginChangeGesture();
-    prm->setValueNotifyingHost(prm->convertTo0to1(value));
-    prm->endChangeGesture();
-}
+      boostDb(apvts.getRawParameterValue(id::boostDb)) {}
 
 }  // namespace params

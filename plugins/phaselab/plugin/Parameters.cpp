@@ -14,6 +14,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
     // Normal by default: a phaser is nearly linear, and its circuit is the labs' biggest.
     layout.add(qualityParameter(false));
     layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::phaseOn, 1}, "Phase on", true));
+    // The speed pedal: at the heel Speed is the knob's, at the toe full.
+    layout.add(pedalParameter(0.0f));
+    layout.add(expressionParameter());
+    addPedalSetup(layout);
     return layout;
 }
 

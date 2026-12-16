@@ -4,17 +4,26 @@
 
 namespace {
 constexpr float kLearnMargin = 0.02f;  // learned ends pulled in so they are reached reliably
-// The setup a new instance starts from, as Learn, Invert or Reset last left it (not what automatic
+// The setup a new instance of any lab starts from, as Learn, Invert or Reset last left it (not what automatic
 // mode found: a new instance finds the pedal plugged in then): the pedal and how it is read.
 constexpr const char* kRig[] = {params::id::midiChannel, params::id::midiCc, params::id::autoRange,
                                 params::id::rangeLow,    params::id::rangeHigh, params::id::invert};
-std::unique_ptr<juce::PropertiesFile> rigFile() { return Presets::makerSettings("WahLabPedal"); }
+std::unique_ptr<juce::PropertiesFile> rigFile() { return Presets::makerSettings("ExpressionPedal"); }
 }  // namespace
 
-PedalSetup::PedalSetup(juce::AudioProcessorValueTreeState& state, const params::Values& v)
-    : apvts(state), values(v) {
+PedalSetup::Values::Values(juce::AudioProcessorValueTreeState& a)
+    : pedal(a.getRawParameterValue(params::id::pedal)),
+      expression(a.getRawParameterValue(params::id::expression)),
+      rangeLow(a.getRawParameterValue(params::id::rangeLow)),
+      rangeHigh(a.getRawParameterValue(params::id::rangeHigh)),
+      autoRange(a.getRawParameterValue(params::id::autoRange)),
+      invert(a.getRawParameterValue(params::id::invert)),
+      midiChannel(a.getRawParameterValue(params::id::midiChannel)),
+      midiCc(a.getRawParameterValue(params::id::midiCc)) {}
+
+PedalSetup::PedalSetup(juce::AudioProcessorValueTreeState& state) : apvts(state), values(state) {
     recall();
-    lastExpression = v.expression->load();  // not the default: only real moves count
+    lastExpression = values.expression->load();  // not the default: only real moves count
 }
 
 void PedalSetup::remember() const {
