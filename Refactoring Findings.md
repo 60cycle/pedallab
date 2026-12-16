@@ -51,7 +51,7 @@ details are in the sections below.
 - [x] 3. One name and one key for the Guts (before the first release)
 - [x] 4. Lab editor scaffolding into PedalEditor
 - [x] 5. Model and engine boilerplate into core/dsp (bit-identical)
-- [ ] 6. Presets.cpp split by job
+- [x] 6. Presets.cpp split by job
 - [ ] 7. TopBar.cpp split, shared dialogs, Look owns the colours
 - [ ] 8. Engine tools: one transient runner and argument parser
 - [ ] 9. SPICE scripts: one ngspice runner that rejects failed source stepping
@@ -470,11 +470,29 @@ Compare an exported preset byte for byte, and use editorshot's `shootPresets`.
 
 **Size.** M.
 
+**Done**, in two commits.
+- `core/tools/presettest.cpp` (new, in CI) drives the presets and slots on a stand-in
+  `LabProcessor`. It covers each round trip above, plus saving, export and files that are not
+  presets. On Linux it also checks deleting: it points `HOME` and `XDG_DATA_HOME` into its
+  sandbox, so gio's bin is the run's own. Elsewhere it leaves that check out, so a run never
+  fills your bin. Given a folder, it keeps the files and states it wrote.
+- `Sounds.*` holds the sound format. `playsLike()` compares what plays with a preset without
+  capturing it, each value as a captured sound would hold it, so `edited` comes out the same.
+- `AbSlots.*` holds the slots (`Presets::slots()`). The library tells them through `play`,
+  `renamed` and `removed`.
+- `Presets` keeps the library, with `fileFor()` and `yours()`.
+- `LabProcessor` gains public `modelName()`, `playModel()` and `stateChanged()`, and the friend
+  is gone. `SaveBox` and `BlindVeil` now take the lab.
+
+presettest's output and its 47 files (presets, exports, states) are byte for byte those of the
+code before the split. Render hashes, plugintests, pedaltest and editorshot's preset shots match
+main. presettest caught a rename that left slot B behind, and a `playsLike` that always matched.
+
 ### 7. TopBar.cpp split, shared dialog pieces, Look owns the colours
 
 **What.**
-- **Split the file.** `core/plugin/TopBar.cpp` (719 lines) holds five classes: PresetList 22-107,
-  ConfirmCopy 110-149, TopBar 151-582, SaveBox 586-686 and Toast 690-717. The menu code is
+- **Split the file.** `core/plugin/TopBar.cpp` (720 lines) holds five classes: PresetList 22-107,
+  ConfirmCopy 110-149, TopBar 151-582, SaveBox 586-687 and Toast 691-718. The menu code is
   335-469. Move them out:
   - PresetList and the menu actions go to `PresetMenu.cpp`.
   - ConfirmCopy and SaveBox go to `Dialogs.cpp`, on a small callout-dialog base: a title, a note,
@@ -484,7 +502,7 @@ Compare an exported preset byte for byte, and use editorshot's `shootPresets`.
   The bar itself is then about 300 lines.
 - **Replace the four `frame = 2` lines** (L247, 273, 409, 415) with a `refreshNow()`.
 - **One helper each** for:
-  - dismissing a callout: 5 sites (`TopBar.cpp:144, 614, 619, 650`, `Settings.cpp:142`)
+  - dismissing a callout: 5 sites (`TopBar.cpp:144, 614, 619, 651`, `Settings.cpp:142`)
   - the EDITED pill (`TopBar.cpp:558-568`, `GutsPanel.cpp:228-236`)
   - the styled Viewport (`TopBar.cpp:34-37`, `PedalEditor.cpp:46-49`)
   - the wheel-step accumulator (`TopBar.cpp:239-246`, `Controls.cpp:63-67`)
@@ -678,7 +696,7 @@ These are all bit-identical unless noted. Together they are about S–M.
 - **WahLab's build.**
   - Remove `WAHLAB_LTO`.
   - Give WahLab's test targets the lab prefix (`plugintest`, `editorshot`), and update
-    `build.yml:57, 62`.
+    `build.yml:57, 78`.
 - **Per-lab CMake.** Add `pedallab_add_engine()` beside `pedallab_add_lab()` for the roughly 35
   lines of engine boilerplate each lab repeats.
 - **bench.py and its report page.**
