@@ -22,6 +22,8 @@ namespace ui {
 struct MenuLook : juce::LookAndFeel_V4 {
     MenuLook();
     juce::Font getPopupMenuFont() override;
+    void getIdealPopupMenuItemSize(const juce::String& text, bool isSeparator, int standardHeight, int& width,
+                                   int& height) override;
     void drawPopupMenuBackground(juce::Graphics& g, int width, int height) override;
     void drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
                                     const juce::String& name) override;

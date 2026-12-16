@@ -142,6 +142,7 @@ private:
     void showModelMenu();
     void showSettings();
     void showAbout();
+    void showBelowGear(std::unique_ptr<juce::Component> content);  // a callout from the gear, under it
     void blindChanged();  // the veil shows while the test is on
 
     juce::var layers;  // the art's manifest: where every patch is
