@@ -1,5 +1,5 @@
 // The Guts panel's part values, for labs whose models offer them (pedal::PartSpec): what the
-// panel changed for the current model, kept in the plugin state per model id (a "dev" child, a
+// panel changed for the current model, kept in the plugin state per model id (a "guts" child, a
 // node per model, a property per changed part, named by its key). A saved project and a preset
 // hold every value of their models, the models' own too (LabProcessor, Presets). The lab
 // rebuilds its circuit once the values stop changing for a moment (onSettled).

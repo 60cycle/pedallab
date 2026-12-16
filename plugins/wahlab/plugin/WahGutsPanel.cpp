@@ -1,4 +1,4 @@
-#include "DevPanel.h"
+#include "WahGutsPanel.h"
 
 #include "PartText.h"
 #include "Theme.h"
@@ -12,7 +12,7 @@ juce::String peakText(const wah::PeakInfo& p) {
 }
 }  // namespace
 
-DevPanel::DevPanel(WahLabProcessor& p)
+WahGutsPanel::WahGutsPanel(WahLabProcessor& p)
     : GutsPanel("Travel moves at once. Part values rebuild the circuit when the slider stops (a short click). "
                 "Readout: the wah's resonance at stock Q and Range, Original response. Copy, and paste the "
                 "values back to have them put in the model.",
@@ -21,7 +21,7 @@ DevPanel::DevPanel(WahLabProcessor& p)
     start();
 }
 
-void DevPanel::rebuild() {
+void WahGutsPanel::rebuild() {
     const auto& m = processor.model();
     shownModel = &m;
     clearRows(juce::String::fromUTF8(m.name));
@@ -33,33 +33,33 @@ void DevPanel::rebuild() {
     addRow("Toe rotation", {}, {0.0, 1.0, 0.001}, m.toeRotation, "How far the pot is turned with the toe down, 0..1.");
     for (int i = 0; i < m.numParts(); ++i) addPartRow(m.parts[(size_t)i]);
     fitRows();
-    processor.dev().measure();
+    processor.guts().measure();
 }
 
-double DevPanel::value(int row) const {
-    const auto& t = processor.dev().tuned();
+double WahGutsPanel::value(int row) const {
+    const auto& t = processor.guts().tuned();
     if (row == kTaper) return t.taperBase;
     if (row == kHeel) return t.heelRotation;
     if (row == kToe) return t.toeRotation;
     return processor.tweaks().value(row - kFirstPart);
 }
 
-DevTuning::Travel DevPanel::travelOf(int row) {
-    return row == kTaper ? DevTuning::Travel::taper : row == kHeel ? DevTuning::Travel::heel : DevTuning::Travel::toe;
+WahGuts::Travel WahGutsPanel::travelOf(int row) {
+    return row == kTaper ? WahGuts::Travel::taper : row == kHeel ? WahGuts::Travel::heel : WahGuts::Travel::toe;
 }
 
-bool DevPanel::changed(int row) const {
-    if (row < kFirstPart) return processor.dev().changed(travelOf(row));
+bool WahGutsPanel::changed(int row) const {
+    if (row < kFirstPart) return processor.guts().changed(travelOf(row));
     return processor.tweaks().changed(row - kFirstPart);
 }
 
-void DevPanel::setValue(int row, double value) {
-    if (row < kFirstPart) processor.dev().setTravel(travelOf(row), value);
+void WahGutsPanel::setValue(int row, double value) {
+    if (row < kFirstPart) processor.guts().setTravel(travelOf(row), value);
     else processor.tweaks().setValue(row - kFirstPart, value);
 }
 
-juce::String DevPanel::readout() const {
-    const auto ro = processor.dev().readout();
+juce::String WahGutsPanel::readout() const {
+    const auto ro = processor.guts().readout();
     if (ro.noOperatingPoint) return "no DC operating point with these values";
     if (!ro.valid) return "measuring...";
     juce::String text = "Heel " + peakText(ro.heel) + "    Mid " + peakText(ro.mid) + "    Toe " + peakText(ro.toe);

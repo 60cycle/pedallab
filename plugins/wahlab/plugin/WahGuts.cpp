@@ -1,60 +1,62 @@
-#include "DevTuning.h"
+#include "WahGuts.h"
 
 #include <cmath>
 #include <span>
 
+#include "LabProcessor.h"
 #include "models/Models.h"
 
 namespace {
-const juce::Identifier kDevTree{"dev"};
 constexpr int kSettleMillis = 250;  // the travel: the readout once it stops changing this long
-constexpr DevTuning::Travel kTravel[] = {DevTuning::Travel::taper, DevTuning::Travel::heel, DevTuning::Travel::toe};
+constexpr WahGuts::Travel kTravel[] = {WahGuts::Travel::taper, WahGuts::Travel::heel, WahGuts::Travel::toe};
 
-const char* keyOf(DevTuning::Travel t) {  // what it is saved by, beside the part values' keys
-    return t == DevTuning::Travel::taper ? "taper" : t == DevTuning::Travel::heel ? "heel" : "toe";
+const char* keyOf(WahGuts::Travel t) {  // what it is saved by, beside the part values' keys
+    return t == WahGuts::Travel::taper ? "taper" : t == WahGuts::Travel::heel ? "heel" : "toe";
 }
 
 juce::String num(double v) { return juce::String(v, v >= 100.0 ? 0 : v >= 10.0 ? 1 : 3); }
 }  // namespace
 
-DevTuning::DevTuning(juce::ValueTree& s, const PartTweaks& p)
+WahGuts::WahGuts(juce::ValueTree& s, const PartTweaks& p)
     : state(s), partValues(p), model_(wah::models::all()[0]), uiModel(*model_), pendingTune(uiModel) {}
 
-DevTuning::~DevTuning() { shutdown(); }
+WahGuts::~WahGuts() { shutdown(); }
 
-void DevTuning::shutdown() {
+void WahGuts::shutdown() {
     ++generation;  // running measurements stop
     if (pool != nullptr) pool->removeAllJobs(true, 10000);
     stopTimer();
     cancelPendingUpdate();
 }
 
-juce::ValueTree DevTuning::modelNode() const { return state.getChildWithName(kDevTree).getChildWithName(model_->id); }
+juce::ValueTree WahGuts::modelNode() const {
+    return state.getChildWithName(LabProcessor::kGuts).getChildWithName(model_->id);
+}
 
-double DevTuning::travelIn(const juce::ValueTree& node, Travel t) {
+double WahGuts::travelIn(const juce::ValueTree& node, Travel t) {
     const auto v = node.getProperty(keyOf(t));
     return v.isVoid() ? NAN : (double)v;
 }
 
-bool DevTuning::changed(Travel t) const { return !std::isnan(travelIn(modelNode(), t)); }
+bool WahGuts::changed(Travel t) const { return !std::isnan(travelIn(modelNode(), t)); }
 
-void DevTuning::setTravel(Travel t, double value) {
-    auto dev = state.getOrCreateChildWithName(kDevTree, nullptr);
-    auto node = dev.getOrCreateChildWithName(model_->id, nullptr);
+void WahGuts::setTravel(Travel t, double value) {
+    auto gutsTree = state.getOrCreateChildWithName(LabProcessor::kGuts, nullptr);
+    auto node = gutsTree.getOrCreateChildWithName(model_->id, nullptr);
     if (std::isnan(value)) node.removeProperty(keyOf(t), nullptr);
     else node.setProperty(keyOf(t), value, nullptr);
-    if (node.getNumProperties() == 0) dev.removeChild(node, nullptr);
+    if (node.getNumProperties() == 0) gutsTree.removeChild(node, nullptr);
     if (onStateChanged) onStateChanged();
     refresh();                  // at once
     startTimer(kSettleMillis);  // the readout: once it settles
 }
 
-void DevTuning::resetTravel() {
+void WahGuts::resetTravel() {
     for (const auto t : kTravel)
         if (changed(t)) setTravel(t, NAN);
 }
 
-bool DevTuning::anyChanged() const {
+bool WahGuts::anyChanged() const {
     for (const auto t : kTravel)
         if (changed(t)) return true;
     for (int i = 0; i < partValues.numParts(); ++i)
@@ -62,9 +64,9 @@ bool DevTuning::anyChanged() const {
     return false;
 }
 
-wah::PartValues DevTuning::parts() const { return partValues.values<wah::kMaxParts>(); }
+wah::PartValues WahGuts::parts() const { return partValues.values<wah::kMaxParts>(); }
 
-wah::WahModel DevTuning::withTravel(const wah::WahModel& base, const juce::ValueTree& node, const wah::PartValues& p) {
+wah::WahModel WahGuts::withTravel(const wah::WahModel& base, const juce::ValueTree& node, const wah::PartValues& p) {
     wah::WahModel m = base;
     const double taper = travelIn(node, Travel::taper), heel = travelIn(node, Travel::heel),
                  toe = travelIn(node, Travel::toe);
@@ -75,7 +77,7 @@ wah::WahModel DevTuning::withTravel(const wah::WahModel& base, const juce::Value
     return m;
 }
 
-juce::NamedValueSet DevTuning::valuesIn(const wah::WahModel& model, const juce::ValueTree& changed) {
+juce::NamedValueSet WahGuts::valuesIn(const wah::WahModel& model, const juce::ValueTree& changed) {
     const std::span<const pedal::PartSpec> specs(model.parts.data(), (size_t)model.numParts());
     juce::NamedValueSet out = PartTweaks::valuesIn(specs, changed);
     wah::PartValues p = model.defaultParts();
@@ -87,12 +89,12 @@ juce::NamedValueSet DevTuning::valuesIn(const wah::WahModel& model, const juce::
     return out;
 }
 
-void DevTuning::timerCallback() {
+void WahGuts::timerCallback() {
     stopTimer();
     measure();
 }
 
-void DevTuning::refresh() {
+void WahGuts::refresh() {
     const auto& base = *model_;
     const wah::PartValues p = parts();
     wah::WahModel m = withTravel(base, modelNode(), p);
@@ -106,7 +108,7 @@ void DevTuning::refresh() {
     tunePending.store(true, std::memory_order_release);
 }
 
-bool DevTuning::takeTuned(wah::WahModel& out) {
+bool WahGuts::takeTuned(wah::WahModel& out) {
     if (!tunePending.load(std::memory_order_acquire)) return false;
     std::unique_lock<std::mutex> lock(tuneLock, std::try_to_lock);
     if (!lock.owns_lock()) return false;
@@ -115,7 +117,7 @@ bool DevTuning::takeTuned(wah::WahModel& out) {
     return true;
 }
 
-void DevTuning::measure() {
+void WahGuts::measure() {
     const int gen = ++generation;  // a measurement still running stops
     const wah::WahModel* base = model_;
     const wah::WahModel* resonance = base->resonanceModel != nullptr ? base->resonanceModel : base;
@@ -130,7 +132,7 @@ void DevTuning::measure() {
     pool->addJob([this, gen, base, resonance, p, table, pots] {
         const auto cancelled = [this, gen] { return generation.load() != gen; };
         const wah::MeasureOptions opt{.parts = p, .cancelled = cancelled};
-        DevReadout r;
+        GutsReadout r;
         std::array<double, 16> peaks{};
         try {
             r.heel = wah::measurePeak(*resonance, pots[0], opt);
@@ -141,7 +143,7 @@ void DevTuning::measure() {
                     peaks[(size_t)k] = wah::measurePeak(*resonance, std::pow(10.0, -3.0 + k / 5.0), opt).hz;
         } catch (const std::exception&) {  // no DC operating point: nothing to measure
             if (cancelled()) return;
-            DevReadout none;
+            GutsReadout none;
             none.noOperatingPoint = true;
             std::lock_guard<std::mutex> lock(resultLock);
             readout_ = none;
@@ -162,14 +164,14 @@ void DevTuning::measure() {
     });
 }
 
-void DevTuning::handleAsyncUpdate() { refresh(); }
+void WahGuts::handleAsyncUpdate() { refresh(); }
 
-DevReadout DevTuning::readout() const {
+GutsReadout WahGuts::readout() const {
     std::lock_guard<std::mutex> lock(resultLock);
     return readout_;
 }
 
-juce::String DevTuning::summary() const {
+juce::String WahGuts::summary() const {
     const auto& base = *model_;
     const auto& m = uiModel;
     const wah::PartValues p = parts();
@@ -186,7 +188,7 @@ juce::String DevTuning::summary() const {
         s << "  " << spec.name << " " << num(p[(size_t)i]) << " " << spec.unit << mark(partValues.changed(i))
           << " (model " << num(spec.value) << ")\n";
     }
-    const DevReadout r = readout();
+    const GutsReadout r = readout();
     if (r.valid && !r.measuring) {
         auto peak = [](const wah::PeakInfo& pk) {
             return juce::String(juce::roundToInt(pk.hz)) + " Hz Q " + juce::String(pk.q, 1) +

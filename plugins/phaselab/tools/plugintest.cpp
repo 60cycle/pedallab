@@ -165,16 +165,16 @@ int main(int argc, char** argv) {
               juce::String::formatted("unknown model id falls back to the first model (%.2f dB)", got));
 
         // The Guts panel's part values, restored with the project.
-        auto devCheck = [&](const phase::PhaseModel& m, const std::vector<std::pair<int, double>>& changes,
+        auto gutsCheck = [&](const phase::PhaseModel& m, const std::vector<std::pair<int, double>>& changes,
                             const char* what) {
             checkGutsTone(*plugin, m, changes, what, [&] { return pluginTone(0); },
                           [&](std::optional<phase::PartValues> parts) { return engineTone(m, 0, parts); });
         };
-        devCheck(phase::models::phase90, {{0, 160e3}}, "phase90 trim 160k");
-        devCheck(phase::models::phase45, {{0, 120e3}, {4, 4.4}}, "phase45 trim 120k, bias line 4.4 V");
-        devCheck(phase::models::univibe, {{4, 20e3}}, "univibe LDR1 20k in full light");
-        devCheck(phase::models::smallstone, {{1, 470.0}}, "smallstone R18 470, the sweep higher");
-        devCheck(phase::models::tremulator, {{0, 50.0}}, "tremulator trimmer at its stop, the LED brighter");
+        gutsCheck(phase::models::phase90, {{0, 160e3}}, "phase90 trim 160k");
+        gutsCheck(phase::models::phase45, {{0, 120e3}, {4, 4.4}}, "phase45 trim 120k, bias line 4.4 V");
+        gutsCheck(phase::models::univibe, {{4, 20e3}}, "univibe LDR1 20k in full light");
+        gutsCheck(phase::models::smallstone, {{1, 470.0}}, "smallstone R18 470, the sweep higher");
+        gutsCheck(phase::models::tremulator, {{0, 50.0}}, "tremulator trimmer at its stop, the LED brighter");
         withModel(*plugin, phase::models::all()[0]->id);
     }
 

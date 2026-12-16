@@ -80,13 +80,13 @@ int main(int argc, char** argv) {
               juce::String::formatted("unknown model id falls back to the first model (%.2f dB)", got));
 
         // The Guts panel's part values, restored with the project.
-        auto devCheck = [&](const fuzz::FuzzModel& m, const std::vector<std::pair<int, double>>& changes,
+        auto gutsCheck = [&](const fuzz::FuzzModel& m, const std::vector<std::pair<int, double>>& changes,
                             const char* what) {
             checkGutsTone(*plugin, m, changes, what, pluginTone,
                           [&](std::optional<fuzz::PartValues> parts) { return engineTone(m, parts); });
         };
-        devCheck(fuzz::models::fuzzfaceGe, {{0, 150.0}, {3, 5.0}}, "fuzzface_ge Q1 gain 150, Q2 leakage 5 uA");
-        devCheck(fuzz::models::bigMuff, {{1, 15e3}}, "bigmuff collector loads 15k");
+        gutsCheck(fuzz::models::fuzzfaceGe, {{0, 150.0}, {3, 5.0}}, "fuzzface_ge Q1 gain 150, Q2 leakage 5 uA");
+        gutsCheck(fuzz::models::bigMuff, {{1, 15e3}}, "bigmuff collector loads 15k");
         withModel(*plugin, fuzz::models::all()[0]->id);
         set(*plugin, "Guitar volume", 1.0f);
     }

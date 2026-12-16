@@ -1,7 +1,8 @@
 #include "PartTweaks.h"
 
+#include "LabProcessor.h"
+
 namespace {
-const juce::Identifier kDevTree{"dev"};
 constexpr int kSettleMillis = 250;  // rebuild once the values stop changing this long
 }  // namespace
 
@@ -16,7 +17,9 @@ void PartTweaks::setModel(const char* modelId, const char* modelName, std::span<
     specs = parts;
 }
 
-juce::ValueTree PartTweaks::modelNode() const { return state.getChildWithName(kDevTree).getChildWithName(id); }
+juce::ValueTree PartTweaks::modelNode() const {
+    return state.getChildWithName(LabProcessor::kGuts).getChildWithName(id);
+}
 
 double PartTweaks::tweak(int part) const { return savedIn(modelNode(), spec(part)); }
 
@@ -40,19 +43,19 @@ juce::NamedValueSet PartTweaks::valuesIn(std::span<const pedal::PartSpec> parts,
 }
 
 void PartTweaks::setValue(int part, double v) {
-    auto dev = state.getOrCreateChildWithName(kDevTree, nullptr);
-    auto node = dev.getOrCreateChildWithName(id, nullptr);
+    auto gutsTree = state.getOrCreateChildWithName(LabProcessor::kGuts, nullptr);
+    auto node = gutsTree.getOrCreateChildWithName(id, nullptr);
     if (std::isnan(v)) node.removeProperty(spec(part).key, nullptr);
     else node.setProperty(spec(part).key, v, nullptr);
-    if (node.getNumProperties() == 0) dev.removeChild(node, nullptr);
+    if (node.getNumProperties() == 0) gutsTree.removeChild(node, nullptr);
     changedState();
 }
 
 void PartTweaks::resetAll() {
-    auto dev = state.getChildWithName(kDevTree);
-    auto node = dev.getChildWithName(id);
+    auto gutsTree = state.getChildWithName(LabProcessor::kGuts);
+    auto node = gutsTree.getChildWithName(id);
     for (const auto& s : specs) node.removeProperty(s.key, nullptr);
-    if (node.isValid() && node.getNumProperties() == 0) dev.removeChild(node, nullptr);
+    if (node.isValid() && node.getNumProperties() == 0) gutsTree.removeChild(node, nullptr);
     changedState();
 }
 

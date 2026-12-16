@@ -4,7 +4,7 @@
 #include <cmath>
 
 namespace {
-const juce::Identifier kModelProperty{"model"}, kDev{"dev"};
+const juce::Identifier kModelProperty{"model"};
 constexpr double kSameGuts = 1e-5;  // two Guts values closer than this, relatively, are the same
 }
 
@@ -25,9 +25,9 @@ void LabProcessor::getStateInformation(juce::MemoryBlock& dest) {
     auto state = apvts.copyState();
     // Every Guts value of the model playing and of those with values changed (a model this build
     // hasn't keeps what it holds).
-    auto dev = state.getOrCreateChildWithName(kDev, nullptr);
+    auto gutsTree = state.getOrCreateChildWithName(kGuts, nullptr);
     juce::StringArray ids;
-    for (const auto& node : dev) ids.addIfNotAlreadyThere(node.getType().toString());
+    for (const auto& node : gutsTree) ids.addIfNotAlreadyThere(node.getType().toString());
     const auto models = labModels();
     const auto playing = state[kModelProperty].toString();
     if (std::any_of(models.begin(), models.end(), [&](const LabModel& m) { return m.id == playing; }))
@@ -35,12 +35,12 @@ void LabProcessor::getStateInformation(juce::MemoryBlock& dest) {
     else if (!models.empty())
         ids.addIfNotAlreadyThere(models.front().id);  // none saved yet, or one this build hasn't
     for (const auto& id : ids) {
-        const auto values = gutsValues(id, dev.getChildWithName(id));
+        const auto values = gutsValues(id, gutsTree.getChildWithName(id));
         if (values.isEmpty()) continue;
         juce::ValueTree node(id);
         for (const auto& v : values) node.setProperty(v.name, v.value, nullptr);
-        dev.removeChild(dev.getChildWithName(id), nullptr);
-        dev.appendChild(node, nullptr);
+        gutsTree.removeChild(gutsTree.getChildWithName(id), nullptr);
+        gutsTree.appendChild(node, nullptr);
     }
     if (auto xml = state.createXml()) copyXmlToBinary(*xml, dest);
 }
@@ -50,14 +50,14 @@ void LabProcessor::setStateInformation(const void* data, int size) {
         if (xml->hasTagName(apvts.state.getType())) {
             auto state = juce::ValueTree::fromXml(*xml);
             // The Guts values as the state keeps them: those that differ from the model's own.
-            auto dev = state.getChildWithName(kDev);
-            for (int i = dev.getNumChildren(); --i >= 0;) {
-                const auto id = dev.getChild(i).getType().toString();
-                const auto values = gutsValues(id, dev.getChild(i));
+            auto gutsTree = state.getChildWithName(kGuts);
+            for (int i = gutsTree.getNumChildren(); --i >= 0;) {
+                const auto id = gutsTree.getChild(i).getType().toString();
+                const auto values = gutsValues(id, gutsTree.getChild(i));
                 if (values.isEmpty()) continue;  // a model this build hasn't: kept as it is
-                dev.removeChild(i, nullptr);
+                gutsTree.removeChild(i, nullptr);
                 if (const auto changed = changedGuts(id, values); changed.getNumProperties() > 0)
-                    dev.addChild(changed, i, nullptr);
+                    gutsTree.addChild(changed, i, nullptr);
             }
             apvts.replaceState(state);
             stateRestored();
