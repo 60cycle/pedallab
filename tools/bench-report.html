@@ -10,9 +10,10 @@
   /* The plugins' colours (core/plugin/Theme.h): dark panels, cream text, amber. */
   :root {
     color-scheme: dark;
-    --page: #141415; --surface: #222224; --ink: #e9e4d8; --ink-2: #8f8f94;
-    --grid: #333336; --axis: #4a4a4e; --border: rgba(233,228,216,0.14);
-    --normal: #4a8bd8; --high: #eaa03c; --red: #ff5a3c;
+    --page: #141415;
+    --border: rgba(233,228,216,0.14); --red: #ff5a3c;
+    /* and bench.py's LOOK, set by the script: --surface, --inset, --ink, --ink-2, --grid, --axis,
+       --normal, --high */
   }
   * { box-sizing: border-box; }
   body { margin: 0 auto; max-width: 1180px; padding: 32px 32px 48px; background: var(--page); color: var(--ink);
@@ -59,8 +60,7 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
   .lab-head { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 16px 0 8px; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
-  .mini { padding: 10px 12px 6px; background: #1b1b1d; }
-  .mini { cursor: zoom-in; }
+  .mini { padding: 10px 12px 6px; background: var(--inset); cursor: zoom-in; }
   .mini:hover { border-color: rgba(233,228,216,0.3); }
   .mini-head { display: flex; align-items: baseline; }
   .name { font-weight: 600; font-size: 13px; }
@@ -138,8 +138,11 @@
 
 <script>
 const DATA = /*DATA*/null;
-const RATES = ["96000", "192000"], SERIES = ["--normal", "--high"], LABEL = ["Normal", "High"];
-const LABS = { wahlab: "WahLab", fuzzlab: "FuzzLab", phaselab: "PhaseLab" };
+// bench.py's labs, rates and colours (LAB_NAMES, RATES, LOOK), the colours as the page's CSS ones
+const RATES = DATA.rates, LABS = DATA.labs, SERIES = ["--normal", "--high"], LABEL = ["Normal", "High"];
+const CSS = { panel: "--surface", inset: "--inset", text: "--ink", dim: "--ink-2", grid: "--grid", axis: "--axis",
+              normal: "--normal", high: "--high" };
+for (const k in CSS) document.documentElement.style.setProperty(CSS[k], DATA.look[k]);
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);

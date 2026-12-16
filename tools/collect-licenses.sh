@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fills a folder with the licence texts that must go with every WahLab binary:
+# Fills a folder with the licence texts that must go with every lab's binaries:
 #   tools/collect-licenses.sh <folder> [<build folder>]
 # Run it after CMake has fetched JUCE into <build folder>/_deps/juce-src (default: build).
 set -euo pipefail

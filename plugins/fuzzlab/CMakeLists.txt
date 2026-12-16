@@ -2,7 +2,7 @@
 
 # The fuzz engine on the core simulator: no framework dependencies, shared by the plugin and
 # the tools. A file per circuit in dsp/models/, the models listed in dsp/models/Models.cpp.
-add_library(fuzzdsp STATIC
+pedallab_add_engine(fuzzdsp TOOL fuzztool SOURCES
   dsp/Fuzz.cpp
   dsp/models/Models.cpp
   dsp/models/FuzzFace.cpp
@@ -10,17 +10,6 @@ add_library(fuzzdsp STATIC
   dsp/models/ToneBenderMk2.cpp
   dsp/models/BigMuff.cpp
   dsp/models/Octavia.cpp)
-target_include_directories(fuzzdsp PUBLIC dsp)
-target_link_libraries(fuzzdsp PUBLIC pedalcore)
-set_target_properties(fuzzdsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
-if(NOT MSVC)
-  target_compile_options(fuzzdsp PRIVATE -Wall -Wextra)
-endif()
-
-add_executable(fuzztool tools/fuzztool.cpp)
-target_link_libraries(fuzztool PRIVATE fuzzdsp)
-target_include_directories(fuzztool PRIVATE ${PROJECT_SOURCE_DIR}/core/tools)
-set_target_properties(fuzztool PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
 if(PEDALLAB_BUILD_PLUGINS)
   juce_add_plugin(FuzzLab

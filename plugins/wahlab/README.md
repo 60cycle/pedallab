@@ -169,8 +169,7 @@ sample by sample with the nodal DK method and non-linear transistor models.
 The [PedalLab README](../../README.md#build-from-source) builds every plugin. WahLab's artefacts
 are in `build/wahlab/WahLab_artefacts/Release/` (`VST3/WahLab.vst3`, on macOS
 `AU/WahLab.component`, on Linux `LV2/WahLab.lv2`). `-DWAHLAB_ART=preview` builds with the quick
-greybox art (see [Editor art](../../docs/development.md#editor-art)); `-DWAHLAB_LTO=ON` turns on
-link-time optimisation (slow links, no measurable gain).
+greybox art (see [Editor art](../../docs/development.md#editor-art)).
 
 ### How the models were made
 
