@@ -18,6 +18,6 @@ extern const PhaseModel tremulator;
 std::span<const PhaseModel* const> all();
 
 // nullptr if unknown.
-const PhaseModel* find(std::string_view id);
+inline const PhaseModel* find(std::string_view id) { return findModel(all(), id); }
 
 }  // namespace phase::models

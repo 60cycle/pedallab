@@ -31,6 +31,10 @@
 
 namespace pedal {
 
+// The thermal voltage kT/q at 27 C, as in SPICE (V): the junctions' Vt below, unless a model
+// sets its own.
+inline constexpr double kThermalVoltage = 0.0258646;
+
 // Ebers-Moll transistor plus the Gummel-Poon terms that matter at audio
 // frequencies and these bias currents: forward Early effect, base-emitter leakage,
 // base-collector leakage (a germanium transistor's), and its speed: charge storage and
@@ -46,7 +50,7 @@ struct NpnParams {
     double Ne = 1.579;      // base-emitter leakage emission coefficient
     double Isc = 0.0;       // base-collector leakage saturation current (A); 0: none
     double Nc = 2.0;        // base-collector leakage emission coefficient
-    double Vt = 0.0258646;  // thermal voltage at 27 C, as in SPICE (V)
+    double Vt = kThermalVoltage;  // thermal voltage (V)
     // Speed; all 0 is an instant transistor. Charge storage as in SPICE: the forward transit
     // time Tf puts a diffusion charge Tf iF (1 - vbc/Vaf) on the B-E junction, the reverse
     // transit time Tr a charge Tr iR on B-C, and the junction capacitances add Cje vbe and
@@ -64,7 +68,7 @@ struct NpnParams {
 struct DiodeParams {
     double Is = 0.1e-12;    // saturation current (A)
     double N = 1.0;         // emission coefficient
-    double Vt = 0.0258646;  // thermal voltage at 27 C (V)
+    double Vt = kThermalVoltage;  // thermal voltage (V)
 };
 
 // An N-channel JFET, Shichman-Hodges (SPICE's level 1, its doping tail B = 1). The channel:
@@ -81,7 +85,7 @@ struct JfetParams {
     double Lambda = 0.0;    // channel-length modulation (1/V)
     double Is = 1e-14;      // gate junctions' saturation current (A)
     double N = 1.0;         // their emission coefficient
-    double Vt = 0.0258646;  // thermal voltage at 27 C (V)
+    double Vt = kThermalVoltage;  // thermal voltage (V)
 };
 
 // Two ideal diodes (saturation current Is, emission coefficient 1) from a node to two
@@ -90,7 +94,7 @@ struct JfetParams {
 struct ClampParams {
     double vHigh = 7.0, vLow = 2.0;  // voltages the diodes go to (V)
     double Is = 1e-14;               // saturation current (A)
-    double Vt = 0.0258646;           // thermal voltage at 27 C (V)
+    double Vt = kThermalVoltage;     // thermal voltage (V)
 };
 
 // An operational transconductance amplifier (RCA's CA3080, and the one in a CA3094): a
@@ -103,7 +107,7 @@ struct OtaParams {
     double Is = 0.382e-15;  // the bias pin's diode: saturation current (A)
     double N = 1.0;         // its emission coefficient
     double gain = 1.0;      // the tail current per ampere into the bias pin
-    double Vt = 0.0258646;  // thermal voltage at 27 C (V)
+    double Vt = kThermalVoltage;  // thermal voltage (V)
 };
 
 class DKCircuit {

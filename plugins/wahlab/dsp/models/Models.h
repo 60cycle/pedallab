@@ -14,6 +14,6 @@ extern const WahModel gcb95, v847, colorsound, boomerang, badhorsie2, badhorsie2
 std::span<const WahModel* const> all();
 
 // nullptr if unknown.
-const WahModel* find(std::string_view id);
+inline const WahModel* find(std::string_view id) { return findModel(all(), id); }
 
 }  // namespace wah::models

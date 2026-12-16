@@ -100,9 +100,9 @@ CoreCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts, bool 
         dk.addResistor(np1, np1w, kContourOhms / 2 + 1);
     dk.addResistor(np1w, gnd, 1e3);     // R41
     dk.addCapacitor(cout, np2, 1e-6);   // C25
-    // P2 B100K CONTOUR LEVEL: at minimum (wiper at the R42 end) in Contour mode, at mid in normal
-    dk.addResistor(np2, clev, contour ? 100e3 + 1 : 50e3 + 1);  // P2, pin 1 to wiper
-    dk.addResistor(clev, np2b, contour ? 1 : 50e3 + 1);         // P2, wiper to pin 3
+    // P2 B100K CONTOUR LEVEL, pin 1 to pin 3: at minimum (wiper at the R42 end) in Contour mode, at
+    // mid in normal
+    addTrimmer(dk, np2, clev, np2b, 100e3, contour ? 0.0 : 50e3);
     dk.addResistor(np2b, gnd, 68e3);    // R42
     // SW1A: the wet buffer takes the wah output (NORMAL, W2-W3) or P2's wiper (CONTOUR, W2-W1)
     const int sw = contour ? clev : wah;

@@ -11,9 +11,12 @@ namespace fuzz::models {
 
 namespace {
 
+// Part values the Guts panel may change (FuzzModel::parts), in this order.
+enum { kGain, kCollectorLoads, kDiodeKnee };
+
 FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
-    const NpnParams q = withGain(npn::N2N5088, parts[0]);
-    const DiodeParams d1n914 = withKnee(diode::D1N914, parts[2]);
+    const NpnParams q = withGain(npn::N2N5088, parts[kGain]);
+    const DiodeParams d1n914 = withKnee(diode::D1N914, parts[kDiodeKnee]);
     const int gnd = DKCircuit::ground;
     auto node = [&dk] { return dk.addNode(); };
 
@@ -24,7 +27,7 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     dk.addResistor(b4, gnd, 47e3);      // R14
     dk.addResistor(c4, b4, 470e3);      // R9  collector-base feedback
     dk.addCapacitor(c4, b4, 470e-12);   // C10
-    dk.addResistor(vcc, c4, parts[1]);  // R13 collector load
+    dk.addResistor(vcc, c4, parts[kCollectorLoads]);  // R13 collector load
     dk.addNpn(c4, b4, e4, q);           // Q4
     dk.addResistor(e4, gnd, 100);       // R22
 
@@ -45,7 +48,7 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
         dk.addCapacitor(c, b, 470e-12);                    // C12 / C11
         dk.addCapacitor(b, d, 1e-6);                       // C6 / C7
         dk.addDiodePair(d, c, d1n914);                     // D3+D4 / D1+D2
-        dk.addResistor(vcc, c, parts[1]);                  // R18 / R11 collector load
+        dk.addResistor(vcc, c, parts[kCollectorLoads]);  // R18 / R11 collector load
         dk.addNpn(c, b, e, q);                             // Q3 / Q2
         dk.addResistor(e, gnd, 150);                       // R21 / R10
     };

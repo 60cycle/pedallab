@@ -9,10 +9,4 @@ std::span<const FuzzModel* const> all() {
     return list;
 }
 
-const FuzzModel* find(std::string_view id) {
-    for (const FuzzModel* m : all())
-        if (id == m->id) return m;
-    return nullptr;
-}
-
 }  // namespace fuzz::models

@@ -8,10 +8,10 @@
 //
 // The lab says how a new engine starts (startEngine) and runs the engines (runCircuit).
 //
-// Model: an id, a name, knobs (a name each, nullptr for none), levelTrimDb, and its part values
-// (parts, numParts(), defaultParts()). Engine: copyable; prepare(model, rate, config) with a
-// config's source and parts, which throws where the part values give no DC operating point;
-// bias(): its probes (a name, nullptr for none, and volts) at the operating point it found.
+// Model: an id, a name, knobs (pedal::KnobSpec, core/dsp/Model.h), levelTrimDb, and its part
+// values (parts, numParts(), defaultParts()). Engine: copyable; prepare(model, rate, config) with
+// a pedal::EngineConfig (core/dsp/Source.h), which throws where the part values give no DC
+// operating point; bias(): its probes (pedal::BiasPoint) at the operating point it found.
 #pragma once
 
 #include <algorithm>

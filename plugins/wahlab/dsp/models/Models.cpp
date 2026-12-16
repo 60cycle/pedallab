@@ -9,10 +9,4 @@ std::span<const WahModel* const> all() {
     return list;
 }
 
-const WahModel* find(std::string_view id) {
-    for (const WahModel* m : all())
-        if (id == m->id) return m;
-    return nullptr;
-}
-
 }  // namespace wah::models

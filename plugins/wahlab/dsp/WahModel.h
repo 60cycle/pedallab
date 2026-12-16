@@ -10,6 +10,7 @@
 #include <cmath>
 
 #include "DKCircuit.h"
+#include "Model.h"
 #include "Parts.h"
 #include "Pot.h"
 
@@ -51,7 +52,8 @@ struct WahModel {
 
     // Pedal (0 = heel, 1 = toe) to pot position t:
     //   rotation r = heelRotation + (toeRotation - heelRotation) * pedal
-    //   t = (taperBase^r - 1) / (taperBase - 1), or t = r for taperBase <= 1 (linear)
+    //   t = taper(r, taperBase) (core/dsp/Pot.h): (taperBase^r - 1) / (taperBase - 1), or t = r
+    //   for taperBase 1 (linear). At least 1: a model and the Guts panel never set less.
     // guitarix's "a=k" taper attribute is taperBase = e^k.
     double taperBase = 1.0;
     double heelRotation = 1.0, toeRotation = 0.0;
@@ -87,20 +89,11 @@ struct WahModel {
     double knobOhms = 0.0;
     double knobDefault = 0.5;
 
-    PartValues defaultParts() const {
-        PartValues v{};
-        for (int i = 0; i < kMaxParts; ++i) v[(size_t)i] = parts[(size_t)i].value;
-        return v;
-    }
-    int numParts() const {
-        int n = 0;
-        while (n < kMaxParts && parts[(size_t)n].name != nullptr) ++n;
-        return n;
-    }
+    PartValues defaultParts() const { return pedal::defaultParts(parts); }
+    int numParts() const { return pedal::numParts(parts); }
 
     double pedalToPot(double pedal) const {
-        const double r = heelRotation + (toeRotation - heelRotation) * std::clamp(pedal, 0.0, 1.0);
-        return taperBase <= 1.0 ? r : (std::pow(taperBase, r) - 1.0) / (taperBase - 1.0);
+        return taper(heelRotation + (toeRotation - heelRotation) * std::clamp(pedal, 0.0, 1.0), taperBase);
     }
 
     // Interpolated peakHz at pot position t; 0 if unknown.

@@ -2,6 +2,8 @@
 // The same for every model of every pedal.
 #pragma once
 
+#include <optional>
+
 #include "DKCircuit.h"
 #include "Pot.h"
 
@@ -43,6 +45,32 @@ public:
 
 private:
     double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+};
+
+// How a lab's engine (wah::Wah, fuzz::Fuzz, phase::Phaser) is prepared.
+template <class PartValues>
+struct EngineConfig {
+    Source source = Source::SingleCoil;
+    // With a pickup source, undo the pickup response already in a DI recording
+    // (see DiCompensation). Off: the input is taken as the pickup's own voltage.
+    bool diCompensation = true;
+    // The model's part values (its `parts`, in order); the model's own if not set.
+    std::optional<PartValues> parts;
+};
+
+// What an engine does to its input before the circuit: with a pickup source and
+// diCompensation, DiCompensation; otherwise nothing.
+class InputStage {
+public:
+    void prepare(double sampleRate, Source s, bool diCompensation) {
+        on = s != Source::Line && diCompensation;
+        if (on) comp.design(sampleRate, pickup(s));
+    }
+    double process(double x) { return on ? comp.process(x) : x; }
+
+private:
+    DiCompensation comp;
+    bool on = false;
 };
 
 }  // namespace pedal

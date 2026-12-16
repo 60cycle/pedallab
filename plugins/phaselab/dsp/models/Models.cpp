@@ -9,10 +9,4 @@ std::span<const PhaseModel* const> all() {
     return list;
 }
 
-const PhaseModel* find(std::string_view id) {
-    for (const PhaseModel* m : all())
-        if (id == m->id) return m;
-    return nullptr;
-}
-
 }  // namespace phase::models

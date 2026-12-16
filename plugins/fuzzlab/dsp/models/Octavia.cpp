@@ -15,6 +15,9 @@ namespace {
 // driven 600 ohm one, and their DC resistances (45 and 65 ohm, split evenly between the halves).
 constexpr double kTurns = 1.725, kDrivenOhms = 45.0, kHalfOhms = 32.5;
 
+// Part values the Guts panel may change (FuzzModel::parts), in this order.
+enum { kT1Henries, kLeakage, kQ3Br, kQ12Gain, kDiodeIs, kC4 };
+
 FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     const int gnd = DKCircuit::ground;
     const int b1 = dk.addNode(), bd = dk.addNode(), q3c = dk.addNode(), q3e = dk.addNode();
@@ -24,10 +27,10 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     const int vt = dk.addNode(), out = dk.addNode();
 
     NpnParams q3 = npn::MPSA18;
-    q3.Br = parts[2];
-    const NpnParams q12 = withGain(pnp::MPS6519, parts[3]);
+    q3.Br = parts[kQ3Br];
+    const NpnParams q12 = withGain(pnp::MPS6519, parts[kQ12Gain]);
     DiodeParams d = diode::D1N34A;
-    d.Is = parts[4] * 1e-6;
+    d.Is = parts[kDiodeIs] * 1e-6;
 
     // input and bias
     dk.addCapacitor(in, b1, 0.1e-6);    // C1  input coupling
@@ -43,7 +46,7 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     dk.addCapacitor(n6, gnd, 1e-9);     // C3
     dk.addResistor(q3c, fb, 1e3);       // R7
     dk.addResistor(fb, c2, 47e3);       // R8  feedback from Q2's collector
-    dk.addCapacitor(fb, bst, parts[5] * 1e-6);  // C4  to the Boost pot
+    dk.addCapacitor(fb, bst, parts[kC4] * 1e-6);  // C4  to the Boost pot
     // Boost, 1k linear: lug 3 at C4, the wiper tied to lug 1 at ground, so only lug 3 to the
     // wiper is in circuit
     const Pot boost{.wiperToA = dk.addResistor(gnd, bst, 500.0, true)};
@@ -57,15 +60,15 @@ FuzzCircuit build(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
     dk.addCapacitor(c2, t6, 33e-6);     // C6  to T1
     // T1: the 600 ohm winding driven, the 1.5k one's halves in antiphase into the diodes
     dk.addResistor(t6, tp, kDrivenOhms);
-    dk.addInductor(tp, gnd, parts[0]);  // magnetizing inductance, seen from the driven winding
+    dk.addInductor(tp, gnd, parts[kT1Henries]);  // magnetizing inductance, seen from the driven winding
     dk.addTransformer(tp, gnd, ta, gnd, kTurns / 2.0);
     dk.addTransformer(tp, gnd, gnd, tb, kTurns / 2.0);
     dk.addResistor(ta, t1, kHalfOhms);
     dk.addResistor(tb, t3, kHalfOhms);
     dk.addDiode(t1, vt, d);             // D1  germanium
     dk.addDiode(t3, vt, d);             // D2
-    dk.addResistor(t1, vt, parts[1]);   // their reverse leakage
-    dk.addResistor(t3, vt, parts[1]);
+    dk.addResistor(t1, vt, parts[kLeakage]);  // their reverse leakage
+    dk.addResistor(t3, vt, parts[kLeakage]);
     const Pot volume = addPot(dk, vt, out, gnd, 500e3);  // Volume, 500k audio
     return {.out = out,
             .knobs = {volume, boost},

@@ -90,7 +90,7 @@ namespace pedal::ota {
 // gives it at its 100 uA: the bias pin at 0.68 V (Is = 100 uA / exp(0.68 V / Vt)), the
 // transconductance 2.2 mS typical (1.65 .. 2.75), 1.14 times an ideal pair's 100 uA / 2 Vt.
 inline constexpr double kCA3094Gm = 2.2e-3;
-inline constexpr OtaParams CA3094{.Is = 0.382e-15, .gain = kCA3094Gm / (100e-6 / (2.0 * 0.0258646))};
+inline constexpr OtaParams CA3094{.Is = 0.382e-15, .gain = kCA3094Gm / (100e-6 / (2.0 * kThermalVoltage))};
 
 }  // namespace pedal::ota
 

@@ -37,13 +37,21 @@ FuzzCircuit fuzzFace(DKCircuit& dk, int in, int vcc, bool pnp, const NpnParams& 
     return {.out = out, .knobs = {volume, fuzz}, .probes = {{{"Q1 C", c1}, {"Q2 C", c2}}}};
 }
 
+// Part values the Guts panel may change (FuzzModel::parts), in this order: the silicon one's, the
+// germanium one's.
+namespace si { enum { kQ1Gain, kQ2Gain, kR2 }; }
+namespace ge { enum { kQ1Gain, kQ2Gain, kQ1Icbo, kQ2Icbo, kFt, kR2 }; }
+
 FuzzCircuit buildSi(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
-    return fuzzFace(dk, in, vcc, false, withGain(npn::BC109C, parts[0]), withGain(npn::BC109C, parts[1]), parts[2]);
+    using namespace si;
+    return fuzzFace(dk, in, vcc, false, withGain(npn::BC109C, parts[kQ1Gain]), withGain(npn::BC109C, parts[kQ2Gain]),
+                    parts[kR2]);
 }
 
 FuzzCircuit buildGe(DKCircuit& dk, int in, int vcc, const PartValues& parts) {
-    return fuzzFace(dk, in, vcc, true, germanium(pnp::NKT275, parts[0], parts[2], parts[4]),
-                    germanium(pnp::NKT275, parts[1], parts[3], parts[4]), parts[5]);
+    using namespace ge;
+    return fuzzFace(dk, in, vcc, true, germanium(pnp::NKT275, parts[kQ1Gain], parts[kQ1Icbo], parts[kFt]),
+                    germanium(pnp::NKT275, parts[kQ2Gain], parts[kQ2Icbo], parts[kFt]), parts[kR2]);
 }
 
 constexpr std::array<KnobSpec, kMaxKnobs> kKnobs{{{.name = "Volume", .ohms = 500e3, .taper = kAudio, .rotation = 0.7},

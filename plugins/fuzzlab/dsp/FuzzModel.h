@@ -8,6 +8,7 @@
 #include <array>
 
 #include "DKCircuit.h"
+#include "Model.h"
 #include "Parts.h"
 #include "Pot.h"
 #include "Transistors.h"
@@ -17,17 +18,8 @@ namespace fuzz {
 // The circuit simulator and its parts (core/dsp), used throughout the fuzz code.
 using namespace pedal;
 
+// The knobs (pedal::KnobSpec, core/dsp/Model.h), their pots in FuzzCircuit::knobs.
 inline constexpr int kMaxKnobs = 3;
-
-// A knob on the pedal: a pot in the circuit (FuzzCircuit::knobs, added with addPot or
-// addRheostat) whose position is taper(rotation, taper) (core/dsp/Pot.h), so rotation 1,
-// fully clockwise, puts the wiper at end B.
-struct KnobSpec {
-    const char* name = nullptr;  // nullptr: unused slot
-    double ohms = 0.0;
-    double taper = kLinear;
-    double rotation = 0.5;  // where the knob starts
-};
 
 // Part values the Guts panel may change (pedal::PartSpec, core/dsp/Parts.h): transistor gain,
 // leakage and speed, and the resistors builders select on test.
@@ -40,11 +32,7 @@ inline NpnParams germanium(const NpnParams& card, double gain, double icboMicro,
     return withFt(withLeakage(withGain(card, gain), icboMicro * 1e-6), ftMega * 1e6);
 }
 
-// A node whose DC voltage the Guts panel shows: what a builder measures to set a pedal up.
-struct Probe {
-    const char* name = nullptr;  // nullptr: unused slot
-    int node = -1;
-};
+// Nodes whose DC voltage the Guts panel shows (pedal::Probe, core/dsp/Model.h).
 inline constexpr int kMaxProbes = 4;
 
 // What a model's build function returns.
@@ -74,24 +62,14 @@ struct FuzzModel {
     // Part values that may be changed, read by build() from `parts`.
     std::array<PartSpec, kMaxParts> parts{};
 
-    PartValues defaultParts() const {
-        PartValues v{};
-        for (size_t i = 0; i < v.size(); ++i) v[i] = parts[i].value;
-        return v;
-    }
-    int numParts() const {
-        int n = 0;
-        while (n < kMaxParts && parts[(size_t)n].name != nullptr) ++n;
-        return n;
-    }
+    PartValues defaultParts() const { return pedal::defaultParts(parts); }
+    int numParts() const { return pedal::numParts(parts); }
 
     int numKnobs() const {
         int n = 0;
         while (n < kMaxKnobs && knobs[(size_t)n].name != nullptr) ++n;
         return n;
     }
-    // Knob i's pot position at this rotation.
-    double knobToPot(int i, double rotation) const { return taper(rotation, knobs[(size_t)i].taper); }
 };
 
 }  // namespace fuzz
