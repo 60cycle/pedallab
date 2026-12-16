@@ -46,6 +46,10 @@ public:
     };
     virtual std::vector<LabModel> labModels() const = 0;  // in menu order, the first the default
     virtual void selectModel(const juce::String& id) = 0;  // ignores an id the lab hasn't
+    // The Guts values in effect for one of the lab's models, with `changed` (the model's node in
+    // the state's "dev" child; invalid: none changed): every value, by its key in that node.
+    // None for a model the lab hasn't.
+    virtual juce::NamedValueSet gutsValues(const juce::String& modelId, const juce::ValueTree& changed) const = 0;
     juce::String modelId() const;                          // the model in use
     // A sound (a preset, an A/B slot) is every parameter but Quality and these: the setup that
     // goes with the player's rig (an expression pedal's), and the footswitches.

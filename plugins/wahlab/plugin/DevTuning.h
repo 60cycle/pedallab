@@ -59,11 +59,20 @@ public:
     DevReadout readout() const;
     juce::String summary() const;  // the values in effect, as text to paste back
 
+    // The values in effect for `model` with `changed` (its node; invalid: none changed): parts,
+    // taper, heel and toe, by their keys.
+    static juce::NamedValueSet valuesIn(const wah::WahModel& model, const juce::ValueTree& changed);
+
     // ---- audio thread ----
     // The tuned model, if it changed since the last call; false if not (or busy: next time).
     bool takeTuned(wah::WahModel& out);
 
 private:
+    static DevTweaks tweaksIn(const wah::WahModel& model, const juce::ValueTree& node);
+    static wah::PartValues partsFor(const wah::WahModel& model, const DevTweaks& t);
+    // `base` with the travel `t` and parts `p` give: taper, heel and toe.
+    static wah::WahModel withTravel(const wah::WahModel& base, const DevTweaks& t, const wah::PartValues& p);
+
     void timerCallback() override;
     void handleAsyncUpdate() override;  // a measurement finished
 

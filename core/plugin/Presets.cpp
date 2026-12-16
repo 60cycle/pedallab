@@ -35,13 +35,12 @@ juce::ValueTree gutsIn(const juce::ValueTree& sound) {
     return model.isEmpty() ? juce::ValueTree() : sound.getChildWithName(kDev).getChildWithName(model);
 }
 
-bool sameGuts(const juce::ValueTree& a, const juce::ValueTree& b) {
-    const int n = a.isValid() ? a.getNumProperties() : 0;
-    if (n != (b.isValid() ? b.getNumProperties() : 0)) return false;
-    for (int i = 0; i < n; ++i) {
-        const auto key = a.getPropertyName(i);
-        if (!b.hasProperty(key)) return false;
-        const double x = a[key], y = b[key];
+bool sameGuts(const juce::NamedValueSet& a, const juce::NamedValueSet& b) {
+    if (a.size() != b.size()) return false;
+    for (const auto& v : a) {
+        const auto* other = b.getVarPointer(v.name);
+        if (other == nullptr) return false;
+        const double x = v.value, y = *other;
         if (std::abs(x - y) > kSameGuts * juce::jmax(std::abs(x), std::abs(y))) return false;
     }
     return true;
@@ -163,10 +162,14 @@ juce::ValueTree Presets::capture(bool withInput) const {
         if (withInput || !isInput(p->paramID))
             values.setProperty(p->paramID, p->convertFrom0to1(p->getValue()), nullptr);
     sound.appendChild(values, nullptr);
-    juce::ValueTree dev(kDev);  // the model's Guts values: none, the model's own
-    if (const auto model = lab.modelId(); model.isNotEmpty())
-        if (const auto guts = lab.apvts.state.getChildWithName(kDev).getChildWithName(model); guts.isValid())
-            dev.appendChild(guts.createCopy(), nullptr);
+    // Every Guts value, the model's own too: a sound stays the same when a model's own change.
+    juce::ValueTree dev(kDev);
+    if (const auto model = lab.modelId(); model.isNotEmpty()) {
+        const auto values = lab.gutsValues(model, lab.apvts.state.getChildWithName(kDev).getChildWithName(model));
+        juce::ValueTree node(model);
+        for (const auto& v : values) node.setProperty(v.name, v.value, nullptr);
+        if (node.getNumProperties() > 0) dev.appendChild(node, nullptr);
+    }
     sound.appendChild(dev, nullptr);
     return sound;
 }
@@ -183,18 +186,19 @@ void Presets::apply(const juce::ValueTree& sound) {
     }
     const juce::String model = sound[kModel];
     if (modelName(model).isEmpty()) return;
-    // Its model's Guts values, none for the model's own (the other models' stay): the circuit is
-    // rebuilt with them, by the model's change or else here.
+    // Its model's Guts values (the other models' stay), in the state as those that differ from the
+    // model's own: the circuit is rebuilt with them, by the model's change or else here.
     bool gutsChanged = false;
-    const auto guts = gutsIn(sound);
+    const auto guts = gutsOf(sound);
     auto dev = lab.apvts.state.getChildWithName(kDev);
-    if (const auto now = dev.getChildWithName(model); !sameGuts(now, guts)) {
+    if (const auto now = dev.getChildWithName(model); !sameGuts(lab.gutsValues(model, now), guts)) {
         if (!dev.isValid()) {
             dev = juce::ValueTree(kDev);
             lab.apvts.state.appendChild(dev, nullptr);
         }
         dev.removeChild(now, nullptr);
-        if (guts.isValid() && guts.getNumProperties() > 0) dev.appendChild(guts.createCopy(), nullptr);
+        if (const auto changed = changedGuts(model, guts); changed.getNumProperties() > 0)
+            dev.appendChild(changed, nullptr);
         gutsChanged = true;
     }
     if (model != lab.modelId()) lab.selectModel(model);
@@ -211,7 +215,22 @@ bool Presets::same(const juce::ValueTree& sound, const juce::ValueTree& preset) 
         const float a = p->convertTo0to1(valueIn(sound, *p)), b = p->convertTo0to1(valueIn(preset, *p));
         if (std::abs(a - b) > kSame) return false;
     }
-    return sameGuts(gutsIn(sound), gutsIn(preset));
+    return sameGuts(gutsOf(sound), gutsOf(preset));
+}
+
+juce::NamedValueSet Presets::gutsOf(const juce::ValueTree& sound) const {
+    return lab.gutsValues(sound[kModel].toString(), gutsIn(sound));
+}
+
+// The fewest values that give `values` for `model`: those that differ from the model's own.
+juce::ValueTree Presets::changedGuts(const juce::String& model, const juce::NamedValueSet& values) const {
+    juce::ValueTree node(model);
+    for (const auto& v : values) node.setProperty(v.name, v.value, nullptr);
+    for (const auto& v : values) {
+        node.removeProperty(v.name, nullptr);
+        if (!sameGuts(lab.gutsValues(model, node), values)) node.setProperty(v.name, v.value, nullptr);
+    }
+    return node;
 }
 
 // ---- files
@@ -231,7 +250,7 @@ juce::ValueTree Presets::readXml(const juce::String& text, juce::String& error) 
         error = "its model is not in this version";
         return {};
     }
-    // Its Guts values: its model's, numbers only (none: the model's own).
+    // Its Guts values: its model's, numbers only (one it lacks: the model's own).
     juce::ValueTree dev(kDev);
     if (const auto guts = gutsIn(sound); guts.isValid()) {
         juce::ValueTree clean(guts.getType());

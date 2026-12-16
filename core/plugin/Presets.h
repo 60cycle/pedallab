@@ -4,8 +4,10 @@
 // setup and the footswitches) and the model's Guts values, as a "Preset" tree: properties name,
 // lab, model, input (its SOURCE and DRIVE are in it), a "params" child with a property per
 // parameter in its own units (a parameter left out is at its default), and a "dev" child with
-// the model's node of the state's (PartTweaks, WahLab's DevTuning; none: the model's own
-// values). A preset file (.preset) is that tree as XML.
+// a node for the model holding every Guts value, its own too, so that a sound stays the same
+// when a later version changes a model's own (keys as in the state's: PartTweaks, WahLab's
+// DevTuning; a value left out is the model's own, as in a factory preset). The state keeps
+// only the values that differ from the model's. A preset file (.preset) is that tree as XML.
 //
 // Presets: the lab's factory presets, in its order, then yours, files in a folder per lab
 // (folder()), by name. A preset leaves the input alone unless it holds one (saving one asks).
@@ -89,6 +91,8 @@ private:
     juce::ValueTree capture(bool withInput) const;  // what plays
     void apply(const juce::ValueTree& sound);
     bool same(const juce::ValueTree& sound, const juce::ValueTree& preset) const;
+    juce::NamedValueSet gutsOf(const juce::ValueTree& sound) const;  // every value in effect
+    juce::ValueTree changedGuts(const juce::String& model, const juce::NamedValueSet& values) const;
     juce::ValueTree readFile(const juce::File& file, juce::String& error) const;
     juce::ValueTree readXml(const juce::String& xml, juce::String& error) const;
     juce::Result write(const juce::ValueTree& sound, const juce::File& file) const;
