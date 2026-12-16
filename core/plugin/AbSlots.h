@@ -22,6 +22,8 @@ public:
         bool edited = false;  // differs from that preset (or it was deleted)
     };
 
+    static juce::String letter(int index) { return index == 0 ? "A" : "B"; }
+
     int active() const;
     Slot slot(int index) const;
     void select(int index);  // that slot plays: what plays now is kept in the other

@@ -1,7 +1,8 @@
 // The editors' look as JUCE draws it: the design system's tokens (Theme.h) in place of JUCE's own
 // blue-grey scheme, so nothing JUCE draws by default (a button's outline, a callout's frame, a
-// combo box's list) shows a colour that isn't ours. The editor, the Guts window and the preset
-// menu use it; the looks for the sliders and tooltips build on it.
+// combo box's list) shows a colour that isn't ours. Controls take their colours from it, set only
+// where one differs (a note's dim text: Theme.h dimLabel). The editor, the Guts window and the
+// preset menu use it; the looks for the sliders and tooltips build on it.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>

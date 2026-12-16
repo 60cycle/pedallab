@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "BlindTest.h"
+#include "Dialogs.h"
 #include "LabParameters.h"
 #include "LabProcessor.h"
 #include "PedalEditor.h"

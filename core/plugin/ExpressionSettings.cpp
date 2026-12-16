@@ -8,11 +8,9 @@ ExpressionSettings::ExpressionSettings(PedalSetup& p, juce::AudioProcessorValueT
                                        const juce::String& name)
     : pedal(p) {
     title.setText(name, juce::dontSendNotification);
-    title.setFont(juce::FontOptions(14.0f, juce::Font::bold));
-    title.setColour(juce::Label::textColourId, kText);
+    title.setFont(font(14.0f, true));
     for (auto* l : {&rangeStatus, &midiStatus}) {
-        l->setFont(juce::FontOptions(12.5f));
-        l->setColour(juce::Label::textColourId, kDim);
+        dimLabel(*l, 12.5f);
         l->setMinimumHorizontalScale(0.75f);
     }
     for (auto* c : std::initializer_list<juce::Component*>{&title, &rangeStatus, &midiStatus, &learnButton,

@@ -1,7 +1,6 @@
 #include "TopBar.h"
 
-#include <utility>
-
+#include "Dialogs.h"
 #include "Icons.h"
 #include "Screen.h"
 #include "Theme.h"
@@ -9,150 +8,12 @@
 namespace ui {
 
 namespace {
-enum MenuId { kList = 10000, kSave, kSaveAs, kRename, kDelete, kImport, kExportOne, kExportAll };
-constexpr int kListRows = 12;  // the preset list's rows before it scrolls
 const juce::Colour kBlindOn{0xff3a2c17};
-
-juce::String slotName(int slot) { return slot == 0 ? "A" : "B"; }
 }  // namespace
-
-// The presets in the menu, factory then yours: at most kListRows rows tall, scrolling past that,
-// so the actions under it stay in view however many presets there are. Opens with the one
-// playing in view.
-class PresetList final : public juce::PopupMenu::CustomComponent {
-public:
-    struct Row {
-        juce::String text, tag;
-        int preset = -1;  // in Presets::list(); -1 for a section's header
-        bool ticked = false;
-    };
-
-    PresetList(Look& l, std::vector<Row> r, std::function<void(int)> chosen)
-        : CustomComponent(false), look(l), rows(std::move(r)), onChosen(std::move(chosen)), content(*this) {
-        int w = 0;
-        look.getIdealPopupMenuItemSize("Ag", false, -1, w, rowH);
-        view.setViewedComponent(&content, false);
-        view.setScrollBarsShown(true, false);
-        view.setScrollBarThickness(8);
-        view.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, kDim.withAlpha(0.5f));
-        addAndMakeVisible(view);
-    }
-
-    void getIdealSize(int& width, int& height) override {
-        const auto textFont = look.getPopupMenuFont();
-        float widest = 0.0f;
-        for (const auto& r : rows) {
-            const auto tagFont = r.tag == r.tag.toUpperCase() ? font(10.0f, true, 0.1f) : font(12.0f, false);
-            widest = juce::jmax(widest, juce::GlyphArrangement::getStringWidth(textFont, r.text) +
-                                            juce::GlyphArrangement::getStringWidth(tagFont, r.tag));
-        }
-        const bool scrolls = (int)rows.size() > kListRows;
-        width = juce::roundToInt(widest) + 56 + (scrolls ? 10 : 0);  // drawPopupMenuItem's margins
-        height = rowH * juce::jmin((int)rows.size(), kListRows);
-    }
-
-    void resized() override {
-        view.setBounds(getLocalBounds());
-        const int total = rowH * (int)rows.size();
-        content.setSize(getWidth(), total);
-        content.setSize(view.getMaximumVisibleWidth(), total);
-        if (std::exchange(placed, true)) return;
-        for (size_t i = 0; i < rows.size(); ++i)
-            if (rows[i].ticked) view.setViewPosition(0, juce::jmax(0, (int)i * rowH - (getHeight() - rowH) / 2));
-    }
-
-private:
-    struct Content : juce::Component {
-        explicit Content(PresetList& l) : list(l) {}
-        int rowAt(juce::Point<float> p) const {
-            const int i = (int)p.y / list.rowH;
-            return i >= 0 && i < (int)list.rows.size() && list.rows[(size_t)i].preset >= 0 ? i : -1;
-        }
-        void paint(juce::Graphics& g) override {
-            const auto clip = g.getClipBounds();
-            const int n = (int)list.rows.size();
-            for (int i = clip.getY() / list.rowH; i < n && i * list.rowH < clip.getBottom(); ++i) {
-                const auto& r = list.rows[(size_t)i];
-                const juce::Rectangle<int> area(0, i * list.rowH, getWidth(), list.rowH);
-                if (r.preset < 0) list.look.drawPopupMenuSectionHeader(g, area, r.text);
-                else
-                    list.look.drawPopupMenuItem(g, area, false, true, i == hover, r.ticked, false, r.text, r.tag,
-                                                nullptr, r.ticked ? &kAmber : nullptr);
-            }
-        }
-        void mouseMove(const juce::MouseEvent& e) override { setHover(rowAt(e.position)); }
-        void mouseExit(const juce::MouseEvent&) override { setHover(-1); }
-        void mouseUp(const juce::MouseEvent& e) override {
-            const int i = rowAt(e.position);
-            if (!e.mouseWasClicked() || i < 0) return;
-            if (list.onChosen) list.onChosen(list.rows[(size_t)i].preset);
-            list.triggerMenuItem();
-        }
-        void setHover(int i) {
-            if (i == hover) return;
-            hover = i;
-            repaint();
-        }
-        PresetList& list;
-        int hover = -1;
-    };
-
-    Look& look;
-    std::vector<Row> rows;
-    std::function<void(int)> onChosen;
-    int rowH = 24;
-    bool placed = false;
-    juce::Viewport view;
-    Content content;
-};
-
-// Asks before the slot playing replaces the other, under the copy button.
-class ConfirmCopy final : public juce::Component {
-public:
-    ConfirmCopy(int from, std::function<void()> copy) : onCopy(std::move(copy)) {
-        const auto a = slotName(from), b = slotName(1 - from);
-        title.setText("Copy " + a + " to " + b + "?", juce::dontSendNotification);
-        title.setFont(font(14.0f, true));
-        title.setColour(juce::Label::textColourId, kText);
-        text.setText(b + "'s settings are replaced by " + a + "'s.", juce::dontSendNotification);
-        text.setFont(font(13.0f, false));
-        text.setColour(juce::Label::textColourId, kDim);
-        ok.setToggleState(true, juce::dontSendNotification);  // amber: the one to press
-        cancel.onClick = [this] { close(); };
-        ok.onClick = [this] {
-            const auto run = onCopy;
-            close();
-            if (run) run();
-        };
-        for (auto* c : std::initializer_list<juce::Component*>{&title, &text, &cancel, &ok}) addAndMakeVisible(c);
-        setSize(300, 112);
-    }
-    void paint(juce::Graphics& g) override { g.fillAll(kPanel); }
-    void resized() override {
-        auto r = getLocalBounds().reduced(16, 14);
-        title.setBounds(r.removeFromTop(20));
-        r.removeFromTop(2);
-        text.setBounds(r.removeFromTop(20));
-        auto buttons = r.removeFromBottom(30);
-        ok.setBounds(buttons.removeFromRight(84));
-        buttons.removeFromRight(8);
-        cancel.setBounds(buttons.removeFromRight(84));
-    }
-
-private:
-    void close() {
-        if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
-    }
-    std::function<void()> onCopy;
-    juce::Label title, text;
-    juce::TextButton cancel{"Cancel"}, ok{"Copy"};
-};
-
-// ---- the bar
 
 TopBar::TopBar(LabProcessor& l, BlindTest& b) : lab(l), presets(l.presets()), slots(presets.slots()), blind(b) {
     presets.rescan();  // another instance may have saved one
-    update();
+    refreshNow();
 }
 
 // The preset list draws with `look`: it closes first.
@@ -198,7 +59,10 @@ bool TopBar::enabled(Hit h) const {
 }
 
 void TopBar::update() {
-    if (++frame % 3 != 0) return;  // comparing with the preset, ten times a second
+    if (++frame % 3 == 0) refreshNow();  // comparing with the preset, ten times a second
+}
+
+void TopBar::refreshNow() {
     const int a = slots.active();
     const auto s = slots.slot(a);
     if (a != shownActive || s.name != shown.name || s.user != shown.user || s.model != shown.model ||
@@ -234,18 +98,10 @@ void TopBar::mouseUp(const juce::MouseEvent& e) {
 void TopBar::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
     const auto h = hitAt(e.position);
     if (!enabled(h) || (h != Hit::prev && h != Hit::name && h != Hit::next)) return;
-    const float dy = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
-    if (juce::exactlyEqual(dy, 0.0f)) return;
-    if (wheel.isSmooth) {
-        if ((dy > 0.0f) != (wheelAccum > 0.0f)) wheelAccum = 0.0f;  // direction changed
-        wheelAccum += dy;
-        constexpr float stepSize = 0.25f;
-        if (std::abs(wheelAccum) < stepSize) return;
+    if (const int by = wheelSteps.take(wheel)) {
+        step(by);
+        refreshNow();
     }
-    step((wheel.isSmooth ? wheelAccum : dy) > 0.0f ? -1 : 1);
-    wheelAccum = 0.0f;
-    frame = 2;
-    update();
 }
 
 void TopBar::click(Hit h) {
@@ -270,8 +126,7 @@ void TopBar::click(Hit h) {
             break;
         case Hit::none: break;
     }
-    frame = 2;  // shows it now
-    update();
+    refreshNow();
     repaint();
 }
 
@@ -282,7 +137,7 @@ void TopBar::confirmCopy() {
     auto copy = [safe = SafePointer<TopBar>(this), from] {
         if (safe == nullptr || safe->slots.active() != from || safe->blind.on) return;  // changed meanwhile
         safe->slots.copyToOther();
-        if (safe->notify) safe->notify("Copied " + slotName(from) + " to " + slotName(1 - from));
+        if (safe->notify) safe->notify("Copied " + AbSlots::letter(from) + " to " + AbSlots::letter(1 - from));
         safe->repaint();
     };
     const auto button = area(Hit::copy).toNearestInt() + getPosition();
@@ -316,7 +171,7 @@ juce::String TopBar::getTooltip() {
         case Hit::copy: {
             if (blind.on) return "Copy: off while blind.";
             const int a = slots.active();
-            return "Copy: puts " + slotName(a) + ", the slot playing, into " + slotName(1 - a) +
+            return "Copy: puts " + AbSlots::letter(a) + ", the slot playing, into " + AbSlots::letter(1 - a) +
                    ", to change one of them from the same start. Asks first.";
         }
         case Hit::blind:
@@ -328,144 +183,6 @@ juce::String TopBar::getTooltip() {
         case Hit::none: break;
     }
     return {};
-}
-
-// ---- the menu
-
-void TopBar::showMenu(juce::Component* parent) {
-    presets.rescan();
-    const auto s = slots.slot(slots.active());
-    const auto& list = presets.list();
-    std::vector<PresetList::Row> rows{{"Factory", {}}};
-    for (size_t i = 0; i < list.size(); ++i) {
-        const auto& p = list[i];
-        if (p.user && (i == 0 || !list[i - 1].user)) rows.push_back({"Yours", {}});
-        const auto model = lab.modelName(p.sound[Sounds::kModel]).toUpperCase();
-        rows.push_back({p.name, model, (int)i, p.name == s.name && p.user == s.user});
-    }
-    juce::PopupMenu menu;
-    menu.setLookAndFeel(&look);
-    listChoice = -1;
-    auto chosen = [safe = SafePointer<TopBar>(this)](int i) {
-        if (safe != nullptr) safe->listChoice = i;
-    };
-    menu.addCustomItem(kList, std::make_unique<PresetList>(look, std::move(rows), chosen));
-    auto action = [&menu](int id, const juce::String& text, const juce::String& hint, bool enabled) {
-        juce::PopupMenu::Item item(text);
-        item.itemID = id;
-        item.isEnabled = enabled;
-        item.shortcutKeyDescription = hint;
-        menu.addItem(item);
-    };
-    const bool mine = presets.yours(s) != nullptr;
-    const juce::String saveHint = mine ? (s.edited ? juce::String() : "No changes")
-                                  : s.name.isEmpty() ? "Save as new instead"
-                                  : s.user           ? "Deleted: save as new"
-                                                     : "Factory presets stay as they are";
-    menu.addSeparator();
-    action(kSave, "Save", saveHint, presets.canSave());
-    action(kSaveAs, "Save as new", {}, true);
-    action(kRename, "Rename", {}, mine);
-    action(kDelete, "Delete", {}, mine);
-    menu.addSeparator();
-    int numYours = 0;
-    for (const auto& p : list) numYours += p.user ? 1 : 0;
-    action(kImport, "Import presets", "From a file", true);
-    action(kExportOne, "Export this preset", {}, true);
-    const auto count = juce::String(numYours) + (numYours == 1 ? " preset" : " presets");
-    action(kExportAll, "Export all yours", numYours == 0 ? juce::String("None saved yet") : count, numYours > 0);
-
-    const auto glass = glassArea().toNearestInt();
-    menuOpen = true;
-    repaint();
-    menu.showMenuAsync(juce::PopupMenu::Options()
-                           .withTargetComponent(this)
-                           .withTargetScreenArea(parent != nullptr ? parent->getLocalArea(this, glass)
-                                                                   : localAreaToGlobal(glass))
-                           .withMinimumWidth(glass.getWidth())
-                           .withMaximumNumColumns(1)
-                           .withPreferredPopupDirection(juce::PopupMenu::Options::PopupDirection::downwards)
-                           .withParentComponent(parent),
-                       [safe = SafePointer<TopBar>(this)](int id) {
-                           if (safe == nullptr) return;
-                           safe->menuOpen = false;
-                           if (id == 0) safe->menuClosedAt = juce::Time::getMillisecondCounter();
-                           safe->menuChosen(id);
-                           safe->repaint();
-                       });
-}
-
-void TopBar::menuChosen(int id) {
-    const auto s = slots.slot(slots.active());
-    const auto& list = presets.list();
-    if (id == kList && listChoice >= 0 && listChoice < (int)list.size()) presets.load(list[(size_t)listChoice]);
-    else if (id == kSave) report(presets.save(), "Saved " + s.name);
-    else if (id == kSaveAs) openSaveBox(false);
-    else if (id == kRename) openSaveBox(true);
-    else if (id == kDelete) report(presets.remove(), "Moved " + s.name + " to the bin");
-    else if (id == kImport) importPresets();
-    else if (id == kExportOne) exportPreset(false);
-    else if (id == kExportAll) exportPreset(true);
-    frame = 2;
-    update();
-}
-
-void TopBar::report(const juce::Result& r, const juce::String& done) {
-    if (notify) notify(r.wasOk() ? done : r.getErrorMessage());
-    frame = 2;
-    update();
-}
-
-void TopBar::openSaveBox(bool rename) {
-    auto* parent = getParentComponent();
-    if (parent == nullptr) return;
-    auto box = std::make_unique<SaveBox>(lab, rename);
-    box->onDone = [safe = SafePointer<TopBar>(this), rename](const juce::String& name, bool withInput) {
-        if (safe == nullptr) return;
-        if (rename) safe->report(safe->presets.rename(name), "Renamed to " + name.trim());
-        else safe->report(safe->presets.saveAsNew(name, withInput), "Saved " + name.trim());
-    };
-    const auto glass = glassArea().toNearestInt() + getPosition();
-    juce::CallOutBox::launchAsynchronously(std::move(box), glass, parent);
-}
-
-void TopBar::importPresets() {
-    chooser = std::make_unique<juce::FileChooser>(
-        "Import presets", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),
-        juce::String("*") + Presets::kExtension + ";*.zip");
-    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles |
-                             juce::FileBrowserComponent::canSelectMultipleItems,
-                         [safe = SafePointer<TopBar>(this)](const juce::FileChooser& fc) {
-                             if (safe == nullptr || fc.getResults().isEmpty()) return;
-                             int n = 0;
-                             const auto r = safe->presets.importFiles(fc.getResults(), n);
-                             const auto done = "Imported " + juce::String(n) + (n == 1 ? " preset" : " presets");
-                             if (r.failed() && n > 0)
-                                 safe->report(juce::Result::fail(done + "; " + r.getErrorMessage()), {});
-                             else
-                                 safe->report(r, done);
-                         });
-}
-
-void TopBar::exportPreset(bool all) {
-    const auto s = slots.slot(slots.active());
-    const auto docs = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
-    const auto suggested =
-        all ? docs.getChildFile(lab.getName() + " presets.zip")
-            : docs.getChildFile(juce::File::createLegalFileName(s.name.isEmpty() ? juce::String("Preset") : s.name) +
-                                Presets::kExtension);
-    const auto pattern = all ? juce::String("*.zip") : juce::String("*") + Presets::kExtension;
-    chooser = std::make_unique<juce::FileChooser>(all ? "Export all your presets" : "Export this preset", suggested,
-                                                  pattern);
-    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
-                             juce::FileBrowserComponent::warnAboutOverwriting,
-                         [safe = SafePointer<TopBar>(this), all](const juce::FileChooser& fc) {
-                             auto file = fc.getResult();
-                             if (safe == nullptr || file == juce::File()) return;
-                             file = file.withFileExtension(all ? ".zip" : Presets::kExtension);
-                             const auto r = all ? safe->presets.exportYours(file) : safe->presets.exportCurrent(file);
-                             safe->report(r, "Exported " + file.getFileName());
-                         });
 }
 
 // ---- painting, in bar units
@@ -494,7 +211,7 @@ void TopBar::paintSlots(juce::Graphics& g) const {
         }
         g.setColour(playing ? kInk : kText);
         g.setFont(font(13.0f, true));
-        g.drawText(blind.on ? (i == 0 ? "X" : "Y") : slotName(i), r, juce::Justification::centred);
+        g.drawText(blind.on ? (i == 0 ? "X" : "Y") : AbSlots::letter(i), r, juce::Justification::centred);
     }
 }
 
@@ -509,9 +226,9 @@ void TopBar::paintCopy(juce::Graphics& g) const {
     const int a = blind.on ? 0 : slots.active();  // blind: not telling which plays
     g.setFont(font(12.0f, true));
     auto letter = [&](float x) { return juce::Rectangle<float>(r.getX() + x, r.getY(), 12.0f, r.getHeight()); };
-    g.drawText(slotName(a), letter(29.0f), juce::Justification::centred);
+    g.drawText(AbSlots::letter(a), letter(29.0f), juce::Justification::centred);
     icons::stroke(g, icons::arrow(), {r.getX() + 42.0f, r.getCentreY() - 6.0f, 12.0f, 12.0f});
-    g.drawText(slotName(1 - a), letter(55.0f), juce::Justification::centred);
+    g.drawText(AbSlots::letter(1 - a), letter(55.0f), juce::Justification::centred);
 }
 
 void TopBar::paintBlind(juce::Graphics& g) const {
@@ -551,20 +268,13 @@ void TopBar::paintWindow(juce::Graphics& g) const {
     }
     const auto modelFont = font(11.0f, true, 0.12f);
     const auto model = lab.modelName(shown.model).toUpperCase();
-    const float modelW = juce::GlyphArrangement::getStringWidth(modelFont, model) + 2.0f;
+    const float modelW = textWidth(modelFont, model) + 2.0f;
     g.setColour(kBrass);
     g.setFont(modelFont);
     g.drawText(model, r.removeFromRight(modelW), juce::Justification::centredRight);
     if (shown.name.isNotEmpty() && shown.edited) {
         r.removeFromRight(10.0f);
-        const auto tagFont = font(10.0f, true, 0.1f);
-        const float w = juce::GlyphArrangement::getStringWidth(tagFont, "EDITED") + 10.0f;
-        const auto tag = r.removeFromRight(w).withSizeKeepingCentre(w, 16.0f);
-        g.setColour(kBrass);
-        g.fillRoundedRectangle(tag, 3.0f);
-        g.setColour(kScreen);
-        g.setFont(tagFont);
-        g.drawText("EDITED", tag, juce::Justification::centred);
+        paintEdited(g, r);
     }
     r.removeFromRight(10.0f);
     if (shown.name.isEmpty()) {
@@ -579,142 +289,6 @@ void TopBar::paintWindow(juce::Graphics& g) const {
 void TopBar::paintGear(juce::Graphics& g) const {
     g.setColour(hover == Hit::gear ? kAmber : kText);
     g.fillPath(icons::gear(area(Hit::gear).reduced(10.0f)));
-}
-
-// ---- naming a preset
-
-SaveBox::SaveBox(LabProcessor& lab, bool rename) : presets(lab.presets()), renaming(rename) {
-    const int a = presets.slots().active();
-    const auto s = presets.slots().slot(a);
-    model = lab.modelName(s.model).toUpperCase();
-    title.setText(rename ? juce::String("Rename preset") : "Save slot " + slotName(a) + " as a new preset",
-                  juce::dontSendNotification);
-    title.setFont(font(14.0f, true));
-    title.setColour(juce::Label::textColourId, kText);
-    nameLabel.setText("Name", juce::dontSendNotification);
-    nameLabel.setFont(font(12.0f, false));
-    nameLabel.setColour(juce::Label::textColourId, kDim);
-    hint.setText("Off: loading it keeps your guitar's level", juce::dontSendNotification);
-    hint.setFont(font(12.0f, false));
-    hint.setColour(juce::Label::textColourId, kDim);
-
-    const auto base = s.name.isEmpty() ? juce::String("My preset") : s.user ? s.name : s.name + " 2";
-    name.setText(rename ? s.name : presets.freeName(base), false);
-    name.setFont(font(14.0f, false));
-    name.setIndents(8, 7);
-    name.setColour(juce::TextEditor::backgroundColourId, kInk);
-    name.setColour(juce::TextEditor::textColourId, kText);
-    name.setColour(juce::TextEditor::outlineColourId, kLine);
-    name.setColour(juce::TextEditor::focusedOutlineColourId, kAmber);
-    name.setColour(juce::TextEditor::highlightColourId, kAmber.withAlpha(0.35f));
-    name.setColour(juce::CaretComponent::caretColourId, kAmber);
-    name.onTextChange = [this] { nameChanged(); };
-    name.onReturnKey = [this] { commit(); };
-    name.onEscapeKey = [this] {
-        if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
-    };
-
-    ok.setToggleState(true, juce::dontSendNotification);  // amber: the one to press
-    cancel.onClick = [this] {
-        if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
-    };
-    ok.onClick = [this] { commit(); };
-
-    for (auto* c : std::initializer_list<juce::Component*>{&title, &nameLabel, &name, &cancel, &ok})
-        addAndMakeVisible(c);
-    if (!renaming) {
-        addAndMakeVisible(withInput);
-        addAndMakeVisible(hint);
-    }
-    setSize(380, renaming ? 152 : 208);
-    nameChanged();
-}
-
-void SaveBox::nameChanged() {
-    const auto clean = name.getText().trim();
-    const bool taken = presets.find(clean, true) != nullptr;
-    if (renaming) {
-        ok.setButtonText("Rename");
-        auto& slots = presets.slots();
-        ok.setEnabled(clean.isNotEmpty() && (!taken || clean == slots.slot(slots.active()).name));
-    } else {
-        ok.setButtonText(taken ? "Overwrite" : "Save");
-        ok.setEnabled(clean.isNotEmpty());
-    }
-}
-
-void SaveBox::commit() {
-    if (!ok.isEnabled()) return;
-    const auto done = onDone;
-    const auto text = name.getText();
-    const bool input = withInput.getToggleState();
-    if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
-    if (done) done(text, input);
-}
-
-void SaveBox::parentHierarchyChanged() {
-    if (!isShowing()) return;
-    juce::Timer::callAfterDelay(30, [safe = SafePointer<juce::TextEditor>(&name)] {
-        if (safe == nullptr) return;
-        safe->grabKeyboardFocus();
-        safe->selectAll();
-    });
-}
-
-void SaveBox::resized() {
-    auto r = getLocalBounds().reduced(16, 14);
-    title.setBounds(r.removeFromTop(20).withTrimmedRight(90));
-    r.removeFromTop(10);
-    nameLabel.setBounds(r.removeFromTop(16));
-    r.removeFromTop(4);
-    name.setBounds(r.removeFromTop(30));
-    r.removeFromTop(12);
-    if (!renaming) {
-        withInput.setBounds(r.removeFromTop(22));
-        hint.setBounds(r.removeFromTop(16).withTrimmedLeft(26));
-    }
-    auto buttons = r.removeFromBottom(30);
-    ok.setBounds(buttons.removeFromRight(96));
-    buttons.removeFromRight(8);
-    cancel.setBounds(buttons.removeFromRight(84));
-}
-
-void SaveBox::paint(juce::Graphics& g) {
-    g.fillAll(kPanel);
-    g.setColour(kDim);
-    g.setFont(font(10.0f, true, 0.12f));
-    g.drawText(model, getLocalBounds().reduced(16, 14).removeFromTop(20), juce::Justification::centredRight);
-}
-
-// ---- the toast
-
-void Toast::show(const juce::String& line) {
-    text = line;
-    setVisible(true);
-    repaint();
-    startTimer(2600);
-}
-
-void Toast::timerCallback() {
-    stopTimer();
-    setVisible(false);
-}
-
-void Toast::paint(juce::Graphics& g) {
-    const auto f = font(13.0f, false);
-    const float textW = juce::GlyphArrangement::getStringWidth(f, text);
-    const float w = juce::jmin((float)getWidth() - 20.0f, textW + 36.0f);
-    const float h = 36.0f;
-    const auto r = juce::Rectangle<float>(((float)getWidth() - w) / 2.0f, (float)getHeight() - h - 4.0f, w, h);
-    g.setColour(juce::Colours::black.withAlpha(0.4f));
-    g.fillRoundedRectangle(r.translated(0.0f, 3.0f), h / 2.0f);
-    g.setColour(kRaised);
-    g.fillRoundedRectangle(r, h / 2.0f);
-    g.setColour(kLine);
-    g.drawRoundedRectangle(r.reduced(0.5f), h / 2.0f, 1.0f);
-    g.setColour(kText);
-    g.setFont(f);
-    g.drawText(text, r.reduced(18.0f, 0.0f), juce::Justification::centred, true);
 }
 
 }  // namespace ui

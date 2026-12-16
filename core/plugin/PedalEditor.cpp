@@ -43,10 +43,7 @@ class FitIn : public juce::Component, private juce::ComponentListener {
 public:
     FitIn(std::unique_ptr<juce::Component> c, int roomHeight, std::function<void()> closed)
         : content(std::move(c)), room(roomHeight), onClosed(std::move(closed)) {
-        view.setViewedComponent(content.get(), false);
-        view.setScrollBarsShown(true, false);
-        view.setScrollBarThickness(8);
-        view.getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, kDim.withAlpha(0.5f));
+        scrollUpDown(view, *content);
         addAndMakeVisible(view);
         content->addComponentListener(this);
         fit();

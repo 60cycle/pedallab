@@ -8,6 +8,16 @@
 
 namespace ui {
 
+// The wheel in whole steps: -1 a notch up, 1 a notch down, 0 none yet. A trackpad's smooth
+// scrolling adds up to a step, starting over when it turns.
+class WheelSteps {
+public:
+    int take(const juce::MouseWheelDetails& wheel);
+
+private:
+    float sum = 0.0f;
+};
+
 // A slider with no look of its own.
 class HiddenSlider : public juce::Slider {
 public:
@@ -45,7 +55,7 @@ private:
     int current = 0;
     int dragStart = 0;  // position when the drag began
     bool userMove = false;
-    float wheelAccum = 0.0f;  // smooth (trackpad) scrolling adds up to one step
+    WheelSteps wheelSteps;
 };
 
 // A latching footswitch on a bool parameter: click to toggle.

@@ -1,5 +1,6 @@
 #include "Settings.h"
 
+#include "Dialogs.h"
 #include "Icons.h"
 #include "SupportAsk.h"
 #include "Theme.h"
@@ -67,7 +68,7 @@ void Notice::paint(juce::Graphics& g) {
 }
 
 void Notice::resized() {
-    const int w = juce::roundToInt(juce::GlyphArrangement::getStringWidth(font(13.0f, true), button.getButtonText())) + 28;
+    const int w = juce::roundToInt(textWidth(font(13.0f, true), button.getButtonText())) + 28;
     button.setBounds(getLocalBounds().reduced(12, 0).removeFromRight(w).withSizeKeepingCentre(w, 28));
 }
 
@@ -86,9 +87,7 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
 
     qualityLabel.setText("Quality", juce::dontSendNotification);
     qualityLabel.setFont(font(14.0f, true));
-    qualityLabel.setColour(juce::Label::textColourId, kText);
-    cpuLabel.setFont(font(12.5f, false));
-    cpuLabel.setColour(juce::Label::textColourId, kDim);
+    dimLabel(cpuLabel, 12.5f);
     cpuLabel.setMinimumHorizontalScale(0.75f);
     cpuLabel.setTooltip("How much of the time the audio allows this instance takes to run (on one core). "
                         "Quality is what changes it most.");
@@ -99,10 +98,6 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
     cpu.hold(true);  // timed only while the callout is open
 
     quality.addItemList(apvts.getParameter(qualityId)->getAllValueStrings(), 1);
-    quality.setColour(juce::ComboBox::backgroundColourId, kInk);
-    quality.setColour(juce::ComboBox::textColourId, kText);
-    quality.setColour(juce::ComboBox::arrowColourId, kAmber);
-    quality.setColour(juce::ComboBox::outlineColourId, kLine);
     const juce::String qualityTip = "How fast the circuit runs inside the plugin. High is the most faithful, with the "
                                     "least harshness when driven hard. Normal uses less CPU: pick it for many "
                                     "instances or a busy machine.";
@@ -138,9 +133,7 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
 
 SettingsCallout::~SettingsCallout() { cpu.hold(false); }
 
-void SettingsCallout::close() {
-    if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();  // async
-}
+void SettingsCallout::close() { dismissCallout(*this); }
 
 void SettingsCallout::showUpdates() {
     shownState = updates->state();

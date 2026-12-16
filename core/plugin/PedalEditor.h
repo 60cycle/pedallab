@@ -26,6 +26,7 @@
 #include "Look.h"
 #include "Settings.h"
 #include "SupportAsk.h"
+#include "Toast.h"
 #include "Tooltips.h"
 #include "TopBar.h"
 #include "UpdateCheck.h"

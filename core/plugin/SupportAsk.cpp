@@ -58,7 +58,7 @@ public:
     static constexpr float kIcon = 15.0f, kGap = 6.0f, kSide = 14.0f;
     static juce::Font face() { return font(15.0f, false); }
     int widthNeeded() const {
-        const float words = juce::GlyphArrangement::getStringWidth(face(), getButtonText());
+        const float words = textWidth(face(), getButtonText());
         return juce::roundToInt(2.0f * kSide + kIcon + kGap + words + 1.0f);
     }
 

@@ -35,8 +35,10 @@ core/                   shared by every plugin, no framework dependencies (libra
                         switches and treadle, the MODEL knob and menu, the display (its title row,
                         value and meters; FuzzLab's and PhaseLab's frame), the Guts window
     Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display
-    TopBar.*            the bar over every pedal: A/B, copy, blind, the preset window and its
-                        list (save, rename, delete, import, export), the gear
+    TopBar.*            the bar over every pedal: A/B, copy, blind, the preset window, the gear
+    PresetMenu.cpp      the bar's menu: the preset list, save, rename, delete, import, export
+    Dialogs.*           the bar's boxes in a callout: the copy question, naming a preset
+    Toast.h             a line over the pedal for a moment: what an action did
     Presets.*           the presets: the factory presets (each lab's plugin/FactoryPresets.cpp)
                         and yours, their files (see Presets and A/B)
     Sounds.*            what a preset and an A/B slot hold: a sound, captured, played,
@@ -58,9 +60,10 @@ core/                   shared by every plugin, no framework dependencies (libra
     PedalInput.*, PedalSetup.*  the expression pedal (WahLab's wah, PhaseLab's speed): MIDI CC,
                         auto range, Learn, Reset, its status, and the setup new instances start from
     ExpressionSettings.*  the expression pedal's part of the gear's callout
-    Theme.h, Look.*     the design system in code: its colours and type (Theme.h), and the look
-                        JUCE draws with in the editor and the Guts window: buttons, callouts,
-                        menus, tick boxes (Look)
+    Theme.h, Look.*     the design system in code: its colours, type and the pieces drawn in
+                        several places (Theme.h), and the look JUCE draws with in the editor and
+                        the Guts window: buttons, callouts, menus, tick boxes, controls' colours
+                        (Look)
   tools/                what every lab's plugintest (PluginTest.h: the host, and the checks every
                         lab, or every lab with an expression pedal, makes) and editorshot
                         (EditorShot.h) share, and the offline tools' arguments (Args.h), WAV

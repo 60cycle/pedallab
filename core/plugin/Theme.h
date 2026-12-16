@@ -1,5 +1,5 @@
 // The editors' look, shared by every lab's editor, its top bar and WahLab's settings and Guts panels:
-// colours, type and how numbers read.
+// colours, type, how numbers read, and what is drawn the same in several places.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -26,6 +26,16 @@ inline juce::Font font(float height, bool bold, float kerning = 0.0f) {
     return juce::Font(juce::FontOptions(height, style).withKerningFactor(kerning));
 }
 
+inline float textWidth(const juce::Font& f, const juce::String& text) {
+    return juce::GlyphArrangement::getStringWidth(f, text);
+}
+
+// A secondary line (a note, a field's name): plain and dim. Titles keep Look's text colour.
+inline void dimLabel(juce::Label& label, float height) {
+    label.setFont(font(height, false));
+    label.setColour(juce::Label::textColourId, kDim);
+}
+
 inline juce::String hzText(double hz) {
     return hz >= 1000.0 ? juce::String(hz / 1000.0, 2) + " kHz" : juce::String(juce::roundToInt(hz)) + " Hz";
 }
@@ -40,6 +50,26 @@ inline void paintGlassPanel(juce::Graphics& g, juce::Rectangle<float> glass) {
     g.fillRoundedRectangle(glass, 6.0f);
     g.setColour(kGlassEdge);
     g.drawRoundedRectangle(glass, 6.0f, 1.0f);
+}
+
+// EDITED on the glass, a brass pill at the right of `r`, taken from it: something differs from
+// what was loaded (the top bar's preset, the Guts panel's model).
+inline void paintEdited(juce::Graphics& g, juce::Rectangle<float>& r) {
+    const auto f = font(10.0f, true, 0.1f);
+    const float w = textWidth(f, "EDITED") + 10.0f;
+    const auto pill = r.removeFromRight(w).withSizeKeepingCentre(w, 16.0f);
+    g.setColour(kBrass);
+    g.fillRoundedRectangle(pill, 3.0f);
+    g.setColour(kScreen);
+    g.setFont(f);
+    g.drawText("EDITED", pill, juce::Justification::centred);
+}
+
+// `view` scrolling `content` up and down, past its height; the bar thin (Look colours it).
+inline void scrollUpDown(juce::Viewport& view, juce::Component& content) {
+    view.setViewedComponent(&content, false);
+    view.setScrollBarsShown(true, false);
+    view.setScrollBarThickness(8);
 }
 
 }  // namespace ui
