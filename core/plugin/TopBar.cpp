@@ -150,7 +150,7 @@ private:
 
 // ---- the bar
 
-TopBar::TopBar(LabProcessor& l, BlindTest& b) : lab(l), presets(l.presets()), blind(b) {
+TopBar::TopBar(LabProcessor& l, BlindTest& b) : lab(l), presets(l.presets()), slots(presets.slots()), blind(b) {
     presets.rescan();  // another instance may have saved one
     update();
 }
@@ -199,8 +199,8 @@ bool TopBar::enabled(Hit h) const {
 
 void TopBar::update() {
     if (++frame % 3 != 0) return;  // comparing with the preset, ten times a second
-    const int a = presets.active();
-    const auto s = presets.slot(a);
+    const int a = slots.active();
+    const auto s = slots.slot(a);
     if (a != shownActive || s.name != shown.name || s.user != shown.user || s.model != shown.model ||
         s.edited != shown.edited || blind.on != shownBlind || blind.slots != shownXY) {
         shown = s;
@@ -253,7 +253,7 @@ void TopBar::click(Hit h) {
         case Hit::slotA:
         case Hit::slotB: {
             const int i = h == Hit::slotA ? 0 : 1;
-            presets.select(blind.on ? blind.slotFor(i) : i);
+            slots.select(blind.on ? blind.slotFor(i) : i);
             if (blind.on && onBlind) onBlind();
             break;
         }
@@ -278,10 +278,10 @@ void TopBar::click(Hit h) {
 void TopBar::confirmCopy() {
     auto* parent = getParentComponent();
     if (parent == nullptr) return;
-    const int from = presets.active();
+    const int from = slots.active();
     auto copy = [safe = SafePointer<TopBar>(this), from] {
-        if (safe == nullptr || safe->presets.active() != from || safe->blind.on) return;  // changed meanwhile
-        safe->presets.copyToOther();
+        if (safe == nullptr || safe->slots.active() != from || safe->blind.on) return;  // changed meanwhile
+        safe->slots.copyToOther();
         if (safe->notify) safe->notify("Copied " + slotName(from) + " to " + slotName(1 - from));
         safe->repaint();
     };
@@ -300,7 +300,7 @@ void TopBar::step(int by) {
     const auto& list = presets.list();
     const int n = (int)list.size();
     if (n == 0) return;
-    const auto s = presets.slot(presets.active());
+    const auto s = slots.slot(slots.active());
     const int i = presets.indexOf(s.name, s.user);
     presets.load(list[(size_t)(i < 0 ? (by > 0 ? 0 : n - 1) : (i + by + n) % n)]);
 }
@@ -315,7 +315,7 @@ juce::String TopBar::getTooltip() {
                               "comparison is fair.";
         case Hit::copy: {
             if (blind.on) return "Copy: off while blind.";
-            const int a = presets.active();
+            const int a = slots.active();
             return "Copy: puts " + slotName(a) + ", the slot playing, into " + slotName(1 - a) +
                    ", to change one of them from the same start. Asks first.";
         }
@@ -334,13 +334,13 @@ juce::String TopBar::getTooltip() {
 
 void TopBar::showMenu(juce::Component* parent) {
     presets.rescan();
-    const auto s = presets.slot(presets.active());
+    const auto s = slots.slot(slots.active());
     const auto& list = presets.list();
     std::vector<PresetList::Row> rows{{"Factory", {}}};
     for (size_t i = 0; i < list.size(); ++i) {
         const auto& p = list[i];
         if (p.user && (i == 0 || !list[i - 1].user)) rows.push_back({"Yours", {}});
-        const auto model = presets.modelName(p.sound.getProperty("model")).toUpperCase();
+        const auto model = lab.modelName(p.sound[Sounds::kModel]).toUpperCase();
         rows.push_back({p.name, model, (int)i, p.name == s.name && p.user == s.user});
     }
     juce::PopupMenu menu;
@@ -357,7 +357,7 @@ void TopBar::showMenu(juce::Component* parent) {
         item.shortcutKeyDescription = hint;
         menu.addItem(item);
     };
-    const bool mine = s.user && presets.find(s.name, true) != nullptr;
+    const bool mine = presets.yours(s) != nullptr;
     const juce::String saveHint = mine ? (s.edited ? juce::String() : "No changes")
                                   : s.name.isEmpty() ? "Save as new instead"
                                   : s.user           ? "Deleted: save as new"
@@ -396,7 +396,7 @@ void TopBar::showMenu(juce::Component* parent) {
 }
 
 void TopBar::menuChosen(int id) {
-    const auto s = presets.slot(presets.active());
+    const auto s = slots.slot(slots.active());
     const auto& list = presets.list();
     if (id == kList && listChoice >= 0 && listChoice < (int)list.size()) presets.load(list[(size_t)listChoice]);
     else if (id == kSave) report(presets.save(), "Saved " + s.name);
@@ -419,7 +419,7 @@ void TopBar::report(const juce::Result& r, const juce::String& done) {
 void TopBar::openSaveBox(bool rename) {
     auto* parent = getParentComponent();
     if (parent == nullptr) return;
-    auto box = std::make_unique<SaveBox>(presets, rename);
+    auto box = std::make_unique<SaveBox>(lab, rename);
     box->onDone = [safe = SafePointer<TopBar>(this), rename](const juce::String& name, bool withInput) {
         if (safe == nullptr) return;
         if (rename) safe->report(safe->presets.rename(name), "Renamed to " + name.trim());
@@ -448,7 +448,7 @@ void TopBar::importPresets() {
 }
 
 void TopBar::exportPreset(bool all) {
-    const auto s = presets.slot(presets.active());
+    const auto s = slots.slot(slots.active());
     const auto docs = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
     const auto suggested =
         all ? docs.getChildFile(lab.getName() + " presets.zip")
@@ -487,7 +487,7 @@ void TopBar::paintSlots(juce::Graphics& g) const {
     for (int i = 0; i < 2; ++i) {
         const auto h = i == 0 ? Hit::slotA : Hit::slotB;
         const auto r = area(h);
-        const bool playing = presets.active() == (blind.on ? blind.slotFor(i) : i);
+        const bool playing = slots.active() == (blind.on ? blind.slotFor(i) : i);
         if (playing || hover == h) {
             g.setColour(playing ? kAmber : kHover);
             g.fillRoundedRectangle(r, 4.0f);
@@ -506,7 +506,7 @@ void TopBar::paintCopy(juce::Graphics& g) const {
     const auto c = on ? kText : kText.withAlpha(0.3f);
     g.setColour(c);
     icons::stroke(g, icons::copy(), {r.getX() + 10.0f, r.getCentreY() - 7.0f, 14.0f, 14.0f});
-    const int a = blind.on ? 0 : presets.active();  // blind: not telling which plays
+    const int a = blind.on ? 0 : slots.active();  // blind: not telling which plays
     g.setFont(font(12.0f, true));
     auto letter = [&](float x) { return juce::Rectangle<float>(r.getX() + x, r.getY(), 12.0f, r.getHeight()); };
     g.drawText(slotName(a), letter(29.0f), juce::Justification::centred);
@@ -550,7 +550,7 @@ void TopBar::paintWindow(juce::Graphics& g) const {
         return;
     }
     const auto modelFont = font(11.0f, true, 0.12f);
-    const auto model = presets.modelName(shown.model).toUpperCase();
+    const auto model = lab.modelName(shown.model).toUpperCase();
     const float modelW = juce::GlyphArrangement::getStringWidth(modelFont, model) + 2.0f;
     g.setColour(kBrass);
     g.setFont(modelFont);
@@ -583,10 +583,10 @@ void TopBar::paintGear(juce::Graphics& g) const {
 
 // ---- naming a preset
 
-SaveBox::SaveBox(Presets& p, bool rename) : presets(p), renaming(rename) {
-    const int a = presets.active();
-    const auto s = presets.slot(a);
-    model = presets.modelName(s.model).toUpperCase();
+SaveBox::SaveBox(LabProcessor& lab, bool rename) : presets(lab.presets()), renaming(rename) {
+    const int a = presets.slots().active();
+    const auto s = presets.slots().slot(a);
+    model = lab.modelName(s.model).toUpperCase();
     title.setText(rename ? juce::String("Rename preset") : "Save slot " + slotName(a) + " as a new preset",
                   juce::dontSendNotification);
     title.setFont(font(14.0f, true));
@@ -635,7 +635,8 @@ void SaveBox::nameChanged() {
     const bool taken = presets.find(clean, true) != nullptr;
     if (renaming) {
         ok.setButtonText("Rename");
-        ok.setEnabled(clean.isNotEmpty() && (!taken || clean == presets.slot(presets.active()).name));
+        auto& slots = presets.slots();
+        ok.setEnabled(clean.isNotEmpty() && (!taken || clean == slots.slot(slots.active()).name));
     } else {
         ok.setButtonText(taken ? "Overwrite" : "Save");
         ok.setEnabled(clean.isNotEmpty());

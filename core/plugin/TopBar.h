@@ -1,7 +1,8 @@
 // The bar over every lab's pedal, the same on each: the A/B slots, copying one into the other and
 // blind mode on the left; the preset window in the middle (the preset playing, EDITED once
 // changed, its model; the arrows or the wheel step through the list, a click opens it with saving,
-// import and export); the settings gear on the right. Presets.h does the work, BlindTest.h the blind mode.
+// import and export); the settings gear on the right. Presets.h and AbSlots.h do the work,
+// BlindTest.h the blind mode.
 //
 // The same size on every lab and at any window size, 52 px high: the left group and the gear keep
 // to the ends, the preset window centres between them, narrower if the window is.
@@ -68,6 +69,7 @@ private:
 
     LabProcessor& lab;
     Presets& presets;
+    AbSlots& slots;
     BlindTest& blind;
     Look look;  // the preset menu's
     std::unique_ptr<juce::FileChooser> chooser;
@@ -78,7 +80,7 @@ private:
     float wheelAccum = 0.0f;        // smooth (trackpad) scrolling adds up to one step
 
     // What it shows, to repaint only on change.
-    Presets::Slot shown;
+    AbSlots::Slot shown;
     int shownActive = -1;
     bool shownBlind = false;
     std::array<int, 2> shownXY{};
@@ -90,7 +92,7 @@ private:
 // or yours renamed. In a callout.
 class SaveBox : public juce::Component {
 public:
-    SaveBox(Presets& presets, bool rename);
+    SaveBox(LabProcessor& lab, bool rename);
     std::function<void(const juce::String& name, bool withInput)> onDone;
     void paint(juce::Graphics& g) override;
     void resized() override;

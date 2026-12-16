@@ -100,6 +100,32 @@ juce::String LabProcessor::modelId() const {
     return models.empty() ? juce::String() : models.front().id;
 }
 
+juce::String LabProcessor::modelName(const juce::String& id) const {
+    for (const auto& m : labModels())
+        if (m.id == id) return m.name;
+    return {};
+}
+
+void LabProcessor::playModel(const juce::String& model, const juce::NamedValueSet& guts) {
+    if (modelName(model).isEmpty()) return;
+    // The model's node in the state's Guts child: the circuit is rebuilt with it, by the model's
+    // change or else here.
+    bool gutsChanged = false;
+    auto gutsTree = apvts.state.getChildWithName(kGuts);
+    if (const auto now = gutsTree.getChildWithName(model); !sameGuts(gutsValues(model, now), guts)) {
+        if (!gutsTree.isValid()) {
+            gutsTree = juce::ValueTree(kGuts);
+            apvts.state.appendChild(gutsTree, nullptr);
+        }
+        gutsTree.removeChild(now, nullptr);
+        if (const auto changed = changedGuts(model, guts); changed.getNumProperties() > 0)
+            gutsTree.appendChild(changed, nullptr);
+        gutsChanged = true;
+    }
+    if (model != modelId()) selectModel(model);
+    else if (gutsChanged) stateRestored();
+}
+
 Presets& LabProcessor::presets() {
     if (presetsOwned == nullptr) presetsOwned = std::make_unique<Presets>(*this);
     return *presetsOwned;

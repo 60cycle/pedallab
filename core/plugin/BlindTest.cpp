@@ -11,7 +11,7 @@ const juce::Colour kCard{0xff1a1a1b};
 constexpr float kCardW = 520.0f, kListenH = 458.0f, kRevealH = 312.0f;
 }  // namespace
 
-BlindVeil::BlindVeil(BlindTest& t, Presets& p) : test(t), presets(p) {}
+BlindVeil::BlindVeil(BlindTest& t, LabProcessor& l) : test(t), lab(l), slots(l.presets().slots()) {}
 
 void BlindVeil::cover(const juce::Image& pedal) {
     // A sixteenth of the size, drawn back at full size: nothing on it reads.
@@ -85,7 +85,7 @@ void BlindVeil::mouseUp(const juce::MouseEvent& e) {
     hover = hitAt(e.position);
 }
 
-void BlindVeil::play(int xy) { presets.select(test.slotFor(xy)); changed(); }
+void BlindVeil::play(int xy) { slots.select(test.slotFor(xy)); changed(); }
 void BlindVeil::prefer(int xy) { test.prefer(xy); changed(); }
 void BlindVeil::reveal() { test.revealed = true; changed(); }
 void BlindVeil::again() { test.start(); changed(); }
@@ -153,7 +153,7 @@ void BlindVeil::paint(juce::Graphics& g) {
         const int won = 2 * a > n ? 0 : 2 * a < n ? 1 : -1;  // none on a tie
         for (int i = 0; i < 2; ++i) {
             const auto row = in(40, 120.0f + 52.0f * (float)i, 440, 44);
-            const auto slot = presets.slot(i);
+            const auto slot = slots.slot(i);
             const bool preferred = i == won;
             g.setColour(kScreen);
             g.fillRoundedRectangle(row, 6.0f * s);
@@ -176,7 +176,7 @@ void BlindVeil::paint(juce::Graphics& g) {
             g.drawText(name, in(88, 120.0f + 52.0f * (float)i, 260, 44), juce::Justification::centredLeft, true);
             g.setColour(kDim);
             g.setFont(font(11.0f * s, true, 0.12f));
-            g.drawText(presets.modelName(slot.model).toUpperCase(), in(300, 120.0f + 52.0f * (float)i, 168, 44),
+            g.drawText(lab.modelName(slot.model).toUpperCase(), in(300, 120.0f + 52.0f * (float)i, 168, 44),
                        juce::Justification::centredRight, true);
         }
         button(g, Hit::again, "Listen again", false);
@@ -194,7 +194,7 @@ void BlindVeil::paint(juce::Graphics& g) {
     for (int i = 0; i < 2; ++i) {
         const auto h = i == 0 ? Hit::x : Hit::y;
         const auto r = area(h);
-        const bool playing = presets.active() == test.slotFor(i);
+        const bool playing = slots.active() == test.slotFor(i);
         g.setColour(kScreen);
         g.fillRoundedRectangle(r, 12.0f * s);
         g.setColour(playing ? kAmber : hover == h ? kDim : kLine);

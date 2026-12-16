@@ -34,6 +34,7 @@ if(PEDALLAB_BUILD_PLUGINS)
   add_library(pedalplugin INTERFACE)
   target_include_directories(pedalplugin INTERFACE core/plugin)
   target_sources(pedalplugin INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/AbSlots.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/About.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Art.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/BlindTest.cpp
@@ -53,6 +54,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Presets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Screen.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Settings.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Sounds.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/SupportAsk.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Tooltips.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/TopBar.cpp
@@ -74,6 +76,24 @@ if(PEDALLAB_BUILD_PLUGINS)
     PRIVATE juce::juce_audio_processors
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
   set_target_properties(pedaltest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
+  # presettest checks the presets and A/B slots (Presets.h) as the top bar drives them, which no
+  # host reaches either, on a stand-in lab. Into build/tools/.
+  juce_add_console_app(presettest PRODUCT_NAME presettest)
+  target_sources(presettest PRIVATE
+    core/tools/presettest.cpp
+    core/plugin/AbSlots.cpp
+    core/plugin/LabParameters.cpp
+    core/plugin/LabProcessor.cpp
+    core/plugin/MakerFolder.cpp
+    core/plugin/Presets.cpp
+    core/plugin/Sounds.cpp)
+  target_include_directories(presettest PRIVATE core/plugin core/dsp core/tools)
+  target_compile_definitions(presettest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="TestLab")
+  target_link_libraries(presettest
+    PRIVATE juce::juce_audio_processors
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  set_target_properties(presettest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
   include(core/assets/pedal/Art.cmake)
 

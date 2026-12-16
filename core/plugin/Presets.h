@@ -1,46 +1,26 @@
-// Every lab's presets and A/B slots, what its top bar (TopBar.h) works on.
-//
-// A sound is the model, the values of every parameter in it (LabProcessor: all but Quality, the
-// setup and the footswitches) and the model's Guts values, as a "Preset" tree: properties name,
-// lab, model, input (its SOURCE and DRIVE are in it), a "params" child with a property per
-// parameter in its own units (a parameter left out is at its default), and a "guts" child with
-// a node for the model holding every Guts value, its own too, so that a sound stays the same
-// when a later version changes a model's own (keys as in the state's: PartTweaks, WahLab's
-// WahGuts; a value left out is the model's own, as in a factory preset). The state keeps
-// only the values that differ from the model's (LabProcessor::changedGuts). A preset file
-// (.preset) is that tree as XML.
-//
-// Presets: the lab's factory presets, in its order, then yours, files in a folder per lab
-// (folder()), by name. A preset leaves the input alone unless it holds one (saving one asks).
-//
-// A/B: two slots; the one playing is the lab's parameters, the other a sound kept in the state
-// (an "ab" child, saved with the project): flipping keeps what plays in its slot and puts the
-// other's in place. Each slot knows the preset it came from, and whether it differs from it now
-// (edited).
+// Every lab's presets, what its top bar (TopBar.h) works on: the lab's factory presets, in its
+// order, then yours, files in a folder per lab (folder()), by name. A preset is a sound
+// (Sounds.h); it leaves the input alone unless it holds one (saving one asks). The A/B slots
+// (AbSlots.h, slots()) know the preset each came from: the library tells them when one is
+// loaded, saved, renamed or deleted.
 //
 // Message thread only.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <memory>
-#include <utility>
 #include <vector>
 
-class LabProcessor;
+#include "AbSlots.h"
+#include "Sounds.h"
 
-// A factory preset as a lab lists it: its name, its model's id, and the values of the parameters
-// it sets, in their own units (a choice's index, a switch 0 or 1); the rest of the sound at its
-// defaults. No input: a factory preset keeps the player's SOURCE and DRIVE.
-struct FactoryPreset {
-    const char* name;
-    const char* model;
-    std::vector<std::pair<const char*, float>> values;
-};
+class LabProcessor;
 
 class Presets {
 public:
     explicit Presets(LabProcessor& lab);
+    Presets(const Presets&) = delete;  // its slots hold its sounds
+    Presets& operator=(const Presets&) = delete;
 
     struct Preset {
         juce::String name;
@@ -56,21 +36,12 @@ public:
     juce::File folder() const;                              // where yours are (in makerFolder())
     const Preset* find(const juce::String& name, bool user) const;
     int indexOf(const juce::String& name, bool user) const;  // in list(); -1 if none
-    juce::String modelName(const juce::String& modelId) const;
+    // The preset of yours a slot came from; nullptr if it came from none of yours, or that one was
+    // deleted.
+    const Preset* yours(const AbSlots::Slot& slot) const;
     static constexpr const char* kExtension = ".preset";
 
-    // ---- the slots: 0 = A, 1 = B
-
-    int active() const;
-    struct Slot {
-        juce::String name;  // the preset it came from; empty for none
-        bool user = false;
-        juce::String model;
-        bool edited = false;  // differs from that preset (or it was deleted)
-    };
-    Slot slot(int index) const;
-    void select(int index);  // that slot plays: what plays now is kept in the other
-    void copyToOther();      // the slot playing into the other one
+    AbSlots& slots() { return ab; }
 
     // ---- the slot playing and its preset
 
@@ -87,21 +58,13 @@ public:
     juce::String freeName(const juce::String& base) const;
 
 private:
-    juce::Array<juce::RangedAudioParameter*> soundParameters() const;
-    static bool isInput(const juce::String& paramId);
-    juce::ValueTree capture(bool withInput) const;  // what plays
-    void apply(const juce::ValueTree& sound);
-    bool same(const juce::ValueTree& sound, const juce::ValueTree& preset) const;
-    juce::NamedValueSet gutsOf(const juce::ValueTree& sound) const;  // every value in effect
-    juce::ValueTree readFile(const juce::File& file, juce::String& error) const;
-    juce::ValueTree readXml(const juce::String& xml, juce::String& error) const;
-    juce::Result write(const juce::ValueTree& sound, const juce::File& file) const;
-    juce::ValueTree abTree() const;  // the "ab" child of the lab's state, made if missing
-    juce::ValueTree slotTree(int index) const;
-    void setPreset(juce::ValueTree slot, const juce::String& name, bool user, const juce::ValueTree& sound);
-    void changed();  // the host should save the project
+    // Where a preset of yours called `name` is written: its legal file name in folder(), or a
+    // sibling of it if another file has that name. `keep`: a file of its own, which it may reuse.
+    juce::File fileFor(const juce::String& name, const juce::File& keep = {}) const;
 
     LabProcessor& lab;
+    Sounds sounds;
+    AbSlots ab;
     std::vector<Preset> all;
     size_t numFactory = 0;
 };

@@ -1,4 +1,4 @@
-// Blind mode, for choosing between the A/B slots by ear (Presets.h): the slots become X and Y in
+// Blind mode, for choosing between the A/B slots by ear (AbSlots.h): the slots become X and Y in
 // a random order, shuffled after every pick, and a veil hides the pedal (its knobs and display
 // would tell them apart) until you reveal which you preferred.
 #pragma once
@@ -9,7 +9,7 @@
 #include <functional>
 #include <vector>
 
-#include "Presets.h"
+#include "LabProcessor.h"
 
 namespace ui {
 
@@ -38,7 +38,7 @@ struct BlindTest {
 // and Y to play, a choice per round and Reveal; then which slot won and what A and B were.
 class BlindVeil : public juce::Component {
 public:
-    BlindVeil(BlindTest& test, Presets& presets);
+    BlindVeil(BlindTest& test, LabProcessor& lab);
     // The pedal as it looks now, blurred: taken once when the test starts, so flipping the
     // slots changes nothing behind the veil.
     void cover(const juce::Image& pedal);
@@ -68,7 +68,8 @@ private:
     void changed();
 
     BlindTest& test;
-    Presets& presets;
+    LabProcessor& lab;
+    AbSlots& slots;
     juce::Image blurred;
     Hit hover = Hit::none;
 };
