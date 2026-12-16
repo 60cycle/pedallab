@@ -77,6 +77,16 @@ inline juce::Path info() {
     return p;
 }
 
+// A turn back: a value back to the model's.
+inline juce::Path reset() {
+    juce::Path p;
+    p.addCentredArc(8.0f, 8.0f, 5.5f, 5.5f, 0.0f, -1.28f, 4.11f, true);  // from the left, clockwise, to the lower left
+    p.startNewSubPath(3.0f, 2.5f);
+    p.lineTo(3.0f, 6.5f);
+    p.lineTo(7.0f, 6.5f);
+    return p;
+}
+
 // A row's ›: it opens more.
 inline juce::Path chevron() {
     juce::Path p;

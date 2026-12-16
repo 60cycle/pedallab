@@ -1,6 +1,8 @@
 // Renders the plugin editor to PNG files, one per fuzz model, the same with the fuzz off
-// (<id>-off.png), the Guts panel per model (dev-<id>.png), the gear's settings and About (shootSettings), the
-// top bar's presets, A/B and blind mode (shootPresets) and the tooltips (tip-<n>.png). The buffered source (buffered.png) shows the taped guitar knob.
+// (<id>-off.png), the Guts panel per model (dev-<id>.png) and with a value changed
+// (dev-edited.png), the gear's settings and About (shootSettings), the top bar's presets, A/B and
+// blind mode (shootPresets) and the tooltips (tip-<n>.png). The buffered source (buffered.png)
+// shows the taped guitar knob.
 // Check the layout without a host (EditorShot.h) with
 //
 //   fuzzeditorshot <out-dir> [--native]
@@ -39,6 +41,12 @@ int main(int argc, char** argv) {
         processor.setModel(*m);
         auto panel = FuzzLabEditor::createGutsPanel(processor);
         editorshot::shoot(*panel, dir.getChildFile("dev-" + juce::String(m->id) + ".png"));
+    }
+    {  // a value changed: lit, and EDITED
+        processor.tweaks().setValue(0, processor.tweaks().spec(0).value * 1.6);
+        auto panel = FuzzLabEditor::createGutsPanel(processor);
+        editorshot::shoot(*panel, dir.getChildFile("dev-edited.png"));
+        processor.tweaks().resetAll();
     }
     editorshot::shootSettings(*editor, dir);
     editorshot::shootPresets(*editor, processor, dir);

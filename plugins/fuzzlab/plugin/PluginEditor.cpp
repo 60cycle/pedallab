@@ -65,7 +65,7 @@ std::unique_ptr<juce::Component> FuzzLabEditor::createGutsPanel(FuzzLabProcessor
         "collector-base leakage with the emitter open; a base-open tester reads about (gain + 1) times "
         "that. Bias: the DC voltages at the operating point. Copy, and paste the values back to have "
         "them put in the model.",
-        [&p] { return p.biasText(); });
+        "Bias", [&p] { return p.biasText(); });
 }
 
 // The pedal's own knobs by the model's names; the source by short names.

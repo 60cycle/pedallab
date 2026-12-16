@@ -58,11 +58,7 @@ void Notice::setText(const juce::String& t, const juce::String& l, bool isLit) {
 }
 
 void Notice::paint(juce::Graphics& g) {
-    const auto glass = getLocalBounds().toFloat().reduced(0.5f);
-    g.setColour(kScreen);
-    g.fillRoundedRectangle(glass, 6.0f);
-    g.setColour(kGlassEdge);
-    g.drawRoundedRectangle(glass, 6.0f, 1.0f);
+    paintGlassPanel(g, getLocalBounds().toFloat());
 
     auto r = getLocalBounds().toFloat().reduced(12.0f, 10.0f);
     r.setRight((float)button.getX() - 10.0f);

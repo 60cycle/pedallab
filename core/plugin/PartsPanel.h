@@ -12,9 +12,9 @@ namespace ui {
 
 class PartsPanel : public GutsPanel {
 public:
-    // `readout`: what the values give, a line.
+    // `readout`: what the values give, a line; `readoutName`: what that is ("Bias").
     PartsPanel(PartTweaks& tweaks, const juce::String& heading, const juce::String& hint,
-               std::function<juce::String()> readout);
+               const juce::String& readoutName, std::function<juce::String()> readout);
 
 private:
     bool modelChanged() const override { return tweaks.modelId() != shownModel; }
@@ -24,10 +24,12 @@ private:
     void setValue(int row, double value) override { tweaks.setValue(row, value); }
     void resetAll() override { tweaks.resetAll(); }
     juce::String readout() const override { return readoutText(); }
-    juce::String summary() const override { return tweaks.summary(heading) + "  " + readoutText() + "\n"; }
+    juce::String summary() const override {
+        return tweaks.summary(heading) + "  " + readoutName + ": " + readoutText() + "\n";
+    }
 
     PartTweaks& tweaks;
-    const juce::String heading;
+    const juce::String heading, readoutName;
     std::function<juce::String()> readoutText;
     const char* shownModel = nullptr;
 };

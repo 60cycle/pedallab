@@ -65,7 +65,7 @@ std::unique_ptr<juce::Component> PhaseLabEditor::createGutsPanel(PhaseLabProcess
         "Stone, R18 sets where the sweep turns over; on the Tremulator, the trimmer sets how bright its LED "
         "gets. Bias: the DC voltages at the operating point (a JFET's "
         "gate at the middle of its swing). Copy, and paste the values back to have them put in the model.",
-        [&p] { return p.biasText(); });
+        "Bias", [&p] { return p.biasText(); });
 }
 
 juce::String PhaseLabEditor::modeName(int position) const {

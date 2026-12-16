@@ -121,11 +121,11 @@ public:
     // The DC bias they give, as the panel shows it: the probes' voltages, or that the circuit has
     // no operating point with these values.
     juce::String biasText() const {
-        juce::String text = "Bias:";
-        if (!biasValid) return text + "   no DC operating point with these values";
+        if (!biasValid) return "no DC operating point with these values";
+        juce::StringArray parts;
         for (const auto& b : bias)
-            if (b.name != nullptr) text << "   " << b.name << " " << juce::String(b.volts, 2) << " V";
-        return text;
+            if (b.name != nullptr) parts.add(juce::String(b.name) + " " + juce::String(b.volts, 2) + " V");
+        return parts.joinIntoString("   ");
     }
 
 protected:

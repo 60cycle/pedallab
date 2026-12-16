@@ -4,19 +4,18 @@
 
 namespace ui {
 
-PartsPanel::PartsPanel(PartTweaks& t, const juce::String& h, const juce::String& hintText,
+PartsPanel::PartsPanel(PartTweaks& t, const juce::String& h, const juce::String& hintText, const juce::String& name,
                        std::function<juce::String()> readout)
-    : GutsPanel(hintText, 200, 74), tweaks(t), heading(h), readoutText(std::move(readout)) {
+    : GutsPanel(hintText, name), tweaks(t), heading(h), readoutName(name), readoutText(std::move(readout)) {
     start();
 }
 
 void PartsPanel::rebuild() {
     shownModel = tweaks.modelId();
-    clearRows("Guts: " + juce::String::fromUTF8(tweaks.modelName()) + "  (" + tweaks.modelId() + ")");
+    clearRows(juce::String::fromUTF8(tweaks.modelName()), tweaks.modelId());
     for (int i = 0; i < tweaks.numParts(); ++i) {
         const auto& spec = tweaks.spec(i);
-        const juce::String unit = juce::String(spec.unit).isEmpty() ? juce::String() : " (" + juce::String(spec.unit) + ")";
-        addRow(juce::String(spec.name) + unit, logRange(spec.min, spec.max), spec.value,
+        addRow(spec.name, spec.unit, logRange(spec.min, spec.max), spec.value,
                juce::String(spec.name) + ": " + partText(spec.min) + " .. " + partText(spec.max) + " " + spec.unit +
                    ", the model's value " + partText(spec.value) + ".");
     }

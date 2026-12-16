@@ -594,12 +594,8 @@ void TopBar::paintBlind(juce::Graphics& g) const {
 }
 
 void TopBar::paintWindow(juce::Graphics& g) const {
-    g.setColour(kScreen);
     const auto glass = glassArea();
-    g.fillRoundedRectangle(glass, 6.0f);
-    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.8f), 0.0f, glass.getY(),
-                                           juce::Colours::black.withAlpha(0.0f), 0.0f, glass.getY() + 8.0f, false));
-    g.fillRoundedRectangle(glass, 6.0f);
+    paintGlassPanel(g, glass);
     g.setColour(menuOpen ? kAmber : hover == Hit::name ? kAmber.withAlpha(0.6f) : kGlassEdge);
     g.drawRoundedRectangle(glass.reduced(0.5f), 6.0f, 1.0f);
 

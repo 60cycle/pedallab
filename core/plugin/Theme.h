@@ -30,6 +30,18 @@ inline juce::String hzText(double hz) {
     return hz >= 1000.0 ? juce::String(hz / 1000.0, 2) + " kHz" : juce::String(juce::roundToInt(hz)) + " Hz";
 }
 
+// A panel's dark glass, as the top bar's preset window: near-black, shadowed at the top, its edge.
+inline void paintGlassPanel(juce::Graphics& g, juce::Rectangle<float> glass) {
+    glass = glass.reduced(0.5f);
+    g.setColour(kScreen);
+    g.fillRoundedRectangle(glass, 6.0f);
+    g.setGradientFill(juce::ColourGradient(juce::Colours::black.withAlpha(0.8f), 0.0f, glass.getY(),
+                                           juce::Colours::black.withAlpha(0.0f), 0.0f, glass.getY() + 8.0f, false));
+    g.fillRoundedRectangle(glass, 6.0f);
+    g.setColour(kGlassEdge);
+    g.drawRoundedRectangle(glass, 6.0f, 1.0f);
+}
+
 // A text button in the panels' colours: dark, amber when on.
 inline void styleButton(juce::TextButton& b) {
     b.setColour(juce::TextButton::buttonColourId, kInk);
