@@ -81,7 +81,8 @@ PedalEditor::PedalEditor(LabProcessor& p, const juce::StringArray& models)
     const auto size = manifest["size"];
     artSize = {size.isArray() ? (int)size[0] : 3840, size.isArray() ? (int)size[1] : 2576};
     heightMm = (double)manifest.getProperty("height_mm", 0.0);
-    scale = (float)artSize.x / kLayoutWidth;
+    // the layout units span the pedal's frame, not the floor some art adds on the right
+    scale = (float)manifest.getProperty("layout_width", artSize.x) / kLayoutWidth;
     backgroundImage = loadImage("background.jpg");
     displayArt = rectOf(layers["display"]);
     corner = radiusOf(layers["display"]) / scale;

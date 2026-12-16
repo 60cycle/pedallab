@@ -134,6 +134,8 @@ public:
 
     // The expression pedal's setup (the settings panel), if the lab has one. Message thread.
     PedalSetup* pedal() { return pedalSetup.get(); }
+    // Where the pedal is as it plays (the screen, automation, MIDI), 0 = heel: the editor's treadle.
+    float pedalPosition() const { return (float)pedalAt.load(std::memory_order_relaxed); }
 
     // The Guts panel's part values for the current model. Message thread.
     PartTweaks& tweaks() { return partTweaks; }

@@ -7,12 +7,13 @@ import bmesh
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets/pedal"))
-from pedal import (Layout, MODEL_RANGE, Nodes, assign,
+import expression
+from pedal import (Layout, MODEL_RANGE, assign, brushed_grain,
                    main, mat_plain, mat_rubber, mm, rounded_box, tread_wordmark)
 
 
 STEP = 9 * mm
-JACK_Y = 175 * mm
+EXP_Y = 92 * mm
 
 
 def stepped_deck():
@@ -37,16 +38,7 @@ def switch_plate(x, y, z, paint):
     rim = rounded_box("grip_rim", 260 * mm, 46 * mm, 1.4 * mm, 5.5 * mm, 0.58 * mm)
     rim.location = (0, y, z)
     nickel = mat_plain("brushed_nickel", (0.66, 0.62, 0.55), 0.33, 0.94)
-    nodes = Nodes(nickel)
-    grain = nodes.new("ShaderNodeVectorMath")
-    grain.operation = "MULTIPLY"
-    grain.inputs[1].default_value = (1, 24, 1)
-    nodes.link(nodes.new("ShaderNodeTexCoord").outputs["Object"], grain.inputs[0])
-    noise = nodes.new("ShaderNodeTexNoise", Scale=240.0, Detail=2.0)
-    nodes.link(grain.outputs[0], noise.inputs["Vector"])
-    bump = nodes.new("ShaderNodeBump", Strength=0.3, Distance=0.025 * mm)
-    nodes.link(noise.outputs["Fac"], bump.inputs["Height"])
-    nodes.link(bump.outputs["Normal"], nodes.bsdf.inputs["Normal"])
+    brushed_grain(nickel, (1, 24, 1), 240.0, 0.3, 0.025 * mm)
     assign(rim, nickel)
     z += 1.3 * mm
     rubber = mat_rubber()
@@ -98,10 +90,11 @@ def layout():
                   mount=lambda x, y, z: switch_plate(x, y, z, ui.paint))
 
     return Layout(__file__, controls, top=(-134 * mm, 134 * mm, 26 * mm, 224 * mm),
-                  jack_y=JACK_Y, display=(side, 189 * mm, 58 * mm, 45 * mm),
+                  jack_y=EXP_Y, rear_jacks=True, display=(side, 189 * mm, 58 * mm, 45 * mm),
                   colour="#401f60", corner_radius=18 * mm, panel_radius=4.5 * mm,
                   print_height=1.13, label_lift=1.2 * mm,
-                  camera_distance=1.475, frame_size=(1590, 1060))
+                  camera_distance=1.475, frame_size=(1590, 1060), extra_width=530,
+                  rocker=expression.Expression(240 * mm, 116 * mm, 141 * mm, EXP_Y))
 
 
 if __name__ == "__main__":

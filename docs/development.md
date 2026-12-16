@@ -115,7 +115,9 @@ parameters, reordering them and changing the names they show are safe.
 
 Each lab defines its layout in `plugins/<lab>/assets/pedal/build_pedal.py`. The Blender scene,
 textures, frame exporter and CMake checks live in `core/assets/pedal/`. WahLab keeps the
-treadle in `rocker.py`. Each lab exports two qualities into separate folders.
+treadle in `rocker.py`; PhaseLab's speed pedal, a freestanding expression pedal on the floor
+to its right with its lead, is `core/assets/pedal/expression.py`. Each lab exports two
+qualities into separate folders.
 
 |              | preview                                   | release                                 |
 |--------------|-------------------------------------------|-----------------------------------------|
@@ -136,13 +138,15 @@ cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; releas
 ```
 
 The table gives WahLab’s dimensions. FuzzLab uses 1920 × 1440 for preview and 3840 × 2880
-for release. PhaseLab uses 1920 × 1280 and 3840 × 2560, respectively.
+for release. PhaseLab uses 2560 × 1280 and 5120 × 2560, respectively: its frame is 1920 and
+3840 wide, and the speed pedal's floor (`extra_width`) adds a third on the right.
 
 FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`.
 FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's Tone) is a
 slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode
-switch whose position names the editor prints, as each model names them. The
-manifest's `display` gives the glass inside its bezel: its rectangle and its corner radius, so
+switch whose position names the editor prints, as each model names them. The manifest's
+`layout_width` is the frame's width without that floor: the editor's layout units span it (2370
+of them). Its `display` gives the glass inside its bezel: its rectangle and its corner radius, so
 that the editor draws the same shape over it. Its `height_mm` is the frame's real height. The
 editor opens every pedal at the same scale (WahLab's 363.6 mm at 795 px), so FuzzLab and
 PhaseLab, the smaller pedals, open in smaller windows, and the floor's boards match across labs.
