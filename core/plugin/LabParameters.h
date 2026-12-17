@@ -16,7 +16,7 @@ namespace params {
 
 namespace id {
 inline constexpr const char* source = "source";
-inline constexpr const char* drive = "input";  // shown as "Drive"; the ID stays "input"
+inline constexpr const char* drive = "drive";
 inline constexpr const char* output = "output";
 inline constexpr const char* quality = "quality";
 // The expression pedal (PedalSetup.h), in the labs that have one.

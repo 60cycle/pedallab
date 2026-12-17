@@ -32,17 +32,6 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       - the JPEG XL art moving (quality 70, chosen on stills): no flicker in the knob and speed
         pedal sweeps, no seam where a patch meets the background, the speed pedal smooth
 
-### Decide now
-
-A change to the sound or to what a project saves is free until the release; after it, it
-changes every project already saved.
-
-- [ ] **What is fixed for good** once released, checked once more: the plugin codes, the
-      manufacturer code `Crwh` (from when WahLab was alone), the LV2 URIs
-      (`urn:60cycle:<Lab>`), the parameter IDs, the Guts part keys (`PartSpec::key`) and the
-      preset format. And the version: `CMakeLists.txt` says 0.1.0, which the update check
-      compares with the release's tag.
-
 ### Worth doing
 
 - [ ] **The download's size.** The art is built into every binary, now as JPEG XL (a third of

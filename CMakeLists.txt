@@ -154,6 +154,10 @@ if(PEDALLAB_BUILD_PLUGINS)
   # differs: the lab inside is the same, its presets shared with the release (LabProcessor.h).
   option(PEDALLAB_DEV "Build the plugins as \"<Lab> Dev\", to install beside the release" ON)
 
+  # The manufacturer code every lab shares ("Sixty Cycle"), with a lab's plugin code how hosts
+  # find the plugin in a project: never change it.
+  set(PEDALLAB_MANUFACTURER_CODE Sxcy)
+
   # Sets what juce_add_plugin identifies the lab by, release or Dev: LAB_PRODUCT_NAME,
   # LAB_BUNDLE_ID, LAB_PLUGIN_CODE and LAB_LV2URI. The codes are how hosts find the plugin in a
   # project: never change them.

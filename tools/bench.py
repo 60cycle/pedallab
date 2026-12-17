@@ -209,7 +209,7 @@ def check(rows, history):
         if b is None:
             print(f"  new   {name}: {float(r['iter_mean']):.3f} iterations/sample (no recorded run)")
             continue
-        rel = lambda f: float(r[f]) / float(b[f]) - 1 if b.get(f) and float(b[f]) else 0.0
+        rel = lambda f: float(r[f]) / float(b[f]) - 1
         rises = [rel(f) for f in ("iter_mean", "iter_peak", "full_mean", "full_peak")]
         more = int(r["fallbacks"]) - int(b["fallbacks"])
         bad = max(rises) > ITER_RISE or more > 0

@@ -17,7 +17,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     COMPANY_NAME "60 Cycle"
     BUNDLE_ID ${LAB_BUNDLE_ID}
     PRODUCT_NAME "${LAB_PRODUCT_NAME}"  # "<Lab> Dev" unless PEDALLAB_DEV is off
-    PLUGIN_MANUFACTURER_CODE Crwh  # WahLab's: one manufacturer for the family
+    PLUGIN_MANUFACTURER_CODE ${PEDALLAB_MANUFACTURER_CODE}
     PLUGIN_CODE ${LAB_PLUGIN_CODE}  # with the manufacturer code, how hosts identify the plugin
     FORMATS ${PEDALLAB_FORMATS}
     LV2URI ${LAB_LV2URI}  # how LV2 hosts identify the plugin
