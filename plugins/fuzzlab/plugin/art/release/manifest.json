@@ -7,8 +7,15 @@
   "height_mm": 259.2,
   "quality": "release",
   "inputs": {
-    "build_pedal.py": "ceddf2ff47a287ad1dee3feba2a2aa5ac9ceb9dd7f35c9c3bb37686639e7d8c6",
-    "../../../../core/assets/pedal/pedal.py": "a8d1c652d264b6bc92c85cbeb424fde0a0086d925c2217191ab8cf34d67bb556",
+    "build_pedal.py": "918b7c8e4a254ebdbb0847879e5fb120fad42f84b248be2530815fc2e7ff2ab8",
+    "../../../../core/assets/pedal/__init__.py": "a10e109076bfbf3b572183011b2995df3dc3a0317df5a7c8bc5d14e8a7959872",
+    "../../../../core/assets/pedal/art.py": "c1457234c4a6dceffeda103f9982f8490b10edcd606f4f03ab1e223a2041349f",
+    "../../../../core/assets/pedal/controls.py": "0393fa8fec5c4013a75f54a4b2135295d4959be40ffcff74c06d900a1e5bdfc6",
+    "../../../../core/assets/pedal/geometry.py": "1046e12b0e197725efcb13c5e92672430e4a50a45c910d7bb5ed51637db84947",
+    "../../../../core/assets/pedal/layout.py": "8121aeb8ef4a42a4b668d708682ac737e708ba9b5facc853090726697b9c2b3e",
+    "../../../../core/assets/pedal/materials.py": "19a015e9cd0d832141c89b9953e21e8b48f5befb8b714db182189534824e4dff",
+    "../../../../core/assets/pedal/model.py": "0bf347deb149235f831c10bdd4fbde7e6430ee04f1d7693b1ba7ecbcadfa4c9d",
+    "../../../../core/assets/pedal/stage.py": "458c847477598760a26b3692d50cbf02710d9cdae80a964954c3492022867c92",
     "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
     "../../../../core/assets/pedal/tex_floor.jpg": "c472fc29d226e2eca5ad82b30a7ab997d12dcf5cb096c9673396914b930d54cf",
     "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92"
