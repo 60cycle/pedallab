@@ -22,7 +22,6 @@ Every binary download carries a `licenses/` folder with the full licence text of
 | libpng (bundled with JUCE) | as bundled | libpng / zlib | http://www.libpng.org |
 | IJG JPEG library (bundled with JUCE) | as bundled | Independent JPEG Group licence | https://www.ijg.org |
 | zlib (bundled with JUCE) | as bundled | zlib | https://zlib.net |
-| Mrs Saint Delafield typeface: the signature on the support card, as outlines (`core/assets/signature.svg`) | 2011 | SIL Open Font License 1.1, © Alejandro Paul | https://fonts.google.com/specimen/Mrs+Saint+Delafield |
 
 This software is based in part on the work of the Independent JPEG Group.
 
