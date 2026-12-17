@@ -22,11 +22,11 @@ public:
     UpdateCheck();
     ~UpdateCheck() override;
 
-    void request();  // asks GitHub, the first time this session; then does nothing
+    void request();  // asks GitHub, the first time this session; then, or in a Dev build, does nothing
     State state() const;
     juce::String latest() const;  // the latest release's version, once known ("0.2.0")
 
-    static juce::String current();  // this build's version
+    static juce::String current();  // this build's version ("0.1.0", a Dev build's "0.1.0-dev")
     // Whether `candidate` ("1.10.0", "v0.2.0") is a later version than `than`, part by part.
     static bool isNewer(const juce::String& candidate, const juce::String& than);
     // editorshot: shows `state` without asking anyone.

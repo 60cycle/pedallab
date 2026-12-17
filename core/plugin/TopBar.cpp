@@ -1,5 +1,6 @@
 #include "TopBar.h"
 
+#include "DevBuild.h"
 #include "Dialogs.h"
 #include "Icons.h"
 #include "Screen.h"
@@ -21,9 +22,10 @@ TopBar::~TopBar() {
     if (menuOpen) juce::PopupMenu::dismissAllActiveMenus();
 }
 
-// Centred, up to 440 wide, between the left group (to 227) and the gear, 16 clear of each.
+// Centred, up to 440 wide, between the left group (to 227) and the gear (in a Dev build, its DEV
+// tag), 16 clear of each.
 juce::Rectangle<float> TopBar::glassArea() const {
-    const float wide = (float)getWidth(), from = 243.0f, to = wide - 68.0f;
+    const float wide = (float)getWidth(), from = 243.0f, to = devTag().getX() - 16.0f;
     const float w = juce::jlimit(120.0f, 440.0f, to - from);
     return {juce::jlimit(from, juce::jmax(from, to - w), (wide - w) / 2.0f), 6.0f, w, 38.0f};
 }
@@ -42,6 +44,13 @@ juce::Rectangle<float> TopBar::area(Hit h) const {
         case Hit::none: break;
     }
     return {};
+}
+
+// A Dev build's tag, left of the gear; none in a release (from where the gear starts).
+juce::Rectangle<float> TopBar::devTag() const {
+    const float gear = (float)getWidth() - 52.0f;
+    const float w = build::kDev ? 36.0f : 0.0f;
+    return {gear - (build::kDev ? 40.0f : 0.0f), 16.0f, w, 20.0f};
 }
 
 juce::Rectangle<int> TopBar::gearBounds() const { return area(Hit::gear).toNearestInt(); }
@@ -195,6 +204,7 @@ void TopBar::paint(juce::Graphics& g) {
     paintCopy(g);
     paintBlind(g);
     paintWindow(g);
+    paintDev(g);
     paintGear(g);
 }
 
@@ -284,6 +294,17 @@ void TopBar::paintWindow(juce::Graphics& g) const {
     } else {
         glowText(g, shown.name.toUpperCase(), r, 15.0f, true, juce::Justification::centredLeft, kAmber);
     }
+}
+
+// DEV, so a Dev build's window is told from the release's.
+void TopBar::paintDev(juce::Graphics& g) const {
+    if (!build::kDev) return;
+    const auto r = devTag();
+    g.setColour(kGlassEdge);
+    g.drawRoundedRectangle(r.reduced(0.5f), 4.0f, 1.0f);
+    g.setColour(kBrass);
+    g.setFont(font(10.0f, true, 0.12f));
+    g.drawText("DEV", r, juce::Justification::centred);
 }
 
 void TopBar::paintGear(juce::Graphics& g) const {

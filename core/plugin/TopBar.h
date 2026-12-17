@@ -51,6 +51,7 @@ public:
 private:
     enum class Hit { none, slotA, slotB, copy, blind, prev, name, next, gear };
     juce::Rectangle<float> glassArea() const;  // the preset window
+    juce::Rectangle<float> devTag() const;     // a Dev build's DEV (DevBuild.h)
     juce::Rectangle<float> area(Hit h) const;
     Hit hitAt(juce::Point<float> p) const;
     bool enabled(Hit h) const;
@@ -69,6 +70,7 @@ private:
     void paintCopy(juce::Graphics& g) const;
     void paintBlind(juce::Graphics& g) const;
     void paintWindow(juce::Graphics& g) const;
+    void paintDev(juce::Graphics& g) const;
     void paintGear(juce::Graphics& g) const;
 
     LabProcessor& lab;

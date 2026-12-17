@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "CpuMeter.h"
+#include "DevBuild.h"
 #include "PeakMeter.h"
 #include "Presets.h"
 
@@ -22,7 +23,8 @@ public:
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void releaseResources() override {}
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return JucePlugin_Name; }
+    // The lab's own name, the release's also in a Dev build (DevBuild.h): it names the presets folder.
+    const juce::String getName() const override { return PEDALLAB_LAB_NAME; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
