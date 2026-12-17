@@ -55,10 +55,12 @@ changes every project already saved.
 
 ### Worth doing
 
-- [ ] **The download's size.** The art is built into every binary: on Linux PhaseLab's VST3 is
-      50 MB, WahLab's 37 and FuzzLab's 26. The macOS zip has each lab as a universal VST3 and
-      AU, so the art four times over: about 300 MB, an estimate (CI has built no zip since
-      2026-12-14). The speed pedal's shadow (PhaseLab, below) roughly halves PhaseLab's art.
+- [ ] **The download's size.** The art is built into every binary, now as JPEG XL (a third of
+      the JPEG it was): on Linux PhaseLab's VST3 is 29 MB, WahLab's 24 and FuzzLab's 22. The
+      macOS zip has each lab as a universal VST3 and AU, so the art four times over: art loaded
+      from the bundle's `Contents/Resources` instead would be in each bundle once. CI has not
+      built a universal binary with libjxl yet: check that it builds. The speed pedal's shadow
+      (PhaseLab, below) is still 9 of PhaseLab's 12 MB of art.
 - [ ] **FuzzLab's aliasing.** The clipping runs at 4x (88.2..192 kHz, Quality); listen for
       aliasing at Normal against High.
 - [ ] **`docs/models.md` for FuzzLab** has the Si Face only; the other five are in FuzzLab's
@@ -140,7 +142,7 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
       flipping fast). What is left: fewer Newton iterations on hard transients (a better
       predictor, or the step's factors reused across samples), which changes the output at
       the solver's tolerance and needs the bench to count full and reused steps apart.
-- [ ] The speed pedal's release art is 29 of the art's 37 MB (WahLab's whole art: 25 MB): its 64
+- [ ] The speed pedal's release art is 9 of the art's 12 MB (WahLab's whole art: 7 MB): its 64
       frames are 1494 x 2528 px, because the patch reaches 42 mm past the treadle on every side
       for its shadow (`Expression.SHADOW_MM`). About 20 mm would roughly halve it; check that
       the shadow is not cut off at the toe-down and heel-down frames, then render release

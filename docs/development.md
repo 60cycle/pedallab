@@ -193,6 +193,15 @@ working on the pedal. Without Blender, as on CI, the build takes the art as it i
 and a lab's editorshot with `--native` (`build/tools/waheditorshot <dir> --native`) shows the
 editor at the art's full resolution.
 
+The plugin embeds the renders as JPEG XL, which `core/assets/pedal/export_art.py` encodes (with
+[uv](https://docs.astral.sh/uv/), which a render needs) and libjxl decodes (`Art.cpp`; CMake fetches
+it). The script is no input of the renders: after changing its quality, export the art again
+from the renders the last run left in `out/`, without rendering:
+
+```sh
+uv run core/assets/pedal/export_art.py plugins/phaselab/assets/pedal/out/release plugins/phaselab/plugin/art/release
+```
+
 ## Presets and A/B
 
 Every lab has them, from `core/plugin` (Presets.h, AbSlots.h, TopBar.h, BlindTest.h); a lab only

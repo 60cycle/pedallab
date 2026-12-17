@@ -50,6 +50,25 @@ if(PEDALLAB_BUILD_PLUGINS)
     GIT_TAG 9.0.7
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(juce)
+  # The art is JPEG XL (core/assets/pedal/export_art.py), which JUCE cannot read: libjxl's decoder,
+  # static, with the submodules it builds from. Only the decoder and its threads are built
+  # (EXCLUDE_FROM_ALL), none of libjxl's tools.
+  foreach(off JPEGXL_ENABLE_TOOLS JPEGXL_ENABLE_DOXYGEN JPEGXL_ENABLE_MANPAGES JPEGXL_ENABLE_BENCHMARK
+      JPEGXL_ENABLE_EXAMPLES JPEGXL_ENABLE_JNI JPEGXL_ENABLE_SJPEG JPEGXL_ENABLE_OPENEXR
+      JPEGXL_ENABLE_TRANSCODE_JPEG JPEGXL_ENABLE_FUZZERS JPEGXL_ENABLE_DEVTOOLS JPEGXL_ENABLE_TCMALLOC
+      JPEGXL_BUNDLE_LIBPNG BUILD_TESTING HWY_ENABLE_TESTS HWY_ENABLE_EXAMPLES HWY_ENABLE_CONTRIB
+      HWY_ENABLE_INSTALL)
+    set(${off} OFF CACHE INTERNAL "")
+  endforeach()
+  set(BUILD_SHARED_LIBS OFF CACHE INTERNAL "")
+  FetchContent_Declare(libjxl
+    GIT_REPOSITORY https://github.com/libjxl/libjxl.git
+    GIT_TAG v0.13.0
+    GIT_SHALLOW TRUE
+    GIT_SUBMODULES third_party/highway third_party/brotli third_party/skcms
+    EXCLUDE_FROM_ALL)
+  FetchContent_MakeAvailable(libjxl)
+  set_target_properties(jxl_dec jxl_threads PROPERTIES POSITION_INDEPENDENT_CODE ON)
   # Plugin code every plugin shares (JUCE). Its sources compile into each plugin, against that
   # plugin's own BinaryData (its art), so only targets with art link it.
   add_library(pedalplugin INTERFACE)
@@ -85,6 +104,7 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/TopBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/UpdateCheck.cpp)
   target_compile_definitions(pedalplugin INTERFACE PEDALLAB_VERSION="${PROJECT_VERSION}")
+  target_link_libraries(pedalplugin INTERFACE jxl_dec jxl_threads)  # the art (Art.cpp)
 
   # pedaltest checks the expression pedal's Learn, Invert and Reset (PedalSetup), which no host
   # reaches: they start from the settings panel. Into build/tools/.

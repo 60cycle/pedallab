@@ -6,7 +6,7 @@ binary is distributed as a whole under the GNU Affero General Public License, ve
 (`LICENSE-AGPL-3.0`).
 
 Every binary download carries a `licenses/` folder with the full licence text of each component.
-`tools/collect-licenses.sh` fills that folder from the JUCE checkout CMake fetched.
+`tools/collect-licenses.sh` fills that folder from the JUCE and libjxl checkouts CMake fetched.
 
 ## Linked into the plugin
 
@@ -22,6 +22,9 @@ Every binary download carries a `licenses/` folder with the full licence text of
 | libpng (bundled with JUCE) | as bundled | libpng / zlib | http://www.libpng.org |
 | IJG JPEG library (bundled with JUCE) | as bundled | Independent JPEG Group licence | https://www.ijg.org |
 | zlib (bundled with JUCE) | as bundled | zlib | https://zlib.net |
+| libjxl (its decoder: the editor's art is JPEG XL) | 0.13.0 | BSD-3-Clause, with a patent grant (`PATENTS`) | https://github.com/libjxl/libjxl |
+| Highway (bundled with libjxl) | as bundled | BSD-3-Clause (or Apache-2.0) | https://github.com/google/highway |
+| Brotli decoder (bundled with libjxl) | as bundled | MIT | https://github.com/google/brotli |
 
 This software is based in part on the work of the Independent JPEG Group.
 

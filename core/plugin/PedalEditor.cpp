@@ -79,7 +79,7 @@ PedalEditor::PedalEditor(CircuitLab& p) : AudioProcessorEditor(&p), lab(p), mode
     heightMm = (double)manifest["height_mm"];
     // the layout units span the pedal's frame, not the floor some art adds on the right
     scale = (float)manifest.getProperty("layout_width", artSize.x) / kLayoutWidth;
-    backgroundImage = loadImage("background.jpg");
+    backgroundImage = loadImage("background.jxl");
     displayArt = rectOf(layers["display"]);
     corner = radiusOf(layers["display"]) / scale;
 
