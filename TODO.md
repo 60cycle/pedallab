@@ -39,8 +39,6 @@ changes every project already saved.
 
 - [ ] **The small sound changes** left from the refactoring ("Your call" in
       `Refactoring Findings.md`), each checked with the bench hashes:
-      - The dummy `lug` nodes in the Phase 45, Phase 90, Small Stone and Tremulator LFOs: each
-        costs an unknown in the solver.
       - One Cry Baby core for the GCB95 and the V847: they differ in two values, but their node
         order differs, so the rounding would change.
       - `OpAmp.h`'s π is 7 ULP short; fixing it changes the Tremulator's output.

@@ -91,7 +91,7 @@ void build(AudioPath& path, int in, const PartValues& parts) {
 LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
     auto node = [&dk] { return dk.addNode(); };
     const int vb = addBiasLine(dk, vcc);
-    const int p = node(), n = node(), nk = node(), o = node(), w20 = node(), m = node(), lug = node();
+    const int p = node(), n = node(), nk = node(), o = node(), w20 = node(), m = node();
     dk.addResistor(vb, p, 150e3);        // R23
     dk.addResistor(o, p, 470e3);         // R25 hysteresis
     dk.addResistor(m, nk, 150e3);        // R19
@@ -100,7 +100,7 @@ LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
     addOpAmp(dk, p, n, o, k741);         // IC6
     dk.addResistor(o, w20, 4.7e3);       // R20
     // R21 SPEED, 500k reverse log: from C7 to the wiper, its other lug unconnected
-    const Pot speed = addPot(dk, m, w20, lug, 500e3);
+    const Pot speed = addRheostatToA(dk, m, w20, 500e3);
     dk.addCapacitor(m, gnd, 15e-6);      // C7
 
     const int trim = node(), g = node();

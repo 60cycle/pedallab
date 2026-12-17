@@ -92,7 +92,7 @@ void build(AudioPath& path, int in, const PartValues& parts) {
 LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
     auto node = [&dk] { return dk.addNode(); };
     const int vb = node(), ni = node(), kk = node(), tri = node(), sp = node(), sq = node(), z = node();
-    const int r6 = node(), lug = node(), n1 = node(), o1 = node(), t = node(), la = node();
+    const int r6 = node(), n1 = node(), o1 = node(), t = node(), la = node();
     dk.addResistor(vcc, vb, 100e3);    // R5
     dk.addResistor(vb, gnd, 100e3);    // R9
     dk.addCapacitor(vb, gnd, 4.7e-6);  // C2
@@ -101,7 +101,7 @@ LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
     dk.addCapacitor(ni, kk, parts[kC1] * 1e-6);  // C1
     const int kick = dk.addVoltageSource(kk, tri);
     // SPEED, rotation 1 fully clockwise: no resistance, R6 alone
-    const Pot speed = addPot(dk, r6, ni, lug, 500e3);
+    const Pot speed = addRheostatToA(dk, r6, ni, 500e3);
     dk.addResistor(z, r6, 33e3);       // R6
     // IC2A, the comparator, with a pole (core/dsp/OpAmp.h)
     addOpAmp(dk, sp, vb, sq, kSwing, kComparatorGbw);

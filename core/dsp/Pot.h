@@ -12,7 +12,7 @@ namespace pedal {
 // resistance between the wiper and end B, as a fraction of the whole track: end B gets
 // t * ohms, end A the rest.
 struct Pot {
-    int wiperToA = -1, wiperToB = -1;  // resistor ids in the DKCircuit; wiperToA -1: rheostat
+    int wiperToA = -1, wiperToB = -1;  // resistor ids in the DKCircuit; -1: that half is not there
     int gangToA = -1;                  // a dual rheostat's second track (addDualRheostat)
 };
 
@@ -20,6 +20,14 @@ inline Pot addPot(DKCircuit& dk, int endA, int wiper, int endB, double ohms) {
     Pot p;
     p.wiperToA = dk.addResistor(wiper, endA, ohms / 2, true);
     p.wiperToB = dk.addResistor(wiper, endB, ohms / 2, true);
+    return p;
+}
+
+// A pot with end B unconnected (or tied to the wiper): a variable resistor of (1 - t) * ohms,
+// from end A to the wiper.
+inline Pot addRheostatToA(DKCircuit& dk, int endA, int wiper, double ohms) {
+    Pot p;
+    p.wiperToA = dk.addResistor(wiper, endA, ohms / 2, true);
     return p;
 }
 
