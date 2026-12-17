@@ -49,33 +49,63 @@
 
 ## Download
 
-One zip per system holds every plugin.
+Get the installer for your system from the [Releases page](https://github.com/60cycle/pedallab/releases)
+and run it. It installs every pedal, or the ones you choose, into the folder your DAW scans. A
+newer version installs over the old one: the plugin's top bar says when one is out.
 
-1. Download yours from the [Releases page](https://github.com/60cycle/pedallab/releases) and unzip it.
-2. Copy the plugins you want into your plugin folder:
+| System | Download |
+|---|---|
+| **Windows** 10/11 (64-bit) | `PedalLab-<version>-Windows-Setup.exe`: VST3 |
+| **macOS** 10.15 or later (Apple Silicon and Intel) | `PedalLab-<version>-macOS.pkg`: VST3, and Audio Unit for Logic and GarageBand |
+| **Linux** (x86-64, Ubuntu 22.04 or newer) | `PedalLab-<version>-Linux.zip`: VST3, and LV2 for Ardour, Carla, Qtractor |
 
-   | System | Copy | Into |
-   |---|---|---|
-   | **Windows** 10/11 (64-bit) | `*.vst3` | `C:\Program Files\Common Files\VST3\` |
-   | **macOS** 10.15 or later (Apple Silicon and Intel) | `*.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
-   | | `*.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
-   | **Linux** (x86-64, Ubuntu 22.04 or newer) | `*.vst3` | `~/.vst3/` |
-   | | `*.lv2` (for Ardour, Carla, Qtractor) | `~/.lv2/` |
-
-3. Let your DAW or plugin host rescan its plugins. Each plugin's page says how to use it.
+Then let your DAW or plugin host rescan its plugins. Each plugin's page says how to use it.
 
 <details>
-<summary>macOS says a plugin "can't be opened", or your DAW doesn't list it</summary>
+<summary>Windows says "Windows protected your PC"</summary>
 <br>
 
-The plugins aren't signed by Apple yet, so macOS blocks a downloaded copy. Open Terminal and
-run this for each plugin (here WahLab):
+The installer isn't signed yet, so Windows doesn't know it. Click **More info**, then **Run anyway**.
+</details>
+
+<details>
+<summary>macOS says the installer "can't be opened" or "Apple could not verify" it</summary>
+<br>
+
+The installer isn't signed by Apple yet. Click **Done**, then open **System Settings → Privacy &
+Security**, scroll down to the message about PedalLab and click **Open Anyway**. Run the installer
+again and confirm. The plugins it installs need nothing more.
+</details>
+
+<details>
+<summary>Linux, or copying the plugins by hand</summary>
+<br>
+
+Each system also has a zip with every plugin. Unzip it and copy the plugins you want:
+
+| System | Copy | Into |
+|---|---|---|
+| Windows | `*.vst3` | `C:\Program Files\Common Files\VST3\` |
+| macOS | `*.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
+| | `*.component` | `~/Library/Audio/Plug-Ins/Components/` |
+| Linux | `*.vst3` | `~/.vst3/` |
+| | `*.lv2` | `~/.lv2/` |
+
+On macOS a copied plugin is blocked as downloaded: open Terminal and run this for each one
+(here WahLab), then restart your DAW.
 
 ```sh
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/WahLab.vst3 ~/Library/Audio/Plug-Ins/Components/WahLab.component
 ```
+</details>
 
-Then restart your DAW.
+<details>
+<summary>Uninstalling</summary>
+<br>
+
+On Windows, remove PedalLab in **Settings → Apps**. On macOS, delete `WahLab.vst3`, `FuzzLab.vst3`
+and `PhaseLab.vst3` from `/Library/Audio/Plug-Ins/VST3/`, the `.component`s from
+`/Library/Audio/Plug-Ins/Components/`, and `/Library/Application Support/60 Cycle/PedalLab`.
 </details>
 
 ## How it works
@@ -147,7 +177,8 @@ tools, without JUCE. Plugin-specific options are on each plugin's page.
 
 GitHub Actions (`.github/workflows/build.yml`) builds every platform on each push, runs
 plugintest on the VST3 and the LV2, pedaltest (the expression pedal's setup), presettest (the
-presets and A/B) and auval on the Audio Unit, and keeps a `PedalLab-<platform>.zip`, with its licences, as the run's artifacts.
+presets and A/B) and auval on the Audio Unit, and keeps a `PedalLab-<platform>.zip`, with its licences, and the Windows and macOS installers
+(`tools/installer/`) as the run's artifacts.
 
 ## License
 

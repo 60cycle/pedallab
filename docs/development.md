@@ -350,9 +350,12 @@ reaches nobody, as the download and the plugins' update check both need it publi
    shows and the update check compares with the latest release's tag), commits, tags `v<version>`,
    pushes, creates a draft release with the notes and starts `.github/workflows/release.yml`.
 3. The workflow builds every lab on every platform with `build.yml` at the tag, its tests
-   included, adds `PedalLab-<version>-<system>.zip` to the release and publishes it. Until then
-   the previous release stays the latest. A failed run can be repeated from the Actions tab
-   with the tag.
+   included, adds `PedalLab-<version>-<system>.zip`, `PedalLab-<version>-Windows-Setup.exe` and
+   `PedalLab-<version>-macOS.pkg` to the release and publishes it. Until then the previous
+   release stays the latest. A failed run can be repeated from the Actions tab with the tag.
+4. The installers (`tools/installer/`) are unsigned: Windows' SmartScreen and macOS's Gatekeeper
+   ask once before they run. Their IDs (the `AppId` in `windows.iss`, the package identifiers
+   in `macos.sh`) are how an install is upgraded: never change them.
 
 ## Adding a wah model
 

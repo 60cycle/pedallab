@@ -179,8 +179,30 @@ jobs:
             zip -r -y -q ../PedalLab-${{ matrix.name }}.zip .
           fi
 
+      # The installers, unsigned (tools/installer/): Windows an Inno Setup .exe, macOS a .pkg. Linux has the zip.
+      - name: Installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(PedalLab VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          & $iscc /Q "/DVersion=$version" tools\installer\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Item PedalLab-Windows-Setup.exe
+
+      - name: Installer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          version=$(sed -n 's/^project(PedalLab VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          tools/installer/macos.sh out "$version" PedalLab-macOS.pkg
+
       - uses: actions/upload-artifact@v7
         with:
           name: PedalLab-${{ matrix.name }}
-          path: PedalLab-${{ matrix.name }}.zip
+          path: |
+            PedalLab-${{ matrix.name }}.zip
+            PedalLab-Windows-Setup.exe
+            PedalLab-macOS.pkg
+          if-no-files-found: error
           compression-level: 0

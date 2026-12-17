@@ -3,7 +3,8 @@
 tools/release-scale.md and writes the release notes. The script sets the version in
 CMakeLists.txt, commits, tags, pushes, makes a draft GitHub release with the notes and starts
 .github/workflows/release.yml with the tag, which builds every lab on every platform (with
-build.yml, its tests included), adds the three zips to the release and publishes it.
+build.yml, its tests included), adds the three zips and the Windows and macOS installers to
+the release and publishes it.
 
     tools/release.py [--dry-run] [--yes] [--bump major|minor|patch]
 
