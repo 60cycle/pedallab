@@ -170,6 +170,195 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
 - Validation (`plugins/fuzzlab/reference/out/fuzzface_si/validation.txt`): the engine is within 1.6 % RMS of
   SPICE in the time domain (same transistor model), harmonics within 0.1 dB.
 
+## FuzzLab: Fuzz Face, germanium
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `fuzzface_ge` | Ge Face | Fuzz Face, germanium (1966-69) | R.G. Keen, Fuzz Central, Silicon Chip, Dempwolf | two NKT275s, derived from a measured OC44 |
+
+- Circuit: the Si Face's circuit with the polarity reversed: two PNPs on a positive-ground 9 V
+  battery. R.G. Keen (http://www.geofex.com/Article_Folders/fuzzface/fftech.htm), Fuzz Central
+  (https://fuzzcentral.ssguitar.com/fuzzface.php, with a photo of an original board), Silicon
+  Chip (December 2024) and Dempwolf's 2012 dissertation (Table 8.2) agree on every value. Keen's
+  text gives 0.1u for C3, but his schematic and the original board have 0.01u. He also gives
+  "330 or 470" for R2: 470 is the germanium version's and 330 the silicon one's. The output is
+  taken from the R2-R3 junction, as on the Si Face. The designators are ElectroSmash's.
+- Transistors: the originals used Newmarket NKT275s. No data sheet or SPICE model of that part
+  was found, so its card is derived (`core/spice/transistors.lib`). The curve shapes come
+  from the measured OC44 (Range 66, below). Gain and leakage are set for a pair selected the way
+  Keen describes: his tester reads a gain of about 100 (his sweet spot is 80 to 110) and about
+  100 uA of leakage ("100uA is common"). Those values were not fitted to the circuit, but they
+  bias it inside the builders' windows: Q1's collector sits at -0.62 V (Keen: about half a
+  volt; ElectroSmash: -0.5 to -0.7) and Q2's at -4.85 V (Fuzz Central: -4.5 to -5).
+- Speed: the NKT275 is a slow audio transistor, not an RF one like the OC44. A parts list
+  (https://www.littlediode.com/components/NKT275.html; no maker's sheet was found) gives fT as
+  0.5 MHz and also as at least 1.0 MHz, and Cc as 60 pF. The model takes fT 0.75 MHz, in line
+  with the OC71's 0.6 and the OC75's 0.9 MHz, and Cjc 60 pF. That speed softens the clipping's
+  edges.
+- Cleanup: with a passive guitar's volume at 5 and 30 mV in, the third harmonic is 46 dB
+  below the fundamental. From a line source with Fuzz up it is 11 dB below even at 3 mV.
+- Guts: each transistor's gain and leakage, their fT and R2. Real units differ in all of them.
+- Level: 3 dB louder than the Si Face at the starting knobs (single coil, 220 Hz); the plugin
+  trims it down.
+- Validation (`plugins/fuzzlab/reference/out/fuzzface_ge/validation.txt`): the engine is within
+  12.8 % RMS of SPICE in the time domain (same transistor model). The fundamental is within
+  0.3 dB and the harmonics within 5 dB. The worst cases are 100 to 300 mV from a line source,
+  where the output squares up with very steep edges. Most of the error is in the edges' timing,
+  where an edge falls between two samples (`dsp_vs_spice_transient.png`). With the guitar in
+  front, the engine is within 1.1 % RMS and 0.8 dB.
+- Not yet checked against a real pedal: the NKT275 card is an estimate, from no measured part.
+
+## FuzzLab: Rangemaster
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `rangemaster` | Range 66 | Dallas Rangemaster treble booster (1966) | R.G. Keen's trace of two originals | OC44, measured |
+
+- Circuit: one germanium PNP on a positive-ground 9 V battery. The small input cap makes it a
+  treble booster. Sources: R.G. Keen's article, traced from two original units
+  (http://www.geofex.com/Article_Folders/rangemaster/atboost.pdf), Fuzz Central
+  (https://fuzzcentral.ssguitar.com/rangemaster.php), ElectroSmash's analysis, and Holmes et
+  al. (DAFx-17), who measured an OC44 in this circuit. All of them agree on 470k, 68k, 47u, 10n
+  and the OC44. There is no separate collector resistor: the Boost pot (VR1, 10k audio) is the
+  collector load, and the output comes from its wiper. The designators are ElectroSmash's; VR1
+  is a label added here.
+- Values the sources differ on: C1 is Keen's "nominally 0.005uF" (4.7n in Holmes and in
+  kits). Keen treats both bias resistors as select-on-test values: R2 is 27k to 82k, 68k here.
+  He also names 4.7k for the emitter (R3) once; every other source gives 3.9k, used here. Some
+  originals had a 22k Boost pot.
+- Left out: C4 (47u across the battery: the supply is ideal).
+- Transistor: the OC44 card is measured (Holmes, Holters and van Walstijn, DAFx-17,
+  https://www.dafx17.eca.ed.ac.uk/papers/DAFx17_paper_28.pdf, Table 1). It is fitted to a
+  vintage OC44's Gummel and common-emitter curves at Ib 3 to 50 uA, the Rangemaster's range.
+  It reproduces the Mullard sheet: Icbo about 0.3 uA (typical 0.5). Its speed is from the
+  sheet: alpha cut-off 15 MHz and C_b'c 10.5 pF. Q1's collector sits at -6.6 V and its emitter
+  at -0.95 V (0.24 mA).
+- Response: from a line source with Boost full and 100 mV in, the gain is about 18 dB at 220 Hz,
+  29 dB at 1 kHz and 31 dB at 3 kHz. At 3 mV it is clean (H2 45 dB down); at 500 mV and 1 kHz
+  it clips (H2 6 dB down).
+- Guts: the gain, leakage and fT, and the two select-on-test resistors R2 and R3, which set
+  the bias.
+- Level: a clean booster's level follows its input. It plays as loud as the Si Face in the
+  middle of the playing range (single coil, 220 Hz, 0.05 to 0.2 V), so 6 dB quieter on soft
+  notes and 6 dB louder on hard ones.
+- Validation (`plugins/fuzzlab/reference/out/rangemaster/validation.txt`): the engine is within
+  0.4 % RMS of SPICE in the time domain (same transistor model), harmonics within 0.4 dB.
+- Not yet checked against a real pedal: the response has the shape of Keen's measured
+  original, but about 3x its gain (his test conditions are unknown).
+
+## FuzzLab: Tone Bender MkII
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `tonebender_mk2` | Bender II | Sola Sound Tone Bender Professional MkII (1966), OC75 large board | Fuzz Central, vero-p2p, forum traces of originals | three OC75s, fitted to an original |
+
+- Circuit: a booster (Q1) into a Fuzz Face pair (Q2, Q3): three germanium PNPs on a
+  positive-ground 9 V battery. Sources: Fuzz Central
+  (https://fuzzcentral.ssguitar.com/mkII.php), vero-p2p's table of values
+  (https://vero-p2p.blogspot.com/2022/10/tone-bender-mkii-component-values-table.html), the
+  freestompboxes MkII thread (t=920), and the D*A*M forum (t=7185), which has the voltages and
+  transistors of original units. The designators are vero-p2p's (the Sola boards are unmarked
+  vero).
+- Version: the OC75 units have 10k on Q1's base (R1) and 47k on Q2's collector (R3). The
+  1967-68 OC81D units have 100k for both, and Fuzz Central's drawing is one of those.
+- Q1 gets no bias from the rail: its own leakage, through R1, sets its current. The output is
+  taken between R5 and R4, not at Q3's collector. C1 (10n, input to ground) was 15n on early
+  Vox units and is missing on some.
+- Left out: R7 (a 100 ohm on the earliest units, placement unknown) and C6 (the supply filter:
+  the supply is ideal).
+- Transistors: no published OC75 card exists, so this one is derived
+  (`core/spice/transistors.lib`). It is an Ebers-Moll fit of Is and Br to the DC voltages of
+  one original 1966 unit's Q1 ("Stu" on the D*A*M forum, t=7185). Bf is the Mullard data book's
+  typical 90; real sets measure 60 to 210. Without being fitted to them, the card predicts
+  Icbo of about 4.3 uA (Mullard: typical 4.5 uA), the 200 to 600 uA of Iceo builders measure
+  on OC75s, and Q2's and Q3's measured currents within 10 %.
+- Speed: the alpha cut-off is Mullard's 900 kHz, so the common-emitter cut-off is about 8 kHz:
+  the gain falls inside the audio band. Cjc is the OC71's 40 pF: the OC71 is the same
+  construction with less gain, and no OC75 figure was found.
+- Guts: the three gains, Q1's leakage, Q2's and Q3's leakage, and fT. Leakage can't go below
+  the 4.3 uA that the card's Is and Br give.
+- Level: 2.5 dB louder than the Si Face at the starting knobs (single coil, 220 Hz); the
+  plugin trims it down.
+- Validation (`plugins/fuzzlab/reference/out/tonebender_mk2/validation.txt`): the engine is
+  within 5.7 % RMS of SPICE in the time domain (same transistor model), harmonics within
+  0.8 dB. The error is in the clipping edges' timing, as on the Ge Face.
+- Not yet checked against a real pedal: the OC75 card is fitted to one unit's voltages, and
+  real OC75s differ in gain by more than 3x.
+
+## FuzzLab: Big Muff Pi V3
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `bigmuff` | Muff 77 | Big Muff Pi V3 (red/black, EH 3003 board, about 1977-78) | ElectroSmash, checked against Kit Rae's trace | four 2N5088s (BC239 in the pedal) |
+
+- Circuit: four NPN stages on +9 V: an input booster, two clipping stages with antiparallel
+  1N914s from collector to base, the passive tone stack and an output recovery stage. EHX
+  numbers the stages from the output: Q4 is the input booster, Q1 the output stage.
+- Source: ElectroSmash's schematic and parts list
+  (https://www.electrosmash.com/posts/big-muff-pi-analysis/), checked against Kit Rae's trace
+  of the most common V3, "V3 76#3"
+  (https://www.bigmuffpage.com/images/schematics/KR_1976_V3_No3_schematic.jpg). They agree on
+  31 of the 35 fixed parts, the pots, the diodes and the topology. They differ on the collector
+  loads R13, R18 and R11 (ElectroSmash 10k, Kit Rae 15k) and on C1 (1u, 10u). Kit Rae lists
+  both as real V3 variants. The model follows ElectroSmash.
+- Left out: the supply filter (R27 100 ohm, C14 about 430u, on the adaptor's path only).
+- Transistors: the BC239s are National's 2N5088 card, a listed equivalent. Q4's collector sits
+  at 7.2 V, the clipping stages' at 4.3 V and Q1's at 4.4 V.
+- Guts: the gain of all four transistors, the three collector loads together (Kit Rae's 15k is
+  in range), and the diodes' knee.
+- Level: 16 dB louder than the Si Face at the starting knobs (single coil, 220 Hz); the plugin
+  trims it down.
+- Validation (`plugins/fuzzlab/reference/out/bigmuff/validation.txt`): the engine is within
+  4.2 % RMS of SPICE in the time domain (same transistor model). Where the stages clip, the
+  odd harmonics are within 0.1 dB. The even ones come from small asymmetries and sit 27 dB or
+  more below the fundamental; they differ by up to 13 dB. Nearly clean (Sustain at 0, 10 mV
+  in), every harmonic is 50 dB or more down, and there the two differ more.
+- Not yet checked against a real pedal: the 2N5088 card stands in for the BC239s, and the
+  stages' bias depends on the gain.
+
+## FuzzLab: Octavia
+
+| id | Menu name | Based on | Source | Transistors |
+|---|---|---|---|---|
+| `octavia` | Octavia | Tycobrahe Octavia (1973-76) | Jeorge Tripps' trace of three originals | MPSA18, two MPS6519s; 1N34A diodes; Xicon 42TM022 transformer |
+
+- Circuit: Tycobrahe's copy of a 1968-69 Roger Mayer Octavia: a fuzz stage, then a transformer
+  and two germanium diodes as a full-wave rectifier, which gives the octave up. Positive
+  ground, 9 V battery. Sources: Jeorge Tripps' trace of three original units ("Octavia /
+  Tycobrahe Engineering", 1995/2004, https://www.diystompboxes.com/pedals/schems/Octavia.pdf;
+  his designators, so his Q3 is the input transistor). Also Tycobrahe's own drawing
+  (https://qsl.net/wc6w/wc6wvint/images/fr411c.gif), Fuzz Central
+  (https://www.fuzzcentral.ssguitar.com/octavia.php), and the Chicago Iron reissue's parts and
+  voltages (https://www.diystompboxes.com/smfforum/index.php?topic=39466.0). All of them agree
+  on the passive values.
+- Q3 runs inverted, as in the originals (Tycobrahe, Tripps, Chicago Iron): its collector lead
+  goes to R7 and its emitter lead to R5. It works at the MPSA18's reverse gain (Br about 5),
+  which the Chicago Iron voltages show. Most clones turn it round.
+- C4 is 100u (25u in R.G. Keen's trace, 125u in the Mayer unit). The Boost pot is 1k linear,
+  its wiper tied to ground, so only one side of it is in circuit.
+- T1: the original's part is unidentified. The model uses the Xicon 42TM022 that the reissue
+  and most clones use: 600 ohm CT to 1.5k CT, 1.725 turns per turn, 45 and 65 ohm DC
+  resistance. Xicon publishes no inductance. The magnetizing inductance, 0.25 H, is what
+  builders measured on its 600 ohm winding: 261 mH (Jack Orman), 252 mH (DIYstompboxes) and
+  195 mH at 1 kHz (electrokit). The coupling is close to 1. There is no leakage inductance and
+  no core saturation, in the engine or in SPICE.
+- Diodes: Tycobrahe draws 1N270s; the clones use 1N34As. The 1N34A card is fitted from 1 to
+  100 uA, where the Octavia runs it, to Ben Tongue's measurements of six units: Vf is 106 mV
+  at 10 uA. Published cards are far off at these currents. Germanium diodes leak about as much
+  backwards as the rectifier passes forwards into the Volume pot, so each has a 1.5M resistor
+  across it: the median of measured 1N34As (5.3 uA at 8.5 V).
+- The rectifier has no output capacitor, so the plugin takes DC off the output at 5 Hz, as an
+  amp's input would.
+- Guts: T1's inductance, the diodes' leakage and Is, Q3's reverse gain, Q1's and Q2's gain, and
+  C4.
+- Level: the transformer's swing makes it 23 dB louder than the Si Face at the starting knobs
+  (single coil, 220 Hz, 0.05 to 0.2 V); the plugin trims it down.
+- Validation (`plugins/fuzzlab/reference/out/octavia/validation.txt`): the engine is within
+  1.9 % RMS of SPICE in the time domain (same transistor model) at 1 V and 1 kHz, and within
+  1.4 % in every other case. The harmonics are within 0.2 dB.
+- Not yet checked against a real pedal: the transformer is an estimate, since the original's
+  is unidentified. The diodes also vary: Is differs by 4x across the six measured units.
+
 ## PhaseLab: Phase 90
 
 | id | Menu name | Based on | Source | Transistors |

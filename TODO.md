@@ -61,8 +61,6 @@ changes every project already saved.
       2026-12-14). The speed pedal's shadow (PhaseLab, below) roughly halves PhaseLab's art.
 - [ ] **FuzzLab's aliasing.** The clipping runs at 4x (88.2..192 kHz, Quality); listen for
       aliasing at Normal against High.
-- [ ] **`docs/models.md` for FuzzLab** has the Si Face only; the other five are in FuzzLab's
-      README table alone.
 
 ## WahLab
 

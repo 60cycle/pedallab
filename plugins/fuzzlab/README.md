@@ -194,8 +194,8 @@ has the details.
 | Si Face | `fuzzface_si` | Fuzz Central's schematic | BC109C | 1.6 % RMS, harmonics within 0.1 dB |
 | Ge Face | `fuzzface_ge` | R.G. Keen, Fuzz Central, Silicon Chip and Dempwolf, who agree on every value | NKT275, from a measured OC44 | 13 % RMS (edge timing), fundamental within 0.3 dB |
 | Range 66 | `rangemaster` | R.G. Keen's trace of two originals | OC44, measured | 0.4 % RMS |
-| Bender II | `tonebender_mk2` | Fuzz Central, vero-p2p and forum traces of originals (1966 OC75 board) | OC75, fitted to an original | 5.7 % RMS, harmonics within 0.5 dB |
-| Muff 77 | `bigmuff` | ElectroSmash, checked against Kit Rae's trace | 2N5088 (for the BC239) | 4.2 % RMS, odd harmonics within 1 dB |
+| Bender II | `tonebender_mk2` | Fuzz Central, vero-p2p and forum traces of originals (1966 OC75 board) | OC75, fitted to an original | 5.7 % RMS, harmonics within 0.8 dB |
+| Muff 77 | `bigmuff` | ElectroSmash, checked against Kit Rae's trace | 2N5088 (for the BC239) | 4.2 % RMS, odd harmonics within 0.1 dB where it clips |
 | Octavia | `octavia` | Jeorge Tripps' trace of three originals | silicon, with the reissue's Xicon transformer | 1.9 % RMS, harmonics within 0.2 dB |
 
 Errors are the worst case at 96 kHz (`reference/out/<id>/validation.txt`). They come from the

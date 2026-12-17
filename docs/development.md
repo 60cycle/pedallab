@@ -393,8 +393,8 @@ range and with the guitar volume at 10 and 5):
 | Si Face | 1.6 % | harmonics within 0.1 dB |
 | Ge Face | 13 % | edge timing: from a line source it squares up even at 3 mV, with very steep edges; H1 within 0.3 dB |
 | Range 66 | 0.4 % | |
-| Bender II | 5.7 % | edge timing; harmonics within 0.5 dB |
-| Muff 77 | 4.2 % | odd harmonics within 1 dB; the even ones, from small asymmetries 35 dB or more below the fundamental, differ by up to 8 dB |
+| Bender II | 5.7 % | edge timing; harmonics within 0.8 dB |
+| Muff 77 | 4.2 % | odd harmonics within 0.1 dB where it clips; the even ones, from small asymmetries 27 dB or more below the fundamental, differ by up to 13 dB |
 | Octavia | 1.9 % (1 V at 1 kHz; the rest within 1.4 %) | harmonics within 0.2 dB |
 
 Errors come from the clipping edges' timing: the overlaid waveforms
