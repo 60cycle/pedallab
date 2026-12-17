@@ -1,9 +1,10 @@
-// Renders the plugin editor to PNG files, one per wah model, the Guts panel for the models with
-// part values (guts-<id>.png), the gear's settings and About (shootSettings), matching DRIVE
-// (shootDriveMatch), the first-open pedal question (shootPedalQuestion), the support card
-// (shootSupport), the model menu (model-menu.png), the top bar's presets, A/B and blind mode
-// (shootPresets) and the tooltips (tip-<n>.png), for checking the layout without a host
-// (EditorShot.h):
+// Renders the plugin editor to PNG files, one per wah model (AUTO off, so its knobs are taped),
+// AUTO's ENV and LFO (auto-env.png, auto-lfo.png: the knobs each leaves idle taped), the Guts
+// panel for the models with part values (guts-<id>.png), the gear's settings and About
+// (shootSettings), matching DRIVE (shootDriveMatch), the first-open pedal question
+// (shootPedalQuestion), the support card (shootSupport), the model menu (model-menu.png), the top
+// bar's presets, A/B and blind mode (shootPresets) and the tooltips (tip-<n>.png), for checking
+// the layout without a host (EditorShot.h):
 //
 //   editorshot <out-dir> [--native]
 #include <cstdio>
@@ -27,6 +28,12 @@ int main(int argc, char** argv) {
         processor.setModel(*m);
         editorshot::shoot(*editor, dir.getChildFile(juce::String(m->id) + ".png"));
     }
+    auto* autoMode = processor.apvts.getParameter(params::id::autoMode);
+    autoMode->setValueNotifyingHost(autoMode->convertTo0to1(1.0f));
+    editorshot::shoot(*editor, dir.getChildFile("auto-env.png"));
+    autoMode->setValueNotifyingHost(autoMode->convertTo0to1(2.0f));
+    editorshot::shoot(*editor, dir.getChildFile("auto-lfo.png"));
+    autoMode->setValueNotifyingHost(autoMode->getDefaultValue());
     for (const wah::WahModel* m : wah::models::all()) {
         if (m->numParts() == 0) continue;
         processor.setModel(*m);
