@@ -54,8 +54,9 @@ core/                   shared by every plugin, no framework dependencies (libra
     GutsPanel.*         the Guts panel's base: a row per value, readout, Copy and Reset all
     PartTweaks.*, PartsPanel.*  the part values a Guts panel changed, kept per model in the
                         state, and the panel for a lab whose Guts are part values (FuzzLab, PhaseLab)
-    Settings.*          the gear's callout: the lab's own setup, Quality and CPU load
-                        (CpuMeter.h), the Guts and About rows, the update and Ko-fi notices
+    Settings.*          the gear's callout as grouped cards: the lab's own setup, Sound (Quality
+                        and CPU load, CpuMeter.h; matching DRIVE), the Guts and About rows, the
+                        update or else the Ko-fi notice; the cards' pieces (switch, segments)
     About.*             About, from the settings: the 60 Cycle logo, the version, links, licence
     UpdateCheck.*       asks GitHub for the latest release, once a session as a window opens (the
                         top bar's tag and the settings' notice)

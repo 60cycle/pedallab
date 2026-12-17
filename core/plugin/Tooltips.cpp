@@ -166,6 +166,9 @@ Laid layOut(const Tip& tip) {
 Tooltips::Tooltips(juce::Component* parent) : juce::TooltipWindow(parent, 600) {
     setLookAndFeel(&look);
     setOpaque(false);  // the rounded corners and the shadow show the editor
+    // Never the component under the mouse: JUCE's window would then find no tip there, hide, and
+    // show again on its next tick, flickering.
+    setInterceptsMouseClicks(false, false);
 }
 
 Tooltips::~Tooltips() { setLookAndFeel(nullptr); }
@@ -173,9 +176,9 @@ Tooltips::~Tooltips() { setLookAndFeel(nullptr); }
 juce::Rectangle<int> Tooltips::Look::getTooltipBounds(const juce::String& tip, juce::Point<int> pos,
                                                       juce::Rectangle<int> parentArea) {
     const auto size = layOut(parse(tip)).size;
-    // below right of the pointer; in the far half, above or left of it
-    const int x = pos.x > parentArea.getCentreX() ? pos.x - size.x - 8 : pos.x + 16;
-    const int y = pos.y > parentArea.getCentreY() ? pos.y - size.y - 8 : pos.y + 24;
+    // below right of the pointer; in the far half, above or left of it, its shadow clear of it too
+    const int x = pos.x > parentArea.getCentreX() ? pos.x - size.x - kShadow - 4 : pos.x + 16;
+    const int y = pos.y > parentArea.getCentreY() ? pos.y - size.y - kShadow - 4 : pos.y + 24;
     return juce::Rectangle<int>(x, y, size.x, size.y).constrainedWithin(parentArea).expanded(kShadow);
 }
 
