@@ -29,18 +29,26 @@
 
 <table>
   <tr>
-    <td width="33%" align="center" valign="top">
+    <td width="33%" align="center" valign="middle">
       <a href="plugins/wahlab/README.md"><img src="docs/images/wahlab.jpg" alt="The WahLab plugin: a black wah pedal with its rocker" width="100%"></a>
+    </td>
+    <td width="33%" align="center" valign="middle">
+      <a href="plugins/fuzzlab/README.md"><img src="docs/images/fuzzlab.jpg" alt="The FuzzLab plugin: a red fuzz pedal" width="100%"></a>
+    </td>
+    <td width="33%" align="center" valign="middle">
+      <a href="plugins/phaselab/README.md"><img src="docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal with its speed pedal" width="100%"></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
       <h3><a href="plugins/wahlab/README.md">WahLab</a></h3>
       <p>Six classic wahs: Cry Baby, Vox, Colorsound, Maestro Boomerang and Morley Bad Horsie 2, with and without Contour.</p>
     </td>
     <td width="33%" align="center" valign="top">
-      <a href="plugins/fuzzlab/README.md"><img src="docs/images/fuzzlab.jpg" alt="The FuzzLab plugin: a red fuzz pedal" width="100%"></a>
       <h3><a href="plugins/fuzzlab/README.md">FuzzLab</a></h3>
       <p>Six fuzzes: Fuzz Face (silicon and germanium), Rangemaster, Tone Bender, Big Muff and Octavia.</p>
     </td>
     <td width="33%" align="center" valign="top">
-      <a href="plugins/phaselab/README.md"><img src="docs/images/phaselab.jpg" alt="The PhaseLab plugin: a purple phaser pedal with its speed pedal" width="100%"></a>
       <h3><a href="plugins/phaselab/README.md">PhaseLab</a></h3>
       <p>The Phase 90 (Script and Block), the Phase 45, the Uni-Vibe, the Small Stone and the Demeter Tremulator.</p>
     </td>
