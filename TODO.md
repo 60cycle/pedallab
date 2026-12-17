@@ -1,5 +1,74 @@
 # TODO
 
+## Before the first release
+
+What the release needs, besides the comparisons with real pedals (each lab's section below).
+
+### Must be done
+
+- [ ] **The release pipeline.** CI's "Collect" and "Check what the binaries need" steps and its
+      auval list only WahLab and FuzzLab: PhaseLab is missing from the download. GitHub Actions
+      last ran on 2026-12-14, and its last three runs on main failed.
+- [ ] **Make the repo public.** The update check (`core/plugin/UpdateCheck.cpp`), About's links
+      (the website, Report a bug) and the README's Download all point at
+      `github.com/60cycle/pedallab`, which is private: for anyone else they are not found, and the
+      update check fails without a word. The history can be shown: the collected circuits with no
+      stated license were never committed. First take the refactoring notes off the root: what is
+      still open in `Refactoring Leftovers.md` goes here or to the Issues, then the three
+      `Refactoring *.md` go.
+- [ ] **The Ko-fi page** (`ko-fi.com/patrickiel`, `core/plugin/SupportAsk.h`): live and set up
+      before the support card sends people to it, from a lab's 10th session.
+- [ ] **Test in a host, by hand**, the release build (`-DPEDALLAB_DEV=OFF`) as well as Dev. No
+      test reaches these:
+      - double-click reset
+      - automation
+      - the expression pedal's hit areas
+      - switching to a model without the extra knob
+      - the auto-wah moving the treadle art
+      - closing the editor while a file chooser is open
+      - the first-open pedal question, and the pedal setup kept per project
+      - the update tag in the top bar, and About's links
+
+### Decide now
+
+A change to the sound or to what a project saves is free until the release; after it, it
+changes every project already saved.
+
+- [ ] **FuzzLab's output level.** Every model is trimmed to the Si Face's loudness, about
+      -24 dBFS with the knobs at their start: pick the reference level. And how it is measured:
+      FuzzLab's trims come from 220 Hz sines, WahLab's and PhaseLab's from the BS.1770 riff
+      (fuzztool has no `loudness` command). Matching them changes FuzzLab's levels.
+- [ ] **The small sound changes** left from the refactoring ("Your call" in
+      `Refactoring Findings.md`), each checked with the bench hashes:
+      - `WahModel::rangeMin`: -12 on every model, the Range parameter's own minimum, so it never
+        clamps. Remove it, or keep it as a hook.
+      - The dummy `lug` nodes in the Phase 45, Phase 90, Small Stone and Tremulator LFOs: each
+        costs an unknown in the solver.
+      - One Cry Baby core for the GCB95 and the V847: they differ in two values, but their node
+        order differs, so the rounding would change.
+      - `OpAmp.h`'s π is 7 ULP short; fixing it changes the Tremulator's output.
+- [ ] **The faster Uni-Vibe and Small Stone** (PhaseLab, below): it changes the output at the
+      solver's tolerance, so before the release or not at all.
+- [ ] **What is fixed for good** once released, checked once more: the plugin codes, the
+      manufacturer code `Crwh` (from when WahLab was alone), the LV2 URIs
+      (`urn:60cycle:<Lab>`), the parameter IDs, the Guts part keys (`PartSpec::key`) and the
+      preset format. And the version: `CMakeLists.txt` says 0.1.0, which the update check
+      compares with the release's tag.
+- [ ] **The support card's timing** (from a lab's 10th session and 2 days after its first, again
+      2 weeks after "Not now") was proposed, never confirmed. Its signature is drawn from a font
+      (`core/assets/signature.svg`); a scan of the real one could replace it.
+
+### Worth doing
+
+- [ ] **The download's size.** The art is built into every binary: on Linux PhaseLab's VST3 is
+      50 MB, WahLab's 37 and FuzzLab's 26. The macOS zip has each lab as a universal VST3 and
+      AU, so the art four times over: about 300 MB, an estimate (CI has built no zip since
+      2026-12-14). The speed pedal's shadow (PhaseLab, below) roughly halves PhaseLab's art.
+- [ ] **FuzzLab's aliasing.** The clipping runs at 4x (88.2..192 kHz, Quality); listen for
+      aliasing at Normal against High.
+- [ ] **`docs/models.md` for FuzzLab** has the Si Face only; the other five are in FuzzLab's
+      README table alone.
+
 ## WahLab
 
 ### Dial in the Boomerang and the Bad Horsie 2 by ear
@@ -34,7 +103,6 @@ No new wah models for now: the open work is on the ones WahLab has. Circuits are
       - Rev B (said to differ in part values only) not found yet.
       - Which way Morley's knobs turn is not on the print: clockwise = higher Contour
         peak is a guess.
-- [ ] Check licenses before publishing: several collected files state none.
 
 ## FuzzLab
 
@@ -51,10 +119,6 @@ SPICE proves the solver, not the model; the wahs only got right once fitted to m
       about 3x its gain (his test conditions are unknown).
 - [ ] Bias drift: played hard, the coupling caps shift the bias (the sputter, the gated decay);
       check it against a real germanium Face.
-- [ ] Oversampling for clipping: the plugin runs it at 4x (88.2..192 kHz, Quality); listen for
-      aliasing at Normal against High.
-- [ ] The overall output level: every model is trimmed to the Si Face's loudness, which sits at
-      about -24 dBFS with the knobs at their start. Pick the reference level.
 
 ## PhaseLab
 
@@ -91,12 +155,8 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 
 ## Every lab
 
-Built once in `core/plugin`, so every lab gets them.
+Built once in `core/plugin`, so every lab gets it.
 
-- [ ] Expression pedal in FuzzLab, as WahLab and PhaseLab (the speed) have: the GUITAR knob for
-      volume swells. It is in core (PedalSetup.h); a ModelLab lab names the knob the pedal is,
-      and its art can stand one beside the pedal (`core/assets/pedal/expression.py`). The foot
-      controller is set up in Settings (the gear icon) as in the other labs, mapped to GUITAR.
 - [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing
       hits the circuit at a real pickup's level (full scale about 1 V). Today the level is a
       guess, and the circuits react strongly to it.

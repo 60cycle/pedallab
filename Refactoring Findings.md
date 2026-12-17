@@ -32,8 +32,8 @@ Each step gets its own branch in a worktree. Run the usual check, merge, then ti
 details are in the sections below.
 
 **0. Setup**
-- [ ] Build main once as the baseline: plugintest, editorshot shots, tool CSVs, bench hashes
-- [ ] Decide what to do with the three original review files (keep or delete)
+- [x] Build main once as the baseline: plugintest, editorshot shots, tool CSVs, bench hashes
+- [x] Decide what to do with the three original review files (keep or delete)
 
 **1. [Fix first](#fix-first)** (one branch, one commit per fix)
 - [x] WahLab: set the model on a restore that comes before prepareToPlay
