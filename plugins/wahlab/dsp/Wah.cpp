@@ -90,8 +90,7 @@ void Wah::applyKnob(double k) {
 void Wah::applyVoicing(double q, double range) {
     q_ = q;
     range_ = range;
-    // the model's stable region (see WahModel::rangeMin, qMax)
-    range = std::max(range, model_->rangeMin);
+    // the model's stable region (see WahModel::qMax)
     if (model_->qMax) q = std::min(q, model_->qMax(range));
     if (qResistor >= 0) {
         // added conductance so the total across the tank is (1 / qOhms) * 4^-q. A circuit without

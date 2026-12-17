@@ -37,15 +37,6 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
 A change to the sound or to what a project saves is free until the release; after it, it
 changes every project already saved.
 
-- [ ] **The small sound changes** left from the refactoring ("Your call" in
-      `Refactoring Findings.md`), each checked with the bench hashes:
-      - `WahModel::rangeMin`: -12 on every model, the Range parameter's own minimum, so it never
-        clamps. Remove it, or keep it as a hook.
-      - The dummy `lug` nodes in the Phase 45, Phase 90, Small Stone and Tremulator LFOs: each
-        costs an unknown in the solver.
-      - One Cry Baby core for the GCB95 and the V847: they differ in two values, but their node
-        order differs, so the rounding would change.
-      - `OpAmp.h`'s π is 7 ULP short; fixing it changes the Tremulator's output.
 - [ ] **The faster Uni-Vibe and Small Stone** (PhaseLab, below): it changes the output at the
       solver's tolerance, so before the release or not at all.
 - [ ] **What is fixed for good** once released, checked once more: the plugin codes, the

@@ -4,6 +4,8 @@
 // fixed voltages (ClampParams), so it clips softly.
 #pragma once
 
+#include <numbers>
+
 #include "DKCircuit.h"
 
 namespace pedal {
@@ -28,7 +30,7 @@ inline void addOpAmp(DKCircuit& dk, int inp, int inn, int out, const ClampParams
     dk.addVcvs(a, gnd, inp, inn, 10e3);  // E1
     dk.addResistor(a, b, 10e3);          // R1
     dk.addClamp(b, swing);               // Dhi, Dlo
-    if (gbw > 0.0) dk.addCapacitor(b, gnd, 1.0 / (2.0 * 3.14159265358979 * gbw));  // Cb
+    if (gbw > 0.0) dk.addCapacitor(b, gnd, 1.0 / (2.0 * std::numbers::pi * gbw));  // Cb
     dk.addVcvs(o, gnd, b, gnd, 1.0);     // E2
     dk.addResistor(o, out, 50);          // Rout
 }

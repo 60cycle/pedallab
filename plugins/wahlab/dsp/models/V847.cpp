@@ -2,6 +2,9 @@
 // losses (see reference/spice/v847.lib for why).
 //
 // SPICE reference: reference/spice/v847.lib (same designators).
+//
+// The GCB-95's circuit but for R4 (510 ohms, the GCB-95's R7 390) and R5 (100k, its R16 82k),
+// kept a netlist of its own so that it reads like its schematic.
 #include "Models.h"
 #include "Transistors.h"
 

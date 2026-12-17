@@ -141,8 +141,8 @@ double WahLabProcessor::displayPeakHz() const {
 }
 
 double WahLabProcessor::rangeShift() const {
-    // Range moves the sweep by about that interval (wah::Wah::setVoicing), within the model's limit
-    return std::pow(2.0, std::max((double)values.range->load(), model().rangeMin) / 12.0);
+    // Range moves the sweep by about that interval (wah::Wah::setVoicing)
+    return std::pow(2.0, (double)values.range->load() / 12.0);
 }
 
 juce::AudioProcessorEditor* WahLabProcessor::createEditor() { return new WahLabEditor(*this); }

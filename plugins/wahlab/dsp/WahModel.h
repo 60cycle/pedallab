@@ -76,10 +76,9 @@ struct WahModel {
     // Bad Horsie 2 Contour: the normal mode's); same circuit parts. nullptr: this one.
     const WahModel* resonanceModel = nullptr;
 
-    // Where the Q and Range controls stop, for circuits that oscillate past it (a bigger tank
-    // inductor raises their loop gain): the lowest Range in semitones, and the highest Q at a
-    // given Range (nullptr: 1, the end of the control). Found with wahtool stability.
-    double rangeMin = -12.0;
+    // Where the Q control stops, for circuits that oscillate past it (a bigger tank inductor
+    // raises their loop gain): the highest Q at a given Range in semitones (nullptr: 1, the end
+    // of the control). Found with wahtool stability.
     double (*qMax)(double range) = nullptr;
 
     // An extra knob some models have (the Bad Horsie 2 Contour's CONTOUR), shown when knobName

@@ -153,11 +153,11 @@ void build(AudioPath& path, int in, const PartValues& parts) {
 // swing leaves undecided (its two transistors' loop gain is far above 1 within a sample).
 LfoCircuit buildLfo(DKCircuit& dk, int vcc, const PartValues& parts) {
     auto node = [&dk] { return dk.addNode(); };
-    const int dv = node(), p5 = node(), lug = node();
+    const int dv = node(), p5 = node();
     dk.addResistor(vcc, dv, 27e3);       // R22
     dk.addResistor(dv, gnd, 7.5e3);      // R23
     // R21 RATE, 1M: from pin 5 to the wiper, at the divider, its other lug unconnected
-    const Pot rate = addPot(dk, p5, dv, lug, 1e6);
+    const Pot rate = addRheostatToA(dk, p5, dv, 1e6);
 
     const int p1 = node(), p6 = node(), bus = node(), x = node(), c = node();
     const OtaParams ota = otaOf(parts);
