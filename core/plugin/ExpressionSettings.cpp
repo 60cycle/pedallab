@@ -6,13 +6,10 @@ namespace ui {
 
 ExpressionSettings::ExpressionSettings(PedalSetup& p, juce::AudioProcessorValueTreeState& apvts,
                                        const juce::String& name)
-    : pedal(p), glass(p, apvts) {
-    title.setText(name, juce::dontSendNotification);
-    title.setFont(font(14.0f, true));
-    title.setBorderSize({});
-    for (auto* c : std::initializer_list<juce::Component*>{&title, &connectedButton, &glass, &learnButton, &resetButton})
+    : pedal(p), title(name), glass(p, apvts) {
+    for (auto* c : std::initializer_list<juce::Component*>{&connectedButton, &glass, &learnButton, &resetButton})
         addAndMakeVisible(c);
-    connectedButton.setTooltip("Untick and this plugin ignores MIDI and the Expression parameter, so a pedal "
+    connectedButton.setTooltip("Off: this plugin ignores MIDI and the Expression parameter, so a pedal "
                                "meant for another track moves nothing here. The controls on screen still work.");
     learnButton.setTooltip("Usually not needed: any expression pedal is picked up and calibrated automatically. "
                            "Learn fixes it exactly: click, rock the pedal fully heel to toe a couple of times, "
@@ -26,22 +23,32 @@ ExpressionSettings::ExpressionSettings(PedalSetup& p, juce::AudioProcessorValueT
         else if (!pedal.finishLearn()) glass.note("BARELY MOVED: NOTHING CHANGED");
     };
     resetButton.onClick = [this] { pedal.reset(); };
-    setSize(268, 22 + 8 + PedalGlass::kHeight + 8 + 30);  // the callout sets the width
+    // the caption, then the card: Connected, the glass (8 round it but at its top), the buttons
+    setSize(268, kCaptionHeight + kCaptionGap + kSwitchRow + PedalGlass::kHeight + 8 + 1 + kButtonRow);
     startTimerHz(15);
     timerCallback();
 }
 
+juce::Rectangle<int> ExpressionSettings::card() const {
+    return getLocalBounds().withTrimmedTop(kCaptionHeight + kCaptionGap);
+}
+
+void ExpressionSettings::paint(juce::Graphics& g) {
+    paintCaption(g, getLocalBounds().removeFromTop(kCaptionHeight), title);
+    const auto c = card();
+    paintCard(g, c);
+    paintCardRule(g, c.withTop(learnButton.getY() - 1).withHeight(1));
+    paintCardRule(g, juce::Rectangle<int>(learnButton.getRight(), learnButton.getY(), 1, kButtonRow));
+}
+
 void ExpressionSettings::resized() {
-    auto r = getLocalBounds();
-    auto top = r.removeFromTop(22);
-    connectedButton.setBounds(top.removeFromRight(100));
-    title.setBounds(top);
-    r.removeFromTop(8);
-    glass.setBounds(r.removeFromTop(PedalGlass::kHeight));
-    r.removeFromTop(8);
-    const auto row = r.removeFromTop(30);
-    learnButton.setBounds(row.withWidth(row.getWidth() / 2 - 4));
-    resetButton.setBounds(row.withTrimmedLeft(row.getWidth() / 2 + 4));
+    auto r = card();
+    connectedButton.setBounds(r.removeFromTop(kSwitchRow));
+    glass.setBounds(r.removeFromTop(PedalGlass::kHeight).reduced(8, 0));
+    r.removeFromTop(8 + 1);
+    const auto row = r.removeFromTop(kButtonRow);
+    learnButton.setBounds(row.withWidth(row.getWidth() / 2));
+    resetButton.setBounds(row.withTrimmedLeft(row.getWidth() / 2 + 1));
 }
 
 void ExpressionSettings::timerCallback() {
