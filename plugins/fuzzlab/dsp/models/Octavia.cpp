@@ -83,9 +83,9 @@ const FuzzModel octavia{
     .vcc = -9.0,
     .knobs = {{{.name = "Volume", .ohms = 500e3, .taper = kAudio, .rotation = 0.7},
                {.name = "Boost", .ohms = 1e3, .taper = kLinear, .rotation = 1.0}}},
-    // As loud as the Si Face at the starting knobs (single coil, 220 Hz, 0.05..0.2 V): the
-    // transformer's swing makes it 23 dB louder.
-    .levelTrimDb = -23.0,
+    // The transformer's swing makes it 21.5 dB louder than the Si Face at the starting knobs
+    // (fuzztool loudness).
+    .levelTrimDb = -21.5,
     .build = build,
     .parts = {{{.key = "t1_inductance", .name = "T1 inductance", .value = 0.25, .min = 0.05, .max = 2.0, .unit = "H"},
                {.key = "d1_d2_leakage", .name = "D1 D2 leakage",

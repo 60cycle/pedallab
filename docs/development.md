@@ -387,6 +387,10 @@ part of the source: a 250k (single coil) or 500k (humbucker) audio pot between t
 and the cable. A fuzz's low input impedance against that pot is what cleans the sound up
 when the guitar is turned down.
 
+The models' levels are matched with `fuzztool loudness` (`FuzzModel::levelTrimDb`), the same
+riff as the other labs' but played as a 48 kHz recording through the plugin's 4x
+oversampling: a fuzz turns what a riff holds above 20 kHz into audible distortion.
+
 ```sh
 build/tools/fuzztool models                                  # ids and knobs
 build/tools/fuzztool tran single 96000 1,1,0.1 220 0.1 0.3 out.csv    # Volume, Fuzz, guitar volume as pot positions

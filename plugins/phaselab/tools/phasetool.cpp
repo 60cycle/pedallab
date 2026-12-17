@@ -270,10 +270,7 @@ int benchmark(int runs, bool every) {
 }
 
 int loudness(double peakVolts) {
-    const double fs = 96000;
-    std::vector<double> riff = lufs::guitarRiff(fs);
-    for (double& v : riff) v *= peakVolts;
-    const double dryDb = lufs::kLoudnessDb(riff, fs);
+    const lufs::Reference ref(96000, peakVolts);
     std::printf("plucked riff, single coil (DI-compensated), %.2f V peak, SPEED at its start, K-weighted, dB "
                 "relative to the dry signal\n", peakVolts);
     std::printf("%-12s %8s %8s   %s\n", "model", "mode", "dB", "trim to the first  (now, after now)");
@@ -284,11 +281,8 @@ int loudness(double peakVolts) {
         for (int mode = 0; mode < modes; ++mode) {
             Phaser p;
             p.setMode(mode);
-            p.prepare(*m, fs, {.source = Source::SingleCoil});
-            for (int n = 0; n < (int)(0.2 * fs); ++n) p.process(0.0);
-            std::vector<double> y(riff.size());
-            for (size_t n = 0; n < riff.size(); ++n) y[n] = p.process(riff[n]);
-            const double db = lufs::kLoudnessDb(y, fs) - dryDb;
+            p.prepare(*m, ref.fs, {.source = Source::SingleCoil});
+            const double db = ref.playedDb([&p](double v) { return p.process(v); });
             mean += db / modes;
             std::printf("%-12s %8s %8.2f\n", m->id, m->hasModes() ? m->modes[(size_t)mode] : "-", db);
         }

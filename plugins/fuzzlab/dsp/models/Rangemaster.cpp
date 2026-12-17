@@ -36,10 +36,9 @@ const FuzzModel rangemaster{
     .name = "Range 66",
     .vcc = -9.0,
     .knobs = {{{.name = "Boost", .ohms = 10e3, .taper = kAudio, .rotation = 1.0}}},
-    // A clean booster: its level follows the input's. As loud as the Si Face in the middle of
-    // the playing range (single coil, 220 Hz, 0.05..0.2 V), so 6 dB quieter on soft notes and
-    // 6 dB louder on hard ones.
-    .levelTrimDb = -24.0,
+    // A clean booster: its level follows the input's. As loud as the Si Face with the riff at
+    // 0.25 V peak (fuzztool loudness), so about 7 dB quieter at 0.1 V and 5 dB louder at 0.5 V.
+    .levelTrimDb = -25.3,
     .build = build,
     .parts = {{{.key = "gain_bf", .name = "Gain (Bf)", .value = pnp::OC44.Bf, .min = 30.0, .max = 600.0},
                {.key = "leakage_icbo", .name = "Leakage Icbo",

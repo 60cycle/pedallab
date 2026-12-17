@@ -167,6 +167,7 @@ or the LV2 like a DAW and checks it. `-DFUZZLAB_ART=preview` builds with the qui
 ```sh
 build/tools/fuzztool models                                  # ids and knobs
 build/tools/fuzztool render di.wav out.wav single 0.7,1 0.5  # a DI recording, knobs as rotations, guitar volume 5
+build/tools/fuzztool loudness                                # every model's level, and its trim
 uv run --with numpy --with matplotlib plugins/fuzzlab/reference/compare.py [id ...]
 ```
 
