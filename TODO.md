@@ -17,9 +17,7 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       (the website, Report a bug) and the README's Download all point at
       `github.com/60cycle/pedallab`, which is private: for anyone else they are not found, and the
       update check fails without a word. The history can be shown: the collected circuits with no
-      stated license were never committed. First take the refactoring notes off the root: what is
-      still open in `Refactoring Leftovers.md` goes here or to the Issues, then the three
-      `Refactoring *.md` go.
+      stated license were never committed.
 - [ ] **Test in a host, by hand**, the release build (`-DPEDALLAB_DEV=OFF`) as well as Dev. No
       test reaches these:
       - double-click reset
@@ -130,11 +128,30 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 
 Built once in `core/plugin`, so every lab gets it.
 
+- [ ] Small runtime points, when that code is touched anyway:
+      - The Learn race: `PedalInput::startLearn` sets `learnReset`, then `learning`, so one
+        block can count stale changes. One state handshake closes it.
+      - The sweep meter: PhaseLab feeds it every oversampled sample, with a `std::log` for the
+        Uni-Vibe and the Small Stone. Once per host sample is enough.
+      - Text layouts: tooltips are parsed and laid out twice; About, SupportAsk and Tooltips
+        rebuild their TextLayouts in every `paint()`.
 - [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing
       hits the circuit at a real pickup's level (full scale about 1 V). Today the level is a
       guess, and the circuits react strongly to it.
 
 ## Next labs
 
-- [ ] CompLab.
+- [ ] CompLab. With its first new device type, give DKCircuit a port table: one table in
+      `prepare()` instead of the `firstXPort` chains, so a new device touches fewer places.
 - [ ] Pedals in a chain in one simulation (wah into Fuzz Face).
+
+## Tools
+
+- [ ] FuzzLab's switch-plate grip (a bevel with hardened normals) gets different normals on
+      every Blender run, by up to 0.13: two renders of the same code differ over it, by up to
+      7/255 in the preview, so its art never compares exactly.
+- [ ] The greybox preview gives the materials `chrome.001` (WahLab's rocker) and `rubber.001`
+      (FuzzLab's and PhaseLab's switch plates) the default grey: `greybox_tone` matches exact
+      names. Preview only.
+- [ ] The bench report's charts cut off the left of their axis labels ("10,000" shows as
+      "),000").
