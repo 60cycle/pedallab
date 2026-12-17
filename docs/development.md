@@ -71,8 +71,8 @@ core/                   shared by every plugin, no framework dependencies (libra
     DriveMatch.*        matching DRIVE to the guitar: hearing the playing, each SOURCE's pickup
                         level, the guitar's level kept per computer, a new instance starting
                         matched, DRIVE following SOURCE
-    DriveMatchPanel.*   its callout, from the gear's row or a click on the display's IN: listens
-                        from the start, sets DRIVE, Undo
+    DriveMatchPanel.*   its callout, from the gear's row or a click on the display's IN: the
+                        player's pickups (SOURCE), listens from the start, sets DRIVE, Undo
     Theme.h, Look.*     the design system in code: its colours, type and the pieces drawn in
                         several places (Theme.h), and the look JUCE draws with in the editor and
                         the Guts window: buttons, callouts, menus, tick boxes, controls' colours

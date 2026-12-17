@@ -105,11 +105,11 @@ inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     shootCallout(editor, pedal->createAbout(), dir.getChildFile("about.png"));
 }
 
-// Matching DRIVE to the guitar, in its callout from the gear: as it opens (match.png), hearing a
-// tone peaking at -20 dBFS through the processor for 2 s (match-listening.png), set once it has heard
-// enough (match-set.png), the display showing the DRIVE it set (match-display.png), and the gear's
-// panel remembering it (settings-matched.png). In real time, as the panel counts: about 6 s.
-// DRIVE and the match are put back after.
+// Matching DRIVE to the guitar, in its callout from the gear: as it opens (match.png), Humbucker
+// picked (match-humbucker.png), hearing a tone peaking at -20 dBFS through the processor for 2 s
+// (match-listening.png), set once it has heard enough (match-set.png), the display showing the
+// DRIVE it set (match-display.png), and the gear's panel remembering it (settings-matched.png). In
+// real time, as the panel counts: about 6 s. SOURCE, DRIVE and the match are put back after.
 inline void shootDriveMatch(juce::Component& editor, const juce::File& dir) {
     auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
     auto* lab = pedal != nullptr ? dynamic_cast<CircuitLab*>(pedal->getAudioProcessor()) : nullptr;
@@ -118,6 +118,8 @@ inline void shootDriveMatch(juce::Component& editor, const juce::File& dir) {
         if (auto* b = dynamic_cast<ui::TopBar*>(c)) bar = b;
     if (lab == nullptr || bar == nullptr) return;
     const float drive = driveMatch::drive(lab->apvts);
+    auto* source = lab->apvts.getParameter(params::id::source);
+    const float sourceWas = source->getValue();
     auto panel = pedal->createDriveMatch();
     const auto gear = bar->gearBounds() + bar->getPosition();
     juce::CallOutBox box(*panel, gear, &editor);
@@ -127,6 +129,10 @@ inline void shootDriveMatch(juce::Component& editor, const juce::File& dir) {
     };
     juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
     shootBox("match.png");
+    for (auto* c : panel->getChildren())
+        if (auto* pickups = dynamic_cast<ui::PickupChoice*>(c)) pickups->pick(2);  // Humbucker
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    shootBox("match-humbucker.png");
 
     juce::AudioBuffer<float> buffer(2, 512);
     juce::MidiBuffer midi;
@@ -150,6 +156,7 @@ inline void shootDriveMatch(juce::Component& editor, const juce::File& dir) {
     box.setVisible(false);
     save(editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f), dir.getChildFile("match-display.png"));
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-matched.png"));
+    source->setValueNotifyingHost(sourceWas);
     driveMatch::setDrive(lab->apvts, drive);
     driveMatch::remember(std::nullopt);
 }

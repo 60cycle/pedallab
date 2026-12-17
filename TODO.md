@@ -31,8 +31,9 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       - the auto-wah moving the treadle art
       - closing the editor while a file chooser is open
       - the first-open pedal question, and the pedal setup kept per project
-      - matching DRIVE, from the gear and from IN (lit under the mouse): a pause, a clip, Undo,
-        a new instance starting matched (an LV2 host showing it too), SOURCE moving DRIVE
+      - matching DRIVE, from the gear and from IN (lit under the mouse): the pickups picked in
+        it (hover, tooltips, the pedal's switch following), a pause, a clip, Undo, a new instance
+        starting matched (an LV2 host showing it too), SOURCE moving DRIVE
       - the update tag in the top bar, and About's links
       - the JPEG XL art moving (quality 70, chosen on stills): no flicker in the knob and speed
         pedal sweeps, no seam where a patch meets the background, the speed pedal smooth

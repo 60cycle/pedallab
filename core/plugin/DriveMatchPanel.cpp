@@ -1,8 +1,10 @@
 #include "DriveMatchPanel.h"
 
 #include <cmath>
+#include <iterator>
 
 #include "Dialogs.h"
+#include "LabParameters.h"
 #include "Theme.h"
 
 namespace ui {
@@ -41,10 +43,100 @@ void readout(juce::Graphics& g, juce::Rectangle<float> row, const juce::String& 
     glassText(g, name, r.removeFromLeft(nameWidth), nameFont, kBrass, false, juce::Justification::centredLeft);
     glassText(g, value, r, valueFont, kAmber, false, juce::Justification::centredLeft);
 }
+
+// The pickups, left to right: SOURCE's choice, the slot's name, its tooltip.
+struct Pickup {
+    int choice;
+    const char *name, *tip;
+};
+constexpr Pickup kPickups[] = {
+    {1, "Single coil",
+     "A passive guitar with single coils. Sets SOURCE to SC: the circuit hears a vintage single coil, "
+     "peaking at about 0.7 V."},
+    {2, "Humbucker",
+     "A passive guitar with humbuckers. Sets SOURCE to HB: the circuit hears a vintage humbucker, "
+     "peaking at about 1.4 V."},
+    {0, "Buffered",
+     "Active pickups, or a buffer or another pedal in front. Sets SOURCE to BUF: the circuit hears a "
+     "buffered guitar, peaking at 1 V."},
+};
+constexpr int kSlots = (int)std::size(kPickups);
+constexpr float kInset = 3.0f;  // the slots inside the outline, and between them
 }  // namespace
 
+// ---- the pickups
+
+PickupChoice::PickupChoice(juce::AudioProcessorValueTreeState& a)
+    : apvts(a), attachment(*a.getParameter(params::id::source), [this](float v) {
+          choice = juce::roundToInt(v);
+          repaint();
+      }) {
+    attachment.sendInitialUpdate();
+}
+
+void PickupChoice::pick(int to) {
+    const int from = choice;
+    if (to == from) return;
+    const float drive = driveMatch::drive(apvts);
+    attachment.setValueAsCompleteGesture((float)to);
+    driveMatch::followSource(apvts, params::toSource(from), params::toSource(to));
+    if (std::abs(driveMatch::drive(apvts) - drive) > 0.01f && onDriveMoved) onDriveMoved();
+}
+
+juce::Rectangle<float> PickupChoice::slotBounds(int slot) const {
+    const auto inner = getLocalBounds().toFloat().reduced(kInset);
+    const float w = (inner.getWidth() - kInset * (float)(kSlots - 1)) / (float)kSlots;
+    return {inner.getX() + (float)slot * (w + kInset), inner.getY(), w, inner.getHeight()};
+}
+
+int PickupChoice::slotAt(juce::Point<float> p) const {
+    for (int i = 0; i < kSlots; ++i)
+        if (slotBounds(i).contains(p)) return i;
+    return -1;
+}
+
+void PickupChoice::setHover(int slot) {
+    if (slot == hover) return;
+    hover = slot;
+    setMouseCursor(slot >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
+void PickupChoice::mouseMove(const juce::MouseEvent& e) { setHover(slotAt(e.position)); }
+void PickupChoice::mouseExit(const juce::MouseEvent&) { setHover(-1); }
+
+void PickupChoice::mouseUp(const juce::MouseEvent& e) {
+    if (const int slot = slotAt(e.position); slot >= 0 && e.mouseWasClicked()) pick(kPickups[slot].choice);
+}
+
+juce::String PickupChoice::getTooltip() {
+    return hover >= 0 ? kPickups[hover].tip : "";
+}
+
+void PickupChoice::paint(juce::Graphics& g) {
+    g.setColour(kLine);
+    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 7.0f, 1.0f);
+    g.setFont(font(13.0f, true));
+    for (int i = 0; i < kSlots; ++i) {
+        const auto r = slotBounds(i);
+        const bool set = kPickups[i].choice == choice;
+        if (set || hover == i) {
+            g.setColour(set ? kAmber : kHover);
+            g.fillRoundedRectangle(r, 4.0f);
+        }
+        g.setColour(set ? kInk : kText);
+        g.drawText(kPickups[i].name, r, juce::Justification::centred);
+    }
+}
+
+// ---- the panel
+
 DriveMatchPanel::DriveMatchPanel(juce::AudioProcessorValueTreeState& a, PeakMeter& m)
-    : apvts(a), meter(m), source(driveMatch::sourceOf(a)) {
+    : apvts(a), meter(m), pickups(a) {
+    pickups.onDriveMoved = [this] {
+        if (onDriveSet) onDriveSet();
+    };
+    addChildComponent(pickups);
     cancel.onClick = [this] { close(); };
     undoButton.onClick = [this] { undo(); };
     againButton.onClick = [this] { again(); };
@@ -81,9 +173,10 @@ void DriveMatchPanel::finish() {
     stopTimer();
     const float level = *listener.loudestDb();
     Result r;
+    r.source = driveMatch::sourceOf(apvts);
     r.was = driveMatch::drive(apvts);
     r.wasRemembered = driveMatch::remembered();
-    r.needed = driveMatch::driveFor(level, source);
+    r.needed = driveMatch::driveFor(level, r.source);
     r.set = driveMatch::setDrive(apvts, r.needed);
     const auto range = driveMatch::driveRange(apvts);
     r.capped = r.needed > range.getEnd() + 0.05f ? 1 : r.needed < range.getStart() - 0.05f ? -1 : 0;
@@ -131,15 +224,15 @@ juce::String DriveMatchPanel::hint() const {
 }
 
 void DriveMatchPanel::layOut() {
-    const auto name = driveMatch::targetName(source);
     if (!result) {
         title = "Match DRIVE to your guitar?";
-        body = "Play as you usually do for a few seconds, your loudest parts too. DRIVE is then set so your guitar "
-               "hits the circuit like " + name + ", as SOURCE says.";
+        body = "Pick your pickups, then play as you usually do for a few seconds, your loudest parts too. DRIVE "
+               "is then set so your guitar hits the circuit like vintage pickups of that kind.";
         note.clear();
     } else {
         const auto range = driveMatch::driveRange(apvts);
         const auto& r = *result;
+        const auto name = driveMatch::targetName(r.source);
         if (r.capped > 0) {
             title = "DRIVE is at its maximum";
             body = "Your guitar comes in very quiet: it needs " + dbText(r.needed, 0) + ", and DRIVE stops at " +
@@ -161,7 +254,13 @@ void DriveMatchPanel::layOut() {
     }
 
     const int w = kWidth - 2 * kPad;
-    int y = kTop + 20 + 2 + (int)std::ceil(dimText(body, 13.0f).getHeight());
+    bodyHeight = (int)std::ceil(dimText(body, 13.0f).getHeight());
+    int y = kTop + 20 + 2 + bodyHeight;
+    pickups.setVisible(!result);
+    if (!result) {
+        pickups.setBounds(kPad, y + 12, w, PickupChoice::kHeight);
+        y = pickups.getBottom();
+    }
     glassY = y + 14;
     y = glassY + (result ? kResultGlass : kListenGlass);
     hintY = y + 8;
@@ -196,7 +295,7 @@ void DriveMatchPanel::paint(juce::Graphics& g) {
     g.setColour(kText);
     g.setFont(font(14.0f, true));
     g.drawText(title, kPad, kTop, (int)w, 20, juce::Justification::centredLeft, true);
-    dimText(body, 13.0f).draw(g, {(float)kPad, (float)kTop + 22.0f, w, (float)(glassY - 14 - kTop - 22)});
+    dimText(body, 13.0f).draw(g, {(float)kPad, (float)kTop + 22.0f, w, (float)bodyHeight});
     const juce::Rectangle<float> glass((float)kPad, (float)glassY, w, (float)(result ? kResultGlass : kListenGlass));
     paintGlassPanel(g, glass);
     if (result) paintResult(g, glass);
@@ -239,6 +338,7 @@ void DriveMatchPanel::paintListening(juce::Graphics& g, juce::Rectangle<float> g
     // the loudest, and the DRIVE it would give
     auto row = r.removeFromTop(14.0f);
     const auto dash = juce::String::fromUTF8("–");
+    const auto source = driveMatch::sourceOf(apvts);
     const auto drive = loudest ? driveMatch::driveRange(apvts).clipValue(driveMatch::driveFor(*loudest, source)) : 0.0f;
     readout(g, row, "LOUDEST", loudest ? dbText(*loudest, 0) : dash, false);
     readout(g, row, "DRIVE", loudest ? dbText(drive, 0) : dash, true);
