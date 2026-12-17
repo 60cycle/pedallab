@@ -111,7 +111,7 @@ Then restart your DAW.
 | **Gear ⚙** | Speed pedal | An expression pedal (MIDI) that is the SPEED knob, as the Uni-Vibe's own pedal sets its speed: slow at the heel, full at the toe. Rock it and the knob turns; turn the knob and the pedal on the floor beside PhaseLab rocks with it. Drag that pedal, or scroll over it, to move it with the mouse. The first time PhaseLab opens it asks whether you have one: rock it, **Done**, or **No pedal**. Or just move yours any time: PhaseLab finds it and learns its range by itself. The gear shows it on glass: what it listens to, where it is, its range. **Learn** sets the range exactly, **Invert** swaps heel and toe, and untick **Connected** for this PhaseLab to ignore the pedal, for a pedal meant for another track. Saved with your project. No MIDI from your host? Map the pedal to the *Expression* parameter with its MIDI learn. |
 | | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |
 | | Guts | The current model's parts, for dialing it in by ear (see Questions). |
-| | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. |
+| | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. When a newer PedalLab is out, a tag beside the gear says so ("9.9.0 OUT"): click it for the settings, with a Download button. |
 | | Updates | Opening the gear asks GitHub, once a session, whether a newer PedalLab is out, and shows it with a Download button. Nothing else is sent. |
 
 <details>

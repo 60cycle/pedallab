@@ -135,8 +135,9 @@ cp -r "build/wahlab/WahLab_artefacts/Release/VST3/WahLab Dev.vst3" ~/.vst3/
 ```
 
 A build from source is a developer's: **WahLab Dev**, with IDs of its own, so it installs beside a
-release and a host lists both. Its top bar says DEV, it shares the release's presets, and it
-doesn't check for updates. A project saved with one opens only with that one.
+release and a host lists both. Its top bar says DEV and it shares the release's presets; its
+version counts as the release it was made from when it looks for a newer one. A project saved
+with one opens only with that one.
 `-DPEDALLAB_DEV=OFF` builds the release's plugins, as GitHub Actions does.
 
 Each plugin's artefacts are in `build/<name>/<Name>_artefacts/Release/` (on macOS also the

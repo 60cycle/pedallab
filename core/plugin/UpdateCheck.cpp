@@ -37,7 +37,6 @@ UpdateCheck::~UpdateCheck() {
 }
 
 void UpdateCheck::request() {
-    if (build::kDev) return;  // a developer's build is ahead of any release
     auto expected = State::idle;
     if (result().state.compare_exchange_strong(expected, State::checking)) startThread(juce::Thread::Priority::low);
 }

@@ -116,7 +116,7 @@ Then restart your DAW.
 | **Gear ⚙** | Volume pedal | An expression pedal (MIDI) that is the GUITAR knob: off at the heel, full at the toe. The first time FuzzLab opens it asks whether you have one: rock it, **Done**, or **No pedal**. Or just move it any time: FuzzLab finds it and learns its range by itself. The gear shows it on glass: what it listens to, where it is, its range. **Learn** sets the range exactly, **Invert** swaps heel and toe, and untick **Connected** for this FuzzLab to ignore the pedal, for a pedal meant for another track. Saved with your project. No MIDI from your host? Map the pedal to the *Expression* parameter with its MIDI learn. |
 | | Quality | *High* (the default) runs the circuit at 176-192 kHz, the most faithful; *Normal* runs it at 88-96 kHz and uses less CPU. |
 | | Guts | The current model's parts, for dialing it in by ear (see Questions). |
-| | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. |
+| | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. When a newer PedalLab is out, a tag beside the gear says so ("9.9.0 OUT"): click it for the settings, with a Download button. |
 | | Updates | Opening the gear asks GitHub, once a session, whether a newer PedalLab is out, and shows it with a Download button. Nothing else is sent. |
 
 <details>

@@ -84,7 +84,8 @@ inline void shootTips(juce::Component& editor, const juce::File& dir) {
 }
 
 // The gear's callout as it opens, up to date (settings.png) and with a newer release out
-// (settings-update.png), and About (about.png), each in its callout. Asks no one: the update check's answer is made up.
+// (settings-update.png), the top bar's tag for it (topbar-update.png), and About (about.png), each
+// in its callout. Asks no one: the update check's answer is made up, and up to date after.
 inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
     if (pedal == nullptr) return;
@@ -92,13 +93,20 @@ inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings.png"));
     ui::UpdateCheck::pretend(ui::UpdateCheck::State::available, "9.9.0");
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-update.png"));
+    for (auto* c : editor.getChildren())
+        if (auto* bar = dynamic_cast<ui::TopBar*>(c)) {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(150);  // the bar sees it
+            save(editor.createComponentSnapshot(bar->getBounds(), true, 1.0f), dir.getChildFile("topbar-update.png"));
+        }
+    ui::UpdateCheck::pretend(ui::UpdateCheck::State::nothingNew, ui::UpdateCheck::current());
     shootCallout(editor, pedal->createAbout(), dir.getChildFile("about.png"));
 }
 
 // In a lab with an expression pedal, the first-open question from the gear, listening
 // (pedal-question.png), then once CC 11 has rocked heel to toe and rests at 90 (pedal-found.png),
-// and the gear's panel with it kept (settings-pedal.png). The MIDI goes through the processor as
-// a host's would. The pedal is back to automatic after.
+// the gear's panel with it kept (settings-pedal.png), and disconnected
+// (settings-disconnected.png). The MIDI goes through the processor as a host's would. The pedal
+// is back to automatic and connected after.
 inline void shootPedalQuestion(juce::Component& editor, const juce::File& dir) {
     auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
     auto* lab = pedal != nullptr ? dynamic_cast<CircuitLab*>(pedal->getAudioProcessor()) : nullptr;
@@ -124,6 +132,9 @@ inline void shootPedalQuestion(juce::Component& editor, const juce::File& dir) {
     send(90);
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-pedal.png"));
     lab->pedal()->reset();
+    params::set(lab->apvts, params::id::pedalConnected, 0.0f);
+    shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-disconnected.png"));
+    params::set(lab->apvts, params::id::pedalConnected, 1.0f);
 }
 
 // The Guts panel of the model playing, as the settings open it; `waitMillis` as shoot's.

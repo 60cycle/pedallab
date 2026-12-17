@@ -506,6 +506,7 @@ void PedalEditor::parentHierarchyChanged() {
     // Counted once the host has put the window on screen; editorshot and plugintest never do.
     if (counted || getPeer() == nullptr) return;
     counted = true;
+    updates->request();  // a newer PedalLab: the top bar's tag and the settings' card
     const int sessions = SupportAsk::opened(lab.getName());
     // A new instance asks about the pedal first; the support card waits for another session.
     if (lab.pedal() != nullptr && !lab.pedal()->answered() && pedalBody.isNotEmpty()) {

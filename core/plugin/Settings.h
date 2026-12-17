@@ -1,7 +1,7 @@
 // The gear's callout, the same in every lab: the lab's own setup on top if it has any (WahLab's
 // expression pedal), Quality with the CPU load next to it, then rows that open more (the Guts
 // window, About), then notices on glass: a newer PedalLab when one is out (UpdateCheck.h), and
-// support on Ko-fi. Opening it asks for updates, once a session.
+// support on Ko-fi.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>

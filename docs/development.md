@@ -57,7 +57,8 @@ core/                   shared by every plugin, no framework dependencies (libra
     Settings.*          the gear's callout: the lab's own setup, Quality and CPU load
                         (CpuMeter.h), the Guts and About rows, the update and Ko-fi notices
     About.*             About, from the settings: the 60 Cycle logo, the version, links, licence
-    UpdateCheck.*       asks GitHub for the latest release, once a session (the settings' notice)
+    UpdateCheck.*       asks GitHub for the latest release, once a session as a window opens (the
+                        top bar's tag and the settings' notice)
     Icons.h             the bar's and the settings' icons
     PedalInput.*, PedalSetup.*  the expression pedal (WahLab's wah, PhaseLab's speed, FuzzLab's
                         guitar volume): MIDI CC, auto range, Learn, Reset, Connected, its status;
