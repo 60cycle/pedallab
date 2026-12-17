@@ -76,8 +76,8 @@ const FuzzModel fuzzfaceGe{
     .name = "Ge Face",
     .vcc = -9.0,
     .knobs = kKnobs,
-    // 3 dB louder than the Si Face at their starting rotations (single coil, 220 Hz)
-    .levelTrimDb = -3.0,
+    // 1.9 dB louder than the Si Face at their starting rotations (fuzztool loudness)
+    .levelTrimDb = -1.9,
     .build = buildGe,
     .parts = {{{.key = "q1_gain_bf", .name = "Q1 gain (Bf)", .value = pnp::NKT275.Bf, .min = 20.0, .max = 400.0},
                {.key = "q2_gain_bf", .name = "Q2 gain (Bf)", .value = pnp::NKT275.Bf, .min = 20.0, .max = 400.0},

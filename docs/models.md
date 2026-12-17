@@ -198,8 +198,8 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
 - Cleanup: with a passive guitar's volume at 5 and 30 mV in, the third harmonic is 46 dB
   below the fundamental. From a line source with Fuzz up it is 11 dB below even at 3 mV.
 - Guts: each transistor's gain and leakage, their fT and R2. Real units differ in all of them.
-- Level: 3 dB louder than the Si Face at the starting knobs (single coil, 220 Hz); the plugin
-  trims it down.
+- Level: 1.9 dB louder than the Si Face at the starting knobs (`fuzztool loudness`); the
+  plugin trims it down.
 - Validation (`plugins/fuzzlab/reference/out/fuzzface_ge/validation.txt`): the engine is within
   12.8 % RMS of SPICE in the time domain (same transistor model). The fundamental is within
   0.3 dB and the harmonics within 5 dB. The worst cases are 100 to 300 mV from a line source,
@@ -238,9 +238,9 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   it clips (H2 6 dB down).
 - Guts: the gain, leakage and fT, and the two select-on-test resistors R2 and R3, which set
   the bias.
-- Level: a clean booster's level follows its input. It plays as loud as the Si Face in the
-  middle of the playing range (single coil, 220 Hz, 0.05 to 0.2 V), so 6 dB quieter on soft
-  notes and 6 dB louder on hard ones.
+- Level: a clean booster's level follows its input. It plays as loud as the Si Face with the
+  riff at 0.25 V peak (`fuzztool loudness`), so about 7 dB quieter at 0.1 V and 5 dB louder at
+  0.5 V.
 - Validation (`plugins/fuzzlab/reference/out/rangemaster/validation.txt`): the engine is within
   0.4 % RMS of SPICE in the time domain (same transistor model), harmonics within 0.4 dB.
 - Not yet checked against a real pedal: the response has the shape of Keen's measured
@@ -277,7 +277,7 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   construction with less gain, and no OC75 figure was found.
 - Guts: the three gains, Q1's leakage, Q2's and Q3's leakage, and fT. Leakage can't go below
   the 4.3 uA that the card's Is and Br give.
-- Level: 2.5 dB louder than the Si Face at the starting knobs (single coil, 220 Hz); the
+- Level: 2.8 dB louder than the Si Face at the starting knobs (`fuzztool loudness`); the
   plugin trims it down.
 - Validation (`plugins/fuzzlab/reference/out/tonebender_mk2/validation.txt`): the engine is
   within 5.7 % RMS of SPICE in the time domain (same transistor model), harmonics within
@@ -306,8 +306,8 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   at 7.2 V, the clipping stages' at 4.3 V and Q1's at 4.4 V.
 - Guts: the gain of all four transistors, the three collector loads together (Kit Rae's 15k is
   in range), and the diodes' knee.
-- Level: 16 dB louder than the Si Face at the starting knobs (single coil, 220 Hz); the plugin
-  trims it down.
+- Level: 12.9 dB louder than the Si Face at the starting knobs (`fuzztool loudness`); the
+  plugin trims it down.
 - Validation (`plugins/fuzzlab/reference/out/bigmuff/validation.txt`): the engine is within
   4.2 % RMS of SPICE in the time domain (same transistor model). Where the stages clip, the
   odd harmonics are within 0.1 dB. The even ones come from small asymmetries and sit 27 dB or
@@ -351,8 +351,8 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   amp's input would.
 - Guts: T1's inductance, the diodes' leakage and Is, Q3's reverse gain, Q1's and Q2's gain, and
   C4.
-- Level: the transformer's swing makes it 23 dB louder than the Si Face at the starting knobs
-  (single coil, 220 Hz, 0.05 to 0.2 V); the plugin trims it down.
+- Level: the transformer's swing makes it 21.5 dB louder than the Si Face at the starting knobs
+  (`fuzztool loudness`); the plugin trims it down.
 - Validation (`plugins/fuzzlab/reference/out/octavia/validation.txt`): the engine is within
   1.9 % RMS of SPICE in the time domain (same transistor model) at 1 V and 1 kHz, and within
   1.4 % in every other case. The harmonics are within 0.2 dB.

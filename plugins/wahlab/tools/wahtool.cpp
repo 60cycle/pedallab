@@ -185,15 +185,8 @@ int stability(bool all) {
     return 0;
 }
 
-using lufs::guitarRiff;
-using lufs::kLoudnessDb;
-
 int loudness(double peakVolts) {
-    const double fs = 96000;
-    std::vector<double> riff = guitarRiff(fs);
-    for (double& v : riff) v *= peakVolts;
-    // the dry signal as the plugin passes it: what the DI recording holds
-    const double dryDb = kLoudnessDb(riff, fs);
+    const lufs::Reference ref(96000, peakVolts);
     std::printf("plucked riff, single coil (DI-compensated), %.2f V peak, K-weighted, dB relative to the dry signal\n",
                 peakVolts);
     std::printf("%-20s", "pedal");
@@ -205,12 +198,9 @@ int loudness(double peakVolts) {
         double mean = 0.0;
         for (int i = 0; i <= 10; ++i) {
             Wah w;
-            w.prepare(*m, fs, {.source = Source::SingleCoil});
+            w.prepare(*m, ref.fs, {.source = Source::SingleCoil});
             w.setPedal(i / 10.0);
-            for (int n = 0; n < (int)(0.2 * fs); ++n) w.process(0.0);
-            std::vector<double> y(riff.size());
-            for (size_t n = 0; n < riff.size(); ++n) y[n] = w.process(riff[n]);
-            const double db = kLoudnessDb(y, fs) - dryDb;
+            const double db = ref.playedDb([&w](double v) { return w.process(v); });
             mean += db / 11.0;
             std::printf("%6.1f", db);
             std::fflush(stdout);

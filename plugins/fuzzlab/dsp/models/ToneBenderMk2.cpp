@@ -46,8 +46,8 @@ const FuzzModel toneBenderMk2{
     .vcc = -9.0,
     .knobs = {{{.name = "Level", .ohms = 100e3, .taper = kAudio, .rotation = 0.7},
                {.name = "Attack", .ohms = 1e3, .taper = kLinear, .rotation = 1.0}}},
-    // 2.5 dB louder than the Si Face at their starting rotations (single coil, 220 Hz)
-    .levelTrimDb = -2.5,
+    // 2.8 dB louder than the Si Face at their starting rotations (fuzztool loudness)
+    .levelTrimDb = -2.8,
     .build = build,
     // Leakage can't go below the 4.4 uA the OC75 card's Is and Br give (withLeakage).
     .parts = {{{.key = "q1_gain_bf", .name = "Q1 gain (Bf)", .value = pnp::OC75.Bf, .min = 20.0, .max = 400.0},

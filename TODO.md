@@ -37,10 +37,6 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
 A change to the sound or to what a project saves is free until the release; after it, it
 changes every project already saved.
 
-- [ ] **FuzzLab's output level.** Every model is trimmed to the Si Face's loudness, about
-      -24 dBFS with the knobs at their start: pick the reference level. And how it is measured:
-      FuzzLab's trims come from 220 Hz sines, WahLab's and PhaseLab's from the BS.1770 riff
-      (fuzztool has no `loudness` command). Matching them changes FuzzLab's levels.
 - [ ] **The small sound changes** left from the refactoring ("Your call" in
       `Refactoring Findings.md`), each checked with the bench hashes:
       - `WahModel::rangeMin`: -12 on every model, the Range parameter's own minimum, so it never

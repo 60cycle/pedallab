@@ -1,6 +1,6 @@
 // Loudness for the offline tools: a riff of plucked notes to play through a model, and its
 // K-weighted level (ITU-R BS.1770, without gating), to match the models' levels
-// (wahtool loudness, phasetool loudness).
+// (wahtool loudness, phasetool loudness, fuzztool loudness).
 #pragma once
 
 #include <algorithm>
@@ -76,5 +76,31 @@ inline double kLoudnessDb(const std::vector<double>& x, double fs) {
     for (const double v : x) { const double k = kw.process(v); sum += k * k; }
     return 10.0 * std::log10(sum / (double)x.size() + 1e-30);
 }
+
+// The riff at `peakVolts`, what every model is compared with: the dry signal as the plugin
+// passes it, which is what the DI recording holds.
+struct Reference {
+    double fs;
+    std::vector<double> riff;
+    double dryDb;
+
+    Reference(double sampleRate, double peakVolts) : fs(sampleRate), riff(guitarRiff(sampleRate)) {
+        for (double& v : riff) v *= peakVolts;
+        dryDb = kLoudnessDb(riff, fs);
+    }
+
+    // The loudness of `y`, the riff played through a model at `fs`, in dB relative to the dry signal.
+    double levelDb(const std::vector<double>& y) const { return kLoudnessDb(y, fs) - dryDb; }
+
+    // The same, `process` (one sample in, one out) playing the riff at `fs` after 0.2 s of
+    // silence to settle.
+    template <class Process>
+    double playedDb(Process&& process) const {
+        for (int n = 0; n < (int)(0.2 * fs); ++n) process(0.0);
+        std::vector<double> y(riff.size());
+        for (size_t n = 0; n < riff.size(); ++n) y[n] = process(riff[n]);
+        return levelDb(y);
+    }
+};
 
 }  // namespace lufs

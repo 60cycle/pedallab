@@ -86,8 +86,8 @@ const FuzzModel bigMuff{
     .knobs = {{{.name = "Volume", .ohms = 100e3, .taper = kLinear, .rotation = 0.5},
                {.name = "Sustain", .ohms = 100e3, .taper = kLinear, .rotation = 0.6},
                {.name = "Tone", .ohms = 100e3, .taper = kLinear, .rotation = 0.5}}},
-    // 16 dB louder than the Si Face at their starting rotations (single coil, 220 Hz)
-    .levelTrimDb = -16.0,
+    // 12.9 dB louder than the Si Face at their starting rotations (fuzztool loudness)
+    .levelTrimDb = -12.9,
     .build = build,
     .parts = {{{.key = "gain_bf_all_four", .name = "Gain (Bf, all four)",
                 .value = npn::N2N5088.Bf, .min = 100.0, .max = 3000.0},

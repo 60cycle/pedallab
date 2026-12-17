@@ -15,6 +15,13 @@
 //       model's knob order; <guitar volume>: 0..1. [volts]: input volts at digital full scale
 //       (default 1, a hot single coil). [oversampling]: factor (default 4). Writes 32-bit
 //       float, the circuit's volts as samples (full scale = 1 V).
+//   loudness [peak volts]
+//       For every model at its starting knobs: loudness of a plucked-guitar riff (single coil,
+//       DI-compensated, 0.25 V peak by default, the guitar at full volume), K-weighted
+//       (ITU-R BS.1770), against the dry signal. The riff is a 48 kHz recording, run as the
+//       plugin runs it at High quality: oversampled 4x, the circuit at 192 kHz. Then the trim
+//       that would match the model to the first, its levelTrimDb and the difference left with
+//       it.
 //   bench [runs]
 //       CPU cost and Newton iterations of every model (or --model's) at both Quality rates,
 //       the knobs sweeping (core/tools/Bench.h; tools/bench.py runs it).
@@ -26,6 +33,7 @@
 #include "Args.h"
 #include "Bench.h"
 #include "Fuzz.h"
+#include "Loudness.h"
 #include "Transient.h"
 #include "Wav.h"
 #include "models/Models.h"
@@ -89,6 +97,26 @@ int benchmark(int runs, bool every) {
     return bench::runModels("fuzzlab", models::all(), every ? nullptr : gModel, make, runs);
 }
 
+int loudness(double peakVolts) {
+    const int factor = 4;
+    const lufs::Reference ref(48000, peakVolts);
+    std::printf("plucked riff, single coil (DI-compensated), %.2f V peak, knobs at their start, K-weighted, dB "
+                "relative to the dry signal\n", peakVolts);
+    std::printf("%-15s %8s   %s\n", "model", "dB", "trim to the first  (now, after now)");
+    double first = 0.0;
+    for (const FuzzModel* m : models::all()) {
+        Fuzz f;
+        f.prepare(*m, ref.fs * factor, {.source = Source::SingleCoil});
+        for (int n = 0; n < (int)(0.2 * ref.fs * factor); ++n) f.process(0.0);
+        const double db = ref.levelDb(wav::oversampled(ref.riff, factor, 1.0, [&f](double v) { return f.process(v); }));
+        if (m == models::all()[0]) first = db + m->levelTrimDb;
+        std::printf("%-15s %8.2f   %+5.1f  (%+5.1f, %+5.1f)\n", m->id, db, first - db, m->levelTrimDb,
+                    db + m->levelTrimDb - first);
+        std::fflush(stdout);
+    }
+    return 0;
+}
+
 int render(const char* in, const char* out, const std::string& source, const std::string& knobs, double guitarVolume,
            double volts, int factor) {
     std::vector<double> x;
@@ -141,6 +169,7 @@ int main(int argc, char** argv) {
                       argc >= 9 ? std::atoi(argv[8]) : 4);
     if (cmd == "bench") return benchmark(argc >= 3 ? std::atoi(argv[2]) : 5, !modelGiven);
     if (cmd == "op") return op();
+    if (cmd == "loudness") return loudness(argc >= 3 ? std::atof(argv[2]) : 0.25);
     std::fprintf(stderr, "bad arguments\n");
     return 2;
 }
