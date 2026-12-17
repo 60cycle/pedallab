@@ -24,7 +24,7 @@ Rout o   out 50
 .subckt opampbw inp inn out vcc params: Swing=2 Gbw=100k
 E1   a   0   inp inn 10k
 R1   a   b   10k
-Cb   b   0   {1 / (2 * 3.14159265358979 * Gbw)}
+Cb   b   0   {1 / (2 * 3.141592653589793 * Gbw)}
 Dhi  b   hi  DCLAMP
 Vhi  vcc hi  {Swing}
 Dlo  lo  b   DCLAMP

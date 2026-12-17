@@ -37,9 +37,6 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
 A change to the sound or to what a project saves is free until the release; after it, it
 changes every project already saved.
 
-- [ ] **The small sound changes** left from the refactoring ("Your call" in
-      `Refactoring Findings.md`), each checked with the bench hashes:
-      - `OpAmp.h`'s π is 7 ULP short; fixing it changes the Tremulator's output.
 - [ ] **The faster Uni-Vibe and Small Stone** (PhaseLab, below): it changes the output at the
       solver's tolerance, so before the release or not at all.
 - [ ] **What is fixed for good** once released, checked once more: the plugin codes, the
