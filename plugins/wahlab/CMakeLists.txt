@@ -13,12 +13,12 @@ pedallab_add_engine(wahdsp TOOL wahtool SOURCES
   dsp/models/BadHorsie2.cpp)
 
 if(PEDALLAB_BUILD_PLUGINS)
-  pedallab_plugin_identity(WahLab RELEASE_CODE Gcb9 DEV_CODE Wahd)
+  pedallab_plugin_identity(WahLab RELEASE_CODE Whlb DEV_CODE Wahd)
   juce_add_plugin(WahLab
     COMPANY_NAME "60 Cycle"
     BUNDLE_ID ${LAB_BUNDLE_ID}
     PRODUCT_NAME "${LAB_PRODUCT_NAME}"  # "<Lab> Dev" unless PEDALLAB_DEV is off
-    PLUGIN_MANUFACTURER_CODE Crwh
+    PLUGIN_MANUFACTURER_CODE ${PEDALLAB_MANUFACTURER_CODE}
     PLUGIN_CODE ${LAB_PLUGIN_CODE}  # with the manufacturer code, how hosts identify the plugin
     FORMATS ${PEDALLAB_FORMATS}
     LV2URI ${LAB_LV2URI}  # how LV2 hosts identify the plugin
