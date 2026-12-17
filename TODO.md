@@ -6,12 +6,13 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
 
 ### Must be done
 
-- [ ] **The release pipeline.** CI's "Collect" and "Check what the binaries need" steps and its
-      auval list only WahLab and FuzzLab: PhaseLab is missing from the download. GitHub Actions
-      last ran on 2026-12-14, and its last three runs on main never started: GitHub refused the
-      jobs over the account's billing (a failed payment or the spending limit). Its packaging
-      would have failed too, on the signature font's licence, which `collect-licenses.sh` no
-      longer asks for. The first run since builds libjxl (the art is JPEG XL) on every platform.
+- [ ] **The release pipeline: its first run.** `/release` (`tools/release.py`,
+      `.github/workflows/release.yml`) is untried: GitHub Actions last ran on 2026-12-14, and its
+      last three runs on main never started, refused over the account's billing (a failed payment
+      or the spending limit; Actions are free on a public repository, the next item). The first
+      run is also the first to build libjxl (the art is JPEG XL) on macOS and Windows, and
+      PhaseLab's Audio Unit through auval. Push main once Actions run, watch `build.yml` pass
+      on every platform, then release.
 - [ ] **Make the repo public.** The update check (`core/plugin/UpdateCheck.cpp`), About's links
       (the website, Report a bug) and the README's Download all point at
       `github.com/60cycle/pedallab`, which is private: for anyone else they are not found, and the

@@ -336,6 +336,24 @@ CI runs `--check` on Linux: it fails when a model's iterations, all or full, on 
 busiest block, rise more than 5 % above its last recorded run, or its fallbacks rise. When the rise is intended (a
 more faithful circuit that costs more), record a run and commit it with the change.
 
+## Releasing
+
+`/release` in Claude Code (`.claude/skills/release`), or `tools/release.py` from a terminal
+(`--dry-run` shows the proposal and changes nothing; `--bump` overrides the level). From a
+clean `main`, up to date with GitHub, and a public repository: a release of a private one
+reaches nobody, as the download and the plugins' update check both need it public.
+
+1. Claude reads the commits and the diff since the last `v*` tag and picks the bump by
+   `tools/release-scale.md` (written for guitarists: a saved project that sounds different
+   is breaking, a minor bump while on 0.x), and writes the notes.
+2. The script sets the version in `CMakeLists.txt` (`project(PedalLab VERSION ...)`, what About
+   shows and the update check compares with the latest release's tag), commits, tags `v<version>`,
+   pushes, creates a draft release with the notes and starts `.github/workflows/release.yml`.
+3. The workflow builds every lab on every platform with `build.yml` at the tag, its tests
+   included, adds `PedalLab-<version>-<system>.zip` to the release and publishes it. Until then
+   the previous release stays the latest. A failed run can be repeated from the Actions tab
+   with the tag.
+
 ## Adding a wah model
 
 1. **SPICE.** Write `reference/spice/<id>.lib` with `.subckt <id> in out vcc params: Pot=0.5`
