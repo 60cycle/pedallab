@@ -138,6 +138,16 @@ inline juce::Path chevron() {
     return p;
 }
 
+// A burst of waveform: matching DRIVE to the guitar.
+inline juce::Path wave() {
+    juce::Path p;
+    p.startNewSubPath(1.5f, 8.0f);
+    for (auto [x, y] : {std::pair{4.0f, 8.0f}, {5.5f, 3.5f}, {7.5f, 12.5f}, {9.5f, 1.5f}, {11.5f, 14.5f}, {13.0f, 8.0f},
+                        {14.5f, 8.0f}})
+        p.lineTo(x, y);
+    return p;
+}
+
 // A steaming cup: support on Ko-fi.
 inline juce::Path cup() {
     juce::Path p;

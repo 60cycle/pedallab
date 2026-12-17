@@ -249,6 +249,54 @@ inline void checkRendering(juce::AudioPluginInstance& p, double seconds,
     }
 }
 
+// A computer whose guitar was matched (DriveMatch.h; written here as the plugin keeps it, in the
+// run's own folder, Sandbox.h): a new instance starts with DRIVE bringing the guitar's peaks
+// (-20 dBFS) to a vintage single coil's level (-3 dB re 1 V), +17 dB, and a project restored into
+// it keeps its own DRIVE. Forgotten after. Audio plays between the steps, as in a host.
+inline void checkDriveMatch(Host& host) {
+    std::printf("DRIVE matched on this computer:\n");
+    const auto file = juce::File(juce::SystemStats::getEnvironmentVariable("PEDALLAB_HOME", {}))
+                          .getChildFile("DriveMatch.settings");
+    {
+        juce::PropertiesFile::Options options;
+        options.storageFormat = juce::PropertiesFile::storeAsXML;
+        juce::PropertiesFile settings(file, options);
+        settings.setValue("loudestPlayingDbfs", "-20.0");
+        settings.saveIfNeeded();
+    }
+    auto matched = host.create(48000.0, 256), project = host.create(48000.0, 256);
+    if (matched == nullptr || project == nullptr) {
+        check(false, "instantiates twice more");
+        file.deleteFile();
+        return;
+    }
+    auto play = [](juce::AudioPluginInstance& p) {
+        render(p, 48000.0, 256, 1000.0, 0.01, 0.01);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+    };
+    auto driveDb = [](juce::AudioPluginInstance& p) {
+        auto* prm = param(p, "Drive");
+        return prm == nullptr ? -100.0f : prm->getText(prm->getValue(), 32).getFloatValue();
+    };
+    for (auto* p : {matched.get(), project.get()}) {
+        prepare(*p, 48000.0, 256);
+        play(*p);
+    }
+    const float fresh = driveDb(*matched);
+    check(std::abs(fresh - 17.0f) < 0.05f,
+          juce::String::formatted("a new instance starts matched: DRIVE %+.1f dB", fresh));
+    setText(*project, "Drive", "5");
+    play(*project);
+    juce::MemoryBlock state;
+    project->getStateInformation(state);
+    matched->setStateInformation(state.getData(), (int)state.getSize());
+    play(*matched);
+    const float restored = driveDb(*matched);
+    check(std::abs(restored - 5.0f) < 0.05f,
+          juce::String::formatted("a project restored keeps its own DRIVE: %+.1f dB", restored));
+    file.deleteFile();
+}
+
 // A block larger than the plugin was prepared for, as an LV2 host may send one (JUCE's VST3 wrapper
 // refuses it): the plugin plays what an instance prepared for that size plays. Two fresh
 // instances, prepared for 37 and 512 samples, get the same true-stereo tone in blocks of 512.

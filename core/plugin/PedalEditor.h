@@ -6,7 +6,9 @@
 // display, which the lab paints (the model, for a moment the control being turned, the meters).
 // In blind mode a veil hides the pedal (BlindTest.h). Once a lab is used regularly, a card asks
 // for a coffee as its window opens (SupportAsk.h). In a lab with an expression pedal, a new
-// instance's window first asks whether there is one, from the gear (PedalQuestion.h).
+// instance's window first asks whether there is one, from the gear (PedalQuestion.h). DRIVE is
+// matched to the player's guitar from the gear or from the display's IN (DriveMatchPanel.h), and
+// follows SOURCE when the player switches it (DriveMatch.h).
 //
 // The MODEL knob, the display's model menu, the bar, the settings, About and the Guts window are
 // here. A lab's editor adds its controls in its constructor, then calls start().
@@ -24,6 +26,7 @@
 #include "BlindTest.h"
 #include "CircuitLab.h"
 #include "Controls.h"
+#include "DriveMatchPanel.h"
 #include "Look.h"
 #include "PedalQuestion.h"
 #include "Settings.h"
@@ -56,6 +59,8 @@ public:
     std::unique_ptr<AboutPanel> createAbout();
     // The first-open pedal question, as the gear opens it (public for editorshot).
     std::unique_ptr<PedalQuestion> createPedalQuestion();
+    // Matching DRIVE to the guitar, as the gear's row and IN open it (public for editorshot).
+    std::unique_ptr<DriveMatchPanel> createDriveMatch();
     virtual std::unique_ptr<juce::Component> createGuts() = 0;
     // The support card over the pedal, as `sessions` in (SupportAsk.h); closeSupport() takes it
     // away unanswered (public for editorshot).
@@ -162,6 +167,14 @@ protected:
     // That display over glass(): the glass (lit while the mouse is over it), the rows, `middle`
     // painting its own if given, the reflection.
     void paintDisplayFrame(juce::Graphics& g, const DisplayStyle& style, const MiddleRow& middle);
+    // The IN meter in `row` (layout units), as paintMeter, which a click opens the DRIVE match from:
+    // its name lit while the mouse is over it or the match is open. Every lab's display paints it.
+    void paintInMeter(juce::Graphics& g, juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim,
+                      int segments = 12, float textHeight = 20.0f);
+    // The glass lit: the mouse over the display, or the DRIVE match open from it.
+    bool displayLit() const;
+    // The title's ▾ lit (paintTitle's `hover`): the mouse over the display, not over IN.
+    bool menuLit() const { return display.isMouseOver(true) && !inLit; }
 
     int barHeight() const { return TopBar::kHeight; }  // over the art
     juce::AffineTransform artTransform() const;        // art pixels -> editor: fitted under the bar
@@ -201,6 +214,9 @@ private:
     void showSettings();
     void showAbout();
     void showBelowGear(std::unique_ptr<juce::Component> content);  // a callout from the gear, under it
+    void showMatch(bool fromDisplay);  // the DRIVE match, from the gear or under the display's IN
+    bool overIn() const;               // the mouse over the display's IN meter
+    void displayHover();               // the mouse moved over the display: IN lit or not
     void askAboutPedal();  // the first-open pedal question, unless the project has an answer
     void blindChanged();  // the veil shows while the test is on
     int modelIndex() const { return lab.modelIndex(); }  // in modelNames
@@ -219,6 +235,11 @@ private:
     std::unique_ptr<juce::DocumentWindow> gutsWindow;
     juce::Component::SafePointer<juce::CallOutBox> gearCallout;  // Settings or About, while open
     juce::uint32 gearClosedAt = 0;  // when it closed: a click on the gear closing it opens nothing
+    juce::Component::SafePointer<juce::CallOutBox> inCallout;  // the DRIVE match, open from IN
+    juce::uint32 inClosedAt = 0;  // as gearClosedAt, for the display
+    juce::Rectangle<float> inRow;  // the IN meter as last painted, in layout units
+    bool inLit = false;            // its name lit: the mouse over it
+    int shownSource = 0;           // SOURCE, before the player switches it
     juce::String gutsTip, aboutLine, pedalBody;
     juce::SharedResourcePointer<UpdateCheck> updates;  // its thread lives while the editor does
     BlindTest blindTest;

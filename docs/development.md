@@ -68,6 +68,11 @@ core/                   shared by every plugin, no framework dependencies (libra
                         the same in the gear's panel and the first-open question
     PedalQuestion.*     the first-open question from the gear: listens from the start (Learn),
                         Done or No pedal; asked until the project has an answer
+    DriveMatch.*        matching DRIVE to the guitar: hearing the playing, each SOURCE's pickup
+                        level, the guitar's level kept per computer, a new instance starting
+                        matched, DRIVE following SOURCE
+    DriveMatchPanel.*   its callout, from the gear's row or a click on the display's IN: listens
+                        from the start, sets DRIVE, Undo
     Theme.h, Look.*     the design system in code: its colours, type and the pieces drawn in
                         several places (Theme.h), and the look JUCE draws with in the editor and
                         the Guts window: buttons, callouts, menus, tick boxes, controls' colours
@@ -81,6 +86,9 @@ core/                   shared by every plugin, no framework dependencies (libra
                         (they start from the settings), on a stand-in lab (build/tools/pedaltest)
     presettest.cpp      the presets and A/B slots as the top bar drives them, on a stand-in lab
                         (build/tools/presettest)
+    matchtest.cpp       matching DRIVE (DriveMatch.h), which no host reaches either: the listener,
+                        the pickups' levels, the level kept, DRIVE following SOURCE, on a
+                        stand-in lab (build/tools/matchtest)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies

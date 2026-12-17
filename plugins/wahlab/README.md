@@ -73,8 +73,11 @@ WahLab comes with the PedalLab installer: see [Download](../../README.md#downloa
 1. **Put WahLab first**, straight after your guitar and before the amp, just like a pedal.
 2. **Set SOURCE** to match what comes in: **SC** for a single-coil guitar, **HB** for
    humbuckers, **BUF** if anything sits before the wah (a compressor, a fuzz, a buffered pedal).
-3. **Pick a wah** by clicking the display, or with the MODEL knob.
-4. **Rock it**, one of three ways:
+3. **Match DRIVE** to your guitar: click IN on the display and play for a few seconds, your
+   loudest parts too. DRIVE is set so your guitar hits the circuit as the pickup SOURCE names
+   would, and every new WahLab on this computer starts there.
+4. **Pick a wah** by clicking the display, or with the MODEL knob.
+5. **Rock it**, one of three ways:
    - **An expression pedal** (MIDI): the first time WahLab opens, it asks whether you have one:
      rock it and click **Done**, or **No pedal**. Or just move it any time: WahLab finds it and
      learns its range by itself.
@@ -86,7 +89,7 @@ WahLab comes with the PedalLab installer: see [Download](../../README.md#downloa
 | | Control | What it does |
 |---|---|---|
 | **Input** | SOURCE | What feeds the wah: **BUF** (a buffer or line signal), **SC** (single coils) or **HB** (humbuckers). A vintage wah changes how a pickup sounds; this reproduces that. |
-| | DRIVE | How hard your signal hits the circuit. Turn it up for more grit; the volume stays the same. |
+| | DRIVE | How hard your signal hits the circuit. Turn it up for more grit; the volume stays the same. Click IN on the display to match it to your guitar. |
 | **Wah** | MODEL | Which of the six wahs. |
 | | RESPONSE | How the sweep follows your foot: **ORIG** (the real pedal's feel), **EVEN** (the pitch moves evenly), **LIN** (no taper), **HEEL** (more of the sweep near the heel) or **TOE** (more near the toe). |
 | | Q | How sharp and vocal the peak is. Centre is the original pedal. |
@@ -104,6 +107,7 @@ WahLab comes with the PedalLab installer: see [Download](../../README.md#downloa
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
 | **Gear ⚙** | Expression pedal | Usually nothing to do. **Learn** sets the pedal's range exactly, **Invert** swaps heel and toe. Untick **Connected** and this WahLab ignores the pedal, for a pedal meant for another track. Saved with your project. |
 | | Quality | *High* is the most faithful, *Normal* uses less CPU. |
+| | Match DRIVE | Play for a few seconds, and DRIVE is set so your loudest playing hits the circuit as the pickup SOURCE names would: about 0.7 V for a single coil, 1 V buffered, 1.4 V for a humbucker. Also from IN on the display. Kept for this computer: every new instance of every lab starts matched, and switching SOURCE moves DRIVE with it. Your projects keep their own DRIVE. Clips? Turn your interface's input gain down and match again. |
 | | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. When a newer PedalLab is out, a tag beside the gear says so ("9.9.0 OUT"): click it for the settings, with a Download button. |
 | | Updates | Opening the gear asks GitHub, once a session, whether a newer PedalLab is out, and shows it with a Download button. Nothing else is sent. |
 

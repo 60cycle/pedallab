@@ -154,6 +154,10 @@ private:
     int maxBlock = 0;
     int numChannels = 0;
     bool built = false;  // the engines are in (under configLock)
+    // DRIVE matched as the instance was made (DriveMatch.h): an LV2 host takes DRIVE's default
+    // until told, and JUCE's LV2 wrapper starts listening only after, so the first prepareToPlay
+    // tells it (a project restored before then tells its own).
+    bool matchUntold = false;
     Bypass bypass;
     juce::SmoothedValue<double> inScale;
     double modelTrim = 1.0;  // the model's levelTrimDb as a gain

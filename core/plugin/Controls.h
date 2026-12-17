@@ -87,10 +87,20 @@ public:
     void mouseExit(const juce::MouseEvent&) override {
         if (onHover) onHover();
     }
+    void mouseMove(const juce::MouseEvent&) override {
+        if (onMove) onMove();
+    }
     void mouseUp(const juce::MouseEvent& e) override {
         if (e.mouseWasClicked() && onClick) onClick();
     }
-    std::function<void()> onClick, onHover;
+    // The tooltip where the mouse is, if `tipHere` gives one; else the one set.
+    juce::String getTooltip() override {
+        if (tipHere)
+            if (auto tip = tipHere(); tip.isNotEmpty()) return tip;
+        return SettableTooltipClient::getTooltip();
+    }
+    std::function<void()> onClick, onHover, onMove;
+    std::function<juce::String()> tipHere;
 };
 
 }  // namespace ui

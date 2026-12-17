@@ -1,6 +1,6 @@
 // The gear's callout, the same in every lab: the lab's own setup on top if it has any (WahLab's
-// expression pedal), Quality with the CPU load next to it, then rows that open more (the Guts
-// window, About), then notices on glass: a newer PedalLab when one is out (UpdateCheck.h), and
+// expression pedal), Quality with the CPU load next to it, then rows that open more (matching
+// DRIVE to the guitar, the Guts window, About), then notices on glass: a newer PedalLab when one is out (UpdateCheck.h), and
 // support on Ko-fi.
 #pragma once
 
@@ -52,7 +52,7 @@ public:
     SettingsCallout(juce::AudioProcessorValueTreeState& apvts, const juce::String& quality, CpuMeter& cpu,
                     const juce::String& labName, const juce::String& gutsTip, std::unique_ptr<juce::Component> top);
     ~SettingsCallout() override;
-    std::function<void()> onGuts, onAbout;  // after the callout closed
+    std::function<void()> onMatch, onGuts, onAbout;  // after the callout closed
 
     void paint(juce::Graphics& g) override;
     void resized() override;
@@ -71,7 +71,7 @@ private:
     juce::Label qualityLabel, cpuLabel;
     juce::ComboBox quality;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> qualityAtt;
-    SettingsRow guts, about;
+    SettingsRow match, guts, about;
     Notice update, support;
     int ruleY = 0, topRuleY = 0;
 };

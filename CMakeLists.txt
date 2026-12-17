@@ -81,6 +81,8 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/CircuitLab.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Dialogs.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/DriveMatch.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/DriveMatchPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/ExpressionSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/GutsPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/LabParameters.cpp
@@ -138,6 +140,21 @@ if(PEDALLAB_BUILD_PLUGINS)
     PRIVATE juce::juce_audio_processors
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
   set_target_properties(presettest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
+  # matchtest checks matching DRIVE to the guitar (DriveMatch.h), which no host reaches either: it
+  # starts from the gear or the display. Into build/tools/.
+  juce_add_console_app(matchtest PRODUCT_NAME matchtest)
+  target_sources(matchtest PRIVATE
+    core/tools/matchtest.cpp
+    core/plugin/DriveMatch.cpp
+    core/plugin/LabParameters.cpp
+    core/plugin/MakerFolder.cpp)
+  target_include_directories(matchtest PRIVATE core/plugin core/dsp core/tools)
+  target_compile_definitions(matchtest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(matchtest
+    PRIVATE juce::juce_audio_processors
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  set_target_properties(matchtest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
   include(core/assets/pedal/Art.cmake)
 

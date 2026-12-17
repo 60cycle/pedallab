@@ -110,17 +110,15 @@ void WahLabEditor::paintDisplay(juce::Graphics& g) {
     const auto glassArea = glass();
     const auto amber = ui::kAmber.brighter(0.15f);
     const auto dim = amber.withAlpha(0.8f);
-    const bool hover = display.isMouseOver(true);
-    ui::paintGlass(g, glassArea, glassCorner(), amber, hover);
+    ui::paintGlass(g, glassArea, glassCorner(), amber, displayLit());
 
     const auto& m = processor.tunedModel();  // with the Guts panel's travel
     const bool withExtra = m.knobName != nullptr;
     const auto rows = ui::wahDisplayRows(glassArea, withExtra);
-    paintTitle(g, rows.top, 26.0f, true, hover, amber, dim);  // BYPASS shows in the peak's row
+    paintTitle(g, rows.top, 26.0f, true, menuLit(), amber, dim);  // BYPASS shows in the peak's row
     ui::paintPeakRow(g, rows.mid, m, shownPeak, processor.rangeShift(), pedalOn(), amber, dim);
     auto meters = rows.meters;
-    ui::paintMeter(g, meters.removeFromLeft(meters.getWidth() * 0.5f).withTrimmedRight(8.0f), "IN", meterInDb(),
-                   amber, dim);
+    paintInMeter(g, meters.removeFromLeft(meters.getWidth() * 0.5f).withTrimmedRight(8.0f), amber, dim);
     ui::paintMeter(g, meters.withTrimmedLeft(8.0f), "OUT", meterOutDb(), amber, dim);
     if (withExtra)
         ui::paintSlider(g, rows.extra, 124.0f, juce::String::fromUTF8(m.knobName),

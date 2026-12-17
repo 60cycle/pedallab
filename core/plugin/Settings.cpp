@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "Dialogs.h"
+#include "DriveMatch.h"
 #include "Icons.h"
 #include "SupportAsk.h"
 #include "Theme.h"
@@ -12,6 +13,14 @@ namespace ui {
 // ---- a row
 
 namespace {
+// The match row's line: what this computer remembers (DriveMatch.h).
+juce::String matchLine() {
+    if (const auto level = driveMatch::remembered())
+        return "Matched on this computer: peaks at " +
+               juce::String(juce::roundToInt(*level)).replace("-", juce::String::fromUTF8("\xe2\x88\x92")) + " dB";
+    return "Play a few seconds, DRIVE is set for you";
+}
+
 // A row's line, dim, wrapped to `width`.
 juce::TextLayout rowLine(const juce::String& text, float width) {
     juce::AttributedString a;
@@ -109,6 +118,7 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
                                  std::unique_ptr<juce::Component> labTop)
     : cpu(meter),
       top(std::move(labTop)),
+      match(icons::wave(), "Match DRIVE to your guitar", matchLine()),
       guts(icons::sliders(), "Guts"),
       about(icons::info(), "About " + labName),
       update({}, "Download", juce::String(UpdateCheck::kReleases) + "/latest"),
@@ -135,9 +145,16 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
     qualityLabel.setTooltip(qualityTip);
     qualityAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, qualityId, quality);
 
+    match.setTooltip("Play for a few seconds: DRIVE is set so your guitar hits the circuit like the pickup SOURCE "
+                     "names. Also from IN on the display.");
     guts.setTooltip(gutsTip);
     // The callout is modal: left open, it blocks the Guts window's close button (JUCE ignores a
     // window manager close for a window blocked by a modal component). So each row closes it first.
+    match.onClick = [this] {
+        const auto open = onMatch;
+        close();
+        if (open) open();
+    };
     guts.onClick = [this] {
         const auto open = onGuts;
         close();
@@ -151,7 +168,8 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
     };
     support.setText("Enjoying PedalLab?", {}, false);
 
-    for (auto* c : std::initializer_list<juce::Component*>{&qualityLabel, &cpuLabel, &quality, &guts, &about, &support})
+    for (auto* c :
+         std::initializer_list<juce::Component*>{&qualityLabel, &cpuLabel, &quality, &match, &guts, &about, &support})
         addAndMakeVisible(c);
     addChildComponent(update);
 
@@ -177,7 +195,7 @@ int SettingsCallout::heightNeeded() const {
     int h = kPad;
     if (top != nullptr) h += top->getHeight() + 2 * kPad + 1;
     h += 20 + 8 + 32;                                // Quality, its box
-    h += kPad + 1 + 8 + 2 * SettingsRow::kHeight;    // the rule, the rows
+    h += kPad + 1 + 8 + match.heightFor(kWidth - 2 * kPad + 16) + 2 * SettingsRow::kHeight;  // the rule, the rows
     if (update.isVisible()) h += 8 + update.height();
     h += 8 + support.height() + kPad;                // support
     return h;
@@ -201,6 +219,7 @@ void SettingsCallout::resized() {
     place(quality, 32);
     ruleY = y + kPad;
     y = ruleY + 1 + 8;
+    place(match, match.heightFor(w + 16), kPad - 8, w + 16);
     place(guts, SettingsRow::kHeight, kPad - 8, w + 16);
     place(about, SettingsRow::kHeight, kPad - 8, w + 16);
     if (update.isVisible()) {
