@@ -1,11 +1,63 @@
 #include "Art.h"
 
+#include <optional>
+
 #include <BinaryData.h>
+#include <jxl/decode_cxx.h>
+#include <jxl/thread_parallel_runner_cxx.h>
 
 namespace ui {
 
 namespace {
 constexpr int kCacheFrames = 6;
+
+// libjxl hands the decoded pixels over a run of a row at a time: into the image's bitmap.
+void writePixels(void* bitmap, size_t x, size_t y, size_t count, const void* rgb) {
+    auto& dst = *static_cast<juce::Image::BitmapData*>(bitmap);
+    auto* src = static_cast<const juce::uint8*>(rgb);
+    for (size_t i = 0; i < count; ++i, src += 3)
+        reinterpret_cast<juce::PixelRGB*>(dst.getPixelPointer((int)(x + i), (int)y))->setARGB(255, src[0], src[1], src[2]);
+}
+
+// A JPEG XL file of the art (export_art.py), which JUCE cannot read; invalid if it is none. On a
+// thread per core, up to 8: on one, a speed pedal frame took twice as long as the JPEG it replaced,
+// on 4 less. Threads of its own for each file cost nothing measurable, and two editors may decode
+// at once.
+juce::Image decodeJxl(const char* data, size_t size) {
+    const auto dec = JxlDecoderMake(nullptr);
+    const auto runner = JxlThreadParallelRunnerMake(nullptr, (size_t)juce::jlimit(1, 8, juce::SystemStats::getNumPhysicalCpus()));
+    if (dec == nullptr || runner == nullptr
+        || JxlDecoderSetParallelRunner(dec.get(), JxlThreadParallelRunner, runner.get()) != JXL_DEC_SUCCESS
+        || JxlDecoderSubscribeEvents(dec.get(), JXL_DEC_BASIC_INFO | JXL_DEC_FULL_IMAGE) != JXL_DEC_SUCCESS)
+        return {};
+    JxlDecoderSetInput(dec.get(), reinterpret_cast<const uint8_t*>(data), size);
+    JxlDecoderCloseInput(dec.get());
+    const JxlPixelFormat format{3, JXL_TYPE_UINT8, JXL_NATIVE_ENDIAN, 0};
+    juce::Image image;
+    std::optional<juce::Image::BitmapData> bitmap;
+    for (;;) {
+        switch (JxlDecoderProcessInput(dec.get())) {
+            case JXL_DEC_BASIC_INFO: {
+                JxlBasicInfo info;
+                if (JxlDecoderGetBasicInfo(dec.get(), &info) != JXL_DEC_SUCCESS) return {};
+                image = juce::Image(juce::Image::RGB, (int)info.xsize, (int)info.ysize, false);
+                break;
+            }
+            case JXL_DEC_NEED_IMAGE_OUT_BUFFER:
+                bitmap.emplace(image, juce::Image::BitmapData::writeOnly);
+                if (JxlDecoderSetImageOutCallback(dec.get(), &format, writePixels, &*bitmap) != JXL_DEC_SUCCESS)
+                    return {};
+                break;
+            case JXL_DEC_FULL_IMAGE:
+                break;
+            case JXL_DEC_SUCCESS:
+                bitmap.reset();  // writes the pixels back to the image
+                return image;
+            default:
+                return {};
+        }
+    }
+}
 
 // A file of the art, by name, as the plugin's BinaryData holds it.
 const char* resource(const juce::String& file, int& size) {
@@ -16,8 +68,10 @@ const char* resource(const juce::String& file, int& size) {
 
 juce::Image loadImage(const juce::String& file) {
     int size = 0;
-    if (const char* data = resource(file, size)) return juce::ImageFileFormat::loadFrom(data, (size_t)size);
-    return {};
+    const char* data = resource(file, size);
+    if (data == nullptr) return {};
+    if (file.endsWithIgnoreCase(".jxl")) return decodeJxl(data, (size_t)size);
+    return juce::ImageFileFormat::loadFrom(data, (size_t)size);
 }
 
 juce::var loadManifest() {
@@ -45,7 +99,7 @@ const juce::Image& Layer::frame(int index) {
     index = juce::jlimit(0, juce::jmax(0, frames - 1), index);
     if (auto it = cache.find(index); it != cache.end()) return it->second;
 
-    const auto decoded = loadImage(name + "_" + juce::String(index).paddedLeft('0', 3) + ".jpg");
+    const auto decoded = loadImage(name + "_" + juce::String(index).paddedLeft('0', 3) + ".jxl");
     juce::Image img(juce::Image::ARGB, juce::jmax(1, decoded.getWidth()), juce::jmax(1, decoded.getHeight()), true);
     if (decoded.isValid()) {
         // Soft alpha ramp at the edges: any render noise difference to the background fades out.

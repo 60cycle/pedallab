@@ -78,7 +78,7 @@ function(pedallab_add_art target)
     message(STATUS "${target}'s ${quality} art is older than the pedal (${art_changed}); "
                    "without Blender the build takes it as it is")
   endif()
-  file(GLOB art_files CONFIGURE_DEPENDS "${art_dir}/*.jpg" "${art_dir}/manifest.json")
+  file(GLOB art_files CONFIGURE_DEPENDS "${art_dir}/*.jxl" "${art_dir}/manifest.json")
   # with the 60 Cycle logo every lab's About shows, and the lab's logo and the signature its
   # support card shows (SupportAsk.h)
   juce_add_binary_data(${target}UI SOURCES ${art_files} ${ART_EXTRA} ${PROJECT_SOURCE_DIR}/core/assets/logo-60cycle.svg

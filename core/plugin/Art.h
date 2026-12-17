@@ -23,7 +23,7 @@ int frameFor(float proportion, int frames);           // the frame for a control
 juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image* switchUp,
                          const juce::Image* bare = nullptr);
 
-// One animated patch: `frames` JPEGs of `rect` (art pixels), decoded on demand.
+// One animated patch: `frames` JPEG XL files of `rect` (art pixels), decoded on demand.
 class Layer {
 public:
     Layer() = default;

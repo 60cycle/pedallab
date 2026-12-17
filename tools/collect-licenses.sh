@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fills a folder with the licence texts that must go with every lab's binaries:
 #   tools/collect-licenses.sh <folder> [<build folder>]
-# Run it after CMake has fetched JUCE into <build folder>/_deps/juce-src (default: build).
+# Run it after CMake has fetched JUCE and libjxl into <build folder>/_deps (default: build).
 set -euo pipefail
 
 out=${1:?usage: collect-licenses.sh <folder> [<build folder>]}
@@ -9,6 +9,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 build=${2:-$root/build}
 juce=$build/_deps/juce-src
 mods=$juce/modules
+jxl=$build/_deps/libjxl-src
 
 mkdir -p "$out"
 
@@ -28,7 +29,10 @@ put PlutoVG-LICENSE.txt "$mods/juce_graphics/drawables/lunasvg/plutovg/LICENSE"
 put libpng-LICENSE.txt "$mods/juce_graphics/image_formats/pnglib/LICENSE"
 put IJG-JPEG-README.txt "$mods/juce_graphics/image_formats/jpglib/README"
 put zlib-LICENSE.txt "$mods/juce_core/zip/zlib/LICENSE"
-put MrsSaintDelafield-OFL.txt "$root/core/assets/signature-OFL.txt"
+put libjxl-LICENSE.txt "$jxl/LICENSE"
+put libjxl-PATENTS.txt "$jxl/PATENTS"
+put Highway-LICENSE-BSD3.txt "$jxl/third_party/highway/LICENSE-BSD3"
+put Brotli-LICENSE.txt "$jxl/third_party/brotli/LICENSE"
 
 # macOS builds have the Audio Unit, which is built on Apple's Audio Unit SDK
 if [ "$(uname)" = "Darwin" ]; then

@@ -20,7 +20,8 @@ from .stage import camera, render, stage, workbench
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # Two qualities, each in folders of its own so neither overwrites the other: the renders in
-# out/<quality>/, and what the plugin embeds (JPEGs and manifest.json) in plugin/art/<quality>/.
+# out/<quality>/, and what the plugin embeds (JPEG XL files and manifest.json, by export_art.py)
+# in plugin/art/<quality>/.
 # CMake's per-plugin art option picks which one a build embeds; release is the default and what ships.
 # A run does nothing when plugin/art/<quality> was already rendered from the current art_inputs(layout).
 ART = {
@@ -31,7 +32,6 @@ ART = {
     # the last one stopped.
     "release": {"width": 3840, "sweep_frames": None, "samples": 128},
 }
-JPEG_QUALITY = 90
 PEDAL_FRAMES = 64          # release art; preview uses its sweep_frames
 KNOB_FRAMES = 64           # every continuous knob (each variant of one)
 
@@ -181,37 +181,15 @@ class Renders:
             f.write(name + "\n")
 
 
-def export_art(renders, man, dst):
-    """The renders as the plugin embeds them, in dst: JPEGs (the editor feathers patch edges
-    itself) and manifest.json, written last."""
-    shutil.rmtree(dst, ignore_errors=True)
-    os.makedirs(dst)
-    sc = bpy.data.scenes.new("export")   # a fresh scene: none of the render's colour settings
-    view = sc.view_settings
-    view.view_transform = "Standard"     # the PNGs already include the render look
-    view.look = "None"
-    view.exposure = 0.0
-    view.gamma = 1.0
-    settings = sc.render.image_settings
-    settings.file_format = "JPEG"
-    settings.color_mode = "RGB"
-    settings.quality = JPEG_QUALITY
+def export_art(renders, dst):
+    """The renders as the plugin embeds them, in dst: export_art.py, run with uv in a Python of its
+    own (it encodes JPEG XL, which Blender's Python cannot). It is no input of the renders."""
+    import subprocess
 
-    def to_jpeg(src, out):
-        im = bpy.data.images.load(renders.path(src))
-        im.alpha_mode = "NONE"   # patches carry a feathered alpha; keep plain RGB
-        im.save_render(os.path.join(dst, out), scene=sc)
-        bpy.data.images.remove(im)
-
-    to_jpeg("background.png", "background.jpg")
-    for name, layer in man["layers"].items():
-        for i in range(layer.get("frames", 0)):
-            to_jpeg(f"{name}/{i:03d}.png", f"{name}_{i:03d}.jpg")
-    bpy.data.scenes.remove(sc)
-    with open(os.path.join(dst, "manifest.json"), "w") as f:
-        json.dump(man, f, indent=2)
-    total = sum(os.path.getsize(os.path.join(dst, f)) for f in os.listdir(dst))
-    print(f"EXPORTED {len(os.listdir(dst))} files, {total / 1e6:.1f} MB -> {dst}")
+    uv = shutil.which("uv")
+    if uv is None:
+        raise RuntimeError("exporting the art needs uv (https://docs.astral.sh/uv/)")
+    subprocess.run([uv, "run", "--quiet", os.path.join(HERE, "export_art.py"), renders.dir, str(dst)], check=True)
 
 
 def art_scene(layout, cfg, release):
@@ -459,4 +437,4 @@ def art(layout, quality):
 
     with open(renders.path("manifest.json"), "w") as f:
         json.dump(man, f, indent=2)
-    export_art(renders, man, dst)
+    export_art(renders, dst)
