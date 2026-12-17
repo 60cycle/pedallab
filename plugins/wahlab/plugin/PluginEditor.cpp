@@ -55,7 +55,8 @@ void printWordmark(juce::Image& background, float artScale) {
 }
 }  // namespace
 
-WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p), processor(p) {
+WahLabEditor::WahLabEditor(WahLabProcessor& p)
+    : PedalEditor(p), processor(p), autoMode(p.apvts.getRawParameterValue(params::id::autoMode)) {
     printWordmark(background(), artScale());
     modelKnob.setTooltip("Which wah circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the wah circuit.");
@@ -90,6 +91,17 @@ std::unique_ptr<juce::Component> WahLabEditor::createSettingsTop() {
 }
 
 std::unique_ptr<juce::Component> WahLabEditor::createGuts() { return std::make_unique<ui::WahGutsPanel>(processor); }
+
+// The AUTO knobs its mode leaves idle are taped over, as the other labs tape a model's missing
+// knobs: OFF uses none of them, ENV all but RATE, LFO only DEPTH and RATE.
+bool WahLabEditor::controlAvailable(const juce::String& id) const {
+    namespace p = params::id;
+    const int mode = (int)autoMode->load();
+    if (id == p::sens || id == p::attack || id == p::release) return mode == 1;
+    if (id == p::rate) return mode == 2;
+    if (id == p::depth) return mode != 0;
+    return true;
+}
 
 void WahLabEditor::modelChanged() { extraKnob->setVisible(processor.model().knobName != nullptr); }
 

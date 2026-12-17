@@ -21,8 +21,10 @@ private:
     void modelChanged() override;
     void update() override;
     void layOut() override;
+    bool controlAvailable(const juce::String& id) const override;
 
     WahLabProcessor& processor;
+    const std::atomic<float>* autoMode;  // which AUTO knobs are in use
     ui::HiddenSlider* extraKnob = nullptr;  // the model's extra knob (WahModel::knobName), a row on the display
 
     double shownPeak = -1.0;  // what the display shows, to repaint only on change
