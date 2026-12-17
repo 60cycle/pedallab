@@ -37,8 +37,6 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
 A change to the sound or to what a project saves is free until the release; after it, it
 changes every project already saved.
 
-- [ ] **The faster Uni-Vibe and Small Stone** (PhaseLab, below): it changes the output at the
-      solver's tolerance, so before the release or not at all.
 - [ ] **What is fixed for good** once released, checked once more: the plugin codes, the
       manufacturer code `Crwh` (from when WahLab was alone), the LV2 URIs
       (`urn:60cycle:<Lab>`), the parameter IDs, the Guts part keys (`PartSpec::key`) and the
@@ -53,6 +51,9 @@ changes every project already saved.
       from the bundle's `Contents/Resources` instead would be in each bundle once. No universal
       binary has been built with libjxl yet: check CI's first macOS build. The speed pedal's
       shadow (PhaseLab, below) is still 9 of PhaseLab's 12 MB of art.
+- [ ] **The CPU chart's times.** `bench/README.md` and `cpu.svg` were recorded at e86e1ab on a
+      busy machine (the wahs read 5 % where they took 3 %): record a run again on an idle one
+      before the release, as users read them.
 - [ ] **FuzzLab's aliasing.** The clipping runs at 4x (88.2..192 kHz, Quality); listen for
       aliasing at Normal against High.
 
@@ -127,11 +128,6 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
       - Tremulator: the trimmer's factory setting (the model takes its middle); the cell's
         traps (a cell lit from the dark starts slower than the model's), if a real unit's
         sound asks for them.
-- [ ] Uni-Vibe and Small Stone: 30 % and 28 % of a core at 96 kHz, the labs' costliest, and at
-      192 kHz their slowest blocks near the budget (hard picking, and the Small Stone's LFO
-      flipping fast). What is left: fewer Newton iterations on hard transients (a better
-      predictor, or the step's factors reused across samples), which changes the output at
-      the solver's tolerance and needs the bench to count full and reused steps apart.
 - [ ] The speed pedal's release art is 9 of the art's 12 MB (WahLab's whole art: 7 MB): its 64
       frames are 1494 x 2528 px, because the patch reaches 42 mm past the treadle on every side
       for its shadow (`Expression.SHADOW_MM`). About 20 mm would roughly halve it; check that

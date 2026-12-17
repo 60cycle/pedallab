@@ -109,33 +109,41 @@ inline bool smallSolve(double* a, double* b, int n, int nrhs) {
     return true;
 }
 
-// smallSolve for one right-hand side, as the Newton step needs: the same operations in the same
-// order, less those on the entries below the diagonal, which elimination zeroes and nothing reads.
-inline bool solveOne(double* a, double* b, int n) {
+// Gaussian elimination with partial pivoting of a (n x n, row-major) in place, in two halves so
+// that the factors can be used again: factorOne() leaves the multipliers below the diagonal and
+// the rows it swapped in piv, solveFactored() then solves a x = b for any b, in place. One of
+// each does smallSolve's operations for one right-hand side, in the same order (the Newton step).
+inline bool factorOne(double* a, int* piv, int n) {
     for (int k = 0; k < n; ++k) {
         double* ak = a + k * n;
         int best = k;
         for (int r = k + 1; r < n; ++r)
             if (std::abs(a[r * n + k]) > std::abs(a[best * n + k])) best = r;
+        piv[k] = best;
         if (isZero(a[best * n + k])) return false;
-        if (best != k) {
-            for (int c = k; c < n; ++c) std::swap(ak[c], a[best * n + c]);
-            std::swap(b[k], b[best]);
-        }
+        if (best != k)
+            for (int c = 0; c < n; ++c) std::swap(ak[c], a[best * n + c]);
         for (int r = k + 1; r < n; ++r) {
             double* ar = a + r * n;
             const double f = ar[k] / ak[k];
             for (int c = k + 1; c < n; ++c) ar[c] -= f * ak[c];
-            b[r] -= f * b[k];
+            ar[k] = f;
         }
     }
+    return true;
+}
+
+inline void solveFactored(const double* a, const int* piv, double* b, int n) {
+    for (int k = 0; k < n; ++k)
+        if (piv[k] != k) std::swap(b[k], b[piv[k]]);
+    for (int k = 0; k < n; ++k)
+        for (int r = k + 1; r < n; ++r) b[r] -= a[r * n + k] * b[k];
     for (int k = n - 1; k >= 0; --k) {
         const double* ak = a + k * n;
         double acc = b[k];
         for (int j = k + 1; j < n; ++j) acc -= ak[j] * b[j];
         b[k] = acc / ak[k];
     }
-    return true;
 }
 
 // acc plus the dot product of a and b over n elements, added in order.

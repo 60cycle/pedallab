@@ -6,7 +6,8 @@
 // trapezoidal rule; the result is a non-linear state-space system
 //
 //   p    = D x + E u
-//   v    = p + F i(v)          (solved per sample with Newton's method)
+//   v    = p + F i(v)          (solved per sample with Newton's method; in a large circuit, with
+//                               the last factored Newton matrix first: a chord method)
 //   y    = Dy x + Ey u + Fy i
 //   x'   = A x + B u + C i
 //
@@ -168,11 +169,14 @@ public:
     void process(const double* u, double* y);
 
     int numInputs() const { return (int)sources.size(); }
+    // The last step's Newton steps, the chord method's included.
     int lastIterations() const { return iterations; }
     // Whether the last step's Newton solve failed to converge in its 60 iterations and fell back
     // to solveFlip(): 60 to 80 iterations for a latch's flip it has made before, a few hundred
     // for one it has not.
     bool lastFellBack() const { return fellBack; }
+    // Of those, the ones that built and factored the step's matrix (0: the chord method's alone).
+    int lastFactorizations() const { return factorizations; }
 
     // Node voltages of the DC operating point found by prepare() (index = node id).
     const std::vector<double>& dcNodeVoltages() const { return dcVoltages; }
@@ -242,6 +246,15 @@ private:
     std::vector<int> livePorts;  // newtonSolve(): the ports in the elimination, and per port
     std::vector<char> portLive;  // whether it is one
     std::vector<int> stepRow;    // and where its row starts in the step's matrix
+    std::vector<int> pivots;     // the rows factorOne() swapped
+    // The last matrix newtonSolve() factored for the circuit's own step (newtonWork, pivots,
+    // livePorts, portLive, stepRow), kept for chordSolve(); keptLive: its live ports, -1 none yet.
+    detail::Mat keptWork;
+    std::vector<int> keptPivots, keptLivePorts, keptStepRow;
+    std::vector<char> keptPortLive;
+    int keptLive = -1;
+    std::vector<double> vStart;  // process(): the predicted v, to start Newton from
+    int factorizations = 0;  // see lastFactorizations()
     struct PortBlock { int start, size; };
     std::vector<PortBlock> blocks;  // per port, blockStart() and blockSize(), set by prepare()
     // How limitPort() limits a port's step: a junction's (with its sign: +1, or -1 reversed), an
@@ -319,6 +332,9 @@ private:
     void buildBase();
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
+    bool chordSolve(const double* pp, int maxIterations);
+    // Steps g taken to v, converged: currents to first order, the charges.
+    void finishStep();
     bool solveShunted(const double* pp, const detail::Mat& FF, int maxIterations);
     bool solveFlip();
 };

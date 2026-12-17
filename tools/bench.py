@@ -15,7 +15,8 @@ It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE),
 
 The history keeps only the counts, the same on any machine for the same build: instructions per
 sample (mean, and in the busiest block: what makes the slowest block slow), Newton iterations
-per sample (mean, max, busiest block) and fallbacks. The instructions come from the CPU's counter
+per sample (mean, max, busiest block), the full ones among them (mean, busiest block: those that
+factor the step's matrix, where the rest reuse the last one's) and fallbacks. The instructions come from the CPU's counter
 through Linux perf events, which a run needs: kernel.perf_event_paranoid at 2 or less (see
 COUNTER_HELP). --check needs only the iterations and fallbacks, so CI runs it without.
 The times mean something only on the machine that measured them, so the report shows the
@@ -45,8 +46,8 @@ SUMMARY = ROOT / "bench" / "README.md"
 LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool")]
 RATES = ["96000", "192000"]  # the circuit's rate at Normal and at High quality (Bench.h's kRates)
 FIELDS = ["date", "commit", "dirty", "compiler", "lab", "model", "rate", "instr", "instr_peak",
-          "iter_mean", "iter_max", "iter_peak", "fallbacks"]
-ITER_RISE = 0.05   # --check fails on mean or busiest-block iterations this much above the last recorded
+          "iter_mean", "iter_max", "iter_peak", "full_mean", "full_peak", "fallbacks"]
+ITER_RISE = 0.05   # --check fails on mean or busiest-block iterations, all or full, this much above the last recorded
 INSTR_RISE = 0.02  # instructions this much above the last recorded are flagged in the table
 NOISE = 0.005      # a count that moves less than this has not changed: --check does not print it, the report's
                    # history leaves out a run with no count moved past it (nor a fallback more or less)
@@ -184,7 +185,7 @@ def table(rows, history, names):
     before = last_by_key(history)
     by = {key(r): r for r in rows}
     print(f"\n{'model':<26}{'Normal':>9}{'High':>9}{'slowest':>9}{'instr/sample':>14}{'':>9}"
-          f"{'busiest':>9}{'iter/sample':>13}{'fallbacks':>11}")
+          f"{'busiest':>9}{'iter/sample':>13}{'full':>7}{'fallbacks':>11}")
     for r in rows:
         if r["rate"] != RATES[0]:
             continue
@@ -192,7 +193,7 @@ def table(rows, history, names):
         name = names.get(f"{r['lab']}/{r['model']}", r["model"])
         print(f"{name:<26}{float(r['cpu_pct']):8.1f}%{float(hi['cpu_pct']):8.1f}%{float(hi['peak_pct']):8.0f}%"
               f"{float(r['instr']):14,.0f}{change(r, before.get(key(r)), 'instr', INSTR_RISE):>9}"
-              f"{float(r['instr_peak']):9,.0f}{float(r['iter_mean']):13.2f}"
+              f"{float(r['instr_peak']):9,.0f}{float(r['iter_mean']):13.2f}{float(r['full_mean']):7.2f}"
               f"{int(r['fallbacks']) + int(hi['fallbacks']):11d}")
     print("\n% of one core per channel (Normal: circuit at 96 kHz, High: 192 kHz); slowest: at High, the slowest"
           " 1.33 ms (a 64-sample buffer at 48 kHz)\nagainst its real-time budget, over 100 % a dropout. Instructions"
@@ -208,18 +209,19 @@ def check(rows, history):
         if b is None:
             print(f"  new   {name}: {float(r['iter_mean']):.3f} iterations/sample (no recorded run)")
             continue
-        rise = float(r["iter_mean"]) / float(b["iter_mean"]) - 1
-        peak = float(r["iter_peak"]) / float(b["iter_peak"]) - 1 if b.get("iter_peak") else 0.0
+        rel = lambda f: float(r[f]) / float(b[f]) - 1 if b.get(f) and float(b[f]) else 0.0
+        rises = [rel(f) for f in ("iter_mean", "iter_peak", "full_mean", "full_peak")]
         more = int(r["fallbacks"]) - int(b["fallbacks"])
-        bad = rise > ITER_RISE or peak > ITER_RISE or more > 0
+        bad = max(rises) > ITER_RISE or more > 0
         failed |= bad
-        if bad or abs(rise) > NOISE or abs(peak) > NOISE or more:
+        if bad or max(abs(d) for d in rises) > NOISE or more:
             print(f"  {'FAIL' if bad else 'ok  '}  {name}: {float(r['iter_mean']):.3f} iterations/sample"
-                  f" ({rise:+.1%} on {b['commit']}), busiest block {float(r['iter_peak']):.2f} ({peak:+.1%}),"
-                  f" fallbacks {r['fallbacks']} (was {b['fallbacks']})")
+                  f" ({rises[0]:+.1%} on {b['commit']}), busiest block {float(r['iter_peak']):.2f} ({rises[1]:+.1%});"
+                  f" full {float(r['full_mean']):.3f} ({rises[2]:+.1%}), busiest block {float(r['full_peak']):.2f}"
+                  f" ({rises[3]:+.1%}); fallbacks {r['fallbacks']} (was {b['fallbacks']})")
     if failed:
         print(f"\nThe solver works harder than in the recorded history (more than {ITER_RISE:.0%} more"
-              " iterations, on average or in the busiest block, or more fallbacks). If that is intended, record a run: tools/bench.py --record")
+              " iterations or full iterations, on average or in the busiest block, or more fallbacks). If that is intended, record a run: tools/bench.py --record")
     else:
         print("Newton iterations and fallbacks: no rise against the recorded history.")
     return 1 if failed else 0

@@ -300,9 +300,11 @@ circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
   (the block that needs the most: what makes the slowest block slow, as a count). All the work,
   the solver's and around it: an iteration made cheaper shows here. The same, to the
   instruction, on any machine for the same build; a new compiler moves them.
-- **Newton iterations per sample**, on average and in the busiest block, and **fallbacks**
-  (samples whose Newton solve did not converge in 60 iterations and fell back to finding a
-  latch's flip, many times the cost). Counts too, the same on any machine, run to run.
+- **Newton iterations per sample**, on average and in the busiest block, the **full** ones
+  among them (those that build and factor the step's matrix; in the largest circuits the rest
+  reuse the last one's, see the chord method below), and **fallbacks** (samples whose Newton
+  solve did not converge in 60 iterations and fell back to finding a latch's flip, many times
+  the cost). Counts too, the same on any machine, run to run.
 
 A run needs the CPU's counter: Linux, and `kernel.perf_event_paranoid` at 2 or less (Ubuntu's
 default is 4). bench.py stops with the two commands that allow it:
@@ -330,8 +332,8 @@ Record a run after a change that moves the counts, so the history says where.
 every model for the plugins' users, from the latest recorded run, on the machine it names.
 `--record` writes it; commit it with the history. The lab READMEs link to it.
 
-CI runs `--check` on Linux: it fails when a model's iterations, on average or in the busiest
-block, rise more than 5 % above its last recorded run, or its fallbacks rise. When the rise is intended (a
+CI runs `--check` on Linux: it fails when a model's iterations, all or full, on average or in the
+busiest block, rise more than 5 % above its last recorded run, or its fallbacks rise. When the rise is intended (a
 more faithful circuit that costs more), record a run and commit it with the change.
 
 ## Adding a wah model
@@ -635,6 +637,21 @@ off. Its step then follows from the others', and the residual still has every cu
 the solution is the same. A clamp is between its rails nearly always: that took a third off
 the Phase 90 and a quarter off the Bad Horsie 2, and the SPICE reports did not change. Where a
 port drops out the renders differ in a float's last bit (the Octavia's rectifier diodes).
+
+In a circuit of 10 nonlinear ports or more (the Phase 90's, the Uni-Vibe's two, the Small
+Stone's audio and LFO circuits, the Big Muff's), building and factoring the Newton step's matrix
+is most of a sample's cost, and the matrix hardly moves from one sample to the next. So
+`DKCircuit::process` first runs the chord method (`chordSolve`): Newton steps with the last
+matrix the solver factored, each a back substitution. They converge linearly, not
+quadratically, so they take more steps, but cheap ones; where a step is more than 0.3 of the
+last, or 8 do not converge, Newton takes over from the same prediction and its matrix is kept
+for the next samples. Both stop at the same 1 uV. That took 31 to 46 % off the Phase 90's,
+the Uni-Vibe's and the Small Stone's instructions (17 to 35 % off their busiest blocks) and 7
+to 12 % off the Big Muff's. Their output moves within the solver's tolerance: -102 to -113 dB
+against the full Newton's on a riff, and the Small Stone's free-running LFO 0.0014 % fast
+(1.6 ms ahead after two minutes). In a smaller circuit the currents are most of the cost and
+the extra steps cost more than they save (up to a quarter more on the wahs and the Fuzz Faces),
+so its output is the same to the bit.
 
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
 the split between the two circuits would lose: its LFO circuit carries a copy of them, their

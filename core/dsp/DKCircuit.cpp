@@ -8,9 +8,19 @@
 namespace pedal {
 
 using detail::Mat, detail::addProducts, detail::dotAdd, detail::luDecompose, detail::luSolve,
-    detail::smallSolve, detail::solveOne;
+    detail::smallSolve, detail::factorOne, detail::solveFactored;
 
 namespace {
+
+// Newton has converged when no port's step is above this (V) and none was limited.
+constexpr double kConverged = 1e-6;
+// process() tries chordSolve() first in a circuit of at least kChordPorts ports, where building
+// and factoring the step's matrix is most of a step's cost (in a smaller one, the currents are,
+// and the chord's extra steps cost more than they save). A chord step must be at most kChordRatio
+// of the last, and kChordIterations of them converge, or Newton takes over.
+constexpr int kChordPorts = 10;
+constexpr double kChordRatio = 0.3;
+constexpr int kChordIterations = 8;
 
 double safeExp(double x) { return std::exp(std::min(x, 80.0)); }
 
@@ -443,6 +453,14 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     livePorts.assign(nv, 0);
     portLive.assign(nv, 1);
     stepRow.assign(nv, 0);
+    pivots.assign(nv, 0);
+    keptWork.assign(nv, nv);
+    keptPivots.assign(nv, 0);
+    keptLivePorts.assign(nv, 0);
+    keptStepRow.assign(nv, 0);
+    keptPortLive.assign(nv, 1);
+    keptLive = -1;
+    vStart.assign(nv, 0.0);
     blocks.resize((size_t)nv);
     limits.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) {
@@ -788,7 +806,9 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
                 }
             }
         }
-        if (!solveOne(work, step.data(), na)) return false;
+        ++factorizations;
+        if (!factorOne(work, pivots.data(), na)) return false;
+        solveFactored(work, pivots.data(), step.data(), na);
         for (int r = 0, d = 0; r < nv; ++r) {  // a left-out port's row: -step(r) + the others' = g(r)
             if (portLive[(size_t)r]) continue;
             const double* row = work + (na + d++) * na;
@@ -797,6 +817,14 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
             g[r] = w;
         }
         for (int a = 0; a < na; ++a) g[livePorts[(size_t)a]] = step[(size_t)a];
+        if (&FF == &F && shunt == 0.0) {  // the circuit's own step: keep its factors for chordSolve()
+            std::swap(newtonWork, keptWork);
+            std::swap(pivots, keptPivots);
+            std::swap(livePorts, keptLivePorts);
+            std::swap(stepRow, keptStepRow);
+            std::swap(portLive, keptPortLive);
+            keptLive = na;
+        }
         bool limited = false;
         double maxStep = 0.0;
         for (int k = 0; k < nv; ++k) {
@@ -806,25 +834,72 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
             maxStep = std::max(maxStep, std::abs(g[k]));
             v[k] = lim;
         }
-        if (!limited && maxStep < 1e-6) {
-            // Converged: first-order update of the currents to the final v
-            // (Newton converges quadratically: after a step < 1 uV the error is ~1e-11 V).
-            for (int r = 0; r < nv; ++r) {
-                const int b0 = blocks[(size_t)r].start, b1 = b0 + blocks[(size_t)r].size;
-                for (int c = b0; c < b1; ++c) i[r] += J(r, c) * g[c];
-            }
-            if (charging)
-                for (size_t n = 0; n < bjts.size(); ++n) {
-                    const Bjt& q = bjts[n];
-                    if (!q.charged) continue;
-                    const double dbe = q.sign * g[2 * n], dbc = q.sign * g[2 * n + 1];
-                    q.qbeNow += q.dqbeBe * dbe + q.dqbeBc * dbc;
-                    q.qbcNow += q.dqbcBc * dbc;
-                }
+        if (!limited && maxStep < kConverged) {
+            // Converged (Newton converges quadratically: after a step < 1 uV the error is ~1e-11 V).
+            finishStep();
             return true;
         }
     }
     currents(v.data(), i.data(), J);
+    return false;
+}
+
+void DKCircuit::finishStep() {
+    // first-order update of the currents to the final v
+    for (int r = 0; r < nv; ++r) {
+        const int b0 = blocks[(size_t)r].start, b1 = b0 + blocks[(size_t)r].size;
+        for (int c = b0; c < b1; ++c) i[r] += J(r, c) * g[c];
+    }
+    if (charging)
+        for (size_t n = 0; n < bjts.size(); ++n) {
+            const Bjt& q = bjts[n];
+            if (!q.charged) continue;
+            const double dbe = q.sign * g[2 * n], dbc = q.sign * g[2 * n + 1];
+            q.qbeNow += q.dqbeBe * dbe + q.dqbeBc * dbc;
+            q.qbcNow += q.dqbcBc * dbc;
+        }
+}
+
+// Solves v = p + F i(v) for v as newtonSolve() does, but every step with the matrix of the last
+// step newtonSolve() factored (keptWork), a chord method: a step costs a back substitution
+// instead of building and factoring the matrix, but converges only linearly. False where a step
+// is more than kChordRatio of the last (the matrix is too far from this sample's), or after
+// maxIterations; v is then wherever it got to.
+bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
+    const int na = keptLive;
+    double last = 1e300;
+    for (int it = 1; it <= maxIterations; ++it) {
+        ++iterations;
+        currents(v.data(), i.data(), J);
+        for (int r = 0; r < nv; ++r) g[r] = pp[r] - v[r];
+        addProducts(F, i.data(), g.data());
+        for (int r = 0; r < nv; ++r) g[r] = -g[r];
+        for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptLivePorts[(size_t)a]];
+        solveFactored(keptWork.data(), keptPivots.data(), step.data(), na);
+        for (int r = 0; r < nv; ++r) {
+            if (keptPortLive[(size_t)r]) continue;
+            const double* row = keptWork.data() + keptStepRow[(size_t)r];
+            double w = -g[r];
+            for (int b = 0; b < na; ++b) w += row[b] * step[(size_t)b];
+            g[r] = w;
+        }
+        for (int a = 0; a < na; ++a) g[keptLivePorts[(size_t)a]] = step[(size_t)a];
+        bool limited = false;
+        double maxStep = 0.0;
+        for (int k = 0; k < nv; ++k) {
+            const double target = v[k] + g[k];
+            const double lim = limitPort(k, target, v[k]);
+            limited |= lim != target;
+            maxStep = std::max(maxStep, std::abs(g[k]));
+            v[k] = lim;
+        }
+        if (!limited && maxStep < kConverged) {
+            finishStep();
+            return true;
+        }
+        if (!(maxStep < kChordRatio * last)) return false;
+        last = maxStep;
+    }
     return false;
 }
 
@@ -839,8 +914,24 @@ void DKCircuit::process(const double* u, double* y) {
             v[k] = limitPort(k, 2.0 * now - vPrev[k], now);
             vPrev[k] = now;
         }
-        fellBack = !newtonSolve(p.data(), F, 60);
-        if (fellBack) solveFlip();
+        // The chord steps first (kChordPorts), then, where they don't converge, Newton from the
+        // same prediction.
+        factorizations = 0;
+        int chord = 0;
+        bool solved = false;
+        if (nv >= kChordPorts && keptLive >= 0) {
+            std::copy(v.begin(), v.end(), vStart.begin());
+            iterations = 0;
+            solved = chordSolve(p.data(), kChordIterations);
+            chord = iterations;
+            if (!solved) std::copy(vStart.begin(), vStart.end(), v.begin());
+        }
+        fellBack = false;
+        if (!solved) {
+            fellBack = !newtonSolve(p.data(), F, 60);
+            iterations += chord;
+            if (fellBack) solveFlip();
+        }
         for (auto& q : bjts) {  // the charges move on to this step
             if (!q.charged) continue;
             q.qbe2 = q.qbeLast;

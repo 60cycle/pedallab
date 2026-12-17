@@ -85,6 +85,7 @@ struct BenchFuzz {
         f.setControls(r, 1.0);
     }
     int iterations() const { return f.circuit().lastIterations(); }
+    int factorizations() const { return f.circuit().lastFactorizations(); }
     bool fellBack() const { return f.circuit().lastFellBack(); }
 };
 
