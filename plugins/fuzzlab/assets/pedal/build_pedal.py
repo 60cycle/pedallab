@@ -65,7 +65,7 @@ def switch_plate(x, y, z, paint):
 
     # Centre the switch between ribs, with both edges of each legend in a groove.
     pitch = x / 26.5
-    bands = [(0, -30.5 * mm, 27 * pitch, 10.5 * mm), (x, -15 * mm, 14 * pitch, 7.5 * mm)]
+    bands = [(0, -30.5 * mm, 27 * pitch, 10.5 * mm), (x, -15 * mm, 10 * pitch, 7.5 * mm)]
     for i in range(-43, 44):
         dx = i * pitch
         left, right = limits(dx - 0.8 * mm), limits(dx + 0.8 * mm)
@@ -239,7 +239,7 @@ def layout():
 
         ui.panel("OUTPUT", 37 * mm, 95 * mm, 102 * mm, 163.5 * mm)
         ui.cont_knob("knob_output", "LEVEL", side, 130 * mm, "-36", "+24", angle=27)
-        ui.switch("fuzz", "FUZZ ON/OFF", side, 69 * mm,
+        ui.switch("fuzz", "ON/OFF", side, 69 * mm,
                   mount=lambda x, y, z: switch_plate(x, y, z, ui.paint))
 
     return Layout(__file__, controls,

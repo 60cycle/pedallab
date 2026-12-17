@@ -59,7 +59,7 @@ def switch_plate(x, y, z, paint):
         rib.location = (i * pitch, y, z + 1.25 * mm)
         rib.modifiers.new("Flat rib faces", "WEIGHTED_NORMAL")
         assign(rib, rubber)
-    band = rounded_box("switch_legend", 16 * pitch, 7.5 * mm, 1.8 * mm, 0.6 * mm, 0.24 * mm)
+    band = rounded_box("switch_legend", 10 * pitch, 7.5 * mm, 1.8 * mm, 0.6 * mm, 0.24 * mm)
     band.location = (x, y - 15 * mm, z + 1.25 * mm)
     assign(band, rubber)
     badge = rounded_box("logo_badge", 27 * pitch, 10.5 * mm, 1.8 * mm, 0.6 * mm, 0.24 * mm)
@@ -89,7 +89,7 @@ def layout():
 
         ui.panel("OUTPUT", 64 * mm, 122 * mm, bottom, 159 * mm)
         ui.cont_knob("knob_output", "LEVEL", side, lower, "-36", "+24", angle=27)
-        ui.switch("phase", "PHASE ON/OFF", side, 54 * mm,
+        ui.switch("phase", "ON/OFF", side, 54 * mm,
                   mount=lambda x, y, z: switch_plate(x, y, z, ui.paint))
 
     return Layout(__file__, controls, top=(-134 * mm, 134 * mm, 26 * mm, 224 * mm),
