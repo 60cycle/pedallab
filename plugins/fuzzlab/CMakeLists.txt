@@ -12,14 +12,15 @@ pedallab_add_engine(fuzzdsp TOOL fuzztool SOURCES
   dsp/models/Octavia.cpp)
 
 if(PEDALLAB_BUILD_PLUGINS)
+  pedallab_plugin_identity(FuzzLab RELEASE_CODE Fzlb DEV_CODE Fzld)
   juce_add_plugin(FuzzLab
     COMPANY_NAME "60 Cycle"
-    BUNDLE_ID com.60cycle.FuzzLab  # the company name has a space, which a bundle ID can't
-    PRODUCT_NAME "FuzzLab"
+    BUNDLE_ID ${LAB_BUNDLE_ID}
+    PRODUCT_NAME "${LAB_PRODUCT_NAME}"  # "<Lab> Dev" unless PEDALLAB_DEV is off
     PLUGIN_MANUFACTURER_CODE Crwh  # WahLab's: one manufacturer for the family
-    PLUGIN_CODE Fzlb  # with the manufacturer code, how hosts identify the plugin: never change
+    PLUGIN_CODE ${LAB_PLUGIN_CODE}  # with the manufacturer code, how hosts identify the plugin
     FORMATS ${PEDALLAB_FORMATS}
-    LV2URI urn:60cycle:FuzzLab  # how LV2 hosts identify the plugin: never change
+    LV2URI ${LAB_LV2URI}  # how LV2 hosts identify the plugin
     LV2_PLUGIN_CLASS DistortionPlugin
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE

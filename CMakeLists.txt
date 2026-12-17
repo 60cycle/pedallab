@@ -127,6 +127,33 @@ if(PEDALLAB_BUILD_PLUGINS)
     list(APPEND PEDALLAB_FORMATS LV2)
   endif()
 
+  # A developer's build installs beside the release: "<Lab> Dev", with IDs of its own, so a host
+  # lists both and copying a build into the plugin folder never replaces the release. Releases are
+  # built with -DPEDALLAB_DEV=OFF (.github/workflows/build.yml). Only the plugin's identity
+  # differs: the lab inside is the same, its presets shared with the release (LabProcessor.h).
+  option(PEDALLAB_DEV "Build the plugins as \"<Lab> Dev\", to install beside the release" ON)
+
+  # Sets what juce_add_plugin identifies the lab by, release or Dev: LAB_PRODUCT_NAME,
+  # LAB_BUNDLE_ID, LAB_PLUGIN_CODE and LAB_LV2URI. The codes are how hosts find the plugin in a
+  # project: never change them.
+  #
+  #   pedallab_plugin_identity(<Lab> RELEASE_CODE <code> DEV_CODE <code>)
+  function(pedallab_plugin_identity lab)
+    cmake_parse_arguments(ID "" "RELEASE_CODE;DEV_CODE" "" ${ARGN})
+    if(PEDALLAB_DEV)
+      set(LAB_PRODUCT_NAME "${lab} Dev" PARENT_SCOPE)
+      set(LAB_BUNDLE_ID com.60cycle.${lab}.dev PARENT_SCOPE)
+      set(LAB_PLUGIN_CODE ${ID_DEV_CODE} PARENT_SCOPE)
+      set(LAB_LV2URI urn:60cycle:${lab}-dev PARENT_SCOPE)
+    else()
+      set(LAB_PRODUCT_NAME "${lab}" PARENT_SCOPE)
+      # the company name has a space, which a bundle ID can't
+      set(LAB_BUNDLE_ID com.60cycle.${lab} PARENT_SCOPE)
+      set(LAB_PLUGIN_CODE ${ID_RELEASE_CODE} PARENT_SCOPE)
+      set(LAB_LV2URI urn:60cycle:${lab} PARENT_SCOPE)
+    endif()
+  endfunction()
+
   # The rest of a lab's plugin, after its juce_add_plugin (with NEEDS_CURL TRUE: on Linux the
   # update check's https goes through libcurl, loaded only when it asks, so not a dependency) and
   # pedallab_add_art: its own sources (also built into its editorshot), the settings every lab's
@@ -139,6 +166,10 @@ if(PEDALLAB_BUILD_PLUGINS)
     cmake_parse_arguments(LAB "" "DSP;PLUGINTEST;EDITORSHOT" "SOURCES" ${ARGN})
     set(no_web JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_sources(${target} PRIVATE ${LAB_SOURCES})
+    if(PEDALLAB_DEV)
+      target_compile_definitions(${target} PRIVATE PEDALLAB_DEV=1)  # DevBuild.h
+    endif()
+    target_compile_definitions(${target} PRIVATE PEDALLAB_LAB_NAME="${target}")  # not "<Lab> Dev"
     target_compile_definitions(${target} PUBLIC
       JUCE_WEB_BROWSER=0
       JUCE_LOAD_CURL_SYMBOLS_LAZILY=1

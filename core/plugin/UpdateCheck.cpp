@@ -3,6 +3,8 @@
 #include <atomic>
 #include <mutex>
 
+#include "DevBuild.h"
+
 namespace ui {
 
 namespace {
@@ -35,6 +37,7 @@ UpdateCheck::~UpdateCheck() {
 }
 
 void UpdateCheck::request() {
+    if (build::kDev) return;  // a developer's build is ahead of any release
     auto expected = State::idle;
     if (result().state.compare_exchange_strong(expected, State::checking)) startThread(juce::Thread::Priority::low);
 }
@@ -46,7 +49,7 @@ juce::String UpdateCheck::latest() const {
     return result().latest;
 }
 
-juce::String UpdateCheck::current() { return PEDALLAB_VERSION; }
+juce::String UpdateCheck::current() { return juce::String(PEDALLAB_VERSION) + (build::kDev ? "-dev" : ""); }
 
 bool UpdateCheck::isNewer(const juce::String& candidate, const juce::String& than) {
     auto parts = [](juce::String v) {

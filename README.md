@@ -130,9 +130,14 @@ docs/           development notes and model research
 ```sh
 cmake -S . -B build              # fetches JUCE on the first run
 cmake --build build -j
-build/tools/wahplugintest "build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3"   # loads it like a DAW and checks it
-cp -r "build/wahlab/WahLab_artefacts/Release/VST3/WahLab.vst3" ~/.vst3/
+build/tools/wahplugintest "build/wahlab/WahLab_artefacts/Release/VST3/WahLab Dev.vst3"   # loads it like a DAW and checks it
+cp -r "build/wahlab/WahLab_artefacts/Release/VST3/WahLab Dev.vst3" ~/.vst3/
 ```
+
+A build from source is a developer's: **WahLab Dev**, with IDs of its own, so it installs beside a
+release and a host lists both. Its top bar says DEV, it shares the release's presets, and it
+doesn't check for updates. A project saved with one opens only with that one.
+`-DPEDALLAB_DEV=OFF` builds the release's plugins, as GitHub Actions does.
 
 Each plugin's artefacts are in `build/<name>/<Name>_artefacts/Release/` (on macOS also the
 Audio Unit, in `AU/`; on Linux also the LV2, in `LV2/`). `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` builds one binary for Apple

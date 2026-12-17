@@ -49,7 +49,8 @@ jobs:
           # one binary for Apple Silicon and Intel Macs; the oldest macOS is set in CMakeLists.txt
           if [ "$RUNNER_OS" = "macOS" ]; then opts+=("-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"); fi
           if [ -d build/_deps/juce-src/.git ]; then opts+=(-DFETCHCONTENT_SOURCE_DIR_JUCE="$PWD/build/_deps/juce-src"); fi
-          cmake -S . -B build "${opts[@]}" -DCMAKE_BUILD_TYPE=Release
+          # the release's plugins: their own names and IDs, not a developer's "<Lab> Dev"
+          cmake -S . -B build "${opts[@]}" -DCMAKE_BUILD_TYPE=Release -DPEDALLAB_DEV=OFF
 
       # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit, on Linux
       # also LV2), each plugin's end-to-end test host, and the expression pedal's and the presets' tests
