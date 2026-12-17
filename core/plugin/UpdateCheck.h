@@ -1,7 +1,8 @@
 // Whether a newer PedalLab is out: asks GitHub for the latest release, once a session (the first
-// time a settings callout opens, in any lab loaded in this process), on a thread of its own. It
-// sends nothing but the request: no identifier, no settings. The settings show a notice when a
-// newer one is out, and nothing otherwise: offline, or with no libcurl on Linux, it fails quietly.
+// time a lab's window is on screen, in any lab loaded in this process), on a thread of its own. It
+// sends nothing but the request: no identifier, no settings. When a newer one is out, the top bar
+// shows a tag and the settings a card; nothing otherwise: offline, or with no libcurl on Linux,
+// it fails quietly.
 //
 // Every editor holds one through juce::SharedResourcePointer, so the thread lives while an editor
 // is open and is stopped (its request cancelled) when the last one closes. The result outlives
@@ -22,7 +23,7 @@ public:
     UpdateCheck();
     ~UpdateCheck() override;
 
-    void request();  // asks GitHub, the first time this session; then, or in a Dev build, does nothing
+    void request();  // asks GitHub, the first time this session; then does nothing
     State state() const;
     juce::String latest() const;  // the latest release's version, once known ("0.2.0")
 

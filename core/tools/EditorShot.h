@@ -84,7 +84,8 @@ inline void shootTips(juce::Component& editor, const juce::File& dir) {
 }
 
 // The gear's callout as it opens, up to date (settings.png) and with a newer release out
-// (settings-update.png), and About (about.png), each in its callout. Asks no one: the update check's answer is made up.
+// (settings-update.png), the top bar's tag for it (topbar-update.png), and About (about.png), each
+// in its callout. Asks no one: the update check's answer is made up, and up to date after.
 inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
     if (pedal == nullptr) return;
@@ -92,6 +93,12 @@ inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings.png"));
     ui::UpdateCheck::pretend(ui::UpdateCheck::State::available, "9.9.0");
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-update.png"));
+    for (auto* c : editor.getChildren())
+        if (auto* bar = dynamic_cast<ui::TopBar*>(c)) {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(150);  // the bar sees it
+            save(editor.createComponentSnapshot(bar->getBounds(), true, 1.0f), dir.getChildFile("topbar-update.png"));
+        }
+    ui::UpdateCheck::pretend(ui::UpdateCheck::State::nothingNew, ui::UpdateCheck::current());
     shootCallout(editor, pedal->createAbout(), dir.getChildFile("about.png"));
 }
 

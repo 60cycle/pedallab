@@ -155,7 +155,6 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
         addAndMakeVisible(c);
     addChildComponent(update);
 
-    updates->request();
     showUpdates();
     startTimer(330);  // a few times a second: readable, not flickering
     timerCallback();

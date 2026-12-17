@@ -1,5 +1,7 @@
 #include "TopBar.h"
 
+#include <cmath>
+
 #include "DevBuild.h"
 #include "Dialogs.h"
 #include "Icons.h"
@@ -22,10 +24,10 @@ TopBar::~TopBar() {
     if (menuOpen) juce::PopupMenu::dismissAllActiveMenus();
 }
 
-// Centred, up to 440 wide, between the left group (to 227) and the gear (in a Dev build, its DEV
-// tag), 16 clear of each.
+// Centred, up to 440 wide, between the left group (to 227) and the gear (or the tags left of it),
+// 16 clear of each.
 juce::Rectangle<float> TopBar::glassArea() const {
-    const float wide = (float)getWidth(), from = 243.0f, to = devTag().getX() - 16.0f;
+    const float wide = (float)getWidth(), from = 243.0f, to = updateTag().getX() - 16.0f;
     const float w = juce::jlimit(120.0f, 440.0f, to - from);
     return {juce::jlimit(from, juce::jmax(from, to - w), (wide - w) / 2.0f), 6.0f, w, 38.0f};
 }
@@ -40,6 +42,7 @@ juce::Rectangle<float> TopBar::area(Hit h) const {
         case Hit::prev: return glass.withWidth(32.0f);
         case Hit::name: return glass.reduced(32.0f, 0.0f);
         case Hit::next: return glass.withTrimmedLeft(glass.getWidth() - 32.0f);
+        case Hit::update: return updateTag();
         case Hit::gear: return {(float)getWidth() - 52.0f, 6, 40, 40};
         case Hit::none: break;
     }
@@ -53,10 +56,19 @@ juce::Rectangle<float> TopBar::devTag() const {
     return {gear - (build::kDev ? 40.0f : 0.0f), 16.0f, w, 20.0f};
 }
 
+// Left of DEV, or of the gear; none while there is no newer release (from where those start).
+juce::Rectangle<float> TopBar::updateTag() const {
+    const float right = devTag().getX() - (build::kDev ? 6.0f : 4.0f);
+    if (!shownUpdate) return {devTag().getX(), 16.0f, 0.0f, 20.0f};
+    const float w = std::ceil(textWidth(font(10.0f, true, 0.12f), updates->latest() + " OUT")) + 16.0f;
+    return {right - w, 16.0f, w, 20.0f};
+}
+
 juce::Rectangle<int> TopBar::gearBounds() const { return area(Hit::gear).toNearestInt(); }
 
 TopBar::Hit TopBar::hitAt(juce::Point<float> p) const {
-    for (auto h : {Hit::slotA, Hit::slotB, Hit::copy, Hit::blind, Hit::prev, Hit::name, Hit::next, Hit::gear})
+    for (auto h :
+         {Hit::slotA, Hit::slotB, Hit::copy, Hit::blind, Hit::prev, Hit::name, Hit::next, Hit::update, Hit::gear})
         if (area(h).contains(p)) return h;
     return Hit::none;
 }
@@ -75,7 +87,9 @@ void TopBar::refreshNow() {
     const int a = slots.active();
     const auto s = slots.slot(a);
     if (a != shownActive || s.name != shown.name || s.user != shown.user || s.model != shown.model ||
-        s.edited != shown.edited || blind.on != shownBlind || blind.slots != shownXY) {
+        s.edited != shown.edited || blind.on != shownBlind || blind.slots != shownXY ||
+        (updates->state() == UpdateCheck::State::available) != shownUpdate) {
+        shownUpdate = updates->state() == UpdateCheck::State::available;
         shown = s;
         shownActive = a;
         shownBlind = blind.on;
@@ -130,6 +144,7 @@ void TopBar::click(Hit h) {
             // The click that closed the list (outside it, on the window) lands here too: closed it stays.
             if (juce::Time::getMillisecondCounter() - menuClosedAt > 400) showMenu();
             break;
+        case Hit::update:
         case Hit::gear:
             if (onSettings) onSettings();
             break;
@@ -188,6 +203,8 @@ juce::String TopBar::getTooltip() {
         case Hit::prev:
         case Hit::name:
         case Hit::next: break;  // the preset window explains itself
+        case Hit::update:
+            return "PedalLab " + updates->latest() + " is out: click for the settings, with its Download.";
         case Hit::gear: return settingsTip;
         case Hit::none: break;
     }
@@ -205,6 +222,7 @@ void TopBar::paint(juce::Graphics& g) {
     paintBlind(g);
     paintWindow(g);
     paintDev(g);
+    paintUpdate(g);
     paintGear(g);
 }
 
@@ -305,6 +323,20 @@ void TopBar::paintDev(juce::Graphics& g) const {
     g.setColour(kBrass);
     g.setFont(font(10.0f, true, 0.12f));
     g.drawText("DEV", r, juce::Justification::centred);
+}
+
+// A newer release: lit amber, filled while hovered.
+void TopBar::paintUpdate(juce::Graphics& g) const {
+    if (!shownUpdate) return;
+    const auto r = updateTag();
+    if (hover == Hit::update) {
+        g.setColour(kBlindOn);
+        g.fillRoundedRectangle(r, 4.0f);
+    }
+    g.setColour(kAmber);
+    g.drawRoundedRectangle(r.reduced(0.5f), 4.0f, 1.0f);
+    g.setFont(font(10.0f, true, 0.12f));
+    g.drawText(updates->latest() + " OUT", r, juce::Justification::centred);
 }
 
 void TopBar::paintGear(juce::Graphics& g) const {
