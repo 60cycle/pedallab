@@ -31,6 +31,8 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       - the auto-wah moving the treadle art
       - closing the editor while a file chooser is open
       - the first-open pedal question, and the pedal setup kept per project
+      - matching DRIVE, from the gear and from IN (lit under the mouse): a pause, a clip, Undo,
+        a new instance starting matched (an LV2 host showing it too), SOURCE moving DRIVE
       - the update tag in the top bar, and About's links
       - the JPEG XL art moving (quality 70, chosen on stills): no flicker in the knob and speed
         pedal sweeps, no seam where a patch meets the background, the speed pedal smooth
@@ -139,9 +141,12 @@ Built once in `core/plugin`, so every lab gets it.
         Uni-Vibe and the Small Stone. Once per host sample is enough.
       - Text layouts: tooltips are parsed and laid out twice; About, SupportAsk and Tooltips
         rebuild their TextLayouts in every `paint()`.
-- [ ] DRIVE auto-calibration: play for a few seconds and the plugin sets DRIVE so the playing
-      hits the circuit at a real pickup's level (full scale about 1 V). Today the level is a
-      guess, and the circuits react strongly to it.
+- [ ] The DRIVE match's pickup levels (`core/plugin/DriveMatch.cpp`): the loudest playing hits
+      the circuit at 0.7 V as a single coil, 1 V buffered, 1.4 V as a humbucker. Published
+      measurements agree (Elliott Sound Products, 2021: chords peaking at 0.45 V on single coils,
+      0.85 V on a humbucker, light strings; hard playing about 6 dB more), but guitars differ
+      more than single coils from humbuckers. Check them against a real guitar measured at the
+      jack, played hard.
 
 ## Next labs
 

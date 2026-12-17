@@ -5,12 +5,15 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <cmath>
 #include <cstdio>
 #include <memory>
+#include <numbers>
 #include <vector>
 
 #include "BlindTest.h"
 #include "Dialogs.h"
+#include "DriveMatch.h"
 #include "LabParameters.h"
 #include "LabProcessor.h"
 #include "PedalEditor.h"
@@ -100,6 +103,55 @@ inline void shootSettings(juce::Component& editor, const juce::File& dir) {
         }
     ui::UpdateCheck::pretend(ui::UpdateCheck::State::nothingNew, ui::UpdateCheck::current());
     shootCallout(editor, pedal->createAbout(), dir.getChildFile("about.png"));
+}
+
+// Matching DRIVE to the guitar, in its callout from the gear: as it opens (match.png), hearing a
+// tone peaking at -20 dBFS through the processor for 2 s (match-listening.png), set once it has heard
+// enough (match-set.png), the display showing the DRIVE it set (match-display.png), and the gear's
+// panel remembering it (settings-matched.png). In real time, as the panel counts: about 6 s.
+// DRIVE and the match are put back after.
+inline void shootDriveMatch(juce::Component& editor, const juce::File& dir) {
+    auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
+    auto* lab = pedal != nullptr ? dynamic_cast<CircuitLab*>(pedal->getAudioProcessor()) : nullptr;
+    ui::TopBar* bar = nullptr;
+    for (auto* c : editor.getChildren())
+        if (auto* b = dynamic_cast<ui::TopBar*>(c)) bar = b;
+    if (lab == nullptr || bar == nullptr) return;
+    const float drive = driveMatch::drive(lab->apvts);
+    auto panel = pedal->createDriveMatch();
+    const auto gear = bar->gearBounds() + bar->getPosition();
+    juce::CallOutBox box(*panel, gear, &editor);
+    box.updatePosition(gear, editor.getLocalBounds().withTop(gear.getBottom() - 4));
+    auto shootBox = [&](const char* name) {
+        save(editor.createComponentSnapshot(box.getBounds(), true, 1.0f), dir.getChildFile(name));
+    };
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+    shootBox("match.png");
+
+    juce::AudioBuffer<float> buffer(2, 512);
+    juce::MidiBuffer midi;
+    int n = 0;
+    auto playFor = [&](double seconds) {
+        const double until = juce::Time::getMillisecondCounterHiRes() + seconds * 1000.0;
+        while (juce::Time::getMillisecondCounterHiRes() < until) {
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < buffer.getNumSamples(); ++i)
+                    buffer.setSample(c, i, 0.1f * (float)std::sin(2.0 * std::numbers::pi * 220.0 * (n + i) / 48000.0));
+            n += buffer.getNumSamples();
+            lab->processBlock(buffer, midi);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+        }
+    };
+    playFor(2.0);
+    shootBox("match-listening.png");
+    playFor(3.6);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    shootBox("match-set.png");
+    box.setVisible(false);
+    save(editor.createComponentSnapshot(editor.getLocalBounds(), true, 1.0f), dir.getChildFile("match-display.png"));
+    shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-matched.png"));
+    driveMatch::setDrive(lab->apvts, drive);
+    driveMatch::remember(std::nullopt);
 }
 
 // In a lab with an expression pedal, the first-open question from the gear, listening

@@ -73,6 +73,7 @@ int main(int argc, char** argv) {
         set(*plugin, "Pedal", (float)(0.5 + 0.5 * std::sin(2.0 * kPi * 1.5 * pos / fs)));
     });
     checkOversizedBlocks(host);
+    checkDriveMatch(host);
 
     // 2. The plugin path (scaling + oversampling) must reproduce the validated engine.
     std::printf("Gain through the plugin vs the engine alone (line source, pedal 50%%, -40 dBFS = 10 mV):\n");

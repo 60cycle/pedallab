@@ -1,7 +1,9 @@
 #include "CircuitLab.h"
 
 #include <cstring>
+#include <utility>
 
+#include "DriveMatch.h"
 #include "StereoCircuit.h"
 
 CircuitLab::CircuitLab(const juce::Identifier& stateType, juce::AudioProcessorValueTreeState::ParameterLayout layout,
@@ -24,6 +26,8 @@ CircuitLab::CircuitLab(const juce::Identifier& stateType, juce::AudioProcessorVa
     partTweaks.onStateChanged = [this] { stateChanged(); };
     apvts.addParameterListener(params::id::source, this);
     apvts.addParameterListener(params::id::quality, this);
+    // DRIVE matched; a project restored next keeps its own
+    matchUntold = driveMatch::startMatched(apvts) && wrapperType == wrapperType_LV2;
 }
 
 CircuitLab::~CircuitLab() {
@@ -38,6 +42,10 @@ void CircuitLab::prepareToPlay(double sampleRate, int samplesPerBlock) {
     numChannels = juce::jmin(2, getTotalNumOutputChannels());
     cpu.prepare(sampleRate, samplesPerBlock);
     configure();
+    if (std::exchange(matchUntold, false)) {
+        auto* drivePrm = apvts.getParameter(params::id::drive);
+        drivePrm->setValueNotifyingHost(drivePrm->getValue());
+    }
 }
 
 void CircuitLab::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
@@ -60,7 +68,9 @@ void CircuitLab::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     const int channels = juce::jmin(numChannels, buffer.getNumChannels());
     inPreparedPieces(buffer, channels, maxBlock, [&](juce::AudioBuffer<float>& piece) {
         const int numSamples = piece.getNumSamples();
-        inPeak.raise(piece, channels, numSamples);
+        const float in = PeakMeter::peakOf(piece, channels, numSamples);
+        inPeak.raise(in);
+        matchPeak.raise(in);
         bypass.takeDry(piece, channels, numSamples);
         runCircuit(piece, channels);
         outPeak.raise(bypass.mix(piece, channels, numSamples));

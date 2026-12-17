@@ -13,9 +13,12 @@ public:
         if (peak > value.load(std::memory_order_relaxed)) value.store(peak, std::memory_order_relaxed);
     }
     void raise(const juce::AudioBuffer<float>& buffer, int channels, int numSamples) {
+        raise(peakOf(buffer, channels, numSamples));
+    }
+    static float peakOf(const juce::AudioBuffer<float>& buffer, int channels, int numSamples) {
         float peak = 0.0f;
         for (int c = 0; c < channels; ++c) peak = juce::jmax(peak, buffer.getMagnitude(c, 0, numSamples));
-        raise(peak);
+        return peak;
     }
 
     // Message thread: the peak since the last call.

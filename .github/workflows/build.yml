@@ -60,9 +60,10 @@ jobs:
           cmake -S . -B build "${opts[@]}" -DCMAKE_BUILD_TYPE=Release -DPEDALLAB_DEV=OFF
 
       # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit, on Linux
-      # also LV2), each plugin's end-to-end test host, and the expression pedal's and the presets' tests
+      # also LV2), each plugin's end-to-end test host, and the expression pedal's, the presets' and
+      # DRIVE matching's tests
       - name: Build
-        run: cmake --build build --config Release --target WahLab_All wahplugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest pedaltest presettest --parallel
+        run: cmake --build build --config Release --target WahLab_All wahplugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest pedaltest presettest matchtest --parallel
 
       # What no host reaches: Learn, Invert and Reset start from the settings panel
       - name: Test the expression pedal's setup
@@ -78,6 +79,14 @@ jobs:
         run: |
           exe=build/tools/presettest
           if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/presettest.exe; fi
+          "$exe"
+
+      # Nor matching DRIVE to the guitar: it starts from the gear or the display
+      - name: Test matching DRIVE
+        shell: bash
+        run: |
+          exe=build/tools/matchtest
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/matchtest.exe; fi
           "$exe"
 
       - name: Test each VST3 and LV2 like a host

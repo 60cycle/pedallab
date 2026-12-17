@@ -70,7 +70,9 @@ FuzzLab comes with the PedalLab installer: see [Download](../../README.md#downlo
 2. **Set SOURCE** to match what comes in: **SC** for a single-coil guitar, **HB** for
    humbuckers, **BUF** if anything sits before the fuzz (a buffered pedal, a line signal).
 3. **Pick a fuzz** by clicking the display, or with the MODEL knob.
-4. **Set DRIVE** so your recording hits the pedal as hard as your guitar would.
+4. **Match DRIVE** to your guitar: click IN on the display and play for a few seconds, your
+   loudest parts too. DRIVE is set so your guitar hits the circuit as the pickup SOURCE names
+   would, and every new FuzzLab on this computer starts there.
 5. **Play the GUITAR knob**: it is your guitar's volume knob. Turn it down to clean up, up for
    full fuzz. A volume pedal (MIDI) turns it too.
 
@@ -79,7 +81,7 @@ FuzzLab comes with the PedalLab installer: see [Download](../../README.md#downlo
 | | Control | What it does |
 |---|---|---|
 | **Input** | SOURCE | What feeds the fuzz: **BUF** (a buffer or line signal), **SC** (single coils) or **HB** (humbuckers). |
-| | DRIVE | How hard your recording hits the circuit: at 0 dB a full-scale signal is 1 V, a hot pickup. |
+| | DRIVE | How hard your recording hits the circuit: at 0 dB a full-scale signal is 1 V, a hot pickup. Click IN on the display to match it to your guitar. |
 | | GUITAR | The volume knob of a passive guitar, in front of the pedal. Turning it down cleans the fuzz up. With SOURCE on **BUF** the knob is taped over: a buffer stops the cleanup on the real pedal too. |
 | **Fuzz** | MODEL | Which of the six fuzzes. |
 | | VOLUME | The pedal's volume (Level on the Bender II; Boost on the Range 66, its only knob). |
@@ -92,6 +94,7 @@ FuzzLab comes with the PedalLab installer: see [Download](../../README.md#downlo
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
 | **Gear ⚙** | Volume pedal | An expression pedal (MIDI) that is the GUITAR knob: off at the heel, full at the toe. The first time FuzzLab opens it asks whether you have one: rock it, **Done**, or **No pedal**. Or just move it any time: FuzzLab finds it and learns its range by itself. The gear shows it on glass: what it listens to, where it is, its range. **Learn** sets the range exactly, **Invert** swaps heel and toe, and untick **Connected** for this FuzzLab to ignore the pedal, for a pedal meant for another track. Saved with your project. No MIDI from your host? Map the pedal to the *Expression* parameter with its MIDI learn. |
 | | Quality | *High* (the default) runs the circuit at 176-192 kHz, the most faithful; *Normal* runs it at 88-96 kHz and uses less CPU. |
+| | Match DRIVE | Play for a few seconds, and DRIVE is set so your loudest playing hits the circuit as the pickup SOURCE names would: about 0.7 V for a single coil, 1 V buffered, 1.4 V for a humbucker. Also from IN on the display. Kept for this computer: every new instance of every lab starts matched, and switching SOURCE moves DRIVE with it. Your projects keep their own DRIVE. Clips? Turn your interface's input gain down and match again. |
 | | Guts | The current model's parts, for dialing it in by ear (see Questions). |
 | | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. When a newer PedalLab is out, a tag beside the gear says so ("9.9.0 OUT"): click it for the settings, with a Download button. |
 | | Updates | Opening the gear asks GitHub, once a session, whether a newer PedalLab is out, and shows it with a Download button. Nothing else is sent. |

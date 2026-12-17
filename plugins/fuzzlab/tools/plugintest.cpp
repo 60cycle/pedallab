@@ -56,6 +56,7 @@ int main(int argc, char** argv) {
     set(*plugin, "Fuzz", 1.0f);
     set(*plugin, "Guitar volume", 1.0f);
     checkOversizedBlocks(host);
+    checkDriveMatch(host);
 
     // The volume pedal: an expression pedal that is the guitar's volume knob. It turns the knob
     // and so the sound (off at the heel), and it is found, calibrated and set up as every lab's

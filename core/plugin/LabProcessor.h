@@ -84,6 +84,8 @@ public:
     // The levels in and out (PeakMeter), for the display's meters.
     PeakMeter& inputMeter() { return inPeak; }
     PeakMeter& outputMeter() { return outPeak; }
+    // The level in again, for matching DRIVE (DriveMatchPanel.h), which takes it at its own pace.
+    PeakMeter& matchMeter() { return matchPeak; }
 
 protected:
     // The model's id, saved in the state: not a parameter, as switching rebuilds the circuit,
@@ -96,7 +98,7 @@ protected:
     virtual void stateRestored() {}
 
     CpuMeter cpu;
-    PeakMeter inPeak, outPeak;
+    PeakMeter inPeak, outPeak, matchPeak;  // in: before DRIVE
 
 private:
     std::unique_ptr<Presets> presetsOwned;  // made on first use: it asks the lab's overrides

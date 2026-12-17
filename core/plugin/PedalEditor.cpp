@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "DriveMatch.h"
 #include "LabParameters.h"
 #include "Screen.h"
 #include "Theme.h"
@@ -103,8 +104,18 @@ PedalEditor::PedalEditor(CircuitLab& p) : AudioProcessorEditor(&p), lab(p), mode
     setUpArtSlider(modelKnob);
     addAndMakeVisible(modelKnob);
 
-    display.onClick = [this] { showModelMenu(); };
-    display.onHover = [this] { repaintDisplay(); };
+    display.onClick = [this] {
+        if (!overIn()) showModelMenu();
+        else if (juce::Time::getMillisecondCounter() - inClosedAt > 400) showMatch(true);  // not the click closing it
+    };
+    display.onHover = [this] {
+        displayHover();
+        repaintDisplay();
+    };
+    display.onMove = [this] { displayHover(); };
+    display.tipHere = [this] {
+        return overIn() ? juce::String("Click to match DRIVE to your guitar.") : juce::String();
+    };
     addAndMakeVisible(display);
 
     bar.onSettings = [this] { showSettings(); };
@@ -170,7 +181,9 @@ void PedalEditor::addKnob(const KnobArt& k) {
     patch.cover(sl, patch.layer.rect.reduced(patch.layer.rect.getWidth() / 5));
     sl.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     sl.setMouseDragSensitivity(k.drag);
-    sl.setTooltip(juce::String(k.tooltip) + " Double-click to reset.");
+    juce::String tip(k.tooltip);
+    if (juce::String(k.param) == params::id::drive) tip << " To match it to your guitar, click IN on the display.";
+    sl.setTooltip(tip + " Double-click to reset.");
     sliderAttachments.push_back(
         std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(lab.apvts, k.param, sl));
     auto* prm = lab.apvts.getParameter(k.param);
@@ -227,8 +240,15 @@ void PedalEditor::addToggle(const char* layerId, const char* paramId, const juce
     patch.paramId = paramId;
     patch.cover(t, patch.layer.rect.reduced(patch.layer.rect.getHeight() / 8));
     t.setTooltip(tooltip);
-    t.onMoved = [this, &patch, prm, label](bool byUser) {
+    const bool isSource = prm->paramID == params::id::source;
+    if (isSource) shownSource = t.index();
+    t.onMoved = [this, &patch, &t, prm, label, isSource](bool byUser) {
         repaint(toScreen(patch.layer.rect));
+        if (isSource) {  // the player switched pickups: DRIVE follows, if it was matched
+            if (byUser)
+                driveMatch::followSource(lab.apvts, params::toSource(shownSource), params::toSource(t.index()));
+            shownSource = t.index();
+        }
         if (byUser) controlMoved(label, *prm);
     };
     addAndMakeVisible(t);
@@ -357,15 +377,35 @@ void PedalEditor::paintDisplayFrame(juce::Graphics& g, const DisplayStyle& style
     const auto glassArea = glass();
     const auto amber = kAmber.brighter(0.15f);
     const auto dim = amber.withAlpha(0.8f);
-    const bool hover = display.isMouseOver(true);
-    paintGlass(g, glassArea, glassCorner(), amber, hover);
+    paintGlass(g, glassArea, glassCorner(), amber, displayLit());
 
     const auto rows = displayRows(middle != nullptr);
-    paintTitle(g, rows.top, style.nameHeight, pedalOn(), hover, amber, dim);
+    paintTitle(g, rows.top, style.nameHeight, pedalOn(), menuLit(), amber, dim);
     if (middle != nullptr) middle(rows.middle, amber, dim);
-    paintMeter(g, rows.in, "IN", meterInDb(), amber, dim, style.meterSegments, style.meterText);
+    paintInMeter(g, rows.in, amber, dim, style.meterSegments, style.meterText);
     paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, style.meterSegments, style.meterText);
     paintReflection(g, glassArea, glassCorner());
+}
+
+void PedalEditor::paintInMeter(juce::Graphics& g, juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim,
+                               int segments, float textHeight) {
+    inRow = row;
+    const bool lit = inLit || inCallout != nullptr;
+    paintMeter(g, row, "IN", meterInDb(), amber, lit ? amber : dim, segments, textHeight);
+}
+
+bool PedalEditor::displayLit() const { return display.isMouseOver(true) || inCallout != nullptr; }
+
+bool PedalEditor::overIn() const {
+    if (!display.isMouseOver(true) || inRow.isEmpty()) return false;
+    return toScreen(inRow).contains(display.getMouseXYRelative() + display.getPosition());
+}
+
+void PedalEditor::displayHover() {
+    if (const bool now = overIn(); now != inLit) {
+        inLit = now;
+        repaintDisplay();
+    }
 }
 
 void PedalEditor::timerCallback() {
@@ -462,6 +502,35 @@ std::unique_ptr<PedalQuestion> PedalEditor::createPedalQuestion() {
     return std::make_unique<PedalQuestion>(*lab.pedal(), lab.apvts, lab.getName(), pedalBody);
 }
 
+std::unique_ptr<DriveMatchPanel> PedalEditor::createDriveMatch() {
+    auto panel = std::make_unique<DriveMatchPanel>(lab.apvts, lab.matchMeter());
+    panel->onDriveSet = [safe = SafePointer<PedalEditor>(this)] {
+        if (safe != nullptr) safe->showValue("DRIVE", withUnit(*safe->lab.apvts.getParameter(params::id::drive)));
+    };
+    return panel;
+}
+
+void PedalEditor::showMatch(bool fromDisplay) {
+    if (!fromDisplay) {
+        showBelowGear(createDriveMatch());
+        return;
+    }
+    // under the display, its arrow at IN: the glass stays lit while it is open
+    constexpr int border = 20, arrowIndent = 4;  // as showBelowGear's
+    const auto in = toScreen(inRow);
+    const auto below = getLocalBounds().withTop(in.getBottom() - arrowIndent);
+    const auto closed = [safe = SafePointer<PedalEditor>(this)] {
+        if (safe == nullptr) return;
+        safe->inClosedAt = juce::Time::getMillisecondCounter();
+        safe->repaintDisplay();
+    };
+    auto& box = juce::CallOutBox::launchAsynchronously(
+        std::make_unique<FitIn>(createDriveMatch(), below.getHeight() - 2 * border, closed), in, this);
+    box.updatePosition(in, below);
+    inCallout = &box;
+    repaintDisplay();
+}
+
 void PedalEditor::askAboutPedal() {
     auto* pedal = lab.pedal();
     if (pedal == nullptr || pedal->answered() || gearCallout != nullptr || blindTest.on) return;
@@ -480,6 +549,7 @@ void PedalEditor::showSettings() {
     }
     if (juce::Time::getMillisecondCounter() - gearClosedAt < 400) return;
     auto settings = createSettings();
+    settings->onMatch = [this] { showMatch(false); };
     settings->onGuts = [this] { openGuts(); };
     settings->onAbout = [this] { showAbout(); };
     showBelowGear(std::move(settings));
