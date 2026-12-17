@@ -16,8 +16,6 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       stated license were never committed. First take the refactoring notes off the root: what is
       still open in `Refactoring Leftovers.md` goes here or to the Issues, then the three
       `Refactoring *.md` go.
-- [ ] **The Ko-fi page** (`ko-fi.com/patrickiel`, `core/plugin/SupportAsk.h`): live and set up
-      before the support card sends people to it, from a lab's 10th session.
 - [ ] **Test in a host, by hand**, the release build (`-DPEDALLAB_DEV=OFF`) as well as Dev. No
       test reaches these:
       - double-click reset
@@ -54,9 +52,6 @@ changes every project already saved.
       (`urn:60cycle:<Lab>`), the parameter IDs, the Guts part keys (`PartSpec::key`) and the
       preset format. And the version: `CMakeLists.txt` says 0.1.0, which the update check
       compares with the release's tag.
-- [ ] **The support card's timing** (from a lab's 10th session and 2 days after its first, again
-      2 weeks after "Not now") was proposed, never confirmed. Its signature is drawn from a font
-      (`core/assets/signature.svg`); a scan of the real one could replace it.
 
 ### Worth doing
 
