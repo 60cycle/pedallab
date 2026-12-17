@@ -8,7 +8,10 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
 
 - [ ] **The release pipeline.** CI's "Collect" and "Check what the binaries need" steps and its
       auval list only WahLab and FuzzLab: PhaseLab is missing from the download. GitHub Actions
-      last ran on 2026-12-14, and its last three runs on main failed.
+      last ran on 2026-12-14, and its last three runs on main never started: GitHub refused the
+      jobs over the account's billing (a failed payment or the spending limit). Its packaging
+      would have failed too, on the signature font's licence, which `collect-licenses.sh` no
+      longer asks for. The first run since builds libjxl (the art is JPEG XL) on every platform.
 - [ ] **Make the repo public.** The update check (`core/plugin/UpdateCheck.cpp`), About's links
       (the website, Report a bug) and the README's Download all point at
       `github.com/60cycle/pedallab`, which is private: for anyone else they are not found, and the
@@ -26,6 +29,8 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       - closing the editor while a file chooser is open
       - the first-open pedal question, and the pedal setup kept per project
       - the update tag in the top bar, and About's links
+      - the JPEG XL art moving (quality 70, chosen on stills): no flicker in the knob and speed
+        pedal sweeps, no seam where a patch meets the background, the speed pedal smooth
 
 ### Decide now
 
@@ -58,9 +63,9 @@ changes every project already saved.
 - [ ] **The download's size.** The art is built into every binary, now as JPEG XL (a third of
       the JPEG it was): on Linux PhaseLab's VST3 is 29 MB, WahLab's 24 and FuzzLab's 22. The
       macOS zip has each lab as a universal VST3 and AU, so the art four times over: art loaded
-      from the bundle's `Contents/Resources` instead would be in each bundle once. CI has not
-      built a universal binary with libjxl yet: check that it builds. The speed pedal's shadow
-      (PhaseLab, below) is still 9 of PhaseLab's 12 MB of art.
+      from the bundle's `Contents/Resources` instead would be in each bundle once. No universal
+      binary has been built with libjxl yet: check CI's first macOS build. The speed pedal's
+      shadow (PhaseLab, below) is still 9 of PhaseLab's 12 MB of art.
 - [ ] **FuzzLab's aliasing.** The clipping runs at 4x (88.2..192 kHz, Quality); listen for
       aliasing at Normal against High.
 
