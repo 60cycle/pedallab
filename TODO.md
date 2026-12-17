@@ -39,8 +39,6 @@ changes every project already saved.
 
 - [ ] **The small sound changes** left from the refactoring ("Your call" in
       `Refactoring Findings.md`), each checked with the bench hashes:
-      - One Cry Baby core for the GCB95 and the V847: they differ in two values, but their node
-        order differs, so the rounding would change.
       - `OpAmp.h`'s π is 7 ULP short; fixing it changes the Tremulator's output.
 - [ ] **The faster Uni-Vibe and Small Stone** (PhaseLab, below): it changes the output at the
       solver's tolerance, so before the release or not at all.
