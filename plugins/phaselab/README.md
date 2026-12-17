@@ -57,30 +57,7 @@ And bypassed, the LFO keeps running, as the real pedal's does.
 
 ## Download
 
-Download the PedalLab zip for your system from the [Releases page](https://github.com/60cycle/pedallab/releases),
-unzip it, and copy PhaseLab into your plugin folder:
-
-| System | Copy | Into |
-|---|---|---|
-| Windows 10/11 (64-bit) | `PhaseLab.vst3` | `C:\Program Files\Common Files\VST3\` |
-| macOS 10.15 or later (Apple Silicon and Intel) | `PhaseLab.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
-| | `PhaseLab.component` (for Logic, GarageBand) | `~/Library/Audio/Plug-Ins/Components/` |
-| Linux (x86-64, Ubuntu 22.04 or newer) | `PhaseLab.vst3` | `~/.vst3/` |
-| | `PhaseLab.lv2` (for Ardour, Carla, Qtractor) | `~/.lv2/` |
-
-Then let your DAW or plugin host rescan its plugins.
-
-<details>
-<summary>macOS says the plugin "can't be opened", or your DAW doesn't list it</summary>
-
-PhaseLab isn't signed by Apple yet, so macOS blocks a downloaded copy. Open Terminal and run:
-
-```sh
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/PhaseLab.vst3 ~/Library/Audio/Plug-Ins/Components/PhaseLab.component
-```
-
-Then restart your DAW.
-</details>
+PhaseLab comes with the PedalLab installer: see [Download](../../README.md#download).
 
 ## Quick start
 

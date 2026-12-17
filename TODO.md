@@ -11,8 +11,8 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       last three runs on main never started, refused over the account's billing (a failed payment
       or the spending limit; Actions are free on a public repository, the next item). The first
       run is also the first to build libjxl (the art is JPEG XL) on macOS and Windows, and
-      PhaseLab's Audio Unit through auval. Push main once Actions run, watch `build.yml` pass
-      on every platform, then release.
+      PhaseLab's Audio Unit through auval, and to make the installers (`tools/installer/`). Push
+      main once Actions run, watch `build.yml` pass on every platform, then release.
 - [ ] **Make the repo public.** The update check (`core/plugin/UpdateCheck.cpp`), About's links
       (the website, Report a bug) and the README's Download all point at
       `github.com/60cycle/pedallab`, which is private: for anyone else they are not found, and the
@@ -20,6 +20,10 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       stated license were never committed.
 - [ ] **Test in a host, by hand**, the release build (`-DPEDALLAB_DEV=OFF`) as well as Dev. No
       test reaches these:
+      - the installers, on a real Windows PC and Mac: the warning and its way past (as the
+        README says), every lab and only some, a second install over the first, the DAW
+        finding each plugin; on Windows the uninstall, on macOS the plugins loading with no
+        `xattr`
       - double-click reset
       - automation
       - the expression pedal's hit areas
