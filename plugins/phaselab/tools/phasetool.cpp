@@ -253,6 +253,11 @@ struct BenchPhaser {
         p.setControls(r);
     }
     int iterations() const { return p.lastIterations() + p.lfoCircuit().lastIterations(); }
+    int factorizations() const {
+        int n = p.lfoCircuit().lastFactorizations();
+        for (int s = 0; s < p.numStages(); ++s) n += p.stage(s).lastFactorizations();
+        return n;
+    }
     bool fellBack() const {
         bool any = p.lfoCircuit().lastFellBack();
         for (int s = 0; s < p.numStages(); ++s) any |= p.stage(s).lastFellBack();

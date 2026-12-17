@@ -91,8 +91,10 @@ inline double sweep(double t, int k) {
     return 0.5 - 0.5 * std::cos(2.0 * std::numbers::pi * (0.5 * t + 0.25 * k));
 }
 
+// iter: Newton steps per sample (all of them, the chord method's included); full: those that
+// built and factored the step's matrix (DKCircuit::lastFactorizations), the costly ones.
 struct Result {
-    double cpuPct = 0, peakPct = 0, iterMean = 0, iterPeak = 0;
+    double cpuPct = 0, peakPct = 0, iterMean = 0, iterPeak = 0, fullMean = 0, fullPeak = 0;
     double instr = -1, instrPeak = -1;  // -1: not counted
     int iterMax = 0;
     long fallbacks = 0;
@@ -100,7 +102,7 @@ struct Result {
 
 // make(): a new engine prepared at fs, with
 //   double process(double vin), void move(double seconds) (sets the controls),
-//   int iterations() and bool fellBack() (of the last sample).
+//   int iterations(), int factorizations() and bool fellBack() (of the last sample).
 template <class Make>
 Result run(Make make, double fs, int runs) {
     using Clock = std::chrono::steady_clock;
@@ -111,7 +113,7 @@ Result run(Make make, double fs, int runs) {
     r.cpuPct = r.peakPct = std::numeric_limits<double>::infinity();
     for (int run = 0; run < std::max(1, runs); ++run) {
         auto e = make();
-        long iters = 0, fallbacks = 0, busiest = 0;
+        long iters = 0, fallbacks = 0, busiest = 0, fulls = 0, busiestFull = 0;
         int iterMax = 0;
         double sink = 0, slowest = 0;
         const auto start = Clock::now();
@@ -119,16 +121,18 @@ Result run(Make make, double fs, int runs) {
             const auto t0 = Clock::now();
             e.move((double)b / fs);
             const size_t end = std::min(x.size(), b + (size_t)block);
-            const long before = iters;
+            const long before = iters, fullBefore = fulls;
             for (size_t k = b; k < end; ++k) {
                 sink += e.process(x[k]);
                 const int it = e.iterations();
                 iters += it;
                 iterMax = std::max(iterMax, it);
+                fulls += e.factorizations();
                 fallbacks += e.fellBack();
             }
             slowest = std::max(slowest, std::chrono::duration<double>(Clock::now() - t0).count());
             busiest = std::max(busiest, iters - before);
+            busiestFull = std::max(busiestFull, fulls - fullBefore);
         }
         const double secs = std::chrono::duration<double>(Clock::now() - start).count();
         if (!std::isfinite(sink)) std::fprintf(stderr, "warning: the output is not finite\n");
@@ -137,6 +141,8 @@ Result run(Make make, double fs, int runs) {
         r.iterMean = (double)iters / (double)x.size();
         r.iterMax = iterMax;
         r.iterPeak = (double)busiest / (double)block;
+        r.fullMean = (double)fulls / (double)x.size();
+        r.fullPeak = (double)busiestFull / (double)block;
         r.fallbacks = fallbacks;
     }
     // The instructions in one more pass, untimed, so that reading the counter around every block
@@ -163,13 +169,17 @@ Result run(Make make, double fs, int runs) {
     return r;
 }
 
-inline void header() { std::printf("lab\tmodel\trate\tcpu_pct\tpeak_pct\tinstr\tinstr_peak\titer_mean\titer_max\titer_peak\tfallbacks\n"); }
+inline void header() {
+    std::printf("lab\tmodel\trate\tcpu_pct\tpeak_pct\tinstr\tinstr_peak\titer_mean\titer_max\titer_peak\tfull_mean\t"
+                "full_peak\tfallbacks\n");
+}
 
 inline void print(const char* lab, const char* model, double fs, const Result& r) {
     std::printf("%s\t%s\t%.0f\t%.2f\t%.1f\t", lab, model, fs, r.cpuPct, r.peakPct);
     if (r.instr >= 0) std::printf("%.0f\t%.0f\t", r.instr, r.instrPeak);
     else std::printf("\t\t");
-    std::printf("%.4f\t%d\t%.2f\t%ld\n", r.iterMean, r.iterMax, r.iterPeak, r.fallbacks);
+    std::printf("%.4f\t%d\t%.2f\t%.4f\t%.2f\t%ld\n", r.iterMean, r.iterMax, r.iterPeak, r.fullMean, r.fullPeak,
+                r.fallbacks);
     std::fflush(stdout);
 }
 

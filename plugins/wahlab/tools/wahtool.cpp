@@ -219,6 +219,7 @@ struct BenchWah {
         if (w.model().knobName != nullptr) w.setKnob(bench::sweep(t, 1));
     }
     int iterations() const { return w.circuit().lastIterations(); }
+    int factorizations() const { return w.circuit().lastFactorizations(); }
     bool fellBack() const { return w.circuit().lastFellBack(); }
 };
 

@@ -111,11 +111,14 @@
       <option value="instr_peak">Instructions / sample, busiest block</option>
       <option value="iter_mean">Iterations / sample</option>
       <option value="iter_peak">Iterations / sample, busiest block</option>
+      <option value="full_mean">Full iterations / sample</option>
+      <option value="full_peak">Full iterations / sample, busiest block</option>
       <option value="fallbacks">Fallbacks</option>
     </select></label>
   </div>
   <p class="note">Counts, the same on any machine for the same build (a new compiler moves the instructions): fewer is
-    less work. Instructions: the CPU's, all the work; iterations: the solver's. Busiest block: the block that needs the
+    less work. Instructions: the CPU's, all the work; iterations: the solver's, and of those the full ones, which
+    build and factor the Newton step's matrix (the others reuse the last one's). Busiest block: the block that needs the
     most, what makes the slowest block slow. One chart per model, each on its own scale from 0; click one to enlarge
     it. A hollow point is the current run, not recorded. A recorded run that moves no count by more than
     <span id="noise"></span> against the one shown before it is left out.</p>
@@ -174,7 +177,7 @@ function runsOf(rows, recorded) {
 const recorded = runsOf(DATA.history, true);
 
 // Whether a run changed a count against another: past the noise margin, or a fallback more or less.
-const COUNTS = ["instr", "instr_peak", "iter_mean", "iter_max", "iter_peak"];
+const COUNTS = ["instr", "instr_peak", "iter_mean", "iter_max", "iter_peak", "full_mean", "full_peak"];
 function changed(run, from) {
   for (const [k, r] of run.rows) {
     const b = from.rows.get(k);
@@ -334,7 +337,9 @@ function drawHistory(runs) {
 let metric = "instr";
 const METRIC_NAME = { instr: "instructions per sample", instr_peak: "instructions per sample in the busiest block",
                       iter_mean: "Newton iterations per sample",
-                      iter_peak: "Newton iterations per sample in the busiest block", fallbacks: "fallbacks" };
+                      iter_peak: "Newton iterations per sample in the busiest block",
+                      full_mean: "full Newton iterations per sample",
+                      full_peak: "full Newton iterations per sample in the busiest block", fallbacks: "fallbacks" };
 
 // A model's metric over the runs: small in its tile, or large in the enlarged view.
 function chartSvg(m, runs, big) {
@@ -431,7 +436,9 @@ function showTip(e, run, m) {
     const instr = r.instr ? `${fmt(num(r, "instr"), 0)} instructions/sample, busiest block ${fmt(num(r, "instr_peak"), 0)} · ` : "";
     row.append(k, el("span", "v", fmt(num(r, metric), metric.startsWith("instr") || metric === "fallbacks" ? 0 : 2)),
                el("span", "s", `${LABEL[s]} · ${instr}${r.iter_mean} iterations/sample, busiest block ${r.iter_peak}` +
-                               `, at most ${r.iter_max} · ${r.fallbacks} fallbacks`));
+                               `, at most ${r.iter_max}` +
+                               (r.full_mean ? ` · ${r.full_mean} full, busiest block ${r.full_peak}` : "") +
+                               ` · ${r.fallbacks} fallbacks`));
     tip.append(row);
   });
   tip.style.display = "block";
