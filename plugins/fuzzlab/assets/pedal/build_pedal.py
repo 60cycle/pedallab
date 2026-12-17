@@ -9,7 +9,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets"))
 from pedal import main
 from pedal.controls import MODEL_RANGE, MODEL_STEPS
-from pedal.geometry import assign, label, lathe, mesh_obj, print_line, rounded_box, tread_wordmark
+from pedal.geometry import assign, label, lathe, mesh_obj, rounded_box, tread_wordmark
 from pedal.layout import Layout, mm
 from pedal.materials import brushed_grain, mat_plain, mat_rubber, mat_turned_aluminium
 
@@ -206,7 +206,16 @@ def guitar_knob(name, x, y, z, paint, half_sweep):
         tick.rotation_euler = (-math.atan(0.8), 0, a)
         assign(tick, inlay)
         tick.parent = humbucker
-    print_line(x, y + 16.4 * mm, x, y + 19.2 * mm, z, 0.95 * mm, paint)
+    # Fixed deck pointer, with its tip just clear of the skirt.
+    bm = bmesh.new()
+    outline = [(-1.5, 19.2), (0, 16.4), (1.5, 19.2)]
+    face = bm.faces.new([bm.verts.new((u * mm, v * mm, 0)) for u, v in outline])
+    for vert in bmesh.ops.extrude_face_region(bm, geom=[face])["geom"]:
+        if isinstance(vert, bmesh.types.BMVert):
+            vert.co.z = 0.06 * mm
+    pointer = mesh_obj("Guitar pointer", bm)
+    pointer.location = (x, y, z)
+    assign(pointer, paint)
     for obj in humbucker.children:
         obj.hide_render = True
     return single, humbucker

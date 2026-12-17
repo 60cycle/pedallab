@@ -7,7 +7,7 @@
   "height_mm": 259.2,
   "quality": "release",
   "inputs": {
-    "build_pedal.py": "918b7c8e4a254ebdbb0847879e5fb120fad42f84b248be2530815fc2e7ff2ab8",
+    "build_pedal.py": "f57d0db08e35bfa23f87108a4c09c528df566706abf44356bd04868a57b70566",
     "../../../../core/assets/pedal/__init__.py": "a10e109076bfbf3b572183011b2995df3dc3a0317df5a7c8bc5d14e8a7959872",
     "../../../../core/assets/pedal/art.py": "c1457234c4a6dceffeda103f9982f8490b10edcd606f4f03ab1e223a2041349f",
     "../../../../core/assets/pedal/controls.py": "0393fa8fec5c4013a75f54a4b2135295d4959be40ffcff74c06d900a1e5bdfc6",
