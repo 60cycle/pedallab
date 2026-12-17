@@ -21,7 +21,7 @@ RESPONSE_STEPS, RESPONSE_RANGE = 5, 120
 # Controls on printed panels, every knob the same size, signal flowing left to right:
 #   [INPUT] [   WAH   ] [OUTPUT]     Source, Drive | Model, Response, Q, Range | Level, Boost
 #   [          AUTO           ]     Mode, Sens, Depth / Attack, Release, Rate
-#    (WAH ON/OFF)     (BOOST)       footswitches, nothing else on that row
+#    (ON/OFF)         (BOOST)       footswitches, nothing else on that row
 PANEL_X = {"input": (-269.5 * mm, -213.5 * mm), "wah": (-205.5 * mm, -89.5 * mm),
            "output": (-81.5 * mm, -25.5 * mm), "auto": (-269.5 * mm, -25.5 * mm)}
 PANEL_GAP = PANEL_X["wah"][0] - PANEL_X["input"][1]
@@ -77,7 +77,7 @@ def controls(ui):
     ui.cont_knob("knob_rate", "RATE", xs[2], ROWS[3], "0.1", "10")
 
     # footswitches: wah on/off on the left, boost on the right, an LED above each
-    for name, text, x in (("wah", "WAH ON/OFF", xs[0]), ("boost", "BOOST", xs[2])):
+    for name, text, x in (("wah", "ON/OFF", xs[0]), ("boost", "BOOST", xs[2])):
         ui.switch(name, text, x, ROW_FOOT)
 
 
