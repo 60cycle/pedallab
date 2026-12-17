@@ -173,6 +173,9 @@ LV2 the plugin then sets the recalled values again from the message thread, once
 listens, and the host hears of them with the audio. VST3 and AU hosts ask the plugin, so nothing
 changes for them. Check: both LV2 plugintests pass.
 
+**Since gone:** the pedal setup is now the project's only (one pedal may drive several tracks), so
+nothing is recalled and there is no setup for a host to miss.
+
 ## Refactors, in order
 
 | # | Refactor | Risk | Size |

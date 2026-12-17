@@ -114,7 +114,7 @@ int main(int argc, char** argv) {
         heel.addEvent(juce::MidiMessage::controllerEvent(1, 11, 0), 0);
         toe.addEvent(juce::MidiMessage::controllerEvent(1, 11, 127), 0);
         const double atHeel = probe.play(*plugin, &heel, 0.1), atToe = probe.play(*plugin, &toe, 0.1);
-        checkExpressionPedal(host, *plugin, probe, atHeel, atToe, sandbox.folder);
+        checkExpressionPedal(host, *plugin, probe, atHeel, atToe);
         plugin->releaseResources();
         set(*plugin, "Speed", 0.5f);
     }

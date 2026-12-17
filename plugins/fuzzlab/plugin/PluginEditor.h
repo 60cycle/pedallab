@@ -1,5 +1,6 @@
 // FuzzLab's editor: the fuzz pedal's photo (PedalEditor). A model's VOLUME and FUZZ are knobs on
-// the pedal; a third knob (the Big Muff's Tone) is a row on the display.
+// the pedal; a third knob (the Big Muff's Tone) is a row on the display. A volume pedal (MIDI)
+// turns the GUITAR knob; the gear's callout has its setup.
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -16,6 +17,7 @@ public:
 
 private:
     void paintDisplay(juce::Graphics& g) override;
+    std::unique_ptr<juce::Component> createSettingsTop() override;  // the volume pedal's setup
     std::unique_ptr<juce::Component> createGuts() override;
     void controlMoved(const juce::String& label, juce::RangedAudioParameter& param) override;
     bool controlAvailable(const juce::String& id) const override;

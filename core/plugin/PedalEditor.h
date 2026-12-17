@@ -5,7 +5,8 @@
 // drawing nothing (Controls.h). Over the photo, drawn with vectors in layout units (Screen.h): the
 // display, which the lab paints (the model, for a moment the control being turned, the meters).
 // In blind mode a veil hides the pedal (BlindTest.h). Once a lab is used regularly, a card asks
-// for a coffee as its window opens (SupportAsk.h).
+// for a coffee as its window opens (SupportAsk.h). In a lab with an expression pedal, a new
+// instance's window first asks whether there is one, from the gear (PedalQuestion.h).
 //
 // The MODEL knob, the display's model menu, the bar, the settings, About and the Guts window are
 // here. A lab's editor adds its controls in its constructor, then calls start().
@@ -24,6 +25,7 @@
 #include "CircuitLab.h"
 #include "Controls.h"
 #include "Look.h"
+#include "PedalQuestion.h"
 #include "Settings.h"
 #include "SupportAsk.h"
 #include "Toast.h"
@@ -52,6 +54,8 @@ public:
     // put in a window from the settings (public for editorshot).
     std::unique_ptr<SettingsCallout> createSettings();
     std::unique_ptr<AboutPanel> createAbout();
+    // The first-open pedal question, as the gear opens it (public for editorshot).
+    std::unique_ptr<PedalQuestion> createPedalQuestion();
     virtual std::unique_ptr<juce::Component> createGuts() = 0;
     // The support card over the pedal, as `sessions` in (SupportAsk.h); closeSupport() takes it
     // away unanswered (public for editorshot).
@@ -127,6 +131,8 @@ protected:
     void setSettingsTip(const juce::String& tip) { bar.settingsTip = tip; }  // the gear's
     void setGutsTip(const juce::String& tip) { gutsTip = tip; }  // what the Guts panel is for
     void setAboutLine(const juce::String& line) { aboutLine = line; }  // what the lab is, in About
+    // The first-open pedal question's words (PedalQuestion.h): what the pedal would move.
+    void setPedalQuestion(const juce::String& body) { pedalBody = body; }
     // Shows a control's name and value on the display for a moment.
     void showValue(const juce::String& label, const juce::String& value);
     // Show an available knob by the name the model gives it.
@@ -195,6 +201,7 @@ private:
     void showSettings();
     void showAbout();
     void showBelowGear(std::unique_ptr<juce::Component> content);  // a callout from the gear, under it
+    void askAboutPedal();  // the first-open pedal question, unless the project has an answer
     void blindChanged();  // the veil shows while the test is on
     int modelIndex() const { return lab.modelIndex(); }  // in modelNames
 
@@ -212,7 +219,7 @@ private:
     std::unique_ptr<juce::DocumentWindow> gutsWindow;
     juce::Component::SafePointer<juce::CallOutBox> gearCallout;  // Settings or About, while open
     juce::uint32 gearClosedAt = 0;  // when it closed: a click on the gear closing it opens nothing
-    juce::String gutsTip, aboutLine;
+    juce::String gutsTip, aboutLine, pedalBody;
     juce::SharedResourcePointer<UpdateCheck> updates;  // its thread lives while the editor does
     BlindTest blindTest;
     TopBar bar{lab, blindTest};

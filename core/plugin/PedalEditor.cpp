@@ -458,6 +458,19 @@ std::unique_ptr<SettingsCallout> PedalEditor::createSettings() {
 
 std::unique_ptr<AboutPanel> PedalEditor::createAbout() { return std::make_unique<AboutPanel>(lab.getName(), aboutLine); }
 
+std::unique_ptr<PedalQuestion> PedalEditor::createPedalQuestion() {
+    return std::make_unique<PedalQuestion>(*lab.pedal(), lab.apvts, lab.getName(), pedalBody);
+}
+
+void PedalEditor::askAboutPedal() {
+    auto* pedal = lab.pedal();
+    if (pedal == nullptr || pedal->answered() || gearCallout != nullptr || blindTest.on) return;
+    auto question = createPedalQuestion();
+    question->onNoPedal = [this] { toast.show("No pedal. Yours can be set up in the gear, top right."); };
+    question->onDone = [this, pedal] { toast.show("Pedal set: " + pedal->shown().what); };
+    showBelowGear(std::move(question));
+}
+
 void PedalEditor::showSettings() {
     // A click on the gear while a callout of it is open closes that (on the press); the release
     // opens nothing.
@@ -494,6 +507,13 @@ void PedalEditor::parentHierarchyChanged() {
     if (counted || getPeer() == nullptr) return;
     counted = true;
     const int sessions = SupportAsk::opened(lab.getName());
+    // A new instance asks about the pedal first; the support card waits for another session.
+    if (lab.pedal() != nullptr && !lab.pedal()->answered() && pedalBody.isNotEmpty()) {
+        juce::Timer::callAfterDelay(500, [safe = SafePointer<PedalEditor>(this)] {
+            if (safe != nullptr) safe->askAboutPedal();
+        });
+        return;
+    }
     if (sessions == 0) return;
     // a moment after the pedal shows, not over it as the window appears
     juce::Timer::callAfterDelay(700, [safe = SafePointer<PedalEditor>(this), sessions] {

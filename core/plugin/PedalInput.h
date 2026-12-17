@@ -51,12 +51,15 @@ public:
     // For the UI.
     std::atomic<float> observedLow{-1.0f}, observedHigh{-1.0f};  // auto range, -1 = nothing yet
     std::atomic<int> adopted{-1};                                // auto-adopted controller
+    std::atomic<int> followed{-1};  // what moved it last: a controller (channel - 1) * 128 + cc, -2 Expression
     std::atomic<bool> expressionSeen{false};                     // Expression parameter moved
     // Learn results: busiest MIDI controller and its range; Expression range as fallback.
     std::atomic<int> learnBest{-1};
     std::atomic<int> learnBestCount{0};
     std::atomic<int> learnBestLow{127}, learnBestHigh{0};
+    std::atomic<int> learnBestValue{-1};  // its last value
     std::atomic<float> learnExprLow{1.0f}, learnExprHigh{0.0f};
+    std::atomic<float> learnExprValue{0.0f};  // the Expression parameter's last value
 
 private:
     enum class From { Pedal, Expression, Midi };

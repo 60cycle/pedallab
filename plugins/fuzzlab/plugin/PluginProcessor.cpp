@@ -9,7 +9,8 @@ constexpr double kDcBlockHz = 5.0;  // the output's DC blocker
 }  // namespace
 
 FuzzLabProcessor::FuzzLabProcessor()
-    : ModelLab("FuzzLab", params::createLayout(), fuzz::models::all(), params::knobIds, params::id::fuzzOn),
+    : ModelLab("FuzzLab", params::createLayout(), fuzz::models::all(), params::knobIds, params::id::fuzzOn,
+               params::id::guitarVolume),  // the volume pedal turns the guitar's volume
       guitarVolume(apvts.getRawParameterValue(params::id::guitarVolume)) {}
 
 void FuzzLabProcessor::startEngine(fuzz::Fuzz& e, const fuzz::FuzzModel& m, const Rotations& knobs) {

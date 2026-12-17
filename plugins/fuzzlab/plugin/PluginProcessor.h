@@ -1,5 +1,5 @@
-// FuzzLab's processor: a fuzz model (ModelLab), the guitar's volume knob in front of it, and a DC
-// blocker after it.
+// FuzzLab's processor: a fuzz model (ModelLab), the guitar's volume knob in front of it (the volume
+// pedal, ModelLab's expression pedal, turns it), and a DC blocker after it.
 #pragma once
 
 #include <array>
