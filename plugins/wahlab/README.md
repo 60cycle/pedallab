@@ -98,7 +98,9 @@ Then restart your DAW.
    humbuckers, **BUF** if anything sits before the wah (a compressor, a fuzz, a buffered pedal).
 3. **Pick a wah** by clicking the display, or with the MODEL knob.
 4. **Rock it**, one of three ways:
-   - **An expression pedal** (MIDI): just move it. WahLab finds it and learns its range by itself.
+   - **An expression pedal** (MIDI): the first time WahLab opens, it asks whether you have one:
+     rock it and click **Done**, or **No pedal**. Or just move it any time: WahLab finds it and
+     learns its range by itself.
    - **In your DAW:** drag the pedal on screen, or automate the *Pedal* parameter.
    - **Hands free:** set AUTO to **ENV** (the wah follows how hard you pick) or **LFO** (it sweeps on its own).
 
@@ -123,7 +125,7 @@ Then restart your DAW.
 | **Top bar** | Presets | Factory presets for each model, and your own. The arrows, or the wheel over it, step through them; a click opens the list, with Save, Import and Export. EDITED: changed since it was loaded. A preset leaves SOURCE and DRIVE alone, unless you saved it with the input. |
 | | A/B | Two settings to flip between with one click, saved with the project. The copy button puts the one playing into the other. |
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
-| **Gear ⚙** | Expression pedal | Usually nothing to do. **Learn** sets the pedal's range exactly, **Invert** swaps heel and toe. |
+| **Gear ⚙** | Expression pedal | Usually nothing to do. **Learn** sets the pedal's range exactly, **Invert** swaps heel and toe. Untick **Connected** and this WahLab ignores the pedal, for a pedal meant for another track. Saved with your project. |
 | | Quality | *High* is the most faithful, *Normal* uses less CPU. |
 | | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. |
 | | Updates | Opening the gear asks GitHub, once a session, whether a newer PedalLab is out, and shows it with a Download button. Nothing else is sent. |

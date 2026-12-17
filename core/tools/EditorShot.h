@@ -7,6 +7,7 @@
 
 #include <cstdio>
 #include <memory>
+#include <vector>
 
 #include "BlindTest.h"
 #include "Dialogs.h"
@@ -92,6 +93,37 @@ inline void shootSettings(juce::Component& editor, const juce::File& dir) {
     ui::UpdateCheck::pretend(ui::UpdateCheck::State::available, "9.9.0");
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-update.png"));
     shootCallout(editor, pedal->createAbout(), dir.getChildFile("about.png"));
+}
+
+// In a lab with an expression pedal, the first-open question from the gear, listening
+// (pedal-question.png), then once CC 11 has rocked heel to toe and rests at 90 (pedal-found.png),
+// and the gear's panel with it kept (settings-pedal.png). The MIDI goes through the processor as
+// a host's would. The pedal is back to automatic after.
+inline void shootPedalQuestion(juce::Component& editor, const juce::File& dir) {
+    auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
+    auto* lab = pedal != nullptr ? dynamic_cast<CircuitLab*>(pedal->getAudioProcessor()) : nullptr;
+    if (lab == nullptr || lab->pedal() == nullptr) return;
+    shootCallout(editor, pedal->createPedalQuestion(), dir.getChildFile("pedal-question.png"));
+
+    auto found = pedal->createPedalQuestion();
+    juce::AudioBuffer<float> buffer(2, 512);
+    auto send = [&](int v) {
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 11, v), 0);
+        buffer.clear();
+        lab->processBlock(buffer, midi);
+    };
+    for (int v = 12; v <= 118; v += 8) send(v);
+    for (int v = 118; v >= 12; v -= 8) send(v);
+    send(90);
+    shootCallout(editor, std::move(found), dir.getChildFile("pedal-found.png"));
+
+    lab->pedal()->startLearn();  // the question closed unanswered stopped it
+    for (int v = 12; v <= 118; v += 8) send(v);
+    lab->pedal()->finishLearn();
+    send(90);
+    shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-pedal.png"));
+    lab->pedal()->reset();
 }
 
 // The Guts panel of the model playing, as the settings open it; `waitMillis` as shoot's.

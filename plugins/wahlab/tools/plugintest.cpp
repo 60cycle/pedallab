@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
         const double atToe = probe.play(*plugin, &toe, 1.0);
         check(atToe - atHeel > 15.0,
               juce::String::formatted("MIDI CC 11: 2 kHz is %.1f dB louder toe down than heel down", atToe - atHeel));
-        checkExpressionPedal(host, *plugin, probe, atHeel, atToe, sandbox.folder);
+        checkExpressionPedal(host, *plugin, probe, atHeel, atToe);
         plugin->releaseResources();
     }
 

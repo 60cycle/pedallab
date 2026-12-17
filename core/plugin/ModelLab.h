@@ -3,8 +3,8 @@
 // across models. The Guts panel's readout is the DC bias the part values give.
 //
 // A lab can give one knob an expression pedal (PedalSetup.h; its layout then has the pedal's
-// parameters): the pedal takes that knob from where it is set (heel) to full (toe), so rocking it
-// is no edit to the sound, as the wah's pedal is none.
+// parameters), a model's (PhaseLab's Speed) or one of its own (FuzzLab's guitar volume): the pedal
+// turns that knob, heel 0 to toe full.
 //
 // The lab says how a new engine starts (startEngine) and runs the engines (runCircuit).
 //
@@ -67,13 +67,12 @@ public:
 
 protected:
     // `list`: the models in menu order, the first the default. `knobParamIds`: the knobs'
-    // parameter IDs by role; `onId`: the footswitch's; `pedalKnob`: the knob (by role) the expression
-    // pedal is, heel 0 to toe full, -1 for no pedal.
+    // parameter IDs by role; `onId`: the footswitch's; `pedalKnob`: the parameter ID of the knob the
+    // expression pedal is, heel 0 to toe full, nullptr for no pedal.
     ModelLab(const juce::Identifier& stateType, juce::AudioProcessorValueTreeState::ParameterLayout layout,
              std::span<const Model* const> list, const std::array<const char*, kKnobs>& knobParamIds, const char* onId,
-             int pedalKnob = -1)
-        : CircuitLab(stateType, std::move(layout), describe(list), onId,
-                     pedalKnob >= 0 ? knobParamIds[(size_t)pedalKnob] : nullptr),
+             const char* pedalKnob = nullptr)
+        : CircuitLab(stateType, std::move(layout), describe(list), onId, pedalKnob),
           models(list),
           knobIds(knobParamIds) {
         for (size_t i = 0; i < kKnobs; ++i) knobParams[i] = apvts.getRawParameterValue(knobIds[i]);

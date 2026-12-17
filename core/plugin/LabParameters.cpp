@@ -82,10 +82,13 @@ void addPedalSetup(AudioProcessorValueTreeState::ParameterLayout& layout) {
         ParameterID{id::midiCc, 1}, "MIDI CC", -1, 127, -1,
         AudioParameterIntAttributes().withAutomatable(false).withStringFromValueFunction(
             [](int v, int) { return v < 0 ? String("Auto") : String(v); })));
+    layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::pedalConnected, 1}, "Pedal connected", true,
+                                                    AudioParameterBoolAttributes().withAutomatable(false)));
 }
 
 StringArray pedalSetupIds() {
-    return {id::expression, id::rangeLow, id::rangeHigh, id::autoRange, id::invert, id::midiChannel, id::midiCc};
+    return {id::expression, id::rangeLow, id::rangeHigh, id::autoRange,
+            id::invert, id::midiChannel, id::midiCc, id::pedalConnected};
 }
 
 void set(AudioProcessorValueTreeState& apvts, const char* paramId, float value) {

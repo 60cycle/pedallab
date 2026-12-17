@@ -426,10 +426,9 @@ struct PedalProbe {
 };
 
 // How the pedal is found, calibrated and set up, against `heel` and `toe`, the readings at its
-// ends. `p` has seen CC 11, the standard expression controller; `folder` is the run's 60 Cycle
-// folder (tools::Sandbox).
+// ends. `p` has seen CC 11, the standard expression controller.
 inline void checkExpressionPedal(Host& host, juce::AudioPluginInstance& p, const PedalProbe& probe, double heel,
-                                 double toe, const juce::File& folder) {
+                                 double toe) {
     const double tol = probe.tolerance;
     const char* unit = probe.unit;
     auto send = [&](juce::AudioPluginInstance& q, int channel, int cc, int value, double seconds) {
@@ -482,42 +481,56 @@ inline void checkExpressionPedal(Host& host, juce::AudioPluginInstance& p, const
         fresh->releaseResources();
     }
 
-    // A new instance starts from the setup Learn, Invert or Reset last left in any lab
-    // (ExpressionPedal.settings, here in the run's own folder); without it, automatic. As the
-    // host sees it, once the instance has played a moment: an LV2 host hears of it with the audio.
+    // A new instance starts automatic and connected, whatever another instance was set to: the
+    // setup is the project's only (one pedal may drive several tracks, or each track its own). As
+    // the host sees it, once the instance has played a moment.
     {
-        const auto file = folder.getChildFile("ExpressionPedal.settings");
-        {
-            juce::PropertiesFile::Options options;
-            options.storageFormat = juce::PropertiesFile::storeAsXML;
-            juce::PropertiesFile rig(file, options);
-            rig.setValue("midichannel", 3);
-            rig.setValue("midicc", 4);
-            rig.setValue("autorange", 0);
-            rig.setValue("rangelow", 0.2);
-            rig.setValue("rangehigh", 0.8);
-            rig.setValue("invert", 1);
-            rig.saveIfNeeded();
-        }
-        auto setup = [&] {
-            auto fresh = host.create(48000.0, 256);
-            probe.setUp(*fresh);
-            probe.play(*fresh, nullptr, 0.05);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        auto setup = [&](juce::AudioPluginInstance& q) {
             juce::StringArray t;
             for (const auto* name : {"MIDI channel", "MIDI CC", "Pedal auto range", "Pedal range low",
-                                     "Pedal range high", "Pedal invert"})
-                t.add(text(*fresh, name));
-            fresh->releaseResources();
+                                     "Pedal range high", "Pedal invert", "Pedal connected"})
+                t.add(text(q, name));
             return t.joinIntoString(", ");
         };
-        const auto remembered = setup();
-        file.deleteFile();
-        const auto automatic = setup();
-        check(remembered.startsWith("3, 4, Off") && remembered.endsWith("On") && automatic.endsWith("Off") &&
-                  automatic != remembered,
-              "a new instance starts from the remembered pedal setup (" + remembered +
-                  "), and without one from automatic (" + automatic + ")");
+        auto first = host.create(48000.0, 256);
+        probe.setUp(*first);
+        send(*first, 3, 4, 64, 0.05);
+        for (const auto& [name, value] : {std::pair{"Pedal auto range", 0.0f}, {"Pedal range low", 0.2f},
+                                          {"Pedal range high", 0.8f}, {"Pedal invert", 1.0f},
+                                          {"Pedal connected", 0.0f}})
+            set(*first, name, value);
+        auto second = host.create(48000.0, 256);
+        probe.setUp(*second);
+        probe.play(*second, nullptr, 0.05);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        const auto set1 = setup(*first), set2 = setup(*second);
+        // MIDI channel and CC by value: an LV2 host may show a port's number, not the plugin's text
+        const bool anyController = param(*second, "MIDI channel")->getValue() == 0.0f &&
+                                   param(*second, "MIDI CC")->getValue() == 0.0f;
+        check(anyController && text(*second, "Pedal auto range") == "On" && set2.endsWith("Off, On") && set1 != set2,
+              "a new instance starts automatic and connected (" + set2 + "), not from another's setup (" + set1 +
+                  ")");
+        first->releaseResources();
+        second->releaseResources();
+    }
+
+    // Disconnected (Pedal connected off), MIDI and Expression move nothing: with a pedal for each
+    // lab, each moves only its own.
+    {
+        auto fresh = host.create(48000.0, 256);
+        probe.setUp(*fresh);
+        send(*fresh, 1, 11, 0, 1.0);
+        set(*fresh, "Pedal connected", 0.0f);
+        const double midi = send(*fresh, 1, 11, 127, 1.0);
+        set(*fresh, "Expression", 1.0f);
+        const double expression = probe.play(*fresh, nullptr, 1.0);
+        set(*fresh, "Pedal connected", 1.0f);
+        const double again = send(*fresh, 1, 11, 127, 1.0);
+        check(std::abs(midi - heel) < tol && std::abs(expression - heel) < tol && std::abs(again - toe) < tol,
+              juce::String::formatted("disconnected: CC 11 at toe %+.2f%s, Expression at toe %+.2f%s (heel %+.2f); "
+                                      "connected again, CC 11 at toe %+.2f%s (toe %+.2f)",
+                                      midi, unit, expression, unit, heel, again, unit, toe));
+        fresh->releaseResources();
     }
 
     // The host's MIDI learn (Plectrify's): the same pedal arrives as value/127 on the Expression

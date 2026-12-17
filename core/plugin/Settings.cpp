@@ -1,5 +1,7 @@
 #include "Settings.h"
 
+#include <cmath>
+
 #include "Dialogs.h"
 #include "Icons.h"
 #include "SupportAsk.h"
@@ -9,7 +11,29 @@ namespace ui {
 
 // ---- a row
 
-SettingsRow::SettingsRow(juce::Path i, const juce::String& title) : juce::Button(title), icon(std::move(i)) {}
+namespace {
+// A row's line, dim, wrapped to `width`.
+juce::TextLayout rowLine(const juce::String& text, float width) {
+    juce::AttributedString a;
+    a.append(text, font(12.0f, false), kDim);
+    juce::TextLayout layout;
+    layout.createLayout(a, width);
+    return layout;
+}
+}  // namespace
+
+SettingsRow::SettingsRow(juce::Path i, const juce::String& title, const juce::String& l)
+    : juce::Button(title), icon(std::move(i)), line(l) {}
+
+juce::Rectangle<float> SettingsRow::textArea(juce::Rectangle<float> r) const {
+    return r.reduced(8.0f).withTrimmedLeft(16.0f + 12.0f).withTrimmedRight(14.0f + 8.0f);
+}
+
+int SettingsRow::heightFor(int width) const {
+    if (line.isEmpty()) return kHeight;
+    const auto area = textArea({0.0f, 0.0f, (float)width, 100.0f});
+    return 8 + 18 + 2 + (int)std::ceil(rowLine(line, area.getWidth()).getHeight()) + 8;
+}
 
 void SettingsRow::paintButton(juce::Graphics& g, bool over, bool) {
     auto r = getLocalBounds().toFloat();
@@ -17,15 +41,21 @@ void SettingsRow::paintButton(juce::Graphics& g, bool over, bool) {
         g.setColour(kHover);
         g.fillRoundedRectangle(r, 4.0f);
     }
+    const auto area = textArea(r);
     r.reduce(8.0f, 8.0f);
     g.setColour(kDim);
     icons::stroke(g, icon, r.removeFromLeft(16.0f).withSizeKeepingCentre(16.0f, 16.0f));
     icons::stroke(g, icons::chevron(), r.removeFromRight(14.0f).withSizeKeepingCentre(14.0f, 14.0f));
-    r.removeFromLeft(12.0f);
-    r.removeFromRight(8.0f);
     g.setColour(kText);
     g.setFont(font(13.5f, true));
-    g.drawText(getButtonText(), r, juce::Justification::centredLeft, true);
+    if (line.isEmpty()) {
+        g.drawText(getButtonText(), area, juce::Justification::centredLeft, true);
+        return;
+    }
+    auto t = area;
+    g.drawText(getButtonText(), t.removeFromTop(18.0f), juce::Justification::centredLeft, true);
+    t.removeFromTop(2.0f);
+    rowLine(line, t.getWidth()).draw(g, t);
 }
 
 // ---- a notice

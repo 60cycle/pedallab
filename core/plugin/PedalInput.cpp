@@ -20,6 +20,7 @@ void PedalInput::startLearn() {
     learnBestCount.store(0);
     learnBestLow.store(127);
     learnBestHigh.store(0);
+    learnBestValue.store(-1);
     learnExprLow.store(1.0f);
     learnExprHigh.store(0.0f);
     learnReset.store(true);
@@ -40,6 +41,7 @@ void PedalInput::beginBlock(const PedalSettings& s) {
         observedLow.store(-1.0f);
         observedHigh.store(-1.0f);
         expressionSeen.store(false);
+        followed.store(-1);
     }
     if (settings.cc >= 0 && adoptedIdx >= 0) {  // adoption persisted (or explicit assignment)
         adoptedIdx = -1;
@@ -90,9 +92,11 @@ void PedalInput::onExpressionParameter(float value) {
     rawTarget = value;
     from = From::Expression;
     expressionSeen.store(true, std::memory_order_relaxed);
+    followed.store(-2, std::memory_order_relaxed);
     if (learning.load(std::memory_order_relaxed)) {
         if (value < learnExprLow.load()) learnExprLow.store(value);
         if (value > learnExprHigh.load()) learnExprHigh.store(value);
+        learnExprValue.store(value);
     }
     observe(value);
 }
@@ -136,6 +140,7 @@ void PedalInput::onController(int channel, int cc, int value) {
                 learnBestCount.store(changes[i]);
                 learnBest.store(idx);
             }
+            if (idx == learnBest.load()) learnBestValue.store(value);
         }
     }
 
@@ -163,6 +168,7 @@ void PedalInput::onController(int channel, int cc, int value) {
     if (follow) {
         rawTarget = value / 127.0;
         from = From::Midi;
+        followed.store(idx, std::memory_order_relaxed);
         observe((float)rawTarget);
     }
 }

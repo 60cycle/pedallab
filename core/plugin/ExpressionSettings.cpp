@@ -6,65 +6,51 @@ namespace ui {
 
 ExpressionSettings::ExpressionSettings(PedalSetup& p, juce::AudioProcessorValueTreeState& apvts,
                                        const juce::String& name)
-    : pedal(p) {
+    : pedal(p), glass(p, apvts) {
     title.setText(name, juce::dontSendNotification);
     title.setFont(font(14.0f, true));
-    for (auto* l : {&rangeStatus, &midiStatus}) {
-        dimLabel(*l, 12.5f);
-        l->setMinimumHorizontalScale(0.75f);
-    }
-    for (auto* c : std::initializer_list<juce::Component*>{&title, &rangeStatus, &midiStatus, &learnButton,
-                                                           &invertButton, &resetButton})
+    title.setBorderSize({});
+    for (auto* c : std::initializer_list<juce::Component*>{&title, &connectedButton, &glass, &learnButton, &resetButton})
         addAndMakeVisible(c);
+    connectedButton.setTooltip("Untick and this plugin ignores MIDI and the Expression parameter, so a pedal "
+                               "meant for another track moves nothing here. The controls on screen still work.");
     learnButton.setTooltip("Usually not needed: any expression pedal is picked up and calibrated automatically. "
                            "Learn fixes it exactly: click, rock the pedal fully heel to toe a couple of times, "
                            "click Done.");
-    invertButton.setTooltip("Swap heel and toe, for pedals that send the reverse direction.");
     resetButton.setTooltip("Back to automatic: any expression pedal, range calibrated as you play.");
-    invertButton.setClickingTogglesState(true);
-    invertAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, params::id::invert,
-                                                                                      invertButton);
-    invertButton.onClick = [this] { pedal.remember(); };  // after the attachment set it
+    connectedAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        apvts, params::id::pedalConnected, connectedButton);
+    connectedButton.onClick = [this] { pedal.markAnswered(); };  // the first-open question too
     learnButton.onClick = [this] {
-        if (pedal.isLearning()) {
-            if (!pedal.finishLearn()) learnFailedTicks = 45;  // ~3 s message
-        } else {
-            pedal.startLearn();
-            learnFailedTicks = 0;
-        }
+        if (!pedal.isLearning()) pedal.startLearn();
+        else if (!pedal.finishLearn()) glass.note("BARELY MOVED: NOTHING CHANGED");
     };
     resetButton.onClick = [this] { pedal.reset(); };
-    setSize(268, 92);  // the callout sets the width
+    setSize(268, 22 + 8 + PedalGlass::kHeight + 8 + 30);  // the callout sets the width
     startTimerHz(15);
     timerCallback();
 }
 
 void ExpressionSettings::resized() {
     auto r = getLocalBounds();
-    title.setBounds(r.removeFromTop(22));
-    auto row = r.removeFromTop(26);
-    const int w = row.getWidth() / 3;
-    learnButton.setBounds(row.removeFromLeft(w).withTrimmedRight(3));
-    invertButton.setBounds(row.removeFromLeft(w).reduced(3, 0));
-    resetButton.setBounds(row.withTrimmedLeft(3));
-    r.removeFromTop(4);
-    rangeStatus.setBounds(r.removeFromTop(20));
-    midiStatus.setBounds(r.removeFromTop(20));
+    auto top = r.removeFromTop(22);
+    connectedButton.setBounds(top.removeFromRight(100));
+    title.setBounds(top);
+    r.removeFromTop(8);
+    glass.setBounds(r.removeFromTop(PedalGlass::kHeight));
+    r.removeFromTop(8);
+    const auto row = r.removeFromTop(30);
+    learnButton.setBounds(row.withWidth(row.getWidth() / 2 - 4));
+    resetButton.setBounds(row.withTrimmedLeft(row.getWidth() / 2 + 4));
 }
 
 void ExpressionSettings::timerCallback() {
-    const bool learning = pedal.isLearning();
+    const bool learning = pedal.isLearning(), connected = pedal.isConnected();
     learnButton.setButtonText(learning ? "Done" : "Learn");
-    learnButton.setToggleState(learning, juce::dontSendNotification);
-    invertButton.setEnabled(!learning);
-    resetButton.setEnabled(!learning);
-    auto status = pedal.status();
-    if (!learning && learnFailedTicks > 0) {
-        --learnFailedTicks;
-        status.range = "Pedal barely moved: nothing changed";
-    }
-    rangeStatus.setText(status.range, juce::dontSendNotification);
-    midiStatus.setText(status.midi, juce::dontSendNotification);
+    learnButton.setToggleState(learning, juce::dontSendNotification);  // amber while it runs
+    connectedButton.setEnabled(!learning);
+    learnButton.setEnabled(connected);
+    resetButton.setEnabled(connected && !learning);
 }
 
 }  // namespace ui

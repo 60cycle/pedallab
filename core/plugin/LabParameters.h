@@ -28,6 +28,7 @@ inline constexpr const char* autoRange = "autorange";
 inline constexpr const char* invert = "invert";
 inline constexpr const char* midiChannel = "midichannel";
 inline constexpr const char* midiCc = "midicc";
+inline constexpr const char* pedalConnected = "pedalconnected";
 }  // namespace id
 
 // A bool parameter, or a two-way choice, is on.
@@ -56,8 +57,9 @@ std::unique_ptr<juce::AudioParameterFloat> pedalParameter(float rest);
 // Expression: for the host's MIDI learn (map an expression pedal here). Auto range and Learn
 // calibrate it, so pedals that only send part of their range still sweep fully.
 std::unique_ptr<juce::AudioParameterFloat> expressionParameter();
-// Its setup, in this order: range low and high, auto range, invert, MIDI channel and CC. Saved with
-// the project; filled in automatically or by Learn.
+// Its setup, in this order: range low and high, auto range, invert, MIDI channel and CC, connected
+// (off: MIDI and Expression move nothing). Saved with the project; filled in automatically or by
+// Learn.
 void addPedalSetup(juce::AudioProcessorValueTreeState::ParameterLayout& layout);
 // What goes with the player's rig, not a sound: Expression and the setup.
 juce::StringArray pedalSetupIds();

@@ -57,6 +57,41 @@ int main(int argc, char** argv) {
     set(*plugin, "Guitar volume", 1.0f);
     checkOversizedBlocks(host);
 
+    // The volume pedal: an expression pedal that is the guitar's volume knob. It turns the knob
+    // and so the sound (off at the heel), and it is found, calibrated and set up as every lab's
+    // expression pedal is: where it is, by the knob it turns.
+    std::printf("Volume pedal (the guitar's volume knob; single coil):\n");
+    {
+        const double fs = 48000.0, f = 220.0;
+        const int block = 256;
+        const PedalProbe probe{.pedal = "Guitar volume",
+                               .unit = "",
+                               .tolerance = 0.01,
+                               .setUp = [&](juce::AudioPluginInstance& p) { prepare(p, fs, block); },
+                               .play = [&](juce::AudioPluginInstance& p, const juce::MidiBuffer* midi, double seconds) {
+                                   render(p, fs, block, f, 0.1, seconds, midi);
+                                   return (double)param(p, "Guitar volume")->getValue();
+                               }};
+        probe.setUp(*plugin);
+        juce::MidiBuffer heel, toe;
+        heel.addEvent(juce::MidiMessage::controllerEvent(1, 11, 0), 0);
+        toe.addEvent(juce::MidiMessage::controllerEvent(1, 11, 127), 0);
+        auto levelAfter = [&](const juce::MidiBuffer& midi) {
+            probe.play(*plugin, &midi, 0.2);
+            const auto out = render(*plugin, fs, block, f, 0.1, 1.0);
+            return toneLevelDb(out.getReadPointer(0), out.getNumSamples(), f, fs);
+        };
+        const double quiet = levelAfter(heel), loud = levelAfter(toe);
+        const double atHeel = probe.play(*plugin, &heel, 0.1), atToe = probe.play(*plugin, &toe, 0.1);
+        check(atHeel < 0.001 && atToe > 0.999 && loud - quiet > 20.0,
+              juce::String::formatted("CC 11 turns the guitar knob: heel %.2f, toe %.2f; %.1f dB at the toe, %.1f dB "
+                                      "at the heel",
+                                      10.0 * atHeel, 10.0 * atToe, loud, quiet));
+        checkExpressionPedal(host, *plugin, probe, atHeel, atToe);
+        plugin->releaseResources();
+        set(*plugin, "Guitar volume", 1.0f);
+    }
+
     // 2. Every model, chosen through the saved state, plays its engine: a quiet tone with the
     // guitar turned down, where the circuits are nearly linear, at the same level as the
     // engine at the circuit's rate. An unknown id falls back to the first model.

@@ -60,6 +60,7 @@ WahLabEditor::WahLabEditor(WahLabProcessor& p) : PedalEditor(p), processor(p) {
     modelKnob.setTooltip("Which wah circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the wah circuit.");
     setSettingsTip("Settings: the expression pedal, quality, the Guts and About");
+    setPedalQuestion("Move your expression pedal: it rocks the wah, heel to toe, as on the real one.");
     setGutsTip("For dialing a model in by ear: its pedal travel and part values, in a window of its own.");
     setAboutLine("Six classic wahs, each rebuilt from its real circuit.");
 

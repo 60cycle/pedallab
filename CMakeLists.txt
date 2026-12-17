@@ -72,6 +72,8 @@ if(PEDALLAB_BUILD_PLUGINS)
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PartTweaks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalInput.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalGlass.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalQuestion.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PedalSetup.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/PresetMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Presets.cpp
@@ -90,7 +92,6 @@ if(PEDALLAB_BUILD_PLUGINS)
   target_sources(pedaltest PRIVATE
     core/tools/pedaltest.cpp
     core/plugin/LabParameters.cpp
-    core/plugin/MakerFolder.cpp
     core/plugin/PedalInput.cpp
     core/plugin/PedalSetup.cpp)
   target_include_directories(pedaltest PRIVATE core/plugin core/dsp core/tools)

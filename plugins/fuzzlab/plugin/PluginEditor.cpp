@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 
+#include "ExpressionSettings.h"
 #include "PartsPanel.h"
 #include "Screen.h"
 #include "Theme.h"
@@ -12,7 +13,8 @@ const ui::KnobArt kKnobs[] = {
      "Drive: the level into the pedal. 0 dB takes full scale as 1 V, a hot single coil; turn it up for hotter "
      "pickups or a boost in front."},
     {"knob_guitarvol", params::id::guitarVolume, "GUITAR",
-     "Your guitar's volume knob, in front of the pedal: turn it down to clean the fuzz up."},
+     "Your guitar's volume knob, in front of the pedal: turn it down to clean the fuzz up. A MIDI volume "
+     "pedal turns it too (gear, top right)."},
     {"knob_volume", params::id::volume, "VOLUME", "The pedal's volume."},
     {"knob_fuzz", params::id::fuzz, "FUZZ", "The pedal's fuzz: how much gain."},
     {"knob_output", params::id::output, "LEVEL", "Output level, after the pedal."},
@@ -24,7 +26,8 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
     : PedalEditor(p), proc(p), source(p.apvts.getRawParameterValue(params::id::source)) {
     modelKnob.setTooltip("Which fuzz circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the fuzz circuit.");
-    setSettingsTip("Settings: quality, the Guts (the circuit's parts) and About");
+    setSettingsTip("Settings: the volume pedal, quality, the Guts (the circuit's parts) and About");
+    setPedalQuestion("Move your volume pedal: it becomes the GUITAR knob, off at the heel, full at the toe.");
     setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
     setAboutLine("Six classic fuzzes, each rebuilt from its real circuit.");
 
@@ -37,6 +40,10 @@ FuzzLabEditor::FuzzLabEditor(FuzzLabProcessor& p)
 
     tone = &addDisplaySlider(params::id::tone, "The pedal's tone.");  // shown for models with a Tone
     start();
+}
+
+std::unique_ptr<juce::Component> FuzzLabEditor::createSettingsTop() {
+    return std::make_unique<ui::ExpressionSettings>(*proc.pedal(), proc.apvts, "Volume pedal");
 }
 
 // The Guts panel: the current model's part values, and the DC bias they give, what a builder

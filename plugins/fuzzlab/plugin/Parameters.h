@@ -1,5 +1,6 @@
 // FuzzLab's parameters: those every lab has (LabParameters.h), the pedal's knobs, the guitar's
-// volume knob in front of it, and the footswitch.
+// volume knob in front of it, the footswitch, and the volume pedal's setup (an expression pedal
+// that is the guitar's volume knob).
 //
 // IDs, names and the order are what hosts automate and projects save: never change them.
 // The pedal's knobs are parameters by role (FuzzModel::knobs order), so automation keeps its

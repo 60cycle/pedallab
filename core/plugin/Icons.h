@@ -88,6 +88,48 @@ inline juce::Path reset() {
 }
 
 // A row's ›: it opens more.
+// An expression pedal from above: the treadle, its two grips, the floor.
+inline juce::Path pedal() {
+    juce::Path p;
+    p.startNewSubPath(5.5f, 2.5f);
+    p.lineTo(10.5f, 2.5f);
+    p.lineTo(11.5f, 13.5f);
+    p.lineTo(4.5f, 13.5f);
+    p.closeSubPath();
+    p.startNewSubPath(7.0f, 5.0f);
+    p.lineTo(7.0f, 10.5f);
+    p.startNewSubPath(9.0f, 5.0f);
+    p.lineTo(9.0f, 10.5f);
+    p.startNewSubPath(3.0f, 13.5f);
+    p.lineTo(13.0f, 13.5f);
+    return p;
+}
+
+// A screen: playing with the mouse.
+inline juce::Path screen() {
+    juce::Path p;
+    p.addRoundedRectangle(1.5f, 3.0f, 13.0f, 8.5f, 1.5f);
+    p.startNewSubPath(6.0f, 14.0f);
+    p.lineTo(10.0f, 14.0f);
+    return p;
+}
+
+// Two arrows swapping: Invert.
+inline juce::Path swap() {
+    juce::Path p;
+    p.startNewSubPath(2.5f, 5.5f);
+    p.lineTo(12.5f, 5.5f);
+    p.startNewSubPath(10.0f, 3.0f);
+    p.lineTo(12.5f, 5.5f);
+    p.lineTo(10.0f, 8.0f);
+    p.startNewSubPath(13.5f, 10.5f);
+    p.lineTo(3.5f, 10.5f);
+    p.startNewSubPath(6.0f, 8.0f);
+    p.lineTo(3.5f, 10.5f);
+    p.lineTo(6.0f, 13.0f);
+    return p;
+}
+
 inline juce::Path chevron() {
     juce::Path p;
     p.startNewSubPath(6.0f, 3.5f);

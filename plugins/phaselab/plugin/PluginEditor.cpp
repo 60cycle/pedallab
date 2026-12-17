@@ -35,6 +35,7 @@ PhaseLabEditor::PhaseLabEditor(PhaseLabProcessor& p)
     modelKnob.setTooltip("Which phaser circuit to simulate. Turn it, or click it or the display for the list.");
     display.setTooltip("Click to choose the phaser circuit.");
     setSettingsTip("Settings: the speed pedal, quality, the Guts (the circuit's parts) and About");
+    setPedalQuestion("Move your expression pedal: it becomes the SPEED knob, slow at the heel, full at the toe.");
     setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
     setAboutLine("Classic phasers, a Uni-Vibe and a tremolo, each rebuilt from its real circuit.");
 

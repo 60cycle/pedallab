@@ -47,8 +47,8 @@ core/                   shared by every plugin, no framework dependencies (libra
                         compared, read and written as a preset file
     AbSlots.*           the A/B slots, kept in the state
     MakerFolder.*       the 60 Cycle folder in the user's application data, each lab's folder
-                        and the settings files every lab shares there (the expression pedal's
-                        setup, the support card's); PEDALLAB_HOME moves it, and the test tools
+                        and the settings files every lab shares there (the support card's);
+                        PEDALLAB_HOME moves it, and the test tools
                         give each run a new, empty one (tools/Sandbox.h)
     BlindTest.*         blind mode: X and Y shuffled, the veil over the pedal, the reveal
     GutsPanel.*         the Guts panel's base: a row per value, readout, Copy and Reset all
@@ -59,9 +59,14 @@ core/                   shared by every plugin, no framework dependencies (libra
     About.*             About, from the settings: the 60 Cycle logo, the version, links, licence
     UpdateCheck.*       asks GitHub for the latest release, once a session (the settings' notice)
     Icons.h             the bar's and the settings' icons
-    PedalInput.*, PedalSetup.*  the expression pedal (WahLab's wah, PhaseLab's speed): MIDI CC,
-                        auto range, Learn, Reset, its status, and the setup new instances start from
+    PedalInput.*, PedalSetup.*  the expression pedal (WahLab's wah, PhaseLab's speed, FuzzLab's
+                        guitar volume): MIDI CC, auto range, Learn, Reset, Connected, its status;
+                        its setup is the project's only
     ExpressionSettings.*  the expression pedal's part of the gear's callout
+    PedalGlass.*        the pedal on glass: what it listens to, where it is, its range, Invert;
+                        the same in the gear's panel and the first-open question
+    PedalQuestion.*     the first-open question from the gear: listens from the start (Learn),
+                        Done or No pedal; asked until the project has an answer
     Theme.h, Look.*     the design system in code: its colours, type and the pieces drawn in
                         several places (Theme.h), and the look JUCE draws with in the editor and
                         the Guts window: buttons, callouts, menus, tick boxes, controls' colours
