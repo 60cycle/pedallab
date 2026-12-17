@@ -1,7 +1,8 @@
 // The expression pedal on glass, the same in the first-open question (PedalQuestion.h) and the
 // settings (ExpressionSettings.h): what it listens to, lit once known (CC 11 · CH 1, EXPRESSION;
 // WAITING FOR YOUR PEDAL, DISCONNECTED), where the pedal is as a bar from heel to toe, its range
-// under the bar (AUTO, LEARNED, or SEEN while Learn runs), and Invert beside it, amber while on.
+// under the bar (AUTO, LEARNED, or SEEN while Learn runs), and Invert beside it once there is a
+// pedal to flip, amber while on.
 // It follows the pedal as it moves (PedalSetup::shown).
 #pragma once
 

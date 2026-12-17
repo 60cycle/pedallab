@@ -97,8 +97,9 @@ inline void shootSettings(juce::Component& editor, const juce::File& dir) {
 
 // In a lab with an expression pedal, the first-open question from the gear, listening
 // (pedal-question.png), then once CC 11 has rocked heel to toe and rests at 90 (pedal-found.png),
-// and the gear's panel with it kept (settings-pedal.png). The MIDI goes through the processor as
-// a host's would. The pedal is back to automatic after.
+// the gear's panel with it kept (settings-pedal.png), and disconnected
+// (settings-disconnected.png). The MIDI goes through the processor as a host's would. The pedal
+// is back to automatic and connected after.
 inline void shootPedalQuestion(juce::Component& editor, const juce::File& dir) {
     auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
     auto* lab = pedal != nullptr ? dynamic_cast<CircuitLab*>(pedal->getAudioProcessor()) : nullptr;
@@ -124,6 +125,9 @@ inline void shootPedalQuestion(juce::Component& editor, const juce::File& dir) {
     send(90);
     shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-pedal.png"));
     lab->pedal()->reset();
+    params::set(lab->apvts, params::id::pedalConnected, 0.0f);
+    shootCallout(editor, pedal->createSettings(), dir.getChildFile("settings-disconnected.png"));
+    params::set(lab->apvts, params::id::pedalConnected, 1.0f);
 }
 
 // The Guts panel of the model playing, as the settings open it; `waitMillis` as shoot's.
