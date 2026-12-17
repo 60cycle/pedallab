@@ -242,9 +242,9 @@ What each control does to the circuit. The [README](../plugins/wahlab/README.md#
   across the tank inductor (the circuit's own Q resistor, or 33k where it has none):
   centre is stock, ±1 is 4x the conductance either way. RANGE scales the tank
   inductor, moving the sweep by up to an octave either way. Circuits that oscillate
-  at some settings stop there (`WahModel::rangeMin`, `qMax`, mapped with `wahtool
-  stability`): only the Boomerang, at high Q with the sweep moved down (Q +1 down to
-  -4 semitones, stock Q to -12).
+  at some settings stop there (`WahModel::qMax`, mapped with `wahtool stability`): only
+  the Boomerang, at high Q with the sweep moved down (Q +1 down to -4 semitones, stock Q
+  to -12).
 - OUTPUT: LEVEL, and BOOST, the gain the BOOST footswitch adds after the wah.
 - AUTO: OFF, ENV (envelope follower: SENS, ATTACK, RELEASE) or LFO (RATE). The
   auto-wah moves the pedal by DEPTH: up from the heel, or down from the toe if negative.

@@ -17,8 +17,8 @@
 //       then sweeps Q and Range while a note plays and reports the largest sample step.
 //   stability
 //       For the model (--model, or every model): which Q and Range settings oscillate, with
-//       the model's own limits (rangeMin, qMax) switched off, at any of 11 pedal positions.
-//       A map of Q -1..1 against Range -12..+12, and the limits that would keep it stable.
+//       the model's own limit (qMax) switched off, at any of 11 pedal positions. A map of
+//       Q -1..1 against Range -12..+12, and the lowest Range that is stable at stock Q.
 //   loudness [peak volts]
 //       For every model: loudness of a plucked-guitar riff (single coil, DI-compensated, 0.25 V
 //       peak by default) at 11 pedal positions, K-weighted (ITU-R BS.1770), and the mean over
@@ -159,8 +159,7 @@ int voicing() {
 int stability(bool all) {
     for (const WahModel* m0 : models::all()) {
         if (!all && m0 != gModel) continue;
-        WahModel m = *m0;  // without its limits
-        m.rangeMin = -12.0;
+        WahModel m = *m0;  // without its limit
         m.qMax = nullptr;
         std::printf("%s: X = oscillates at some pedal position (Q rows, Range -12..+12 columns)\n", m.name);
         std::printf("   Q  ");
@@ -179,8 +178,8 @@ int stability(bool all) {
             std::printf("\n");
             std::fflush(stdout);
         }
-        std::printf("  stable at stock Q from Range %+d; model limits: rangeMin %+.0f%s\n\n", lowestStableRange,
-                    m0->rangeMin, m0->qMax ? ", qMax(range) set" : "");
+        std::printf("  stable at stock Q from Range %+d; model limit: %s\n\n", lowestStableRange,
+                    m0->qMax ? "qMax(range)" : "none");
     }
     return 0;
 }

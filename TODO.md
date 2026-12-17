@@ -39,8 +39,6 @@ changes every project already saved.
 
 - [ ] **The small sound changes** left from the refactoring ("Your call" in
       `Refactoring Findings.md`), each checked with the bench hashes:
-      - `WahModel::rangeMin`: -12 on every model, the Range parameter's own minimum, so it never
-        clamps. Remove it, or keep it as a hook.
       - The dummy `lug` nodes in the Phase 45, Phase 90, Small Stone and Tremulator LFOs: each
         costs an unknown in the solver.
       - One Cry Baby core for the GCB95 and the V847: they differ in two values, but their node
