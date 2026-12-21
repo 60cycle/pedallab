@@ -33,7 +33,7 @@ component() {
         plutil -replace "$i.BundleIsRelocatable" -bool NO "$work/$id.plist"
         i=$((i + 1))
     done
-    pkgbuild --quiet --root "$root" --component-plist "$work/$id.plist" --identifier "com.60cycle.pedallab.$id" \
+    pkgbuild --quiet --root "$root" --component-plist "$work/$id.plist" --identifier "io.github.60cycle.pedallab.$id" \
         --version "$version" --install-location "$location" "$work/pkgs/$id.pkg"
 }
 
@@ -43,15 +43,15 @@ for lab in $labs; do
     component "$l.vst3" /Library/Audio/Plug-Ins/VST3 "$lab.vst3"
     component "$l.component" /Library/Audio/Plug-Ins/Components "$lab.component"
     for id in "$l.vst3" "$l.component"; do
-        refs+="  <pkg-ref id=\"com.60cycle.pedallab.$id\" version=\"$version\" onConclusion=\"none\">$id.pkg</pkg-ref>"$'\n'
+        refs+="  <pkg-ref id=\"io.github.60cycle.pedallab.$id\" version=\"$version\" onConclusion=\"none\">$id.pkg</pkg-ref>"$'\n'
     done
     outline+="    <line choice=\"$l\"><line choice=\"$l.vst3\"/><line choice=\"$l.component\"/></line>"$'\n'
     choices+="  <choice id=\"$l\" title=\"$lab\"/>
   <choice id=\"$l.vst3\" title=\"$lab VST3\" description=\"For most hosts: Ableton Live, Reaper, Cubase, Bitwig, Studio One.\">
-    <pkg-ref id=\"com.60cycle.pedallab.$l.vst3\"/>
+    <pkg-ref id=\"io.github.60cycle.pedallab.$l.vst3\"/>
   </choice>
   <choice id=\"$l.component\" title=\"$lab Audio Unit\" description=\"For Logic Pro and GarageBand.\">
-    <pkg-ref id=\"com.60cycle.pedallab.$l.component\"/>
+    <pkg-ref id=\"io.github.60cycle.pedallab.$l.component\"/>
   </choice>"$'\n'
 done
 
@@ -59,12 +59,12 @@ done
 docs=$work/docs
 mkdir -p "$docs"
 cp -R "$src/licenses" "$src/README.md" "$docs/"
-pkgbuild --quiet --root "$docs" --identifier com.60cycle.pedallab.licenses --version "$version" \
+pkgbuild --quiet --root "$docs" --identifier io.github.60cycle.pedallab.licenses --version "$version" \
     --install-location "/Library/Application Support/60 Cycle/PedalLab" "$work/pkgs/licenses.pkg"
-refs+="  <pkg-ref id=\"com.60cycle.pedallab.licenses\" version=\"$version\" onConclusion=\"none\">licenses.pkg</pkg-ref>"$'\n'
+refs+="  <pkg-ref id=\"io.github.60cycle.pedallab.licenses\" version=\"$version\" onConclusion=\"none\">licenses.pkg</pkg-ref>"$'\n'
 outline+="    <line choice=\"licenses\"/>"$'\n'
 choices+="  <choice id=\"licenses\" title=\"Licences\" visible=\"false\" enabled=\"false\" selected=\"true\">
-    <pkg-ref id=\"com.60cycle.pedallab.licenses\"/>
+    <pkg-ref id=\"io.github.60cycle.pedallab.licenses\"/>
   </choice>"$'\n'
 
 cat >"$work/distribution.xml" <<EOF
