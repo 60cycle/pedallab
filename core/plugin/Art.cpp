@@ -1,29 +1,35 @@
 #include "Art.h"
 
+#include <iterator>
 #include <optional>
 
 #include <BinaryData.h>
 #include <jxl/decode_cxx.h>
 #include <jxl/thread_parallel_runner_cxx.h>
 
+#include "Theme.h"
+
 namespace ui {
 
 namespace {
-constexpr int kCacheFrames = 6;
+// What a layer keeps of its frames at most: all 64 of the speed pedal, the largest, in a window as
+// it opens on a screen at 200 %. In a larger window it keeps fewer.
+constexpr int kKeptBytes = 192 << 20;
 
 // libjxl hands the decoded pixels over a run of a row at a time: into the image's bitmap.
+template <typename Pixel>
 void writePixels(void* bitmap, size_t x, size_t y, size_t count, const void* rgb) {
     auto& dst = *static_cast<juce::Image::BitmapData*>(bitmap);
     auto* src = static_cast<const juce::uint8*>(rgb);
     for (size_t i = 0; i < count; ++i, src += 3)
-        reinterpret_cast<juce::PixelRGB*>(dst.getPixelPointer((int)(x + i), (int)y))->setARGB(255, src[0], src[1], src[2]);
+        reinterpret_cast<Pixel*>(dst.getPixelPointer((int)(x + i), (int)y))->setARGB(255, src[0], src[1], src[2]);
 }
 
-// A JPEG XL file of the art (export_art.py), which JUCE cannot read; invalid if it is none. On a
-// thread per core, up to 8: on one, a speed pedal frame took twice as long as the JPEG it replaced,
-// on 4 less. Threads of its own for each file cost nothing measurable, and two editors may decode
-// at once.
-juce::Image decodeJxl(const char* data, size_t size) {
+// A JPEG XL file of the art (export_art.py), which JUCE cannot read, as an RGB or (opaque) ARGB
+// image; invalid if it is none. On a thread per core, up to 8: on one, a speed pedal frame took
+// twice as long as the JPEG it replaced, on 4 less. Threads of its own for each file cost nothing
+// measurable, and two editors may decode at once.
+juce::Image decodeJxl(const char* data, size_t size, juce::Image::PixelFormat pixels) {
     const auto dec = JxlDecoderMake(nullptr);
     const auto runner = JxlThreadParallelRunnerMake(nullptr, (size_t)juce::jlimit(1, 8, juce::SystemStats::getNumPhysicalCpus()));
     if (dec == nullptr || runner == nullptr
@@ -40,12 +46,15 @@ juce::Image decodeJxl(const char* data, size_t size) {
             case JXL_DEC_BASIC_INFO: {
                 JxlBasicInfo info;
                 if (JxlDecoderGetBasicInfo(dec.get(), &info) != JXL_DEC_SUCCESS) return {};
-                image = juce::Image(juce::Image::RGB, (int)info.xsize, (int)info.ysize, false);
+                image = juce::Image(pixels, (int)info.xsize, (int)info.ysize, false);
                 break;
             }
             case JXL_DEC_NEED_IMAGE_OUT_BUFFER:
                 bitmap.emplace(image, juce::Image::BitmapData::writeOnly);
-                if (JxlDecoderSetImageOutCallback(dec.get(), &format, writePixels, &*bitmap) != JXL_DEC_SUCCESS)
+                if (JxlDecoderSetImageOutCallback(dec.get(), &format,
+                                                  pixels == juce::Image::ARGB ? writePixels<juce::PixelARGB>
+                                                                              : writePixels<juce::PixelRGB>,
+                                                  &*bitmap) != JXL_DEC_SUCCESS)
                     return {};
                 break;
             case JXL_DEC_FULL_IMAGE:
@@ -66,12 +75,10 @@ const char* resource(const juce::String& file, int& size) {
 }
 }  // namespace
 
-juce::Image loadImage(const juce::String& file) {
+juce::Image loadImage(const juce::String& file, juce::Image::PixelFormat pixels) {
     int size = 0;
     const char* data = resource(file, size);
-    if (data == nullptr) return {};
-    if (file.endsWithIgnoreCase(".jxl")) return decodeJxl(data, (size_t)size);
-    return juce::ImageFileFormat::loadFrom(data, (size_t)size);
+    return data != nullptr ? decodeJxl(data, (size_t)size, pixels) : juce::Image();
 }
 
 juce::var loadManifest() {
@@ -93,49 +100,72 @@ int frameFor(float proportion, int frames) {
 }
 
 Layer::Layer(const juce::String& n, const juce::var& layer, int featherPixels)
-    : rect(rectOf(layer)), frames((int)layer["frames"]), name(n), feather(juce::jmax(1, featherPixels)) {}
+    : rect(rectOf(layer)), frames((int)layer["frames"]), feather(juce::jmax(1, featherPixels)), name(n) {}
 
-const juce::Image& Layer::frame(int index) {
+juce::Image Layer::art(int index) {
     index = juce::jlimit(0, juce::jmax(0, frames - 1), index);
-    if (auto it = cache.find(index); it != cache.end()) return it->second;
-
-    const auto decoded = loadImage(name + "_" + juce::String(index).paddedLeft('0', 3) + ".jxl");
-    juce::Image img(juce::Image::ARGB, juce::jmax(1, decoded.getWidth()), juce::jmax(1, decoded.getHeight()), true);
-    if (decoded.isValid()) {
-        // Soft alpha ramp at the edges: any render noise difference to the background fades out.
-        const int w = img.getWidth(), h = img.getHeight();
-        juce::Image::BitmapData src(decoded, juce::Image::BitmapData::readOnly);
-        juce::Image::BitmapData dst(img, juce::Image::BitmapData::writeOnly);
-        for (int y = 0; y < h; ++y) {
-            const int dy = juce::jmin(y, h - 1 - y);
-            for (int x = 0; x < w; ++x) {
-                const int d = juce::jmin(dy, x, w - 1 - x);
-                const float a = juce::jmin(1.0f, (float)d / (float)feather);
-                dst.setPixelColour(x, y, src.getPixelColour(x, y).withAlpha(a));
-            }
+    if (index == decodedIndex) return decoded;
+    decodedIndex = index;
+    decoded = loadImage(name + "_" + juce::String(index).paddedLeft('0', 3) + ".jxl", juce::Image::ARGB);
+    if (decoded.isNull()) return decoded;
+    // Soft alpha ramp at the edges: any render noise difference to the background fades out.
+    juce::Image::BitmapData data(decoded, juce::Image::BitmapData::readWrite);
+    const int w = data.width, h = data.height;
+    for (int y = 0; y < h; ++y) {
+        const int dy = juce::jmin(y, h - 1 - y);
+        for (int x = 0; x < w; ++x) {
+            const int d = juce::jmin(dy, x, w - 1 - x);
+            if (d >= feather) x = w - 1 - feather;  // opaque from here to the other edge
+            else data.setPixelColour(x, y, data.getPixelColour(x, y).withAlpha((float)d / (float)feather));
         }
     }
-    recent.push_back(index);
-    if ((int)recent.size() > kCacheFrames) {
-        cache.erase(recent.front());
-        recent.erase(recent.begin());
+    return decoded;
+}
+
+const Fitted& Layer::frame(int index, const juce::AffineTransform& toPixels) {
+    index = juce::jlimit(0, juce::jmax(0, frames - 1), index);
+    if (toPixels != keptAt) {
+        kept.clear();
+        keptAt = toPixels;
     }
-    return cache[index] = img;
+    if (const auto it = kept.find(index); it != kept.end()) return it->second;
+    auto& shown = kept[index] = fit(art(index), rect.getPosition(), toPixels);
+    // Too many: the farthest from this one go, those a control passing through comes back to last.
+    const int most = juce::jmax(1, kKeptBytes / juce::jmax(1, 4 * shown.image.getWidth() * shown.image.getHeight()));
+    while ((int)kept.size() > most) {
+        const auto first = kept.begin(), last = std::prev(kept.end());
+        kept.erase(index - first->first > last->first - index ? first : last);
+    }
+    return shown;
+}
+
+Fitted fit(const juce::Image& art, juce::Point<int> position, const juce::AffineTransform& toPixels) {
+    if (art.isNull()) return {};
+    const auto area = (art.getBounds() + position).toFloat().transformedBy(toPixels).getSmallestIntegerContainer();
+    juce::Image image(art.getFormat(), area.getWidth(), area.getHeight(), true);
+    juce::Graphics g(image);
+    if (!image.hasAlphaChannel()) g.fillAll(kBackdrop);  // where the art covers part of a pixel at its edge
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.drawImageTransformed(art, juce::AffineTransform::translation(position.toFloat())
+                                    .followedBy(toPixels)
+                                    .translated(-area.getPosition().toFloat()));
+    return {image, area.getPosition()};
 }
 
 // Work in the release art's pixels (48 mm across a knob patch, 44 mm across a toggle).
 // The photo already contains the controls at rest, including the switch's retaining ring.
-juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image* switchUp,
-                         const juce::Image* bare) {
+juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image& switchUp,
+                         const juce::Image& bare) {
     if (rect.isEmpty() || background.isNull()) return {};
     juce::Image img(juce::Image::ARGB, rect.getWidth(), rect.getHeight(), true);
     juce::Graphics g(img);
-    const float scale = (float)rect.getWidth() / (switchUp ? 425.0f : 464.0f);
+    const bool toggle = switchUp.isValid();
+    const float scale = (float)rect.getWidth() / (toggle ? 425.0f : 464.0f);
     const auto centre = rect.withZeroOrigin().toFloat().getCentre();
-    const auto shaft = switchUp ? centre.translated(-19.5f * scale, 6.0f * scale) : centre;
+    const auto shaft = toggle ? centre.translated(-19.5f * scale, 6.0f * scale) : centre;
     const auto toImage = juce::AffineTransform::scale(scale).translated(shaft);
 
-    if (switchUp != nullptr) {
+    if (toggle) {
         // Borrow only the lower lever area and unlit lower lamp from the up pose.
         // Feather each into the original panel so differences in lighting stay local.
         juce::Image mask(juce::Image::ARGB, rect.getWidth(), rect.getHeight(), true);
@@ -154,17 +184,17 @@ juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rec
         }
         juce::Graphics::ScopedSaveState save(g);
         g.reduceClipRegion(mask, {});
-        g.drawImageAt(*switchUp, 0, 0);
+        g.drawImageAt(switchUp, 0, 0);
     }
 
     g.addTransform(toImage);
-    if (switchUp == nullptr) {
+    if (!toggle) {
         // Blend back into the panel just inside the scale marks, unless the bare frame shows the
         // panel there already; then the hole the knob was on.
-        const auto panel = bare != nullptr
-                               ? bare->getPixelAt(rect.getWidth() / 2, rect.getHeight() / 2)
+        const auto panel = bare.isValid()
+                               ? bare.getPixelAt(rect.getWidth() / 2, rect.getHeight() / 2)
                                : background.getPixelAt(rect.getCentreX(), rect.getCentreY() - juce::roundToInt(137 * scale));
-        if (bare == nullptr) {
+        if (bare.isNull()) {
             juce::ColourGradient blend(panel, 0, 0, panel.withAlpha(0.0f), 150, 0, true);
             blend.addColour(0.79, panel);
             g.setGradientFill(blend);
@@ -176,7 +206,7 @@ juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rec
         g.fillEllipse(-65, -65, 130, 130);
     }
 
-    g.addTransform(juce::AffineTransform::rotation(switchUp ? -0.084f : -0.065f));
+    g.addTransform(juce::AffineTransform::rotation(toggle ? -0.084f : -0.065f));
     juce::Random random(rect.getX() + rect.getY());
     juce::Path strip;
     strip.startNewSubPath(-112, -61);
@@ -214,7 +244,7 @@ juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rec
     }
     // The paper dips into a knob hole and rises over the switch collar. Light from
     // the upper right catches opposite sides of those two circular edges.
-    const float radius = switchUp ? 76.0f : 65.0f;
+    const float radius = toggle ? 76.0f : 65.0f;
     for (int x = 0; x < paper.getWidth(); ++x) {
         const int fibre = random.nextInt(13) - 6;
         for (int y = 0; y < paper.getHeight(); ++y) {
@@ -222,7 +252,7 @@ juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rec
             const float distance = std::sqrt(dx * dx + dy * dy);
             const float edge = (distance - radius) / 6.0f;
             const float slope = (dx - dy) / radius * std::exp(-edge * edge);
-            const int relief = juce::roundToInt((switchUp ? 14.0f : -16.0f) * slope);
+            const int relief = juce::roundToInt((toggle ? 14.0f : -16.0f) * slope);
             const int grain = juce::jmin(37, fibre + random.nextInt(29) - 14 + (x - y) / 12 + relief);
             const auto kraft = juce::Colour::fromRGB((juce::uint8)(218 + grain), (juce::uint8)(194 + grain),
                                                      (juce::uint8)(150 + grain));

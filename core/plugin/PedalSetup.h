@@ -58,6 +58,7 @@ public:
         juce::String what, range;
         bool lit = false;
         float position = -1.0f;
+        bool operator==(const Shown&) const = default;
     };
     Shown shown() const;
 

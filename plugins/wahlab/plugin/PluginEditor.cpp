@@ -106,10 +106,14 @@ bool WahLabEditor::controlAvailable(const juce::String& id) const {
 void WahLabEditor::modelChanged() { extraKnob->setVisible(processor.model().knobName != nullptr); }
 
 void WahLabEditor::update() {
-    const double peak = processor.displayPeakHz();
-    if (std::abs(peak - shownPeak) > 0.5) {
-        shownPeak = peak;
-        repaintDisplay();
+    const auto& m = processor.tunedModel();  // with the Guts panel's travel
+    const double range = processor.rangeShift();  // moves the whole sweep
+    const ui::PeakRow now{m.peakHzAt(m.pedalToPot(0.0)) * range, m.peakHzAt(m.pedalToPot(1.0)) * range,
+                          processor.displayPeakHz()};
+    const auto moved = [](double a, double b) { return std::abs(a - b) > 0.5; };
+    if (moved(now.heel, shownPeak.heel) || moved(now.toe, shownPeak.toe) || moved(now.peak, shownPeak.peak)) {
+        shownPeak = now;
+        repaintRow(ui::wahDisplayRows(glass(), m.knobName != nullptr).mid);
     }
 }
 
@@ -124,14 +128,14 @@ void WahLabEditor::paintDisplay(juce::Graphics& g) {
     const auto dim = amber.withAlpha(0.8f);
     ui::paintGlass(g, glassArea, glassCorner(), amber, displayLit());
 
-    const auto& m = processor.tunedModel();  // with the Guts panel's travel
+    const auto& m = processor.model();
     const bool withExtra = m.knobName != nullptr;
     const auto rows = ui::wahDisplayRows(glassArea, withExtra);
     paintTitle(g, rows.top, 26.0f, true, menuLit(), amber, dim);  // BYPASS shows in the peak's row
-    ui::paintPeakRow(g, rows.mid, m, shownPeak, processor.rangeShift(), pedalOn(), amber, dim);
+    ui::paintPeakRow(g, rows.mid, shownPeak, pedalOn(), amber, dim);
     auto meters = rows.meters;
     paintInMeter(g, meters.removeFromLeft(meters.getWidth() * 0.5f).withTrimmedRight(8.0f), amber, dim);
-    ui::paintMeter(g, meters.withTrimmedLeft(8.0f), "OUT", meterOutDb(), amber, dim);
+    paintOutMeter(g, meters.withTrimmedLeft(8.0f), amber, dim);
     if (withExtra)
         ui::paintSlider(g, rows.extra, 124.0f, juce::String::fromUTF8(m.knobName),
                         (float)extraKnob->valueToProportionOfLength(extraKnob->getValue()),

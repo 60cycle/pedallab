@@ -2,26 +2,37 @@
 // art, into plugin/art/<quality>/, built into the plugin's BinaryData): a background image holding
 // everything static, and for each moving part (rocker, knobs, toggles, footswitches) a set of
 // pre-rendered frames of a small patch of it. Positions come from the art's manifest, in art
-// pixels. Compiled into each plugin, against its own BinaryData.
+// pixels. On screen every picture is resampled once, to its size there, and from then on copied
+// (Fitted). Compiled into each plugin, against its own BinaryData.
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <map>
-#include <vector>
 
 namespace ui {
 
-juce::Image loadImage(const juce::String& file);  // from BinaryData; invalid if missing
+// A picture of the art from BinaryData, RGB or (opaque) ARGB; invalid if missing.
+juce::Image loadImage(const juce::String& file, juce::Image::PixelFormat pixels = juce::Image::RGB);
 juce::var loadManifest();  // the art's manifest.json
 juce::Rectangle<int> rectOf(const juce::var& layer);  // a manifest layer's rect, in art pixels
 float radiusOf(const juce::var& layer);  // its corner radius (the display glass's), in art pixels; 0 if none
 int frameFor(float proportion, int frames);           // the frame for a control at 0..1
 
-// Replacement for the hardware baked into the background when a control is unavailable. A knob's
-// `bare` frame, if its art has one, shows the spot without it: no panel is painted over the knob.
-juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image* switchUp,
-                         const juce::Image* bare = nullptr);
+// Replacement for the hardware baked into the background when a control is unavailable: a knob's,
+// or with the frame of it up (`switchUp`) a toggle's. A knob's `bare` frame, if its art has one,
+// shows the spot without it: no panel is painted over the knob.
+juce::Image tapedControl(const juce::Image& background, juce::Rectangle<int> rect, const juce::Image& switchUp,
+                         const juce::Image& bare);
+
+// A picture of the art at the size it has on screen: a pixel of it is one there, its top left at
+// `at` (from the editor's).
+struct Fitted {
+    juce::Image image;
+    juce::Point<int> at;
+};
+// `art`, its top left at `position` in art pixels, resampled to where `toPixels` puts it on screen.
+Fitted fit(const juce::Image& art, juce::Point<int> position, const juce::AffineTransform& toPixels);
 
 // One animated patch: `frames` JPEG XL files of `rect` (art pixels), decoded on demand.
 class Layer {
@@ -30,13 +41,18 @@ public:
     Layer(const juce::String& name, const juce::var& layer, int featherPixels);
     juce::Rectangle<int> rect;
     int frames = 0;
-    const juce::Image& frame(int index);  // clamped; edges feathered so patches blend in
+    int feather = 1;  // art pixels
+    // A frame (clamped), its edges feathered so patches blend in: as rendered, and on screen.
+    // Decoding one takes longer than all the rest of a repaint, so those on screen are kept.
+    juce::Image art(int index);
+    const Fitted& frame(int index, const juce::AffineTransform& toPixels);
 
 private:
     juce::String name;
-    int feather = 1;
-    std::map<int, juce::Image> cache;  // a few recently used frames
-    std::vector<int> recent;
+    juce::Image decoded;  // the last one art() gave, for a window being resized
+    int decodedIndex = -1;
+    std::map<int, Fitted> kept;  // frame()'s, by index, all fitted with keptAt
+    juce::AffineTransform keptAt;
 };
 
 }  // namespace ui

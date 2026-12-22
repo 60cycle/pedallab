@@ -216,6 +216,15 @@ from the renders the last run left in `out/`, without rendering:
 uv run core/assets/pedal/export_art.py plugins/phaselab/assets/pedal/out/release plugins/phaselab/plugin/art/release
 ```
 
+In the window every picture is resampled once, to the size it has on screen, and copied from then
+on (`Fitted` in `Art.h`, `PedalEditor::paintArt`). So only a control's first time in a position is
+slow, when its frame is decoded. The frames seen stay in memory until the window changes size or
+closes. For a control that has been all the way round, in the window as it opens on a screen at
+200 %, that is 11 MB for a knob, 137 MB for WahLab's pedal and 190 MB for PhaseLab's, the most a
+control may keep (`kKeptBytes`); at 100 % it is a quarter of that. What moves by itself on a
+display (the meters, the sweep, the gain reduction) repaints only its row (`repaintRow`). Whatever
+else a display shows has to repaint it when it changes (`repaintDisplay`): nothing else does.
+
 ## Presets and A/B
 
 Every lab has them, from `core/plugin` (Presets.h, AbSlots.h, TopBar.h, BlindTest.h); a lab only

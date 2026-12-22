@@ -107,6 +107,7 @@ protected:
         juce::Rectangle<int> hit;
         juce::String paramId;
         juce::Image tape;
+        Fitted tapeShown;  // on screen
         int bare = -1;   // the frame without the control, to tape over; -1: its own frame
         int shown = -1;  // on screen now
         void cover(juce::Component& c, juce::Rectangle<int> area) {
@@ -143,7 +144,10 @@ protected:
     // Show an available knob by the name the model gives it.
     void showKnob(const char* name, juce::RangedAudioParameter& param);
     static juce::String withUnit(juce::RangedAudioParameter& param);  // its value as the display shows it
+    // What the display shows has to repaint it when it changes, nothing else does: all of it, or only
+    // the row that moves by itself (a meter, the sweep; in layout units), with its text's glow.
     void repaintDisplay();
+    void repaintRow(juce::Rectangle<float> row);
     // The display's top row, in layout units: the control being turned and its value (showValue),
     // or else the model's name, BYPASS while the pedal is off (`on` false), and ▾, the display
     // being the model menu, lit while `hover`.
@@ -167,10 +171,13 @@ protected:
     // That display over glass(): the glass (lit while the mouse is over it), the rows, `middle`
     // painting its own if given, the reflection.
     void paintDisplayFrame(juce::Graphics& g, const DisplayStyle& style, const MiddleRow& middle);
-    // The IN meter in `row` (layout units), as paintMeter, which a click opens the DRIVE match from:
-    // its name lit while the mouse is over it or the match is open. Every lab's display paints it.
+    // The IN and the OUT meter in `row` (layout units), as paintMeter; every lab's display paints
+    // both, and as they move only their rows are repainted. A click on IN opens the DRIVE match: its
+    // name is lit while the mouse is over it or the match is open.
     void paintInMeter(juce::Graphics& g, juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim,
                       int segments = 12, float textHeight = 20.0f);
+    void paintOutMeter(juce::Graphics& g, juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim,
+                       int segments = 12, float textHeight = 20.0f);
     // The glass lit: the mouse over the display, or the DRIVE match open from it.
     bool displayLit() const;
     // The title's ▾ lit (paintTitle's `hover`): the mouse over the display, not over IN.
@@ -209,6 +216,7 @@ private:
     } shape;
     void timerCallback() override;
     void parentHierarchyChanged() override;  // on screen: a session, maybe the support card
+    void paintArt(juce::Graphics& g);
     Layer layerOf(const char* id) const;
     void addKnob(const KnobArt& k);
     void showSettings();
@@ -223,6 +231,11 @@ private:
 
     juce::var layers;  // the art's manifest: where every patch is
     juce::Image backgroundImage;
+    Fitted backgroundShown;  // on screen
+    // Where the art's pixels are on the screen, in its own from the editor's top left: what every
+    // picture shown is fitted to. pixelScale: the screen's pixels per pixel of the editor.
+    juce::AffineTransform shownAt;
+    float pixelScale = 1.0f;
     juce::Point<int> artSize;
     double heightMm = 0.0;  // the art's real height, from the manifest; 0 in older art
     float scale = 1.0f;
@@ -237,7 +250,7 @@ private:
     juce::uint32 gearClosedAt = 0;  // when it closed: a click on the gear closing it opens nothing
     juce::Component::SafePointer<juce::CallOutBox> inCallout;  // the DRIVE match, open from IN
     juce::uint32 inClosedAt = 0;  // as gearClosedAt, for the display
-    juce::Rectangle<float> inRow;  // the IN meter as last painted, in layout units
+    juce::Rectangle<float> inRow, outRow;  // the meters as last painted, in layout units
     bool inLit = false;            // its name lit: the mouse over it
     int shownSource = 0;           // SOURCE, before the player switches it
     juce::String gutsTip, aboutLine, pedalBody;

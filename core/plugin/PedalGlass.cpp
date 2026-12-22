@@ -61,13 +61,18 @@ void PedalGlass::resized() {
 }
 
 void PedalGlass::timerCallback() {
-    shown = pedal.shown();
-    if (noteTicks > 0 && --noteTicks == 0) noteLine.clear();
+    if (noteTicks > 0 && --noteTicks == 0) {
+        noteLine.clear();
+        repaint();
+    }
+    if (const auto now = pedal.shown(); now != shown) {
+        shown = now;
+        repaint();
+    }
     // Invert once there is a pedal to flip (or, dimmed, while disconnected): not while waiting for
     // one, which leaves WAITING FOR YOUR PEDAL the whole line.
     invert.setVisible(shown.lit || !pedal.isConnected());
     invert.setEnabled(pedal.isConnected());
-    repaint();
 }
 
 void PedalGlass::paint(juce::Graphics& g) {

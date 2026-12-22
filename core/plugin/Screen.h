@@ -9,8 +9,10 @@
 namespace ui {
 
 inline constexpr float kLayoutWidth = 2370.0f;
+inline constexpr float kGlow = 10.0f;  // how far text's halo reaches round it
 
-// Glowing text: the glyph outline, a soft halo of its colour behind it, then the fill.
+// Glowing text: the glyph outline, a soft halo of its colour behind it, then the fill. Nothing
+// where the area being painted leaves it out.
 void glowText(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> box, float height, bool bold,
               juce::Justification just, juce::Colour colour);
 

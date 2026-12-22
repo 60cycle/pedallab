@@ -102,7 +102,7 @@ void PhaseLabEditor::update() {
     if (std::abs(at - shownSweep) > 0.004f || rate != shownRate) {
         shownSweep = at;
         shownRate = rate;
-        repaintDisplay();
+        repaintRow(displayRows(true).middle);
     }
 }
 
