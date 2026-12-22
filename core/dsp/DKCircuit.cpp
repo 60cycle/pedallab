@@ -14,6 +14,9 @@ namespace {
 
 // Newton has converged when no port's step is above this (V) and none was limited.
 constexpr double kConverged = 1e-6;
+// A step limitPort() changed by more than this (V) was limited; by less, only rounded, on its way
+// through a clamp's voltage and back.
+constexpr double kLimited = 1e-12;
 // process() tries chordSolve() first in a circuit of at least kChordPorts ports, where building
 // and factoring the step's matrix is most of a step's cost (in a smaller one, the currents are,
 // and the chord's extra steps cost more than they save). A chord step must be at most kChordRatio
@@ -830,7 +833,7 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
         for (int k = 0; k < nv; ++k) {
             const double target = v[k] + g[k];
             const double lim = limitPort(k, target, v[k]);
-            limited |= lim != target;
+            limited |= std::abs(lim - target) > kLimited;
             maxStep = std::max(maxStep, std::abs(g[k]));
             v[k] = lim;
         }
@@ -889,7 +892,7 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
         for (int k = 0; k < nv; ++k) {
             const double target = v[k] + g[k];
             const double lim = limitPort(k, target, v[k]);
-            limited |= lim != target;
+            limited |= std::abs(lim - target) > kLimited;
             maxStep = std::max(maxStep, std::abs(g[k]));
             v[k] = lim;
         }
