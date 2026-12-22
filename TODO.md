@@ -131,6 +131,13 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 - Left out: Boss TR-2 (its VCA chip is a black box), brownface harmonic tremolo (tubes),
   Mu-Tron Bi-Phase (too many controls). Later, maybe: Maestro PS-1 (six JFET stages).
 
+## CompLab
+
+- [ ] Check each model against recordings of a real unit: none found yet. Most in doubt: the
+      Squeezer's threshold (its JFETs are fitted to one unit's DC voltages, whose gate reading does
+      not fit).
+- Left out: the Demeter Compulator, no trustworthy schematic found.
+
 ## Every lab
 
 Built once in `core/plugin`, so every lab gets it.
@@ -151,7 +158,7 @@ Built once in `core/plugin`, so every lab gets it.
 
 ## Next labs
 
-- [ ] CompLab. With its first new device type, give DKCircuit a port table: one table in
+- [ ] With the next new device type, give DKCircuit a port table: one table in
       `prepare()` instead of the `firstXPort` chains, so a new device touches fewer places.
 - [ ] Pedals in a chain in one simulation (wah into Fuzz Face).
 

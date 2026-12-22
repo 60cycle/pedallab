@@ -11,7 +11,7 @@
 // the lab sets its targets (startBlock) and runs its circuit on the host's buffer, in the pieces
 // the oversampling was prepared for (runCircuit).
 //
-// ModelLab is FuzzLab's and PhaseLab's: knobs by role, an engine per channel. WahLab adds its
+// ModelLab is FuzzLab's, PhaseLab's and CompLab's: knobs by role, an engine per channel. WahLab adds its
 // pedal curve, the auto-wah and the Guts panel's pedal travel.
 #pragma once
 

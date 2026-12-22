@@ -1,4 +1,4 @@
-// What the labs' offline tools (fuzztool, phasetool) share to render a recording through a
+// What the labs' offline tools (fuzztool, phasetool, comptool) share to render a recording through a
 // circuit: WAV in and out (PCM 16/24/32-bit or 32-bit float in, mixed to mono; 32-bit float
 // out) and integer oversampling around a per-sample process. No framework dependencies.
 #pragma once

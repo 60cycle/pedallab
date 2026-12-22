@@ -1,4 +1,4 @@
-// What the labs' offline tools (wahtool, fuzztool, phasetool) read from their command lines, and
+// What the labs' offline tools (wahtool, fuzztool, phasetool, comptool) read from their command lines, and
 // the files they write there: one that can't be written ends the tool with a message (exit 1).
 #pragma once
 

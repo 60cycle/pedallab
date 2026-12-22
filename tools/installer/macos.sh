@@ -13,7 +13,7 @@ set -euo pipefail
 src=$(cd "${1:?usage: macos.sh <out folder> <version> <pkg>}" && pwd)
 version=${2:?usage: macos.sh <out folder> <version> <pkg>}
 pkg=${3:?usage: macos.sh <out folder> <version> <pkg>}
-labs="WahLab FuzzLab PhaseLab"
+labs="WahLab FuzzLab PhaseLab CompLab"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

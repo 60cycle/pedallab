@@ -79,7 +79,7 @@ protected:
     // ---- what the lab provides
 
     // The display, over glass() in layout units: its glass, what it shows, its reflection
-    // (FuzzLab's and PhaseLab's: paintDisplayFrame).
+    // (FuzzLab's, PhaseLab's and CompLab's: paintDisplayFrame).
     virtual void paintDisplay(juce::Graphics& g) = 0;
     // The lab's own setup, on top of the gear's callout at its own height (WahLab's expression
     // pedal); none by default.
@@ -150,7 +150,7 @@ protected:
     void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                     juce::Colour amber, juce::Colour dim) const;
 
-    // The display as FuzzLab and PhaseLab show it, in layout units: the title row, a row of the
+    // The display as FuzzLab, PhaseLab and CompLab show it, in layout units: the title row, a row of the
     // lab's own if it has one (`middle`), the input and output meters.
     struct DisplayRows {
         juce::Rectangle<float> top, middle, in, out;

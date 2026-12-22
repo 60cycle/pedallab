@@ -1,4 +1,4 @@
-// What FuzzLab's and PhaseLab's processors are: a lab (CircuitLab) whose circuit is an Engine per
+// What FuzzLab's, PhaseLab's and CompLab's processors are: a lab (CircuitLab) whose circuit is an Engine per
 // channel (StereoCircuit) and whose knobs are parameters by role, so automation keeps its meaning
 // across models. The Guts panel's readout is the DC bias the part values give.
 //

@@ -1,4 +1,4 @@
-// The CPU benchmark of the labs' offline tools (wahtool bench, fuzztool bench, phasetool bench):
+// The CPU benchmark of the labs' offline tools (wahtool, fuzztool, phasetool and comptool bench):
 // every model plays the same signal with its controls moving, at the circuit rates of both
 // Quality settings. tools/bench.py runs it, keeps the history and draws the report.
 //

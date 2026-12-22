@@ -1,7 +1,7 @@
 # How the models were made
 
-The research behind each of WahLab's wah models, and FuzzLab's fuzzes and PhaseLab's phasers at the end: where each circuit comes from, what was
-changed to match real pedals, and what is still an estimate. The [README](../plugins/wahlab/README.md#how-the-models-were-made)
+The research behind each of WahLab's wah models, and FuzzLab's fuzzes, PhaseLab's phasers and
+CompLab's compressors at the end: where each circuit comes from, what was changed to match real pedals, and what is still an estimate. The [README](../plugins/wahlab/README.md#how-the-models-were-made)
 has the short version; [development.md](development.md) has the tools these numbers come from.
 
 Product names are trademarks of their respective owners, who are not associated or
@@ -599,3 +599,56 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   harmonics within 0.1 dB above -140 dBV; the LFO's rate within 0.01 %, the LED's current
   within 0.01 mA, the cell's extremes within 0.02 %.
 - Not yet checked against a real unit's sound; no measurements of one found.
+
+## CompLab: Dyna Comp and Ross
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `dynacomp` | Dyna Comp | MXR Dyna Comp | The drawing on R.G. Keen's geofex.com as Nash Reilly entered it in LTspice, checked against Aion FX's Aurora documentation and Fuzz Central's Ross | CA3080, five 2N3904 |
+| `ross` | Ross Comp | Ross Compressor, the grey one | Fuzz Central's drawing and parts list (Philip Bryant, 2004) without the parts it marks as added or changed | CA3080, five 2N5088 |
+
+- Circuit: a follower (Q1), an OTA whose gain is its bias current, and a phase splitter (Q2)
+  whose two outputs each turn a transistor (Q3, Q4) on at their peaks. Those pull C9 (10u) down;
+  Q5 passes C9's voltage on through the Sensitivity pot (500k) and 27k as the OTA's bias
+  current. A louder note: less current, less gain. C9 charges back through R18 (150k): the release.
+- The signal reaches both of the OTA's inputs, one of them through the trimmer's 2k against 15k
+  to an AC ground, so the OTA sees 2/17 of it (more above about 1 kHz, which the 1n at the output
+  takes back). That keeps a guitar inside the tanh.
+- The Ross is the same circuit with its bias lines filtered, 220p across the input, 2N5088s, a
+  100k Level pot, and Sustain on a reverse-log pot where the Dyna's is linear.
+- What it does (line source, 1 kHz, knobs at Volume 10, Sustain 6): the Dyna has 18.9 dB of gain
+  for a quiet note and holds everything above about -28 dBV at -8 dBV; the Ross 32.7 dB, from
+  about -40 dBV at -7. Sustain 10 raises that to 35 and 39 dB.
+- Times, a step from -40 to -10 dBV and back, to within 1 dB: attack 18 ms and release 2.9 s
+  on the Dyna, 9 ms and 2.7 s on the Ross, at Sustain 6.
+- The CA3080: i = Iabc tanh(v / 2Vt), its output held within 1.2 V of the supply and 0.5 V of
+  ground (Intersil's FN475). Its input currents (2 uA at 500 uA) are left out: they are what the
+  trimmer balances, so 0.5 is a balanced pedal.
+- Left out: Keen's additions (the input's pull-down, capacitors on Vbias and the supply), the
+  footswitch, the supply's own sag.
+- Guts: the trimmer, C9, R18 and the transistors' gain.
+- Validation (`plugins/complab/reference/out/<id>/validation.txt`): from rest, so the attack is in
+  every case, at 2 mV to 1 V, and a release: within 0.31 % RMS (Dyna) and 0.32 % (Ross), the level
+  within 0.07 and 0.25 dB over any 10 ms, harmonics within 0.2 dB above -100 dBV.
+- Not yet checked against a real unit.
+
+## CompLab: Orange Squeezer
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `squeezer` | Squeezer | Dan Armstrong Orange Squeezer | General Guitar Gadgets' drawing of the original (JD Sleep), and the DC voltages they measured in theirs | two 2N5457, half a 4558, a germanium diode |
+
+- Circuit: 82k and a JFET (Q2) to an AC ground divide the signal, an op-amp amplifies what is
+  left 23 times, and a germanium diode charges C7 (4.7u) to its peaks. C7 is Q2's gate: a loud note
+  turns the JFET on and the signal down. Q1 is a current source into a trimmer: Q2's source, and so
+  how far the gate has to rise first.
+- The JFETs and the trimmer are fitted to the measured voltages: a pinch-off of -2.3 V and an Idss
+  of 5 mA (both inside the 2N5457's data sheet) with the trimmer at 4.2k give 2.61, 4.11 and 4.92 V
+  where they measured 2.6, 4.0 and 4.7. Q2's gate does not fit: 0 V in the model, 0.6 V measured.
+- What it does: 23.9 dB of gain up to about -30 dBV, then the output rises only from -6.1 to
+  -2.3 dBV over the next 30 dB. Attack 31 ms, release 82 ms: the fast one of the three.
+- The pedal has no knobs. VOLUME is its internal output trimmer; the threshold trimmer is a Guts row.
+- Guts: the bias trimmer (R7), the JFETs' pinch-off and Idss, C7 and R12 (the release).
+- Validation (`plugins/complab/reference/out/squeezer/validation.txt`): within 1.35 % RMS over a whole
+  run, which is the attack's; 0.06 % once settled; the level within 0.25 dB over any 10 ms.
+- Not yet checked against a real unit.

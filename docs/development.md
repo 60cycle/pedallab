@@ -2,7 +2,7 @@
 
 Everything needed to work on the plugins: the source layout, the editor art, what each
 control does inside the circuit, and how a model is checked and added. WahLab comes first;
-FuzzLab and PhaseLab, which work the same way, are at the end. The research behind
+FuzzLab, PhaseLab and CompLab, which work the same way, are at the end. The research behind
 the models themselves is in [models.md](models.md); building from source is in the
 [README](../README.md#build-from-source).
 
@@ -35,7 +35,7 @@ core/                   shared by every plugin, no framework dependencies (libra
     Bypass.h            the on/off footswitch's crossfade with the delayed dry signal, the level
     PedalEditor.*       the editor's base: the top bar over the pedal art, its knobs, toggles,
                         switches and treadle, the MODEL knob and menu, the display (its title row,
-                        value and meters; FuzzLab's and PhaseLab's frame), the Guts window
+                        value and meters; every lab's frame but WahLab's), the Guts window
     Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display
     TopBar.*            the bar over every pedal: A/B, copy, blind, the preset window, the gear
     PresetMenu.cpp      the bar's menu: the preset list, save, rename, delete, import, export
@@ -53,7 +53,8 @@ core/                   shared by every plugin, no framework dependencies (libra
     BlindTest.*         blind mode: X and Y shuffled, the veil over the pedal, the reveal
     GutsPanel.*         the Guts panel's base: a row per value, readout, Copy and Reset all
     PartTweaks.*, PartsPanel.*  the part values a Guts panel changed, kept per model in the
-                        state, and the panel for a lab whose Guts are part values (FuzzLab, PhaseLab)
+                        state, and the panel for a lab whose Guts are part values (FuzzLab, PhaseLab,
+                        CompLab)
     Settings.*          the gear's callout as grouped cards: the lab's own setup, Sound (Quality
                         and CPU load, CpuMeter.h; matching DRIVE), the Guts and About rows, the
                         update or else the Ko-fi notice; the cards' pieces (switch, segments)
@@ -126,6 +127,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
     collected/          third-party wah schematics, unmodified (see its README)
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
 plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
+plugins/complab/        the CompLab plugin, laid out like FuzzLab (see CompLab below)
 bench/history.csv       the CPU benchmark's recorded runs: the solver's work (see CPU benchmark);
                         bench.py writes the rest: README.md and cpu.svg (CPU use for GitHub,
                         tracked) and report.html (not tracked)
@@ -176,22 +178,25 @@ blender -b -P plugins/fuzzlab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/fuzzlab/assets/pedal/build_pedal.py -- art release
 blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art release
+blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art preview
+blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
-The table gives WahLab’s dimensions. FuzzLab uses 1920 × 1440 for preview and 3840 × 2880
-for release. PhaseLab uses 2560 × 1280 and 5120 × 2560, respectively: its frame is 1920 and
+The table gives WahLab’s dimensions. FuzzLab and CompLab use 1920 × 1440 for preview and
+3840 × 2880 for release. PhaseLab uses 2560 × 1280 and 5120 × 2560, respectively: its frame is 1920 and
 3840 wide, and the speed pedal's floor (`extra_width`) adds a third on the right.
 
-FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`.
+FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`,
+CompLab's `-DCOMPLAB_ART=preview`.
 FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's Tone) is a
 slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode
 switch whose position names the editor prints, as each model names them. The manifest's
 `layout_width` is the frame's width without that floor: the editor's layout units span it (2370
 of them). Its `display` gives the glass inside its bezel: its rectangle and its corner radius, so
 that the editor draws the same shape over it. Its `height_mm` is the frame's real height. The
-editor opens every pedal at the same scale (WahLab's 363.6 mm at 795 px), so FuzzLab and
-PhaseLab, the smaller pedals, open in smaller windows, and the floor's boards match across labs.
+editor opens every pedal at the same scale (WahLab's 363.6 mm at 795 px), so FuzzLab,
+PhaseLab and CompLab, the smaller pedals, open in smaller windows, and the floor's boards match across labs.
 
 `art` does nothing when that quality's art was already rendered from the current pedal (the
 manifest records the sha256 of each file it was made from), and `art release` picks up where an
@@ -701,3 +706,54 @@ OTAs biased by the LFO, the three subcircuits `phasers.py` describes, the model 
 `probes`), `Models.h`, `Models.cpp` and `phasedsp` in `CMakeLists.txt`. Set `levelTrimDb` from
 `phasetool loudness`. The MODEL knob's art has five detents: while PhaseLab has fewer models,
 each takes the next one.
+
+## CompLab
+
+CompLab (`plugins/complab/`) is built like FuzzLab: a compressor engine with no framework
+dependencies (library `compdsp`), a file per circuit, SPICE subcircuits for each model, and a
+JUCE plugin around it, on the same shared code. It has no expression pedal.
+
+```
+plugins/complab/
+  dsp/CompModel.h       what a compressor model is: a netlist function, knobs, part values, bias
+                        probes, and its gain as a function of its control voltage
+  dsp/Comp.*            runs any model: guitar or line -> circuit -> amp input; its gain reduction
+  dsp/models/           a file per circuit (DynaComp.cpp has the Ross too, Squeezer.cpp), and the
+                        list of all models (Models.cpp)
+  plugin/               JUCE plugin: processor (core's ModelLab, with the gain reduction),
+                        parameters, the editor (its knobs, the display's GR row)
+  tools/comptool.cpp    offline engine checks and renders, used by compare.py
+  tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/compplugintest)
+  reference/comps.py    the models that have a SPICE reference (Python side of dsp/models/)
+  reference/spice/      each model as a SPICE subcircuit
+  reference/compare.py  engine vs SPICE: attack, release, the settled end -> out/<id>/validation.txt
+```
+
+The detector is part of the circuit: audio path and side chain are one netlist and one solve, so
+the ripple of the control voltage, and the distortion it makes on low notes, is there by itself.
+
+The GR row on the display is not measured from the levels. The circuit has a second output, the
+voltage that sets the gain (C9 against ground on the Dyna and the Ross, the JFET's gate against
+its source on the Squeezer), and the model gives the gain at it (`CompModel::gain`); the
+reduction is that against the gain at rest. It is worked out once a block.
+
+The branch from Q5's emitter to the OTA's bias pin hangs between junctions only. The
+circuit matrix leaves the junctions out, so it had no path from that branch to ground: singular, or so nearly that rounding chose the answer. 1G to
+ground, as SPICE's gmin, settles it (Rabc in `dynacomp.lib`, the same).
+
+```sh
+build/tools/comptool models                                   # ids and knobs
+build/tools/comptool --model ross curve 0.5,0.6               # output and gain reduction by input level
+build/tools/comptool --model ross times 0.5,0.6               # attack and release
+build/tools/comptool render di.wav out.wav single 0.5,0.6     # a DI recording, Volume and Sustain
+build/tools/comptool loudness                                 # every model's level, and its trim
+uv run --with numpy --with matplotlib plugins/complab/reference/compare.py [id ...]
+```
+
+Status (`reference/out/<id>/validation.txt`, 96 kHz, from rest):
+
+| Model | Whole run | Settled | Level over any 10 ms |
+|---|---|---|---|
+| Dyna Comp | 0.31 % RMS | 0.11 % | within 0.07 dB |
+| Ross Comp | 0.32 % RMS | 0.09 % | within 0.25 dB |
+| Squeezer | 1.35 % RMS | 0.06 % | within 0.25 dB |

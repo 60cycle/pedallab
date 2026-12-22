@@ -137,3 +137,9 @@ Qb c m e NPNGEN
 .model 2N5087 PNP(Is=6.734f Xti=3 Eg=1.11 Vaf=45.7 Bf=254.1 Ne=1.741 Ise=6.734f Ikf=.1962 Xtb=1.5 Br=2.683
 + Nc=2 Isc=0 Ikr=0 Rc=1.67 Cjc=6.2p Mjc=.301 Vjc=.75 Fc=.5 Cje=7.5p Mje=.2861 Vje=.75 Tr=10.1n
 + Tf=467.8p Itf=.17 Vtf=5 Xtf=8 Rb=10)
+
+* Parts of the CompLab Orange Squeezer (squeezer.lib).
+* 2N5457 N-channel JFET. Fitted to the DC voltages General Guitar Gadgets measured in theirs (Q1:
+* 1.5 V from gate to source at 0.62 mA), Idss at the data sheet's upper limit (1..5 mA; Vgs(off)
+* -0.5..-6 V); Lambda and the capacitances National's card's.
+.model 2N5457 NJF(Vto=-2.3 Beta=0.945180m Lambda=2.3m Is=10f Cgs=5p Cgd=4p)

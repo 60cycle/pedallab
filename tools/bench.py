@@ -10,7 +10,7 @@
     tools/bench.py --report     no run and no build: write the report from the history only (with
                                 --open to show it)
 
-It builds wahtool, fuzztool and phasetool in Release into build/bench (no JUCE), runs their
+It builds wahtool, fuzztool, phasetool and comptool in Release into build/bench (no JUCE), runs their
 `bench` command (core/tools/Bench.h), pinned to one core where taskset exists.
 
 The history keeps only the counts, the same on any machine for the same build: instructions per
@@ -43,7 +43,8 @@ HISTORY = ROOT / "bench" / "history.csv"
 REPORT = ROOT / "bench" / "report.html"
 TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
 SUMMARY = ROOT / "bench" / "README.md"
-LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool")]
+LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool"),
+        ("complab", "comptool")]
 RATES = ["96000", "192000"]  # the circuit's rate at Normal and at High quality (Bench.h's kRates)
 FIELDS = ["date", "commit", "dirty", "compiler", "lab", "model", "rate", "instr", "instr_peak",
           "iter_mean", "iter_max", "iter_peak", "full_mean", "full_peak", "fallbacks"]
@@ -237,7 +238,7 @@ def report(history, current, recorded, names):
     print(f"report: {REPORT}")
 
 
-LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab"}
+LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab", "complab": "CompLab"}
 # The chart and the report page in the plugins' look (core/plugin/Theme.h): dark panels, cream text, amber.
 LOOK = {"panel": "#222224", "inset": "#1b1b1d", "text": "#e9e4d8", "dim": "#8f8f94", "grid": "#333336",
         "axis": "#4a4a4e", "normal": "#4a8bd8", "high": "#eaa03c"}
@@ -323,8 +324,8 @@ How much of one CPU core each model takes while you play. Lower is lighter.
 - **Per channel.** A mono guitar on a stereo track runs one channel; a stereo source runs two,
   twice the figure.
 - **Quality**, in the gear ⚙: *Normal* runs the circuit at 88-96 kHz, *High* at 176-192 kHz for
-  about twice the CPU. WahLab and FuzzLab start at High, PhaseLab at Normal. Running many copies?
-  Pick Normal.
+  about twice the CPU. WahLab and FuzzLab start at High, PhaseLab and CompLab at Normal. Running
+  many copies? Pick Normal.
 - **Measured** on an {cpu or system} ({system}), {r["date"][:10]}, at commit {r["commit"]}{" with changes" if r["dirty"] == "1" else ""}:
   every model plays the same plucked riff, softly then hard, with its knobs moving. A slower
   computer needs more.

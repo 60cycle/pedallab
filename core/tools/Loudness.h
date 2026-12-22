@@ -1,6 +1,6 @@
 // Loudness for the offline tools: a riff of plucked notes to play through a model, and its
 // K-weighted level (ITU-R BS.1770, without gating), to match the models' levels
-// (wahtool loudness, phasetool loudness, fuzztool loudness).
+// (wahtool, fuzztool, phasetool and comptool loudness).
 #pragma once
 
 #include <algorithm>

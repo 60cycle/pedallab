@@ -1,0 +1,65 @@
+* Ross Compressor (the grey one): the Dyna Comp's circuit with its bias lines filtered, a capacitor
+* across the input, and 2N5088s.
+*
+* Source: Fuzz Central's drawing and parts list ("Ross Compressor (Grey Model)", Philip Bryant,
+* 2004), without the parts it marks as added or changed: the input's 220p is stock (he fitted
+* 100p). The same differences from the Dyna Comp are listed at tagboardeffects.blogspot.com
+* (2012-07, Ross Compressor). Designators are dynacomp.lib's (the drawing has none), with a letter
+* where the Ross splits a resistor.
+*
+* Out and Sens are pot positions as in dynacomp.lib: Level 100k linear, Sustain 500k. Needs
+* dynacomp.lib's ca3080.
+.subckt ross in out vcc params: Out=1 Sens=1 Trim=0.5
+* Vbias
+R1   vcc v3  56k
+R2   v3  0   27k
+* Q1: input follower
+C12  in  0   220p
+C2   in  i1  10n
+R4   i1  b1  10k
+R5a  b1  bf  470k
+R5b  bf  v3  470k
+C13  bf  0   1u
+R24  vcc c1  10k
+C14  c1  0   1u
+Q1   c1  b1  e1  2N5088
+R6   e1  0   10k
+C3   e1  p2  1u
+* the OTA's inputs
+R7   p2  0   1Meg
+R9   p2  tw  {2k*(1-Trim)+1}
+R10  tw  p3  {2k*Trim+1}
+R11a tw  tf  220k
+R11b tf  vcc 220k
+C15  tf  0   1u
+R8   p3  0   1Meg
+R12  p3  ac  15k
+C4   p3  ac  10n
+C5   ac  0   1u
+X1   p2 p3 abc o vcc ca3080
+R13  o   v3  150k
+C6   o   v3  1n
+* Q2: phase splitter
+Q2   c2  o   e2  2N5088
+R15  vcc c2  10k
+R14  e2  0   10k
+* the detector
+C7   c2  b3  10n
+D1   0   b3  1N914
+R16  b3  0   1Meg
+Q3   cv  b3  0   2N5088
+C8   e2  b4  10n
+D2   0   b4  1N914
+R17  b4  0   1Meg
+Q4   cv  b4  0   2N5088
+R18  vcc cv  150k
+C9   cv  0   10u
+Q5   vcc cv  e5  2N5088
+R19  e5  s1  {500k*(1-Sens)+1}
+R23  s1  abc 27k
+* output
+C10  e2  o1  50n
+R20  o1  o2  10k
+R21  o2  out {100k*(1-Out)+1}
+R22  out 0   {100k*Out+1}
+.ends ross

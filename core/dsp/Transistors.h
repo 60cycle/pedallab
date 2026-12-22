@@ -82,6 +82,12 @@ namespace pedal::jfet {
 // transconductance at Vgs = 0, 2 Idss / |Vto| = 4.8 mS, is inside the sheet's 2..6.5 mS.
 inline constexpr JfetParams N2N5952{.Vto = -2.5, .Beta = 6e-3 / (2.5 * 2.5), .Lambda = 4e-3, .Is = 1e-14};
 
+// 2N5457 N-channel JFET, the Orange Squeezer's. Fitted to the DC voltages General Guitar Gadgets
+// measured in theirs (Q1: 1.5 V from gate to source at 0.62 mA), with a transconductance
+// parameter between National's card (1.125 mA/V^2) and what holds Idss, 5 mA, at the data
+// sheet's upper limit (1..5 mA; Vgs(off) -0.5..-6 V). Lambda is National's.
+inline constexpr JfetParams N2N5457{.Vto = -2.3, .Beta = 5e-3 / (2.3 * 2.3), .Lambda = 2.3e-3, .Is = 1e-14};
+
 }  // namespace pedal::jfet
 
 namespace pedal::ota {
@@ -91,6 +97,11 @@ namespace pedal::ota {
 // transconductance 2.2 mS typical (1.65 .. 2.75), 1.14 times an ideal pair's 100 uA / 2 Vt.
 inline constexpr double kCA3094Gm = 2.2e-3;
 inline constexpr OtaParams CA3094{.Is = 0.382e-15, .gain = kCA3094Gm / (100e-6 / (2.0 * kThermalVoltage))};
+
+// RCA's CA3080, the Dyna Comp's and the Ross's: Intersil's data sheet (FN475) has the bias pin at
+// 0.71 V at 500 uA (Is = 500 uA / exp(0.71 V / Vt)); its transconductance taken as the ideal
+// pair's, Iabc / 2 Vt.
+inline constexpr OtaParams CA3080{.Is = 0.598e-15, .gain = 1.0};
 
 }  // namespace pedal::ota
 

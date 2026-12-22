@@ -53,6 +53,17 @@
       <p>The Phase 90 (Script and Block), the Phase 45, the Uni-Vibe, the Small Stone and the Demeter Tremulator.</p>
     </td>
   </tr>
+  <tr>
+    <td width="33%" align="center" valign="middle">
+      <a href="plugins/complab/README.md"><img src="docs/images/complab.jpg" alt="The CompLab plugin: a petrol compressor pedal" width="100%"></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <h3><a href="plugins/complab/README.md">CompLab</a></h3>
+      <p>Three compressors: the Dyna Comp, the Ross and the Orange Squeezer.</p>
+    </td>
+  </tr>
 </table>
 
 ## Download
@@ -111,8 +122,8 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/WahLab.vst3 ~/Libra
 <summary>Uninstalling</summary>
 <br>
 
-On Windows, remove PedalLab in **Settings → Apps**. On macOS, delete `WahLab.vst3`, `FuzzLab.vst3`
-and `PhaseLab.vst3` from `/Library/Audio/Plug-Ins/VST3/`, the `.component`s from
+On Windows, remove PedalLab in **Settings → Apps**. On macOS, delete `WahLab.vst3`, `FuzzLab.vst3`,
+`PhaseLab.vst3` and `CompLab.vst3` from `/Library/Audio/Plug-Ins/VST3/`, the `.component`s from
 `/Library/Audio/Plug-Ins/Components/`, and `/Library/Application Support/60 Cycle/PedalLab`.
 </details>
 
