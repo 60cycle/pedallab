@@ -82,7 +82,7 @@ void CompLabEditor::update() {
     const float now = proc.isOn() ? proc.reductionDb() : 0.0f;  // bypassed, the circuit stands still
     if (std::abs(now - shownReduction) > 0.2f || (now < 0.2f && shownReduction > now)) {
         shownReduction = now;
-        repaintDisplay();
+        repaintRow(displayRows(true).middle);
     }
 }
 

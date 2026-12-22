@@ -27,7 +27,7 @@ private:
     const std::atomic<float>* autoMode;  // which AUTO knobs are in use
     ui::HiddenSlider* extraKnob = nullptr;  // the model's extra knob (WahModel::knobName), a row on the display
 
-    double shownPeak = -1.0;  // what the display shows, to repaint only on change
+    ui::PeakRow shownPeak;  // what the display shows, to repaint only on change
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WahLabEditor)
 };

@@ -9,26 +9,30 @@
 
 namespace pedal::detail {
 
-// Row-major matrix. assign() is the only call that allocates; copying one onto another of the
-// same size does not (the plugin copies a whole engine on the audio thread).
+// Row-major matrix, its rows padded to whole groups of kGroup elements, so that a loop over a row can
+// take a group at a time with no rest. assign() is the only call that allocates; copying one onto
+// another of the same size does not (the plugin copies a whole engine on the audio thread).
 class Mat {
 public:
+    static constexpr int kGroup = 4;
+    static int padded(int cols) { return (cols + kGroup - 1) / kGroup * kGroup; }
     void assign(int rows, int cols) {
         r = rows;
         c = cols;
-        d.assign((size_t)rows * (size_t)cols, 0.0);
+        w = padded(cols);
+        d.assign((size_t)rows * (size_t)w, 0.0);
     }
     int rows() const { return r; }
     int cols() const { return c; }
-    double& operator()(int row, int col) { return d[(size_t)row * (size_t)c + (size_t)col]; }
-    double operator()(int row, int col) const { return d[(size_t)row * (size_t)c + (size_t)col]; }
-    double* row(int i) { return d.data() + (size_t)i * (size_t)c; }
-    const double* row(int i) const { return d.data() + (size_t)i * (size_t)c; }
-    double* data() { return d.data(); }
+    int width() const { return w; }  // a row's elements, padding included
+    double& operator()(int row, int col) { return d[(size_t)row * (size_t)w + (size_t)col]; }
+    double operator()(int row, int col) const { return d[(size_t)row * (size_t)w + (size_t)col]; }
+    double* row(int i) { return d.data() + (size_t)i * (size_t)w; }
+    const double* row(int i) const { return d.data() + (size_t)i * (size_t)w; }
 
 private:
     std::vector<double> d;
-    int r = 0, c = 0;
+    int r = 0, c = 0, w = 0;
 };
 
 // x is exactly zero, of either sign: the solvers test pivots and multipliers exactly, on purpose,
@@ -81,69 +85,100 @@ inline void luSolve(const Mat& lu, const std::vector<int>& piv, double* b) {
     }
 }
 
-// Small dense solve (Gaussian elimination, partial pivoting) of a x = b for
-// nrhs right-hand sides stored row-major in b (n x nrhs). a (n x n, row-major) is destroyed.
-inline bool smallSolve(double* a, double* b, int n, int nrhs) {
+// Small dense solve (Gaussian elimination, partial pivoting) of a x = b in place for the columns
+// of b. a is destroyed.
+inline bool smallSolve(Mat& a, Mat& b) {
+    const int n = a.rows(), nrhs = b.cols();
     for (int k = 0; k < n; ++k) {
         int best = k;
         for (int r = k + 1; r < n; ++r)
-            if (std::abs(a[r * n + k]) > std::abs(a[best * n + k])) best = r;
-        if (isZero(a[best * n + k])) return false;
+            if (std::abs(a(r, k)) > std::abs(a(best, k))) best = r;
+        if (isZero(a(best, k))) return false;
         if (best != k) {
-            for (int c = 0; c < n; ++c) std::swap(a[k * n + c], a[best * n + c]);
-            for (int c = 0; c < nrhs; ++c) std::swap(b[k * nrhs + c], b[best * nrhs + c]);
+            for (int c = 0; c < n; ++c) std::swap(a(k, c), a(best, c));
+            for (int c = 0; c < nrhs; ++c) std::swap(b(k, c), b(best, c));
         }
         for (int r = k + 1; r < n; ++r) {
-            const double f = a[r * n + k] / a[k * n + k];
-            for (int c = k; c < n; ++c) a[r * n + c] -= f * a[k * n + c];
-            for (int c = 0; c < nrhs; ++c) b[r * nrhs + c] -= f * b[k * nrhs + c];
+            const double f = a(r, k) / a(k, k);
+            for (int c = k; c < n; ++c) a(r, c) -= f * a(k, c);
+            for (int c = 0; c < nrhs; ++c) b(r, c) -= f * b(k, c);
         }
     }
     for (int k = n - 1; k >= 0; --k) {
         for (int c = 0; c < nrhs; ++c) {
-            double acc = b[k * nrhs + c];
-            for (int j = k + 1; j < n; ++j) acc -= a[k * n + j] * b[j * nrhs + c];
-            b[k * nrhs + c] = acc / a[k * n + k];
+            double acc = b(k, c);
+            for (int j = k + 1; j < n; ++j) acc -= a(k, j) * b(j, c);
+            b(k, c) = acc / a(k, k);
         }
     }
     return true;
 }
 
-// Gaussian elimination with partial pivoting of a (n x n, row-major) in place, in two halves so
-// that the factors can be used again: factorOne() leaves the multipliers below the diagonal and
-// the rows it swapped in piv, solveFactored() then solves a x = b for any b, in place. One of
-// each does smallSolve's operations for one right-hand side, in the same order (the Newton step).
-inline bool factorOne(double* a, int* piv, int n) {
-    for (int k = 0; k < n; ++k) {
-        double* ak = a + k * n;
-        int best = k;
-        for (int r = k + 1; r < n; ++r)
-            if (std::abs(a[r * n + k]) > std::abs(a[best * n + k])) best = r;
-        piv[k] = best;
-        if (isZero(a[best * n + k])) return false;
-        if (best != k)
-            for (int c = 0; c < n; ++c) std::swap(ak[c], a[best * n + c]);
-        for (int r = k + 1; r < n; ++r) {
-            double* ar = a + r * n;
-            const double f = ar[k] / ak[k];
-            for (int c = k + 1; c < n; ++c) ar[c] -= f * ak[c];
-            ar[k] = f;
-        }
-    }
-    return true;
-}
-
-inline void solveFactored(const double* a, const int* piv, double* b, int n) {
-    for (int k = 0; k < n; ++k)
-        if (piv[k] != k) std::swap(b[k], b[piv[k]]);
-    for (int k = 0; k < n; ++k)
-        for (int r = k + 1; r < n; ++r) b[r] -= a[r * n + k] * b[k];
+// The end of a solve: b's elements from the last up, each less what those after it carry, over its
+// row's diagonal. (`last`, the element just found, stays in a register: each waits for the one before.)
+inline void backSubstitute(const double* const* row, double* b, int n) {
+    double last = 0.0;
     for (int k = n - 1; k >= 0; --k) {
-        const double* ak = a + k * n;
+        const double* rk = row[k];
         double acc = b[k];
-        for (int j = k + 1; j < n; ++j) acc -= ak[j] * b[j];
-        b[k] = acc / ak[k];
+        if (k + 1 < n) acc -= rk[k + 1] * last;
+        for (int c = k + 2; c < n; ++c) acc -= rk[c] * b[c];
+        b[k] = last = acc / rk[k];
     }
+}
+
+// Solves a x = b in place by Gaussian elimination with partial pivoting. row: pointers to a's n rows
+// (a Mat's: where n is odd, their elements still go two at a time). They end up in the
+// pivots' order, holding a's factors for solveAgain(): the multipliers below the diagonal, and from
+// the diagonal on what was left. pivot: the row each step took, of those left; in, the last solve's,
+// whose pivots are nearly always this one's too. Checking them first is quicker than searching: the
+// CPU goes on with the division while it checks, where it has to wait for a search.
+inline bool eliminate(double** row, int* pivot, double* b, int n) {
+    for (int k = 0; k < n; ++k) {
+        int best = pivot[k] < n ? pivot[k] : k;
+        double most = std::abs(row[best][k]);
+        int asLarge = 0;
+        for (int r = k; r < n; ++r) asLarge += std::abs(row[r][k]) >= most;
+        if (asLarge != 1) {  // not the largest alone: the first of the largest
+            best = k;
+            most = std::abs(row[k][k]);
+            for (int r = k + 1; r < n; ++r)
+                if (const double x = std::abs(row[r][k]); x > most) {
+                    best = r;
+                    most = x;
+                }
+        }
+        pivot[k] = best;
+        if (isZero(most)) return false;
+        std::swap(row[k], row[best]);
+        std::swap(b[k], b[best]);
+        const double* rk = row[k];
+        for (int r = k + 1; r < n; ++r) {
+            double* rr = row[r];
+            if (isZero(rr[k])) continue;
+            const double f = rr[k] / rk[k];
+            for (int c = (k + 1) & ~1; c < n; c += 2) {
+                const double x0 = rr[c] - f * rk[c], x1 = rr[c + 1] - f * rk[c + 1];
+                rr[c] = x0;
+                rr[c + 1] = x1;
+            }
+            rr[k] = f;
+            b[r] -= f * b[k];
+        }
+    }
+    backSubstitute(row, b, n);
+    return true;
+}
+
+// Solves a x = b for another b, in place, with the rows eliminate() left; b in their order.
+inline void solveAgain(const double* const* row, double* b, int n) {
+    for (int r = 1; r < n; ++r) {
+        const double* rr = row[r];
+        double acc = b[r];
+        for (int c = 0; c < r; ++c) acc -= rr[c] * b[c];
+        b[r] = acc;
+    }
+    backSubstitute(row, b, n);
 }
 
 // acc plus the dot product of a and b over n elements, added in order.
@@ -152,26 +187,29 @@ inline double dotAdd(double acc, const double* a, const double* b, int n) {
     return acc;
 }
 
-// acc[r] += M's row r . b, for every row of M: dotAdd's sums, four rows at a time, so that the four
-// chains of additions overlap (each row still adds in order: the same result).
-inline void addProducts(const Mat& M, const double* b, double* acc) {
-    const int rows = M.rows(), n = M.cols();
-    int r = 0;
-    for (; r + 4 <= rows; r += 4) {
-        const double *m0 = M.row(r), *m1 = M.row(r + 1), *m2 = M.row(r + 2), *m3 = M.row(r + 3);
-        double a0 = acc[r], a1 = acc[r + 1], a2 = acc[r + 2], a3 = acc[r + 3];
-        for (int k = 0; k < n; ++k) {
-            a0 += m0[k] * b[k];
-            a1 += m1[k] * b[k];
-            a2 += m2[k] * b[k];
-            a3 += m3[k] * b[k];
-        }
-        acc[r] = a0;
-        acc[r + 1] = a1;
-        acc[r + 2] = a2;
-        acc[r + 3] = a3;
+// addRows()'s sums for the columns c... from m on: a sum each, which the compiler keeps in registers
+// (an array of them, in loops, it keeps in memory).
+template <int... c>
+inline void addColumns(std::integer_sequence<int, c...>, const double* m, int stride, int rows, const double* b,
+                       double* out) {
+    double sum[] = {out[c]...};
+    for (int k = 0; k < rows; ++k, m += stride) {
+        const double f = b[k];
+        if (isZero(f)) continue;
+        ((sum[c] += f * m[c]), ...);
     }
-    for (; r < rows; ++r) acc[r] = dotAdd(acc[r], M.row(r), b, n);
+    ((out[c] = sum[c]), ...);
+}
+
+// out += b M: to each of M's columns its rows' elements times theirs of b, added in the rows' order.
+// The sums go side by side, eight at a time. A row whose b is exactly 0 (the current of a clamp
+// between its rails) adds nothing and is passed over. out: M.width() elements.
+inline void addRows(const Mat& M, const double* b, double* out) {
+    int c = 0;
+    for (; c + 8 <= M.width(); c += 8)
+        addColumns(std::make_integer_sequence<int, 8>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
+    if (c < M.width())
+        addColumns(std::make_integer_sequence<int, Mat::kGroup>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
 }
 
 }  // namespace pedal::detail

@@ -335,6 +335,8 @@ juce::String PedalEditor::withUnit(juce::RangedAudioParameter& param) {
 
 void PedalEditor::repaintDisplay() { repaint(toScreen(displayArt)); }
 
+void PedalEditor::repaintRow(juce::Rectangle<float> row) { repaint(toScreen(row.expanded(kGlow))); }
+
 void PedalEditor::paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                              juce::Colour amber, juce::Colour dim) const {
     if (showingValue()) {
@@ -383,7 +385,7 @@ void PedalEditor::paintDisplayFrame(juce::Graphics& g, const DisplayStyle& style
     paintTitle(g, rows.top, style.nameHeight, pedalOn(), menuLit(), amber, dim);
     if (middle != nullptr) middle(rows.middle, amber, dim);
     paintInMeter(g, rows.in, amber, dim, style.meterSegments, style.meterText);
-    paintMeter(g, rows.out, "OUT", meterOutDb(), amber, dim, style.meterSegments, style.meterText);
+    paintOutMeter(g, rows.out, amber, dim, style.meterSegments, style.meterText);
     paintReflection(g, glassArea, glassCorner());
 }
 
@@ -392,6 +394,12 @@ void PedalEditor::paintInMeter(juce::Graphics& g, juce::Rectangle<float> row, ju
     inRow = row;
     const bool lit = inLit || inCallout != nullptr;
     paintMeter(g, row, "IN", meterInDb(), amber, lit ? amber : dim, segments, textHeight);
+}
+
+void PedalEditor::paintOutMeter(juce::Graphics& g, juce::Rectangle<float> row, juce::Colour amber, juce::Colour dim,
+                                int segments, float textHeight) {
+    outRow = row;
+    paintMeter(g, row, "OUT", meterOutDb(), amber, dim, segments, textHeight);
 }
 
 bool PedalEditor::displayLit() const { return display.isMouseOver(true) || inCallout != nullptr; }
@@ -423,8 +431,8 @@ void PedalEditor::timerCallback() {
             if (available != p->control->isVisible()) {
                 p->control->setVisible(available);
                 if (!available && p->tape.isNull()) {
-                    const auto* switchUp = dynamic_cast<Toggle*>(p->control) ? &p->layer.frame(0) : nullptr;
-                    const auto* bare = p->bare >= 0 ? &p->layer.frame(p->bare) : nullptr;
+                    const auto switchUp = dynamic_cast<Toggle*>(p->control) ? p->layer.art(0) : juce::Image();
+                    const auto bare = p->bare >= 0 ? p->layer.art(p->bare) : juce::Image();
                     p->tape = tapedControl(backgroundImage, p->layer.rect, switchUp, bare);
                 }
                 repaint(toScreen(p->layer.rect));
@@ -444,13 +452,15 @@ void PedalEditor::timerCallback() {
     update();
     bar.update();
     // meters: jump up to a new peak, fall at 30 dB/s
-    auto meter = [this](float& shown, float peakNow) {
-        const float next = juce::jmax(toDb(peakNow), shown - 1.0f);
-        if (std::abs(next - shown) > 0.05f) repaintDisplay();
-        shown = juce::jmax(-100.0f, next);
+    auto meter = [this](float& shown, float peakNow, juce::Rectangle<float> row) {
+        const float next = juce::jmax(-100.0f, toDb(peakNow), shown - 1.0f);
+        // its cells light just above whole or half dB, its number changes halfway between two dB
+        const auto step = [](float db) { return (int)std::ceil(2.0f * db); };
+        if (step(next) != step(shown)) repaintRow(row);
+        shown = next;
     };
-    meter(meterIn, lab.inputMeter().take());
-    meter(meterOut, lab.outputMeter().take());
+    meter(meterIn, lab.inputMeter().take(), inRow);
+    meter(meterOut, lab.outputMeter().take(), outRow);
     if (valueUntil != 0 && (juce::int32)(juce::Time::getMillisecondCounter() - valueUntil) > 0) {  // wrap-safe
         valueUntil = 0;
         repaintDisplay();
@@ -458,26 +468,53 @@ void PedalEditor::timerCallback() {
 }
 
 void PedalEditor::paint(juce::Graphics& g) {
-    g.fillAll(kBackdrop);
-    g.addTransform(artTransform());
-    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-    if (backgroundImage.isValid()) g.drawImageAt(backgroundImage, 0, 0);
+    const auto art = toScreen(juce::Rectangle<int>(artSize.x, artSize.y)).reduced(1);  // whole pixels of it
+    if (!art.contains(g.getClipBounds())) g.fillAll(kBackdrop);
+    {
+        const juce::Graphics::ScopedSaveState state(g);
+        paintArt(g);
+    }
+    // Vector overlays use the original layout units, independent of the render resolution.
+    g.addTransform(juce::AffineTransform::scale(scale).followedBy(artTransform()));
+    paintOverArt(g);
+    if (g.reduceClipRegion(glass().getSmallestIntegerContainer())) paintDisplay(g);
+}
+
+// In the screen's own pixels, which the pictures are resampled to once (Fitted): resampling the
+// art, or decoding a frame, at every repaint costs many times what copying them does.
+void PedalEditor::paintArt(juce::Graphics& g) {
+    pixelScale = g.getInternalContext().getPhysicalPixelScaleFactor();
+    if (const auto toPixels = artTransform().scaled(pixelScale); toPixels != shownAt) {
+        shownAt = toPixels;
+        backgroundShown = fit(backgroundImage, {}, shownAt);
+        for (auto& p : patches) p->tapeShown = {};
+    }
+    g.addTransform(juce::AffineTransform::scale(1.0f / pixelScale));
+    g.setImageResamplingQuality(juce::Graphics::lowResamplingQuality);  // only copied
+    const auto copy = [&g](const Fitted& f) { g.drawImageAt(f.image, f.at.x, f.at.y); };
+    const auto areaOf = [this](juce::Rectangle<int> art) {
+        return art.toFloat().transformedBy(shownAt).getSmallestIntegerContainer();
+    };
+    {
+        // Not under the patches, which cover it but for their feathered edges (resampled, those
+        // reach a pixel of the art further in).
+        const juce::Graphics::ScopedSaveState state(g);
+        for (auto& p : patches)
+            if (p->layer.frames > 0 && p->shown >= 0)
+                g.excludeClipRegion(areaOf(p->layer.rect.reduced(p->layer.feather + 2)).reduced(1));
+        copy(backgroundShown);
+    }
     for (auto& p : patches) {
-        const auto pos = p->layer.rect.getPosition();
+        if (p->layer.frames == 0 || !g.clipRegionIntersects(areaOf(p->layer.rect))) continue;
         if (p->tape.isValid() && !p->control->isVisible()) {
             // Over the control's own frame (or its bare one), not the bare background: the art renders
             // the two a pixel or two apart, and the scale and label would jump when the tape goes on.
-            const int under = p->bare >= 0 ? p->bare : juce::jmax(0, p->shown);
-            if (p->layer.frames > 0) g.drawImageAt(p->layer.frame(under), pos.x, pos.y);
-            g.drawImageAt(p->tape, pos.x, pos.y);
-        } else if (p->layer.frames > 0 && p->shown >= 0)
-            g.drawImageAt(p->layer.frame(p->shown), pos.x, pos.y);
+            copy(p->layer.frame(p->bare >= 0 ? p->bare : p->shown, shownAt));
+            if (p->tapeShown.image.isNull()) p->tapeShown = fit(p->tape, p->layer.rect.getPosition(), shownAt);
+            copy(p->tapeShown);
+        } else if (p->shown >= 0)
+            copy(p->layer.frame(p->shown, shownAt));
     }
-
-    // Vector overlays use the original layout units, independent of the render resolution.
-    g.addTransform(juce::AffineTransform::scale(scale));
-    paintOverArt(g);
-    if (!displayArt.isEmpty()) paintDisplay(g);
 }
 
 void PedalEditor::showModelMenu(juce::Component* parent) {
@@ -615,7 +652,18 @@ void PedalEditor::closeSupport() {
 
 void PedalEditor::blindChanged() {
     if (blindTest.on && !veil.isVisible()) {
-        veil.cover(createComponentSnapshot(veil.getBounds(), true, 1.0f));  // the pedal, before the veil
+        // The pedal, before the veil: drawn at exactly the screen's scale, which its pictures are
+        // kept at (createComponentSnapshot rounds it).
+        const auto area = veil.getBounds();
+        juce::Image pedal(juce::Image::RGB, juce::roundToInt(pixelScale * (float)area.getWidth()),
+                          juce::roundToInt(pixelScale * (float)area.getHeight()), true);
+        {
+            juce::Graphics g(pedal);
+            g.addTransform(juce::AffineTransform::scale(pixelScale));
+            g.setOrigin(-area.getPosition());
+            paintEntireComponent(g, true);
+        }
+        veil.cover(pedal);
         veil.setVisible(true);
     } else if (!blindTest.on) {
         veil.setVisible(false);

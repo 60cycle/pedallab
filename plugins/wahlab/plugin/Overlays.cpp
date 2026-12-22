@@ -9,9 +9,9 @@ namespace ui {
 
 // Peak frequency on the right, the scale 100 Hz .. 5 kHz to its left: a thin lit line with decade
 // ticks, the model's sweep as a brighter band, a glowing dot at the current peak.
-void paintPeakRow(juce::Graphics& g, juce::Rectangle<float> mid, const wah::WahModel& m, double peakHz,
-                  double rangeShift, bool on, juce::Colour amber, juce::Colour dim) {
-    const double peak = peakHz;
+void paintPeakRow(juce::Graphics& g, juce::Rectangle<float> mid, const PeakRow& shown, bool on, juce::Colour amber,
+                  juce::Colour dim) {
+    const auto [heel, toe, peak] = shown;
     const auto readout = mid.removeFromRight(104.0f);
     if (!on) glowText(g, "BYPASS", readout, 22.0f, true, juce::Justification::centredRight, dim);
     else if (peak > 0.0) glowText(g, hzText(peak), readout, 26.0f, true, juce::Justification::centredRight, amber);
@@ -27,8 +27,6 @@ void paintPeakRow(juce::Graphics& g, juce::Rectangle<float> mid, const wah::WahM
         const float h = (hz == 100 || hz == 5000) ? 18.0f : hz == 1000 ? 14.0f : 10.0f;
         g.fillRect(xAt((double)hz) - 0.75f, axis - h / 2.0f, 1.5f, h);
     }
-    // Range moves the whole sweep
-    const double heel = m.peakHzAt(m.pedalToPot(0.0)) * rangeShift, toe = m.peakHzAt(m.pedalToPot(1.0)) * rangeShift;
     if (heel > 0.0 && toe > 0.0) {
         const float x0 = xAt(std::min(heel, toe)), x1 = xAt(std::max(heel, toe));
         juce::Path band;

@@ -9,7 +9,6 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "Screen.h"
-#include "WahModel.h"
 
 namespace ui {
 
@@ -19,10 +18,12 @@ struct WahDisplayRows {
 };
 WahDisplayRows wahDisplayRows(juce::Rectangle<float> glass, bool withExtra);
 
-// The resonant peak `peakHz` (0: unknown) on a log scale, 100 Hz .. 5 kHz, over `model`'s
-// heel-to-toe sweep moved by Range (`rangeShift`), and its frequency on the right; there BYPASS
-// while the wah is off (`on` false).
-void paintPeakRow(juce::Graphics& g, juce::Rectangle<float> row, const wah::WahModel& model, double peakHz,
-                  double rangeShift, bool on, juce::Colour amber, juce::Colour dim);
+// The resonant peak (0: unknown) on a log scale, 100 Hz .. 5 kHz, over the model's sweep from heel
+// to toe, all in Hz, and its frequency on the right; there BYPASS while the wah is off (`on` false).
+struct PeakRow {
+    double heel = 0.0, toe = 0.0, peak = 0.0;
+};
+void paintPeakRow(juce::Graphics& g, juce::Rectangle<float> row, const PeakRow& shown, bool on, juce::Colour amber,
+                  juce::Colour dim);
 
 }  // namespace ui

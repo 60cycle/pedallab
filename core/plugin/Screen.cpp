@@ -6,12 +6,15 @@ namespace ui {
 
 void glowText(juce::Graphics& g, const juce::String& text, juce::Rectangle<float> box, float height, bool bold,
               juce::Justification just, juce::Colour colour) {
+    // Only its own area: JUCE draws the halo by going through every line of the area being painted.
+    const juce::Graphics::ScopedSaveState state(g);
+    if (!g.reduceClipRegion(box.expanded(kGlow).getSmallestIntegerContainer())) return;
     juce::GlyphArrangement ga;
     const juce::Font font(juce::FontOptions(height, bold ? juce::Font::bold : juce::Font::plain));
     ga.addFittedText(font, text, box.getX(), box.getY(), box.getWidth(), box.getHeight(), just, 1, 0.6f);
     juce::Path path;
     ga.createPath(path);
-    juce::DropShadow(colour.withAlpha(0.55f * colour.getFloatAlpha()), 10, {}).drawForPath(g, path);
+    juce::DropShadow(colour.withAlpha(0.55f * colour.getFloatAlpha()), (int)kGlow, {}).drawForPath(g, path);
     g.setColour(colour);
     g.fillPath(path);
 }

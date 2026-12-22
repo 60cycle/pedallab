@@ -216,6 +216,15 @@ from the renders the last run left in `out/`, without rendering:
 uv run core/assets/pedal/export_art.py plugins/phaselab/assets/pedal/out/release plugins/phaselab/plugin/art/release
 ```
 
+In the window every picture is resampled once, to the size it has on screen, and copied from then
+on (`Fitted` in `Art.h`, `PedalEditor::paintArt`). So only a control's first time in a position is
+slow, when its frame is decoded. The frames seen stay in memory until the window changes size or
+closes. For a control that has been all the way round, in the window as it opens on a screen at
+200 %, that is 11 MB for a knob, 137 MB for WahLab's pedal and 190 MB for PhaseLab's, the most a
+control may keep (`kKeptBytes`); at 100 % it is a quarter of that. What moves by itself on a
+display (the meters, the sweep, the gain reduction) repaints only its row (`repaintRow`). Whatever
+else a display shows has to repaint it when it changes (`repaintDisplay`): nothing else does.
+
 ## Presets and A/B
 
 Every lab has them, from `core/plugin` (Presets.h, AbSlots.h, TopBar.h, BlindTest.h); a lab only
@@ -524,8 +533,8 @@ equally among the audio path's OTAs (`DKCircuit::setOtaBias`), again at no matri
 Nothing flows back, as gates draw no current, light is the cells' only link and the bias pins'
 copy draws what the real ones would, so the two are solved apart: the LFO's few nodes cost
 little beside the audio path. Both run at the circuit's
-rate, the LFO first. A lower rate for the LFO would save little (5 % of a core of the
-Uni-Vibe's 36 %), and the Phase 90's op-amp settles its fast feedback (C8) within a few samples
+rate, the LFO first. A lower rate for the LFO would save little (3.5 % of a core of the
+Uni-Vibe's 25 %), and the Phase 90's op-amp settles its fast feedback (C8) within a few samples
 at the audio rate, where a lower rate would leave it ringing at Nyquist.
 
 The audio path may itself be a chain of circuits, run in order (`AudioPath::split`): the Newton
@@ -541,7 +550,7 @@ back along the path: the mixer draws its dry branch from Q3's emitter, and so mo
 collector, which drives the first stage. The first circuit has a copy of the mixer, fed the wet
 signal as the last circuit gave it a sample before, extrapolated (`AudioPath::later`); the
 mixer node itself returned, or a plain delay, erred more (0.16 dB at 10 kHz). Split so, the
-engine is within 0.1 dB and 0.1 % RMS of the whole circuit, at 36 % of a core.
+engine is within 0.1 dB and 0.1 % RMS of the whole circuit, at two thirds of its CPU.
 
 The Small Stone's audio path is one circuit: COLOR feeds the last stage back to the preamp's
 input with a loop gain near 1, where a sample's delay in the loop moves the peaks between the
@@ -661,11 +670,9 @@ miss the Phase 90's operating point near pinch-off: compare.py rejects a run tha
 its pseudo-transient start, which can stop at another point.
 
 CPU at 96 kHz, per channel (a mono source on a stereo track runs one engine): the Phase 90
-about 15 % of one core, two Newton iterations a sample over 15 nonlinear ports (four JFETs,
-the mixer transistor and the five op-amps' output clamps); the Phase 45 about 5.5 %; the
-Uni-Vibe about 36 %, two iterations in each of its two circuits (and 5 % of it the LFO); the
-Small Stone about 36 %, two iterations in its one circuit (and 7.5 % of it the LFO); the
-Tremulator about 4 %. The
+about 11 % of one core, over 15 nonlinear ports (four JFETs, the mixer transistor and the five
+op-amps' output clamps); the Phase 45 about 4 %; the Uni-Vibe about 25 %, in two circuits (3.5
+of it the LFO); the Small Stone about 23 %, in one (4 of it the LFO); the Tremulator about 3 %. The
 solver leaves a port out of a Newton step's elimination while its current does not move with
 its voltage (`DKCircuit::newtonSolve`): an op-amp's clamp between its rails, a junction biased
 off. Its step then follows from the others', and the residual still has every current, so
@@ -687,6 +694,13 @@ against the full Newton's on a riff, and the Small Stone's free-running LFO 0.00
 (1.6 ms ahead after two minutes). In a smaller circuit the currents are most of the cost and
 the extra steps cost more than they save (up to a quarter more on the wahs and the Fuzz Faces),
 so its output is the same to the bit.
+
+The solver keeps its matrices by input: a row for each state, source and port current, with what
+it does to every output. A product then adds up whole rows, eight sums side by side, and passes
+over a current that is exactly 0 (`addRows` in `core/dsp/Dense.h`); an elimination tries the last
+one's pivots before it searches for its own (`eliminate`). That took 8 to 22 % off every model's
+instructions, with the output the same to the bit: every sum is still added in the same order,
+which is to be kept when changing them.
 
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
 the split between the two circuits would lose: its LFO circuit carries a copy of them, their

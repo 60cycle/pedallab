@@ -17,7 +17,7 @@ void BlindVeil::cover(const juce::Image& pedal) {
     // A sixteenth of the size, drawn back at full size: nothing on it reads.
     if (!pedal.isValid()) blurred = {};
     else
-        blurred = pedal.rescaled(juce::jmax(1, pedal.getWidth() / 16), juce::jmax(1, pedal.getHeight() / 16),
+        blurred = pedal.rescaled(juce::jmax(1, getWidth() / 16), juce::jmax(1, getHeight() / 16),
                                  juce::Graphics::highResamplingQuality);
     repaint();
 }
