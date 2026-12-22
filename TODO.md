@@ -135,8 +135,9 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 
 - [ ] Check each model against recordings of a real unit: none found yet. Most in doubt: the
       Squeezer's threshold (its JFETs are fitted to one unit's DC voltages, whose gate reading does
-      not fit).
-- Left out: the Demeter Compulator, no trustworthy schematic found.
+      not fit), and the Diamond's release (its vactrol's cell is fitted to the data sheet's
+      typical curves).
+- Left out: the Demeter Compulator: one schematic found, nothing to check it against.
 
 ## Every lab
 

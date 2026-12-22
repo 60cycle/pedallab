@@ -15,6 +15,9 @@ const ui::KnobArt kKnobs[] = {
      "compression."},
     {"knob_sustain", params::id::sustain, "SUSTAIN",
      "The pedal's sustain: how much it compresses. The Squeezer has none: DRIVE sets how hard it works."},
+    {"knob_eq", params::id::eq, "EQ",
+     "The Diamond's tone: it tilts the sound about 900 Hz, to bass on the left, to treble on the right, flat in "
+     "the middle. The others have none."},
     {"knob_volume", params::id::volume, "VOLUME", "The pedal's volume."},
     {"knob_output", params::id::output, "LEVEL", "Output level, after the pedal."},
 };
@@ -45,7 +48,7 @@ CompLabEditor::CompLabEditor(CompLabProcessor& p) : PedalEditor(p), proc(p) {
     display.setTooltip("Click to choose the compressor circuit. GR: how far it holds the gain down, in dB.");
     setSettingsTip("Settings: quality, the Guts (the circuit's parts) and About");
     setGutsTip("For dialing a model in by ear: its part values and the bias they give, in a window of its own.");
-    setAboutLine("Three classic compressors, each rebuilt from its real circuit.");
+    setAboutLine("Four classic compressors, each rebuilt from its real circuit.");
 
     addKnobs(kKnobs);
     addToggle("toggle_source", params::id::source, "SOURCE",
@@ -61,7 +64,8 @@ std::unique_ptr<juce::Component> CompLabEditor::createGuts() {
         proc.tweaks(), "CompLab Guts",
         "Part values rebuild the circuit when the slider stops (a short click). On the Dyna and the Ross, C9 "
         "and R18 set the release, and the trimmer balances the OTA: off balance, the attack thumps. On the "
-        "Squeezer, the trimmer and the JFETs' pinch-off set the threshold, C7 and R12 the release. Bias: the "
+        "Squeezer, the trimmer and the JFETs' pinch-off set the threshold, C7 and R12 the release. On the Diamond, the vactrol sets the release and how "
+        "hard it holds, C20 slows both. Bias: the "
         "DC voltages at the operating point. Copy, and paste the values back to have them put in the model.",
         "Bias", [this] { return proc.biasText(); });
 }

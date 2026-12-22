@@ -9,6 +9,7 @@
 
 #include "DKCircuit.h"
 #include "Model.h"
+#include "Optics.h"
 #include "Parts.h"
 #include "Pot.h"
 #include "Transistors.h"
@@ -19,8 +20,8 @@ namespace comp {
 using namespace pedal;
 
 // The knobs (pedal::KnobSpec, core/dsp/Model.h) by role, their pots in CompCircuit::knobs: the
-// output level, then how much it compresses. A model without one leaves its name nullptr.
-enum { kVolume, kSustain, kMaxKnobs };
+// output level, how much it compresses, its tone. A model without one leaves its name nullptr.
+enum { kVolume, kSustain, kEq, kMaxKnobs };
 
 // Part values the Guts panel may change (pedal::PartSpec, core/dsp/Parts.h).
 inline constexpr int kMaxParts = 6;
@@ -29,11 +30,21 @@ using PartValues = std::array<double, kMaxParts>;  // in CompModel::parts order
 // Nodes whose DC voltage the Guts panel shows (pedal::Probe, core/dsp/Model.h).
 inline constexpr int kMaxProbes = 4;
 
+// A vactrol whose photocell sets the gain, its LED lit by the same circuit: the engine reads the
+// LED's current as the control voltage over the resistor it flows through, steps the cell with it
+// and gives the circuit its conductance for the next sample.
+struct OpticalGain {
+    int cell = -1;  // DKCircuit::addConductance's id; -1: the model has none
+    double ohms = 0.0;
+    VactrolParams params;
+};
+
 // What a model's build function returns.
 struct CompCircuit {
     int out = -1;  // output node (before the amp's input load, which the engine adds)
     // The voltage that sets the gain, between these nodes: CompModel::gain reads it.
     int control = -1, controlRef = DKCircuit::ground;
+    OpticalGain optical{};  // then CompModel::gain reads the cell's conductance (S) instead
     std::array<Pot, kMaxKnobs> knobs{};  // by role
     std::array<Probe, kMaxProbes> probes{};
 };
@@ -55,7 +66,7 @@ struct CompModel {
     // `parts`: the values of `parts` below (the model's own, or changed).
     CompCircuit (*build)(DKCircuit& dk, int in, int vcc, const PartValues& parts);
 
-    // The gain at this control voltage, for a small signal, in any unit: the gain reduction is its
+    // The gain at this control voltage (or conductance, CompCircuit::optical), for a small signal, in any unit: the gain reduction is its
     // ratio to the gain at rest.
     double (*gain)(double control, const PartValues& parts);
 

@@ -15,11 +15,12 @@ namespace params {
 namespace id {
 inline constexpr const char* volume = "volume";    // knob 0: the output level (Output, Level, Volume)
 inline constexpr const char* sustain = "sustain";  // knob 1: how much it compresses (Sensitivity, Sustain)
+inline constexpr const char* eq = "eq";            // knob 2: the tone (the Diamond's tilt EQ)
 inline constexpr const char* compOn = "compon";
 }  // namespace id
 
 // The knobs' parameter IDs, in CompModel::knobs order.
-inline constexpr std::array<const char*, comp::kMaxKnobs> knobIds{id::volume, id::sustain};
+inline constexpr std::array<const char*, comp::kMaxKnobs> knobIds{id::volume, id::sustain, id::eq};
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 

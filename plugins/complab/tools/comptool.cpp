@@ -9,7 +9,7 @@
 //       then every node.
 //   tran <line|single|humbucker> <fs> <pots> <freq> <amp> <seconds> <out.csv> [amp2 at] [nocomp]
 //       Sine input from the DC operating point; writes time, vin, vout. <pots>: the pots'
-//       positions t, comma-separated, volume then sustain (as many as the model has knobs).
+//       positions t, comma-separated, volume, sustain, EQ (as many as the model has knobs).
 //       [amp2 at]: the amplitude from `at` seconds on, for the release.
 //   curve [knobs]
 //       The static curve: output level (dBV) and gain reduction against input level (1 kHz, line

@@ -95,7 +95,8 @@ def layout():
         ui.cont_knob("knob_input", "DRIVE", -side, lower, "-12", "+24", angle=-45)
 
         ui.panel("COMP", -56 * mm, 56 * mm, bottom, top)
-        ui.step_knob("knob_model", "MODEL", 0, upper, 3, MODEL_RANGE)
+        ui.step_knob("knob_model", "MODEL", -column, upper, 4, MODEL_RANGE)
+        ui.cont_knob("knob_eq", "EQ", column, upper, "LO", "HI", angle=0)
         ui.cont_knob("knob_sustain", "SUSTAIN", -column, lower, "0", "10", angle=27)
         ui.cont_knob("knob_volume", "VOLUME", column, lower, "0", "10", angle=27)
 

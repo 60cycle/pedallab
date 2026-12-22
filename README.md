@@ -61,7 +61,7 @@
   <tr>
     <td width="33%" align="center" valign="top">
       <h3><a href="plugins/complab/README.md">CompLab</a></h3>
-      <p>Three compressors: the Dyna Comp, the Ross and the Orange Squeezer.</p>
+      <p>Four compressors: the Dyna Comp, the Ross, the Orange Squeezer and the Diamond.</p>
     </td>
   </tr>
 </table>

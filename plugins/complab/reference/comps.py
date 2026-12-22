@@ -26,4 +26,5 @@ COMPS = {c.id: c for c in [
     Comp("dynacomp", "MXR Dyna Comp", ("dynacomp.lib",), ("Out", "Sens")),
     Comp("ross", "Ross Compressor", ("dynacomp.lib", "ross.lib"), ("Out", "Sens")),
     Comp("squeezer", "Dan Armstrong Orange Squeezer", ("squeezer.lib",), ("Out",)),
+    Comp("diamond", "Diamond Compressor", ("diamond.lib",), ("Vol", "Comp", "Eq")),
 ]}

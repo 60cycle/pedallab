@@ -90,12 +90,27 @@ private:
 // in parallel with its dark conductance. The pairs make a bright cell let go fast at first and
 // light up faster in more light, and they bend its resistance against the current: steady,
 // R ~ I^-m in dim light, I^-m/2 in bright. Conductances in siemens.
+//
+// With traps (trapRate > 0), h of them full (in siemens too, trapFill at most): they catch
+// carriers as the cell lights up, and let them go, each after trapHold on average, so a cell gone
+// dark keeps a slow tail:
+//   dh/dt = trapRate g (1 - h / trapFill) - h / trapHold,   taken from dg/dt
+// Steady, what they catch they let go: they change the times, not the settled resistance.
 struct VactrolParams {
     double sens = 0.01;      // G at 1 mA (S/s)
     double m = 1.8;          // G ~ I^m
     double tau = 5e-3;       // single recombination (s)
     double beta = 1e5;       // pair recombination (1 / (S s))
     double darkOhms = 50e6;  // in the dark
+    double trapRate = 0.0;   // 1/s; 0: no traps
+    double trapFill = 1e-4;  // S
+    double trapHold = 0.01;  // s
+
+    // The generation at 1 mA (sens) that settles the cell at `ohms` there.
+    double sensFor(double ohms) const {
+        const double g = 1.0 / ohms - 1.0 / darkOhms;
+        return g / tau + beta * g * g;
+    }
 };
 
 class VactrolCell {
@@ -103,13 +118,23 @@ public:
     void prepare(const VactrolParams& p, double sampleRate) {
         q = p;
         dt = 1.0 / sampleRate;
-        g = 0.0;
+        g = h = 0.0;
     }
     // Steady at this current: g / tau + beta g^2 = G.
-    void settle(double amps) { g = steady(generation(amps)); }
+    void settle(double amps) {
+        g = steady(generation(amps));
+        h = q.trapRate > 0.0 ? q.trapRate * g / (q.trapRate * g / q.trapFill + 1.0 / q.trapHold) : 0.0;
+    }
     // One sample at this current: Heun's method (its rates are a hundred samples and more).
     void step(double amps) {
         const double G = generation(amps);
+        if (q.trapRate > 0.0) {
+            const double c0 = caught(g, h), r0 = rate(G, g) - c0;
+            const double g1 = std::max(0.0, g + dt * r0), c1 = caught(g1, h + dt * c0);
+            g = std::max(0.0, g + 0.5 * dt * (r0 + rate(G, g1) - c1));
+            h += 0.5 * dt * (c0 + c1);
+            return;
+        }
         const double d0 = rate(G, g), g1 = std::max(0.0, g + dt * d0);
         g = std::max(0.0, g + 0.5 * dt * (d0 + rate(G, g1)));
     }
@@ -122,9 +147,10 @@ private:
         return 2.0 * G / (a + std::sqrt(a * a + 4.0 * q.beta * G));
     }
     double rate(double G, double gg) const { return G - gg / q.tau - q.beta * gg * gg; }
+    double caught(double gg, double hh) const { return q.trapRate * gg * (1.0 - hh / q.trapFill) - hh / q.trapHold; }
 
     VactrolParams q;
-    double dt = 1.0, g = 0.0;
+    double dt = 1.0, g = 0.0, h = 0.0;
 };
 
 }  // namespace pedal

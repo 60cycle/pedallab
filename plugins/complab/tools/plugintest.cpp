@@ -29,7 +29,7 @@ int main(int argc, char** argv) {
     for (auto* prm : plugin->getParameters())
         if (!prm->getName(32).startsWith("MIDI CC"))
             std::printf("    %-14s = %s\n", prm->getName(32).toRawUTF8(), prm->getCurrentValueAsText().toRawUTF8());
-    for (auto name : {"Volume", "Sustain", "Source", "Drive", "Output", "Quality", "Comp on"})
+    for (auto name : {"Volume", "Sustain", "EQ", "Source", "Drive", "Output", "Quality", "Comp on"})
         check(param(*plugin, name) != nullptr, juce::String("has parameter ") + name);
 
     // 1. Robustness and CPU across rates and block sizes, the knobs automated every block.
@@ -46,8 +46,8 @@ int main(int argc, char** argv) {
     // falls back to the first model.
     std::printf("Every model through the plugin (state restore; single coil):\n");
     {
-        const std::array<double, comp::kMaxKnobs> rot{0.7, 0.9};
-        const std::array<const char*, comp::kMaxKnobs> names{"Volume", "Sustain"};
+        const std::array<double, comp::kMaxKnobs> rot{0.7, 0.9, 0.3};
+        const std::array<const char*, comp::kMaxKnobs> names{"Volume", "Sustain", "EQ"};
         const double f = 440.0, quiet = 0.002, loud = 0.2, seconds = 1.0;
         auto pluginTone = [&](double amp) {
             for (size_t i = 0; i < rot.size(); ++i) set(*plugin, names[i], (float)rot[i]);
@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
                           [&](std::optional<comp::PartValues> parts) { return engineTone(m, loud, parts); });
         };
         gutsCheck(comp::models::squeezer, {{0, 8e3}}, "squeezer bias trimmer 8k");
+        gutsCheck(comp::models::diamond, {{0, 150e3}}, "diamond vactrol 150k at 1 mA");
         withModel(*plugin, comp::models::all()[0]->id);
     }
 
@@ -98,8 +99,8 @@ int main(int argc, char** argv) {
     std::printf("Footswitch, level and state:\n");
     checkDry(*plugin, "Comp on", "comp off");
     checkOutputLevel(*plugin);
-    checkStateRoundTrip(*plugin, {{"Sustain", 0.3f}, {"Volume", 0.8f}, {"Source", 1.0f}},
-                        {{"Sustain", 1.0f}, {"Volume", 0.5f}, {"Source", 0.0f}});
+    checkStateRoundTrip(*plugin, {{"Sustain", 0.3f}, {"Volume", 0.8f}, {"EQ", 0.2f}, {"Source", 1.0f}},
+                        {{"Sustain", 1.0f}, {"Volume", 0.5f}, {"EQ", 0.5f}, {"Source", 0.0f}});
     plugin->releaseResources();
 
     // 4. Every part's key, and the editor.

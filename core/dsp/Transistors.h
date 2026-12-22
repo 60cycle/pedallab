@@ -33,6 +33,9 @@ inline constexpr NpnParams N2N3904{.Is = 6.734e-15, .Bf = 416.4, .Br = 0.7371, .
 // The FuzzLab Big Muff's transistors: National's 2N5088 card, standing in for the BC239.
 inline constexpr NpnParams N2N5088{.Is = 5.911e-15, .Bf = 1122.0, .Br = 1.271, .Vaf = 62.37, .Ise = 5.911e-15, .Ne = 1.394};
 
+// 2N4401, the Diamond Compressor's detector: National's card.
+inline constexpr NpnParams N2N4401{.Is = 26.03e-15, .Bf = 4292.0, .Br = 1.01, .Vaf = 90.7, .Ise = 26.03e-15, .Ne = 1.244};
+
 }  // namespace pedal::npn
 
 // PNP cards: the same parameters, run on reversed voltages (DKCircuit::addPnp).

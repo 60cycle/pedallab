@@ -1,5 +1,5 @@
 // CompLab's editor: the compressor pedal's photo (PedalEditor). A model's VOLUME and SUSTAIN are
-// knobs on the pedal (SUSTAIN taped over on a model without one); the display shows the model, how
+// knobs on the pedal, EQ too (a knob the model has not is taped over); the display shows the model, how
 // far it holds the gain down, and the levels.
 #pragma once
 

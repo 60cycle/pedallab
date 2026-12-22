@@ -600,7 +600,7 @@ G = sens (I / 1 mA)^m. The pairs make it bend: steady, R ~ I^-m in dim light and
 bright, which is the data sheet's curve. A bright cell lets go fast at first, and the cell
 lights up faster in more light. Its constants are fitted to the VTL5C1's data sheet
 (docs/models.md, Tremulator). A real cell's traps, which hold back a cell lit from the dark,
-are left out: the Tremulator ramps its LED over about 20 ms and more, where the cell's lag
+are left out here (the Diamond's VTL5C3 has them, CompLab): the Tremulator ramps its LED over about 20 ms and more, where the cell's lag
 in dim light is what counts, and the model's turn-offs are within 20 %.
 
 An op-amp with positive feedback (the Tremulator's comparator, IC2A) is a latch: about its
@@ -718,7 +718,7 @@ plugins/complab/
   dsp/CompModel.h       what a compressor model is: a netlist function, knobs, part values, bias
                         probes, and its gain as a function of its control voltage
   dsp/Comp.*            runs any model: guitar or line -> circuit -> amp input; its gain reduction
-  dsp/models/           a file per circuit (DynaComp.cpp has the Ross too, Squeezer.cpp), and the
+  dsp/models/           a file per circuit (DynaComp.cpp has the Ross too, Squeezer.cpp, Diamond.cpp), and the
                         list of all models (Models.cpp)
   plugin/               JUCE plugin: processor (core's ModelLab, with the gain reduction),
                         parameters, the editor (its knobs, the display's GR row)
@@ -734,8 +734,19 @@ the ripple of the control voltage, and the distortion it makes on low notes, is 
 
 The GR row on the display is not measured from the levels. The circuit has a second output, the
 voltage that sets the gain (C9 against ground on the Dyna and the Ross, the JFET's gate against
-its source on the Squeezer), and the model gives the gain at it (`CompModel::gain`); the
+its source on the Squeezer; the photocell's conductance on the Diamond), and the model gives the gain at it (`CompModel::gain`); the
 reduction is that against the gain at rest. It is worked out once a block.
+
+The Diamond's vactrol sits inside the loop (`CompCircuit::optical`): after each sample the engine steps
+the cell with the LED's current and gives the circuit the cell's conductance for the next one. The
+cell moves in milliseconds, so the sample's delay does not show against SPICE, which has none. Its
+charge traps (`VactrolParams::trapRate`) give a cell gone dark its slow tail; the Tremulator's has none.
+
+Its LM358 swings to ground, so its clamp's low voltage is 0.65 V, where the other op-amps' is 2. That
+showed a fault in the solver: a clamp's step goes through its voltage and back, which rounds,
+and any difference counted as a limited step, so Newton could sit on the solution and never accept
+it (13,000 iterations in a sample). Now only a difference above 1e-12 V counts (`kLimited`); every
+other model's output is the same to the bit.
 
 The branch from Q5's emitter to the OTA's bias pin hangs between junctions only. The
 circuit matrix leaves the junctions out, so it had no path from that branch to ground: singular, or so nearly that rounding chose the answer. 1G to
@@ -757,3 +768,4 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz, from rest):
 | Dyna Comp | 0.31 % RMS | 0.11 % | within 0.07 dB |
 | Ross Comp | 0.32 % RMS | 0.09 % | within 0.25 dB |
 | Squeezer | 1.35 % RMS | 0.06 % | within 0.25 dB |
+| Diamond | 0.44 % RMS | 0.44 % | within 0.02 dB |

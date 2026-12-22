@@ -7,7 +7,7 @@
   "height_mm": 259.2,
   "quality": "release",
   "inputs": {
-    "build_pedal.py": "77a056277181cbe10f92311ed3049ab2b14ddf0497806f4e6a658beee4b83a3c",
+    "build_pedal.py": "e1937fb7f2a53dece42fe8bcf59e624942408350de84e7f8d90f85312e714aca",
     "../../../../core/assets/pedal/__init__.py": "a10e109076bfbf3b572183011b2995df3dc3a0317df5a7c8bc5d14e8a7959872",
     "../../../../core/assets/pedal/art.py": "ff7ab32650db8ac7d9cf5aaaeaf30b8cf4f992fcb96c8333ef06c7f6173b8cd5",
     "../../../../core/assets/pedal/controls.py": "0393fa8fec5c4013a75f54a4b2135295d4959be40ffcff74c06d900a1e5bdfc6",
@@ -26,6 +26,19 @@
         619,
         1155,
         535,
+        534
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_eq": {
+      "rect": [
+        1953,
+        578,
+        534,
         534
       ],
       "frames": 64,
@@ -75,12 +88,12 @@
     },
     "knob_model": {
       "rect": [
-        1653,
+        1353,
         578,
         534,
         534
       ],
-      "frames": 3,
+      "frames": 4,
       "angle": [
         -120,
         120

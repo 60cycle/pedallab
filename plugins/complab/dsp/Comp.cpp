@@ -33,11 +33,17 @@ void Comp::prepare(const CompModel& model, double fs, const CompConfig& cfg) {
     pots = core.knobs;
     for (size_t k = 0; k < pots.size(); ++k) setPot(dk, pots[k], model.knobs[k].ohms, pos[k]);
 
+    // the cell starts dark: at rest its LED carries nanoamps
+    optical = core.optical;
+    if (optical.cell >= 0) {
+        cell.prepare(optical.params, fs);
+        dk.setConductance(optical.cell, cell.conductance());
+    }
     dk.prepare(fs, {0.0, model.vcc});
     prepared = true;
     const auto& dc = dk.dcNodeVoltages();
     const auto volts = [&dc, gnd](int node) { return node == gnd ? 0.0 : dc[(size_t)node]; };
-    control = volts(core.control) - volts(core.controlRef);
+    control = optical.cell >= 0 ? cell.conductance() : volts(core.control) - volts(core.controlRef);
     restGain = model.gain(control, parts);
     bias_ = {};
     for (size_t k = 0; k < bias_.size(); ++k)
@@ -74,6 +80,11 @@ double Comp::process(double vin) {
     double y[2];
     dk.process(u, y);
     control = y[1];
+    if (optical.cell >= 0) {
+        cell.step(control / optical.ohms);
+        control = cell.conductance();
+        dk.setConductance(optical.cell, control);
+    }
     return y[0];
 }
 

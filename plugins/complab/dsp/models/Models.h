@@ -11,6 +11,7 @@ namespace comp::models {
 extern const CompModel dynaComp;
 extern const CompModel ross;
 extern const CompModel squeezer;
+extern const CompModel diamond;
 
 // In menu order. The plugin saves a model by its id, so the order may change freely.
 std::span<const CompModel* const> all();

@@ -67,3 +67,7 @@ Qb c m e NPNGEN
 * 1.5 V from gate to source at 0.62 mA), Idss at the data sheet's upper limit (1..5 mA; Vgs(off)
 * -0.5..-6 V); Lambda National's card's.
 .model 2N5457 NJF(Vto=-2.3 Beta=0.945180m Lambda=2.3m Is=10f)
+
+* Parts of the CompLab Diamond Compressor; see transistors.lib. The 2N4401 without its Ikf, Rb, Rc
+* and charges.
+.model 2N4401 NPN(Is=26.03f Bf=4292 Br=1.01 Vaf=90.7 Ise=26.03f Ne=1.244)

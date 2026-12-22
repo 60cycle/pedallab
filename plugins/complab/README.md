@@ -7,9 +7,9 @@
   </picture>
 </h1>
 
-**Three classic compressor pedals in one plugin, each one rebuilt from its real circuit.**
+**Four classic compressor pedals in one plugin, each one rebuilt from its real circuit.**
 
-<img src="../../docs/images/complab.jpg" alt="The CompLab plugin: a petrol compressor pedal with knobs for source, drive, model, sustain, volume and level, a display and a footswitch" width="760">
+<img src="../../docs/images/complab.jpg" alt="The CompLab plugin: a petrol compressor pedal with knobs for source, drive, model, EQ, sustain, volume and level, a display and a footswitch" width="760">
 
 VST3 for Windows, macOS and Linux · Audio Unit for macOS · LV2 for Linux · Free and open source
 
@@ -24,8 +24,9 @@ VST3 for Windows, macOS and Linux · Audio Unit for macOS · LV2 for Linux · Fr
 | **Dyna Comp** | MXR Dyna Comp | Lets the pick through, then clamps down and holds the note. Start here. | Funk and country picking, long clean leads |
 | **Ross Comp** | Ross Compressor (the grey one) | The same circuit with quieter bias lines and more gain: it grabs softer notes too. | Smooth sustain, slide |
 | **Squeezer** | Dan Armstrong Orange Squeezer | Recovers in a tenth of a second instead of seconds, so every note gets its own squeeze. One knob. | Chords and rhythm, a push into an amp |
+| **Diamond** | Diamond Compressor (the original of 2005) | Light does the work: an LED shines on a photocell that turns the sound down. Smooth and clean, with a tone control. | Evening out a clean sound without hearing it work |
 
-All three play at about the same volume, so switching compares the sound, not the level.
+All four play at about the same volume, so switching compares the sound, not the level.
 
 <sub>Product names are trademarks of their owners, who are not affiliated with CompLab and do
 not endorse it. They are named only to say which pedal's circuit each model was built from.</sub>
@@ -68,8 +69,9 @@ CompLab comes with the PedalLab installer: see [Download](../../README.md#downlo
 |---|---|---|
 | **Input** | SOURCE | What feeds the pedal: **BUF** (a buffer or line signal), **SC** (single coils) or **HB** (humbuckers). |
 | | DRIVE | How hard your recording hits the circuit: at 0 dB a full-scale signal is 1 V, a hot pickup. More of it is more compression. Click IN on the display to match it to your guitar. |
-| **Comp** | MODEL | Which of the three compressors. |
-| | SUSTAIN | How much it compresses (the Dyna Comp's Sensitivity). Taped over on the Squeezer, which has none: DRIVE sets how hard it works. |
+| **Comp** | MODEL | Which of the four compressors. |
+| | SUSTAIN | How much it compresses (the Dyna Comp's Sensitivity, the Diamond's Compression). Taped over on the Squeezer, which has none: DRIVE sets how hard it works. |
+| | EQ | The Diamond's tone: left for more bass and less treble, right for the opposite, flat in the middle. Taped over on the others, which have none. |
 | | VOLUME | The pedal's volume (Output on the Dyna Comp, Level on the Ross). On the Squeezer, the trimmer inside. |
 | **Display** | GR | Gain reduction: how far the pedal holds the signal down at this moment, in dB. |
 | **Output** | LEVEL | Output volume, after the pedal. |
@@ -111,8 +113,8 @@ A tiny amount, which CompLab reports to your DAW so it is compensated automatica
 
 CompLab is a JUCE plugin (C++20) around a small circuit simulator with no framework
 dependencies (`core/`, shared by every PedalLab plugin). Each model is a netlist, side chain
-included, solved sample by sample with the nodal DK method and non-linear transistor, JFET, diode
-and OTA models.
+included, solved sample by sample with the nodal DK method and non-linear transistor, JFET, diode,
+OTA and photocell models.
 
 | | |
 |---|---|
@@ -132,6 +134,7 @@ VST3 or the LV2 like a DAW and checks it. `-DCOMPLAB_ART=preview` builds with th
 | Dyna Comp | `dynacomp` | geofex.com's drawing, in Nash Reilly's LTspice file | 0.31 % RMS |
 | Ross Comp | `ross` | Fuzz Central's drawing | 0.32 % RMS |
 | Squeezer | `squeezer` | General Guitar Gadgets' drawing and measured voltages | 1.35 % RMS |
+| Diamond | `diamond` | Aion FX's Quartz documentation, checked against madbean's Rough Cut | 0.44 % RMS |
 
 None is checked against a real unit yet.
 

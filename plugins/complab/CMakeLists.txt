@@ -6,7 +6,8 @@ pedallab_add_engine(compdsp TOOL comptool SOURCES
   dsp/Comp.cpp
   dsp/models/Models.cpp
   dsp/models/DynaComp.cpp
-  dsp/models/Squeezer.cpp)
+  dsp/models/Squeezer.cpp
+  dsp/models/Diamond.cpp)
 
 if(PEDALLAB_BUILD_PLUGINS)
   pedallab_plugin_identity(CompLab RELEASE_CODE Cplb DEV_CODE Cpld)

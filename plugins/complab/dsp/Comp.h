@@ -49,6 +49,8 @@ private:
     bool positionsSet = false, prepared = false;
     InputStage input;
     double control = 0.0, restGain = 1.0;
+    OpticalGain optical;
+    VactrolCell cell;
     std::array<BiasPoint, kMaxProbes> bias_{};
 };
 

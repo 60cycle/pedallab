@@ -652,3 +652,36 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
 - Validation (`plugins/complab/reference/out/squeezer/validation.txt`): within 1.35 % RMS over a whole
   run, which is the attack's; 0.06 % once settled; the level within 0.25 dB over any 10 ms.
 - Not yet checked against a real unit.
+
+## CompLab: Diamond Compressor
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `diamond` | Diamond | Diamond Compressor CPR-1, the original of 2005 | [Aion FX's Quartz documentation](https://aionfx.com/app/files/docs/quartz_documentation.pdf) (v1.1.0, the guitar version), checked against [madbean's Rough Cut](https://madbeanpedals.com/projects/_folders/Compressor/pdf/RoughCut24.pdf) and WhiteKeyHole's trace ([La Revolution Deux](https://revolutiondeux.blogspot.com/2012/06/diamond-compressor.html)) | OP275 and LM358 op-amps, MPSA18, 2N5088 and 2N4401, a VTL5C3 vactrol |
+
+- The three drawings agree on the audio path and the detector. None is Diamond's own, and they may go back to one
+  trace. madbean's has 2N3904s throughout. The compact pedals of 2023 are other circuits (Aion FX).
+- Circuit: a buffer (Q1), 100k against the vactrol's cell to ground, an op-amp of gain 3 to 33
+  (COMPRESSION), the detector, a tilt EQ, the volume pot (100k audio). The detector: two op-amps
+  give the signal and its inverse, each through 10n to a transistor's base (Q5, Q6). A peak beyond
+  about 0.6 V turns one on, which pulls C20 (2.2u) down, and that lights the LED through 3.32k.
+- COMPRESSION is the gain ahead of a fixed threshold: it lifts quiet notes and holds loud ones.
+- The LED gets 2.2 mA at most, where the cell is about 20k: some 15 dB of reduction, and no more.
+- Times, a step from -40 to -10 dBV and back, to within 1 dB, at Compression 6: attack 14 ms, release
+  79 ms. The release is the cell's: C20 charges again through R24 in 7 ms.
+- The VTL5C3 (PerkinElmer's data sheet; `VactrolCell`, `core/dsp/Optics.h`), its typical curves read
+  off the drawings: resistance against current and turn-on and turn-off at 10 and 40 mA. Charge
+  traps in the cell make the slow tail, 100k to 1M in 80 ms, that the release needs: with them the
+  turn-offs are within x1.13 rms, without them x1.7. The settled resistance is within x1.4 from 0.3
+  to 40 mA; the turn-ons within x1.5, faster than the sheet's below 1 ms. The curves start at 10 mA
+  where the pedal ends at 2.2, and the sheet warns that parts spread most at 1 mA and below.
+- The EQ (the Quad 34's tilt) pivots about 900 Hz and is flat in the middle. It inverts the
+  signal, as the pedal does.
+- Left out: the Quartz's own additions (the frequency and defeat switches, the hi-cut), the 820p
+  across each coupling capacitor, the LED that shows the compression, the supply's diode and
+  filter. In the engine, not in the SPICE reference: the EQ's buffer is a gain of 1, and the input
+  buffer's bias diodes are a resistor.
+- Guts: the cell's resistance at 1 mA, C20, R24 and C6 (the low end).
+- Validation (`plugins/complab/reference/out/diamond/validation.txt`): within 0.44 % RMS over a whole run,
+  the level within 0.02 dB over any 10 ms.
+- Not yet checked against a real unit.
