@@ -211,6 +211,7 @@ private:
     std::vector<Branch> resistors;
     std::vector<int> variableIds;  // indices into resistors
     std::vector<Reactive> reactives;
+    std::vector<int> variableInductors;  // indices into reactives
     std::vector<Branch> sources;
     std::vector<Vcvs> vcvss;
     std::vector<Transformer> transformers;
@@ -227,31 +228,35 @@ private:
     // then 1 per clamp, 1 per diode, 1 per conductance, then per OTA its pin's and its inputs'),
     // ny outputs, nr variable resistors, m MNA unknowns (nodes, sources, VCVSs).
     int nx = 0, nu = 0, nv = 0, ny = 0, nr = 0, m = 0;
-    int rows = 0, cols = 0;  // rows: x, v, y projections; cols: x, u, i excitations
+    int ins = 0, outs = 0;  // what drives the system: x, u, i; what comes out of it: x, y, v
     double fs = 48000.0;
 
-    // Projected inverse of the system with the variable resistors at their base values (K0),
-    // and the low-rank factors that move them to their values now: K = K0 - L dG W Pr.
+    // All these are kept by input, a row for each (a state, a source, a port's current) with what it
+    // does to every output, so that a product adds up whole rows (addRows()): transposed, against
+    // the formulas.
+    // Projected inverse of the system with the variable resistors at their base values (K0), and
+    // the low-rank factors that move them to their values now: K = K0 - L dG W Pr. Pr has what each
+    // input does to the variable resistors' voltages, L what their currents do.
     detail::Mat K0, K, L, Pr, M0, W;
 
-    // State-space matrices, and the state, the ports' voltages, currents and Newton step. The
-    // per-sample products are each one matrix against z = [x u i], so that a row is one long sum:
-    // P = [D E] (on [x u]), S = [A B C; Dy Ey Fy] (the next state, then the outputs).
+    // State-space matrices: P = [D E] on [x u]; S = [A B C; Dy Ey Fy] on z = [x u i], the next
+    // state, then the outputs. The states and the ports' currents live in z, and the ports'
+    // voltages in v; g is their Newton step.
     detail::Mat P, F, S;
-    std::vector<double> x, p, v, i, g, vPrev;
+    std::vector<double> z, p, v, g, vPrev;
+    double* x() { return z.data(); }
+    double* i() { return z.data() + nx + nu; }
     detail::Mat J;  // the ports' current Jacobian: block diagonal, only the blocks are written
     // Scratch for updateMatrices() and process(), sized by prepare(): they run on the audio
     // thread (Wah::setControls, Wah::process) and must not allocate.
-    detail::Mat potA, LW, newtonWork;
-    std::vector<int> livePorts;  // newtonSolve(): the ports in the elimination, and per port
-    std::vector<char> portLive;  // whether it is one
-    std::vector<int> stepRow;    // and where its row starts in the step's matrix
-    std::vector<int> pivots;     // the rows factorOne() swapped
-    // The last matrix newtonSolve() factored for the circuit's own step (newtonWork, pivots,
-    // livePorts, portLive, stepRow), kept for chordSolve(); keptLive: its live ports, -1 none yet.
+    detail::Mat potA, LdG, LW, newtonWork;
+    std::vector<int> livePorts;      // newtonSolve(): the ports in the elimination, then the others
+    std::vector<double*> stepRows;   // their rows of the step's matrix, for the solve at hand
+    std::vector<int> pivots;         // where eliminate() found its pivots, the last time
+    // The last matrix newtonSolve() eliminated for the circuit's own step (newtonWork, livePorts),
+    // kept for chordSolve(), and the ports its pivot rows are; keptLive: its live ports, -1 none yet.
     detail::Mat keptWork;
-    std::vector<int> keptPivots, keptLivePorts, keptStepRow;
-    std::vector<char> keptPortLive;
+    std::vector<int> keptLivePorts, keptOrder;
     int keptLive = -1;
     std::vector<double> vStart;  // process(): the predicted v, to start Newton from
     int factorizations = 0;  // see lastFactorizations()
@@ -266,8 +271,9 @@ private:
     };
     std::vector<PortLimit> limits;  // per port, limitOf(), set by prepare()
     std::vector<double> step;
-    std::vector<double> potDG;  // per variable resistor: 1/R - 1/base
-    std::vector<double> z, next;  // process(): [x u i], and S z
+    std::vector<double> potDG, potStep;  // per variable resistor: 1/R - 1/base; scratch
+    std::vector<double> outScale;  // per output: 2 gx for a state, else 1
+    std::vector<double> next;  // process(): S z
     std::vector<double> dcVoltages;
     int iterations = 0;
     bool fellBack = false;  // process(): see lastFellBack()
@@ -333,6 +339,13 @@ private:
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
     bool chordSolve(const double* pp, int maxIterations);
+    // A step of either: what it has to take off, the ports it solves for, its matrix, the other
+    // ports' steps, and taking it.
+    void residual(const double* pp, const detail::Mat& FF);
+    int findLive();
+    void stepMatrix(const detail::Mat& FF, int na);
+    void spreadStep(const detail::Mat& work, const std::vector<int>& ports, int na);
+    bool takeStep(double& largest);
     // Steps g taken to v, converged: currents to first order, the charges.
     void finishStep();
     bool solveShunted(const double* pp, const detail::Mat& FF, int maxIterations);
