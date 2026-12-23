@@ -1,0 +1,14 @@
+Wah models against measurements of real pedals (reference/measured.py)
+
+model       pedal    pot t  peak Hz  meas.   error     Q meas.     dB  meas.
+v847        heel    0.8070      488    488     +0c   7.8   7.9  +15.0  +17.6
+v847        toe     0.0009     2206   2196     +8c   2.7   2.5  +17.4  +18.7
+colorsound  heel    0.3403      323    324     -8c  14.4   7.1  +23.3  +25.0
+colorsound  toe     0.0010     2082   2221   -112c   4.0   2.2  +24.4  +27.8
+
+V847, R2 1.5k -> 2.2k at the heel: peak +1.6 dB (measured +1.4 dB)
+
+Sola Sound 1977 (a later Colorsound variant, not the model's circuit), six treadle positions:
+   299 Hz Q 18.8, 342 Hz Q 19.3, 435 Hz Q 14.9, 488 Hz Q 13.3, 592 Hz Q 10.7, 1959 Hz Q 4.0
+The Colorsound's toe is set by L1 and C7 alone (the 1977 variant's changes don't touch
+them): two units, 1959 and 2221 Hz, geometric mean 2086 Hz.

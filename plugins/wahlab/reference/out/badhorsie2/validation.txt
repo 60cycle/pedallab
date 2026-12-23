@@ -1,0 +1,13 @@
+Morley Bad Horsie 2: small-signal response, max |error| in dB over 40 Hz..12 kHz (worst pot position):
+  line    vs SPICE, same transistor model  : 0.202 dB (pot 0.001)
+  line    vs SPICE, Gummel-Poon model      : 0.161 dB (pot 0.00631)
+  single  vs SPICE, same transistor model  : 1.298 dB (pot 0.001)
+  single  vs SPICE, Gummel-Poon model      : 1.258 dB (pot 0.00631)
+
+Large signal (sine, line source), engine vs SPICE with the same transistor model:
+      pot     Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE
+    0.875    400    0.10     0.37    0.06%     -8.6/  -8.6  -60.3/ -60.3  -92.5/ -92.4 -136.6/-136.5 -152.3/-152.3
+    0.875    400    1.00     3.02    0.02%      8.8/   8.8  -12.7/ -12.7  -24.7/ -24.7  -36.4/ -36.4  -44.5/ -44.5
+      0.1   1000    0.30     0.18    0.06%    -15.1/ -15.1 -110.1/-110.4 -121.7/-121.7 -156.4/-156.4 -175.2/-175.2
+      0.1   1000    2.00     1.18    0.06%      1.4/   1.5  -74.8/ -74.9  -71.1/ -71.1  -87.3/ -87.4  -99.4/ -99.4
+    0.003   2000    1.00     2.97    0.41%      9.0/   9.1  -14.3/ -14.2  -22.0/ -21.8  -31.4/ -31.3  -42.6/ -42.4

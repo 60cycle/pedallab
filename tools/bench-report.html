@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<!-- The benchmark's report: tools/bench.py fills in the data (bench/history.csv and the run it
+     made) and writes bench/report.html, to open from disk. No server, no network. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PedalLab benchmark</title>
+<style>
+  /* The plugins' colours (core/plugin/Theme.h): dark panels, cream text, amber. */
+  :root {
+    color-scheme: dark;
+    --page: #141415;
+    --border: rgba(233,228,216,0.14); --red: #ff5a3c;
+    /* and bench.py's LOOK, set by the script: --surface, --inset, --ink, --ink-2, --grid, --axis,
+       --normal, --high */
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 1180px; padding: 32px 32px 48px; background: var(--page); color: var(--ink);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { margin-bottom: 20px; }
+  header img { height: 30px; display: block; margin-bottom: 8px; }
+  .caps { text-transform: uppercase; letter-spacing: .12em; font-size: 11.5px; font-weight: 600; }
+  .meta { color: var(--ink-2); font-size: 13px; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 20px 16px;
+           margin-top: 18px; }
+  .panel > h2 { margin: 0 0 4px; text-align: center; color: var(--ink); }
+  .controls { display: flex; gap: 20px; align-items: center; justify-content: center; flex-wrap: wrap;
+              color: var(--ink-2); font-size: 12.5px; margin-bottom: 6px; }
+  .note { color: var(--ink-2); font-size: 12.5px; margin: 0 0 8px; text-align: center; }
+  .key { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .lkey { display: inline-block; width: 14px; height: 2px; border-radius: 1px; margin-right: 6px; vertical-align: 3px; }
+  select { font: inherit; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
+           background: var(--page); color: var(--ink); }
+  select:hover { border-color: var(--axis); cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 500; color: var(--ink-2); font-size: 12.5px; padding: 10px 8px 6px; }
+  td { padding: 5px 8px; vertical-align: middle; border-top: 1px solid var(--grid); }
+  tr.lab td { border-top: none; padding-top: 18px; font-weight: 600; font-size: 13px; color: var(--ink-2); }
+  td.num { text-align: right; white-space: nowrap; }
+  td.model { white-space: nowrap; }
+  .bars { width: 100%; min-width: 260px; }
+  .bar { display: flex; align-items: center; gap: 8px; height: 13px; margin: 2px 0; white-space: nowrap; font-size: 12.5px; }
+  .fill { height: 10px; border-radius: 0 4px 4px 0; min-width: 2px; }
+  /* The slowest block: a meter from 0 to 150 % of the real-time budget, the budget marked. */
+  .meter { position: relative; flex: none; width: 150px; height: 10px; border-radius: 0 4px 4px 0;
+           background: rgba(233,228,216,0.06); }
+  .meter .fill { position: absolute; left: 0; top: 0; }
+  .meter .budget { position: absolute; left: calc(100% / 1.5); top: -2px; width: 1px; height: 14px;
+                   background: var(--ink-2); }
+  td.peaks { width: 1%; }
+  .delta { color: var(--ink-2); }
+  .worse { color: var(--ink); font-weight: 600; }
+  .worse::before { content: "▲ "; color: var(--red); }
+  .better { color: var(--ink); }
+  .better::before { content: "▼ "; color: var(--ink-2); }
+  .alarm { font-weight: 600; }
+  .alarm::before { content: "⚠ "; color: var(--red); }
+  .dim { color: var(--ink-2); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .lab-head { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 16px 0 8px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+  .mini { padding: 10px 12px 6px; background: var(--inset); cursor: zoom-in; }
+  .mini:hover { border-color: rgba(233,228,216,0.3); }
+  .mini-head { display: flex; align-items: baseline; }
+  .name { font-weight: 600; font-size: 13px; }
+  .lab { color: var(--ink-2); font-size: 12px; margin-left: 6px; }
+  .grow { margin-left: auto; background: none; border: none; color: var(--ink-2); font-size: 14px;
+          cursor: pointer; padding: 0 2px; line-height: 1; }
+  .mini:hover .grow, .grow:focus-visible { color: var(--ink); }
+  #zoom { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center;
+          justify-content: center; padding: 24px; z-index: 2; }
+  #zoom[hidden] { display: none; }
+  .zoom-box { width: min(960px, 100%); background: var(--surface); border: 1px solid var(--border);
+              border-radius: 12px; padding: 14px 20px 18px; }
+  .zoom-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; }
+  .zoom-head .legend { color: var(--ink-2); font-size: 12.5px; display: flex; gap: 16px; }
+  #zoomClose { margin-left: auto; background: none; border: 1px solid var(--border); color: var(--ink);
+               border-radius: 6px; padding: 2px 10px; font: inherit; cursor: pointer; }
+  svg text { fill: var(--ink-2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  #tip { position: fixed; z-index: 3; pointer-events: none; display: none; background: var(--page); color: var(--ink);
+         border: 1px solid var(--border); border-radius: 6px; padding: 8px 11px; font-size: 12.5px;
+         box-shadow: 0 6px 20px rgba(0,0,0,.5); font-variant-numeric: tabular-nums; }
+  #tip .h { color: var(--ink-2); margin-bottom: 4px; }
+  #tip .v { font-weight: 600; margin-right: 6px; }
+  #tip .s { color: var(--ink-2); }
+  .empty { color: var(--ink-2); padding: 16px 0; }
+</style>
+</head>
+<body>
+<header>
+  <img src="../docs/images/pedallab-logo-light.svg" alt="PedalLab">
+  <div class="meta">Benchmark · <span id="sub"></span></div>
+</header>
+
+<section class="panel">
+  <h2 class="caps">Now · % of one core per channel</h2>
+  <div class="controls">
+    <span><span class="key" style="background:var(--normal)"></span>Normal (circuit at 96 kHz)</span>
+    <span><span class="key" style="background:var(--high)"></span>High (192 kHz)</span>
+  </div>
+  <p class="note" id="nowNote"></p>
+  <table id="now"></table>
+</section>
+
+<section class="panel">
+  <h2 class="caps">History · the work over the recorded runs</h2>
+  <div class="controls">
+    <label>Chart <select id="metric">
+      <option value="instr">Instructions / sample</option>
+      <option value="instr_peak">Instructions / sample, busiest block</option>
+      <option value="iter_mean">Iterations / sample</option>
+      <option value="iter_peak">Iterations / sample, busiest block</option>
+      <option value="full_mean">Full iterations / sample</option>
+      <option value="full_peak">Full iterations / sample, busiest block</option>
+      <option value="fallbacks">Fallbacks</option>
+    </select></label>
+  </div>
+  <p class="note">Counts, the same on any machine for the same build (a new compiler moves the instructions): fewer is
+    less work. Instructions: the CPU's, all the work; iterations: the solver's, and of those the full ones, which
+    build and factor the Newton step's matrix (the others reuse the last one's). Busiest block: the block that needs the
+    most, what makes the slowest block slow. One chart per model, each on its own scale from 0; click one to enlarge
+    it. A hollow point is the current run, not recorded. A recorded run that moves no count by more than
+    <span id="noise"></span> against the one shown before it is left out.</p>
+  <div id="history"></div>
+</section>
+<div id="zoom" hidden>
+  <div class="zoom-box" role="dialog" aria-modal="true" aria-labelledby="zoomTitle">
+    <div class="zoom-head">
+      <div id="zoomTitle"></div>
+      <div class="legend">
+        <span><span class="key" style="background:var(--normal)"></span>Normal (96 kHz)</span>
+        <span><span class="key" style="background:var(--high)"></span>High (192 kHz)</span>
+      </div>
+      <button id="zoomClose">Close</button>
+    </div>
+    <div id="zoomChart"></div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+const DATA = /*DATA*/null;
+// bench.py's labs, rates and colours (LAB_NAMES, RATES, LOOK), the colours as the page's CSS ones
+const RATES = DATA.rates, LABS = DATA.labs, SERIES = ["--normal", "--high"], LABEL = ["Normal", "High"];
+const CSS = { panel: "--surface", inset: "--inset", text: "--ink", dim: "--ink-2", grid: "--grid", axis: "--axis",
+              normal: "--normal", high: "--high" };
+for (const k in CSS) document.documentElement.style.setProperty(CSS[k], DATA.look[k]);
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const SVG = (tag, attrs) => {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+};
+const num = (r, f) => parseFloat(r[f]);
+const fmt = (v, d = 1) => v.toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d });
+const nameOf = (lab, model) => DATA.names[`${lab}/${model}`] || model;
+const when = (iso) => iso.replace("T", " ").slice(0, 16);
+
+// Runs: the rows of one run share its date.
+function runsOf(rows, recorded) {
+  const by = new Map();
+  for (const r of rows) {
+    const id = r.date;
+    if (!by.has(id)) by.set(id, { date: r.date, commit: r.commit, dirty: r.dirty === "1",
+                                          machine: r.machine, recorded, rows: new Map() });
+    by.get(id).rows.set(`${r.lab}/${r.model}/${r.rate}`, r);
+  }
+  return [...by.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+const recorded = runsOf(DATA.history, true);
+
+// Whether a run changed a count against another: past the noise margin, or a fallback more or less.
+const COUNTS = ["instr", "instr_peak", "iter_mean", "iter_max", "iter_peak", "full_mean", "full_peak"];
+function changed(run, from) {
+  for (const [k, r] of run.rows) {
+    const b = from.rows.get(k);
+    if (!b) return true;  // a new model or rate
+    if (num(r, "fallbacks") !== num(b, "fallbacks")) return true;
+    for (const f of COUNTS) {
+      if (!r[f] !== !b[f]) return true;  // a count one of them did not have
+      if (r[f] && Math.abs(num(r, f) / num(b, f) - 1) > DATA.noise) return true;
+    }
+  }
+  return false;
+}
+// The runs the history charts show: the first, then each that changed a count against the last shown,
+// so a slow drift still shows once it adds up.
+const shown = recorded.reduce((kept, r) => (!kept.length || changed(r, kept[kept.length - 1]) ? [...kept, r] : kept), []);
+// The run bench.py just made, with its times: shown here, never kept.
+const current = runsOf(DATA.current, DATA.recorded)[0];
+
+function render() {
+  const runs = current && !current.recorded ? [...shown, current] : shown;
+  const before = recorded.filter((r) => !current || r.date !== current.date).pop();
+  $("sub").textContent = current
+    ? `${current.machine} · ${current.commit}${current.dirty ? " (uncommitted changes)" : ""} · ${when(current.date)}` +
+      (current.recorded ? " · recorded" : " · not recorded")
+    : "the recorded history, no run";
+  $("nowNote").textContent =
+    "The times are this run's and this machine's: nothing keeps them. " +
+    (before
+      ? `Counts against the run recorded ${when(before.date)} (${before.commit}): instructions ▲ past +${Math.round(DATA.instrRise * 100)} %, iterations past +${Math.round(DATA.iterRise * 100)} % or on more fallbacks, as CI checks. `
+      : "No recorded run to compare the iterations with. ") +
+    "Columns with two figures: Normal / High. Slowest block: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) " +
+    "against its real-time budget (the line), past it a dropout. Fallbacks: samples whose solver did not converge.";
+  $("noise").textContent = `${fmt(DATA.noise * 100)} %`;
+  drawNow(current, before);
+  drawHistory(runs);
+}
+
+// Model keys "lab/model" in the order the tools print them.
+const modelsOf = (run) => [...new Set([...run.rows.values()].map((r) => `${r.lab}/${r.model}`))];
+
+function drawNow(now, before) {
+  const t = $("now");
+  t.replaceChildren();
+  if (!now) { t.append(el("caption", "empty", "No current run: tools/bench.py makes one")); return; }
+  const head = el("tr");
+  for (const [h, c] of [["Model", ""], ["% of one core", ""], ["Slowest block", ""],
+                        ["Instructions / sample", "num"], ["Iterations / sample", "num"], ["Fallbacks", "num"]]) {
+    const th = el("th", c, h);
+    if (c) th.style.textAlign = "right";
+    head.append(th);
+  }
+  t.append(head);
+  const max = Math.max(...[...now.rows.values()].map((r) => num(r, "cpu_pct")));
+  let lab = null;
+  for (const m of modelsOf(now)) {
+    const [l, model] = m.split("/");
+    if (l !== lab) {
+      lab = l;
+      const tr = el("tr", "lab");
+      const td = el("td", "", LABS[l] || l);
+      td.colSpan = 6;
+      tr.append(td);
+      t.append(tr);
+    }
+    const rows = RATES.map((rate) => now.rows.get(`${m}/${rate}`));
+    const prev = RATES.map((rate) => before && before.rows.get(`${m}/${rate}`));
+    const tr = el("tr");
+    tr.append(el("td", "model", nameOf(l, model)));
+    const bars = el("td", "bars");
+    rows.forEach((r, i) => {
+      if (!r) return;
+      const line = el("div", "bar");
+      const fill = el("div", "fill");
+      fill.style.width = `${(num(r, "cpu_pct") / max) * 70}%`;
+      fill.style.background = `var(${SERIES[i]})`;
+      line.title = `${LABEL[i]}: ${fmt(num(r, "cpu_pct"), 2)} % of one core`;
+      line.append(fill, el("span", "", `${fmt(num(r, "cpu_pct"))} %`));
+      bars.append(line);
+    });
+    tr.append(bars);
+    const pair = (f, d, unit = "") => rows.map((r) => (r ? fmt(num(r, f), d) : "–")).join(" / ") + unit;
+    tr.append(peakMeters(rows));
+    // Against the last recorded run: the change, the larger of the two rates', ▲ past `rise` (for
+    // the iterations what --check fails on).
+    const counted = (f, d, rise) => {
+      const td = el("td", "num", pair(f, d));
+      const ds = rows.map((r, i) => (r && prev[i] && prev[i][f] ? num(r, f) / num(prev[i], f) - 1 : null))
+                     .filter((v) => v !== null);
+      if (ds.length) {
+        const v = ds.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
+        const pct = Math.round(v * 1000) / 10;
+        td.append(" ", el("span", v > rise ? "worse" : pct < 0 ? "better" : "delta",
+                          pct === 0 ? "±0 %" : `${pct > 0 ? "+" : "−"}${fmt(Math.abs(pct))} %`));
+        td.title = `Recorded ${before.commit}: ` + prev.map((r) => (r && r[f] ? fmt(num(r, f), d) : "–")).join(" / ");
+      }
+      return td;
+    };
+    tr.append(counted("instr", 0, DATA.instrRise), counted("iter_mean", 2, DATA.iterRise));
+    const fb = rows.reduce((s, r) => s + (r ? num(r, "fallbacks") : 0), 0);
+    const more = rows.some((r, i) => r && prev[i] && num(r, "fallbacks") > num(prev[i], "fallbacks"));
+    const fall = el("td", "num" + (fb > 0 ? " alarm" : " dim"), pair("fallbacks", 0));
+    if (more) fall.append(" ", el("span", "worse", ""));
+    tr.append(fall);
+    t.append(tr);
+  }
+}
+
+// The slowest block of each rate as a meter, 0 to 150 % of the budget: past the budget red, a
+// longer one cut at the meter's end (its figure is the whole).
+const PEAK_SCALE = 150;
+function peakMeters(rows) {
+  const td = el("td", "bars peaks");
+  rows.forEach((r, i) => {
+    if (!r) return;
+    const v = num(r, "peak_pct"), shown = Math.min(v, PEAK_SCALE);
+    const line = el("div", "bar");
+    line.title = `${LABEL[i]}: the slowest block took ${fmt(v, 0)} % of its real-time budget`;
+    const meter = el("div", "meter"), fill = el("div", "fill");
+    fill.style.width = `${(shown / PEAK_SCALE) * 100}%`;
+    const ok = Math.min(100, (100 / shown) * 100);  // the share of the fill within the budget
+    fill.style.background = v > 100
+      ? `linear-gradient(to right, var(${SERIES[i]}) ${ok}%, var(--red) ${ok}%)`
+      : `var(${SERIES[i]})`;
+    meter.append(fill, el("div", "budget"));
+    line.append(meter, el("span", v >= 100 ? "alarm" : "", `${fmt(v, 0)} %`));
+    td.append(line);
+  });
+  return td;
+}
+
+function drawHistory(runs) {
+  const g = $("history");
+  g.replaceChildren();
+  if (!runs.length) return;
+  let grid = null, lab = null;
+  for (const m of modelsOf(runs[runs.length - 1])) {
+    const [l, model] = m.split("/");
+    if (l !== lab) {  // a heading and a grid per pedal
+      lab = l;
+      g.append(el("h3", "lab-head", LABS[l] || l));
+      grid = el("div", "grid");
+      g.append(grid);
+    }
+    const card = el("div", "card mini");
+    card.title = "Click to enlarge";
+    const title = el("div", "mini-head");
+    const grow = el("button", "grow", "⤢");
+    grow.setAttribute("aria-label", `Enlarge ${nameOf(l, model)}`);
+    title.append(el("span", "name", nameOf(l, model)), grow);
+    card.append(title, chartSvg(m, runs, false));
+    card.addEventListener("click", () => openZoom(m, runs));
+    grid.append(card);
+  }
+}
+
+// What the history charts show (the select above them): Newton iterations or fallbacks.
+let metric = "instr";
+const METRIC_NAME = { instr: "instructions per sample", instr_peak: "instructions per sample in the busiest block",
+                      iter_mean: "Newton iterations per sample",
+                      iter_peak: "Newton iterations per sample in the busiest block",
+                      full_mean: "full Newton iterations per sample",
+                      full_peak: "full Newton iterations per sample in the busiest block", fallbacks: "fallbacks" };
+
+// A model's metric over the runs: small in its tile, or large in the enlarged view.
+function chartSvg(m, runs, big) {
+  const W = big ? 880 : 240, H = big ? 340 : 92, L = big ? 44 : 30, R = big ? 16 : 8, T = big ? 14 : 8, B = big ? 28 : 16;
+  const fs = big ? 12 : 10.5;
+  const x = (i) => (runs.length === 1 ? L + (W - L - R) / 2 : L + (i * (W - L - R)) / (runs.length - 1));
+  const top = niceMax(Math.max(...runs.flatMap((r) => RATES.map((rate) => r.rows.get(`${m}/${rate}`)))
+                                     .filter((r) => r && r[metric]).map((r) => num(r, metric))));
+  const y = (v) => T + (1 - v / top) * (H - T - B);
+  const [l, model] = m.split("/");
+  const svg = SVG("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img",
+                           "aria-label": `${nameOf(l, model)}: ${METRIC_NAME[metric]} over the recorded runs` });
+  const label = (x0, y0, text, anchor = "start") => {
+    const t = SVG("text", { x: x0, y: y0, "text-anchor": anchor, "font-size": fs });
+    t.textContent = text;
+    svg.append(t);
+  };
+  // Ticks: niceMax's tops (1, 2, 2.5, 5 x 10^n) split into 5 round steps, or 2 in a tile.
+  const steps = big ? 5 : 2, digits = Number.isInteger(top / steps) ? 0 : 1;
+  for (let k = 0; k <= steps; ++k) {
+    const v = (top * k) / steps;
+    svg.append(SVG("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)", "stroke-width": 1 }));
+    label(L - 6, y(v) + fs / 3, fmt(v, digits), "end");
+  }
+  // Dates under the axis: every run's when they fit, else the first and the last.
+  const every = big && runs.length <= 8;
+  runs.forEach((r, i) => {
+    if (every || i === 0 || i === runs.length - 1) {
+      const anchor = runs.length === 1 ? "middle" : i === 0 ? "start" : i === runs.length - 1 ? "end" : "middle";
+      label(x(i), H - (big ? 8 : 3), big ? `${r.date.slice(5, 10)} · ${r.commit}` : r.date.slice(0, 10), anchor);
+    }
+  });
+  RATES.forEach((rate, s) => {
+    const pts = runs.map((r, i) => [i, r.rows.get(`${m}/${rate}`)]).filter(([, r]) => r && r[metric]);
+    if (pts.length > 1)
+      svg.append(SVG("polyline", { points: pts.map(([i, r]) => `${x(i)},${y(num(r, metric))}`).join(" "),
+                                   fill: "none", stroke: `var(${SERIES[s]})`, "stroke-width": 2,
+                                   "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    pts.forEach(([i, r], k) => {
+      if (!big && k !== pts.length - 1) return;  // a tile marks only the latest run
+      const open = !runs[i].recorded;
+      svg.append(SVG("circle", { cx: x(i), cy: y(num(r, metric)), r: 4, "stroke-width": 2,
+                                 fill: open ? "var(--surface)" : `var(${SERIES[s]})`,
+                                 stroke: open ? `var(${SERIES[s]})` : "var(--surface)" }));
+    });
+  });
+  const cross = SVG("line", { y1: T, y2: H - B, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" });
+  svg.append(cross);
+  const hit = SVG("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" });
+  svg.append(hit);
+  hit.addEventListener("pointermove", (e) => {
+    const box = svg.getBoundingClientRect();
+    const px = ((e.clientX - box.left) / box.width) * W;
+    let best = 0;
+    runs.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i; });
+    cross.setAttribute("x1", x(best));
+    cross.setAttribute("x2", x(best));
+    cross.setAttribute("visibility", "visible");
+    showTip(e, runs[best], m);
+  });
+  hit.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); $("tip").style.display = "none"; });
+  return svg;
+}
+
+function openZoom(m, runs) {
+  const [l, model] = m.split("/");
+  $("zoomTitle").replaceChildren(el("span", "name", nameOf(l, model)), el("span", "lab", LABS[l] || l));
+  $("zoomChart").replaceChildren(chartSvg(m, runs, true));
+  $("zoom").hidden = false;
+  $("zoomClose").focus();
+}
+
+function closeZoom() {
+  $("zoom").hidden = true;
+  $("tip").style.display = "none";
+}
+
+function niceMax(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v || 1)));
+  for (const s of [1, 2, 2.5, 5, 10]) if (s * p >= v) return s * p;
+  return 10 * p;
+}
+
+function showTip(e, run, m) {
+  const tip = $("tip");
+  tip.replaceChildren();
+  tip.append(el("div", "h", `${when(run.date)} · ${run.commit}${run.dirty ? "*" : ""}${run.recorded ? "" : " · not recorded"}`));
+  RATES.forEach((rate, s) => {
+    const r = run.rows.get(`${m}/${rate}`);
+    if (!r) return;
+    const row = el("div");
+    const k = el("span", "lkey");
+    k.style.background = `var(${SERIES[s]})`;
+    const instr = r.instr ? `${fmt(num(r, "instr"), 0)} instructions/sample, busiest block ${fmt(num(r, "instr_peak"), 0)} · ` : "";
+    row.append(k, el("span", "v", fmt(num(r, metric), metric.startsWith("instr") || metric === "fallbacks" ? 0 : 2)),
+               el("span", "s", `${LABEL[s]} · ${instr}${r.iter_mean} iterations/sample, busiest block ${r.iter_peak}` +
+                               `, at most ${r.iter_max}` +
+                               (r.full_mean ? ` · ${r.full_mean} full, busiest block ${r.full_peak}` : "") +
+                               ` · ${r.fallbacks} fallbacks`));
+    tip.append(row);
+  });
+  tip.style.display = "block";
+  const w = tip.offsetWidth;
+  tip.style.left = `${Math.min(e.clientX + 14, window.innerWidth - w - 8)}px`;
+  tip.style.top = `${e.clientY + 14}px`;
+}
+
+$("zoomClose").addEventListener("click", closeZoom);
+$("zoom").addEventListener("click", (e) => { if (e.target === $("zoom")) closeZoom(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("zoom").hidden) closeZoom(); });
+
+$("metric").addEventListener("change", (e) => { metric = e.target.value; render(); });
+// The wheel over the select steps through its charts, one per notch: a trackpad's small deltas add up to one.
+let wheel = 0;
+$("metric").addEventListener("wheel", (e) => {
+  const sel = e.currentTarget;
+  e.preventDefault();
+  wheel += e.deltaMode ? e.deltaY * 50 : e.deltaY;
+  if (Math.abs(wheel) < 50) return;
+  const i = Math.min(sel.options.length - 1, Math.max(0, sel.selectedIndex + Math.sign(wheel)));
+  wheel = 0;
+  if (i === sel.selectedIndex) return;
+  sel.selectedIndex = i;
+  sel.dispatchEvent(new Event("change"));
+}, { passive: false });
+render();
+</script>
+</body>
+</html>

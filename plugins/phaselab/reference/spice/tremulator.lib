@@ -1,0 +1,74 @@
+* Demeter TRM-1 Tremulator: the audio path (IC3, gain 2, into DEPTH and the vactrol's cell), the
+* LFO (IC2A a comparator with hysteresis, IC2B its integrator, IC1 the triangle times 22 into its
+* rails, lighting the VTL5C1's LED through R17 and the trimmer), and the vactrol's cell following
+* the LED's current. Same designators and values as
+* plugins/phaselab/dsp/models/Tremulator.cpp, which gives the sources.
+*
+* What is modelled: the audio path, the LFO and the LED, the cell. Left out: D1/D2 (4.3 V zeners
+* back to back across the square wave, which the op-amp's 3.1 V swing never reaches), the
+* supply's reverse diode, filter and the footswitch's LED: an ideal 9 V.
+*
+* Three subcircuits, as phasers.py describes them for a lit model: the audio path with the
+* cell's resistance a parameter (the static checks), the LFO with its LED (its current through
+* Vlamp, named as a lamp's for compare.py; node ledma its current in mA), and the cell.
+
+* The audio path. DEPTH (50k linear, Depth its position t: rotation 1 the wiper at the cell);
+* the cell L1 ohms. Mode: no switch, accepted for the checks' sake.
+.subckt tremulator in out vcc params: Mode=0 Depth=0.7 L1=10k
+C3   in   p3   47n
+R12  p3   vb   1Meg
+R14  vcc  vb   100k
+R13  vb   0    100k
+C4   vb   0    4.7u
+XIC3 p3   n3   o3   vcc opamp
+R10  o3   n3   10k
+R11  n3   vb   10k
+R15  o3   x    1.8k
+C5   x    a    1u
+R16  a    0    100k
+Rwa  out  a    {50k*Depth+1}
+Rwl  out  l    {50k*(1-Depth)+1}
+RL1  l    0    {L1}
+.ends tremulator
+
+* The LFO. SPEED (500k linear, Speed its position t: rotation 1 no resistance) from R6 to the
+* integrator's input. The kick in series with C1 (a source between C1 and IC2B's output). Trim:
+* the trimmer, ohms. Depth: none here, accepted for the checks' sake.
+.subckt tremulator_lfo vcc kick ledma params: Speed=0.5 Depth=0.5 Trim=2.5k C1=4.7u
+R5   vcc  vb   100k
+R9   vb   0    100k
+C2   vb   0    4.7u
+XIC2B vb  ni   tri  vcc opamp
+C1   ni   kk   {C1}
+Ek   kk   tri  kick 0  1
+Rsp  r6   ni   {500k*(1-Speed)+1}
+R6   z    r6   33k
+XIC2A sp  vb   sq   vcc opampbw params: Gbw=100k
+R4   tri  sp   8.2k
+R8   z    sp   100k
+R7   sq   z    10k
+XIC1 tri  n1   o1   vcc opamp
+R3   vb   n1   4.7k
+R2   o1   n1   100k
+R17  o1   t    1k
+Rtr  t    la   {Trim+1}
+Vlamp la  lk   DC 0
+Dled lk   0    VTL5C1LED
+Bma  ledma 0   V={1e3 * i(Vlamp)}
+.model VTL5C1LED D(Is=5.9e-20 N=1.511)
+.ends tremulator_lfo
+
+* The VTL5C1's cell (core/dsp/Optics.h, VactrolCell): its conductance g (node u, volts =
+* microsiemens, on 1 F):
+*   dg/dt = G - g/Tau - Beta g^2,   G = Sens (I / 1 mA)^M
+* g1: the conductance with the dark one in parallel. ledma: the LED's current in mA. Sens: G at
+* 1 mA (S/s), as the engine sets it from the part (20k at 1 mA).
+.subckt tremulator_cell ledma g1 params: Sens=0.01035 M=1.833 Tau=4.96m Beta=1.094e5 Dark=50Meg
+Bg   0    u    I={1e6*Sens*pwr(max(V(ledma),0),M) - V(u)/Tau - Beta*1e-6*V(u)*V(u)}
+Cu   u    0    1
+Bout g1   0    V={V(u) + 1e6/Dark}
+.ends tremulator_cell
+
+.subckt tremulator_ldrs ledma g1 params: Sens=0.01035
+X1 ledma g1 tremulator_cell params: Sens={Sens}
+.ends tremulator_ldrs

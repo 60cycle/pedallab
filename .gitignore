@@ -1,0 +1,41 @@
+# Build output (CMake, JUCE checkout, plugin binaries)
+build/
+cmake-build-*/
+dist/
+*.vst3/
+
+# Local tools fetched by tools/get-ngspice.sh
+.tools/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors / OS (the shared VS Code tasks are committed)
+.vscode/*
+!.vscode/tasks.json
+.idea/
+*.swp
+.DS_Store
+
+# Profiling leftovers
+gmon.out
+perf.data*
+
+# Pedal renders (regenerate with plugins/<lab>/assets/pedal/build_pedal.py) and third-party reference photos.
+# The preview art is quick to render again; the release art is committed.
+plugins/*/assets/pedal/out/
+plugins/*/plugin/art/preview/
+plugins/wahlab/assets/pedal/ref_*
+
+# Collected circuits with no stated license: local reference only (see plugins/wahlab/reference/collected/README.md)
+plugins/wahlab/reference/collected/cushychicken-ltspice/
+plugins/wahlab/reference/collected/ildus-vox-v847/
+plugins/wahlab/reference/collected/jorgelandiars-fuzzwah/
+
+# Claude Code worktrees (each is a checkout of its own)
+.claude/worktrees/
+
+# The benchmark's report, written by tools/bench.py
+bench/report.html

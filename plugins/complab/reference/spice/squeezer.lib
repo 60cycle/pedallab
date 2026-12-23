@@ -1,0 +1,45 @@
+* Dan Armstrong Orange Squeezer: a JFET as a variable resistor to ground after 82k, an op-amp with
+* a gain of 23, and a germanium diode that turns the JFET on with the output's peaks.
+*
+* Source: General Guitar Gadgets' drawing of the original (JD Sleep, 2009/2012), whose designators
+* these are, and the DC voltages they measured in theirs. Not stored here: they do not allow it.
+*
+* Q1, a current source (R5), holds Q2's source at the bias trimmer's voltage; Q2's gate sits at
+* the detector's, 0 V at rest: pinched off. Rtrim: the bias trimmer R7 (10k), set so that node is at
+* the 2.6 V they measured. C2/R3 feed half the drain's signal to the gate, which cancels most of the
+* channel's even harmonics.
+* D1 is a 1N100: the 1N34A's card. IC1 is half a 4558, as the labs' op-amp (core/spice/opamps.lib).
+* Rds, a gigohm, gives the drain a DC path where the channel is off (the engine's too).
+*
+* Out: the output trimmer R13 (10k linear) as a pot position t.
+.subckt squeezer in out vcc params: Out=1 Rtrim=4.2k
+C1   in  a   47n
+R2   a   d   82k
+J2   d   g   s   2N5457
+Rds  d   s   1G
+C2   d   f   2.2n
+R3   f   g   470k
+R6   g   det 470k
+* the bias
+J1   vcc s   s1  2N5457
+R5   s1  s   2.4k
+C3   s   0   4.7u
+R7   s   0   {Rtrim}
+* the amplifier
+C4   d   p   47n
+R4   vcc p   390k
+R8   p   0   470k
+XIC1 p m o vcc opamp
+R9   o   m   220k
+R10  m   n   10k
+C5   n   0   4.7u
+C6   o   v   4.7u
+* the detector
+R11  v   dd  1.5k
+D1   dd  det D1N34A
+C7   det 0   4.7u
+R12  det 0   100k
+* output
+R13a v   out {10k*(1-Out)+1}
+R13b out 0   {10k*Out+1}
+.ends squeezer

@@ -1,0 +1,27 @@
+GCB-95 inductor losses and pedal taper from published measurements (reference/fit_gcb95.py)
+
+1. Series loss resistance of measured Dunlop inductors (omega L / Q), ohm:
+   inductor                              400 Hz   1 kHz  copper
+   black plastic, average                    62      68    11.7
+   black plastic white dot, 1996             78      94    17.5
+   black plastic white dot, late 90s         79      98       -
+   black cylinder yellow dot, 1997           76     104    17.9
+   red Fasel toroid, average                 68      80    15.7
+   yellow Fasel cup core                    110     134    13.9
+
+2. Fit to CCRMA's curves: pot position that puts each peak where measured, and the
+   shape error there (dB RMS, level offset removed), for each series resistance:
+    R (ohm)              heel          middle             toe     all
+          0      t 0.722 1.97    t 0.168 1.61    t 0.001 0.61    1.61
+         40      t 0.723 1.26    t 0.168 1.38    t 0.001 0.56    1.19
+         80      t 0.724 0.84    t 0.169 1.17    t 0.001 0.54    0.92
+        100      t 0.724 0.72    t 0.169 1.08    t 0.001 0.53    0.83
+        120      t 0.724 0.66    t 0.169 0.99    t 0.001 0.52    0.77
+        150      t 0.724 0.69    t 0.169 0.87    t 0.001 0.52    0.73
+        200      t 0.723 0.89    t 0.169 0.69    t 0.001 0.55    0.75
+
+3. Check: dsp/models/GCB95.cpp's pedal mapping with R = 100 ohm:
+   pedal      pot t  peak Hz  CCRMA   error     Q  shape dB
+   heel      0.7196      472    470     +6c   7.8      0.68
+   middle    0.1655      868    860    +16c   5.9      1.07
+   toe       0.0019     2168   2275    -84c   2.8      0.54

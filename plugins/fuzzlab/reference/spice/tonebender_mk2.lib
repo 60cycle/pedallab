@@ -1,0 +1,39 @@
+* Sola Sound Tone Bender Professional MkII (1966), OC75 large-board values: a booster (Q1)
+* into a Fuzz Face pair (Q2, Q3), three germanium PNPs on a positive-ground 9 V battery.
+*
+* Sources: A = Fuzz Central (https://fuzzcentral.ssguitar.com/mkII.php), B = vero-p2p's values
+* table (https://vero-p2p.blogspot.com/2022/10/tone-bender-mkii-component-values-table.html),
+* C = the freestompboxes MkII thread (t=920), D = the D*A*M forum (t=7185: voltages and
+* transistors of original units). The OC75 units have 10k on Q1's base and 47k on Q2's
+* collector; the 1967-68 OC81D units 100k for both (Fuzz Central's drawing is one of those).
+* Designators: vero-p2p's (the Sola boards are unmarked vero).
+* Q1 has no bias from the rail: its own leakage, through R1, sets its current. The output
+* is taken between R5 and R4, not at Q3's collector. Left out: R7 (a 100R on the earliest
+* units, placement unknown) and C6 (the supply filter: vcc is ideal).
+*
+* vcc is the -9 V rail; node 0 is the battery's + terminal. Level and Attack are pot positions
+* t (0..1: the wiper-to-end-B resistance as a fraction of the track, as in core/dsp/Pot.h).
+* End A is lug 3, the clockwise end, so 1 is fully clockwise: the most level, the most
+* attack (Attack's wiper bypasses Q3's emitter resistance with C4).
+.subckt tonebender_mk2 in out vcc params: Level=1 Attack=1
+C1  in  0   10n           ; input to ground (A, B; 15n on early Vox, none on some units)
+C2  in  b1  5u            ; input coupling
+R1  b1  0   10k           ; Q1 base to ground (100k in OC81D units)
+Q1  c1  b1  0   OC75      ; booster
+R2  vcc c1  10k           ; Q1 collector load
+C3  c1  b2  0.1u          ; Q1 to Q2 coupling
+Q2  c2  b2  0   OC75
+R3  vcc c2  47k           ; Q2 collector load (100k in OC81D units)
+Q3  c3  c2  e3  OC75      ; base straight from Q2's collector
+R6  e3  b2  100k          ; feedback, Q3 emitter to Q2 base: sets Q2/Q3 bias
+* Attack VR1, 1k linear: end A (lug 3) at Q3's emitter, end B (lug 1) at ground
+Raa e3  aw  {1k*(1-Attack)+1}
+Rab aw  0   {1k*Attack+1}
+C4  aw  0   5u            ; Attack bypass from VR1's wiper
+R5  c3  ox  8.2k          ; Q3 collector load
+R4  ox  vcc 470           ; rail end of Q3's load; the output is taken here
+C5  ox  lv  10n           ; output coupling (15n on some Vox)
+* Level VR2, 100k audio: end A (lug 3) at C5, end B (lug 1) at ground; the wiper is the output
+Rla lv  out {100k*(1-Level)+1}
+Rlb out 0   {100k*Level+1}
+.ends tonebender_mk2

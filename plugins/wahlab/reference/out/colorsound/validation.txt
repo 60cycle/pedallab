@@ -1,0 +1,13 @@
+Colorsound Wah: small-signal response, max |error| in dB over 40 Hz..12 kHz (worst pot position):
+  line    vs SPICE, same transistor model  : 0.201 dB (pot 0.001)
+  line    vs SPICE, Gummel-Poon model      : 0.201 dB (pot 0.001)
+  single  vs SPICE, same transistor model  : 1.204 dB (pot 0.001)
+  single  vs SPICE, Gummel-Poon model      : 1.204 dB (pot 0.001)
+
+Large signal (sine, line source), engine vs SPICE with the same transistor model:
+      pot     Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE
+    0.875    400    0.10     0.04    0.01%    -27.1/ -27.1  -97.0/ -97.0 -142.0/-142.0 -167.9/-167.6 -172.7/-172.8
+    0.875    400    1.00     0.44    0.01%     -7.1/  -7.1  -56.7/ -56.6  -82.0/ -82.0 -112.4/-112.4 -128.0/-128.0
+      0.1   1000    0.30     0.29    0.07%    -10.9/ -10.9  -74.0/ -73.9  -94.5/ -94.5 -115.2/-115.2 -138.0/-138.0
+      0.1   1000    2.00     1.79    0.14%      5.6/   5.6  -16.5/ -16.4  -15.3/ -15.3  -18.6/ -18.6  -24.6/ -24.6
+    0.003   2000    1.00     2.17    1.47%      6.4/   6.4   -3.8/  -3.8   -9.8/  -9.7   -8.0/  -8.0  -19.2/ -19.3

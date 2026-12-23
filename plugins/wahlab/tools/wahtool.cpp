@@ -1,0 +1,265 @@
+// Offline checks of the wah DSP against the SPICE reference.
+//
+//   wahtool [--model <id>] <command> ...      (default model: the first in wahtool models)
+//
+//   models
+//       Lists the model ids.
+//   response <line|single|humbucker> <fs> <out.csv> [nocomp]
+//       Small-signal frequency response at the 16 SPICE pot positions (impulse method).
+//   tran <line|single|humbucker> <fs> <pot> <freq> <amp> <seconds> <out.csv> [nocomp]
+//       Sine input from the DC operating point, pot at position <pot> (0..1);
+//       writes time, vin, vout.
+//   curves
+//       Resonant peak (Hz) at 11 pedal positions, heel to toe, for each RESPONSE curve.
+//   voicing
+//       For every model: resonant peak and its Q at heel / mid / toe for Q -1, 0, +1 and Range
+//       -12, 0, +12 semitones (line source, 96 kHz), and whether the circuit stays stable;
+//       then sweeps Q and Range while a note plays and reports the largest sample step.
+//   stability
+//       For the model (--model, or every model): which Q and Range settings oscillate, with
+//       the model's own limit (qMax) switched off, at any of 11 pedal positions. A map of
+//       Q -1..1 against Range -12..+12, and the lowest Range that is stable at stock Q.
+//   loudness [peak volts]
+//       For every model: loudness of a plucked-guitar riff (single coil, DI-compensated, 0.25 V
+//       peak by default) at 11 pedal positions, K-weighted (ITU-R BS.1770), and the mean over
+//       the sweep against the first model's and the dry signal's: the trim that would
+//       match it to the first, then the model's levelTrimDb and the difference left with it.
+//   bench [runs]
+//       CPU cost and Newton iterations of every model (or --model's) at both Quality rates,
+//       the pedal and the extra knob sweeping (core/tools/Bench.h; tools/bench.py runs it).
+//   op
+//       DC operating point.
+//
+// Pot position t: the resistance from the wiper to the pot's end B, as a fraction
+// (see pedal::Pot). The SPICE scripts sweep the same positions.
+#include <cmath>
+#include <complex>
+#include <cstdio>
+#include <numbers>
+#include <string>
+#include <vector>
+
+#include "Args.h"
+#include "Bench.h"
+#include "Loudness.h"
+#include "Measure.h"
+#include "Response.h"
+#include "Transient.h"
+#include "Wah.h"
+#include "models/Models.h"
+
+using namespace wah;
+
+namespace {
+constexpr double kPi = std::numbers::pi;
+
+const WahModel* gModel = nullptr;
+
+Wah make(double fs, const std::string& source, bool comp) {
+    Wah w;
+    w.prepare(*gModel, fs, {.source = args::source(source), .diCompensation = comp});
+    return w;
+}
+
+int response(const std::string& source, double fs, const char* path, bool comp) {
+    const int nR = 16;
+    const int N = 1 << 17;
+    std::vector<double> freqs;
+    for (double lf = std::log10(20.0); lf <= std::log10(20e3) + 1e-9; lf += 1.0 / 200) freqs.push_back(std::pow(10.0, lf));
+    std::vector<std::vector<double>> db(nR, std::vector<double>(freqs.size()));
+    std::vector<double> pots(nR);
+    for (int k = 0; k < nR; ++k) {
+        pots[k] = std::pow(10.0, -3.0 + k / 5.0);
+        const std::vector<double> h =
+            impulseResponse(*gModel, fs, {.source = args::source(source), .diCompensation = comp}, pots[k], N);
+        for (size_t f = 0; f < freqs.size(); ++f) {
+            const double w = 2.0 * kPi * freqs[f] / fs;
+            std::complex<double> acc = 0, rot = std::polar(1.0, -w), ph = 1.0;
+            for (int n = 0; n < N; ++n) {
+                acc += h[n] * ph;
+                ph *= rot;
+                if ((n & 1023) == 1023) ph /= std::abs(ph);
+            }
+            db[k][f] = 20.0 * std::log10(std::abs(acc));
+        }
+    }
+    FILE* fh = args::output(path);
+    std::fprintf(fh, "freq_hz");
+    for (double t : pots) std::fprintf(fh, ",pot_%.4g", t);
+    std::fprintf(fh, "\n");
+    for (size_t f = 0; f < freqs.size(); ++f) {
+        std::fprintf(fh, "%.3f", freqs[f]);
+        for (int k = 0; k < nR; ++k) std::fprintf(fh, ",%.4f", db[k][f]);
+        std::fprintf(fh, "\n");
+    }
+    args::close(fh, path);
+    return 0;
+}
+
+int tran(const std::string& source, double fs, double pot, double freq, double amp, double secs,
+         const char* path, bool comp) {
+    Wah w = make(fs, source, comp);
+    w.setPot(pot);
+    return tools::sineTransient([&w](double v) { return w.process(v); }, [&w] { return w.circuit().lastIterations(); },
+                                fs, freq, amp, secs, path);
+}
+
+int curves() {
+    const char* names[] = {"original", "even", "linear", "fastheel", "fasttoe"};
+    std::printf("%-10s", "pedal");
+    for (int i = 0; i <= 10; ++i) std::printf("%7.1f", i / 10.0);
+    std::printf("\n");
+    for (int r = 0; r < kNumResponses; ++r) {
+        std::printf("%-10s", names[r]);
+        for (int i = 0; i <= 10; ++i)
+            std::printf("%7.0f", gModel->peakHzAt(pedalToPot(*gModel, (Response)r, i / 10.0)));
+        std::printf("\n");
+    }
+    return 0;
+}
+
+int voicing() {
+    struct Setting { const char* name; double q, range; };
+    const Setting settings[] = {{"stock", 0, 0}, {"Q -1", -1, 0}, {"Q +1", 1, 0}, {"Q +0.5", 0.5, 0},
+                                {"range -12", 0, -12}, {"range +12", 0, 12}};
+    int bad = 0;
+    for (const WahModel* m : models::all()) {
+        std::printf("%s (Q resistor %s)\n", m->name, m->qOhms > 0 ? "yes" : "none");
+        for (const auto& st : settings) {
+            std::printf("  %-10s", st.name);
+            for (const double pedal : {0.0, 0.5, 1.0}) {
+                const PeakInfo pk = measurePeak(*m, m->pedalToPot(pedal), {.q = st.q, .range = st.range});
+                std::printf("  %6.0f Hz Q %5.1f%s", pk.hz, pk.q, pk.stable ? "" : " UNSTABLE");
+                bad += !pk.stable;
+            }
+            std::printf("\n");
+        }
+        // moving the controls while a note plays: no blow-up, no big jumps
+        Wah w;
+        const double fs = 96000;
+        w.prepare(*m, fs, {.source = Source::Line});
+        double prev = 0, maxStep = 0, maxOut = 0;
+        const int n = (int)(3 * fs);
+        for (int k = 0; k < n; ++k) {
+            const double t = (double)k / n;
+            if (k % 8 == 0) w.setControls(m->pedalToPot(0.5), std::sin(2 * kPi * 1.3 * t), 12 * std::sin(2 * kPi * 0.7 * t));
+            const double y = w.process(0.1 * std::sin(2 * kPi * 220.0 * k / fs));
+            if (k > fs / 10) maxStep = std::max(maxStep, std::abs(y - prev));
+            maxOut = std::max(maxOut, std::abs(y));
+            prev = y;
+        }
+        const bool ok = std::isfinite(maxOut) && maxOut < 20;
+        std::printf("  moving Q and range: max |out| %.2f V, max step %.3f V%s\n", maxOut, maxStep, ok ? "" : "  BAD");
+        bad += !ok;
+    }
+    std::printf(bad ? "%d problems\n" : "all stable\n", bad);
+    return bad ? 1 : 0;
+}
+
+int stability(bool all) {
+    for (const WahModel* m0 : models::all()) {
+        if (!all && m0 != gModel) continue;
+        WahModel m = *m0;  // without its limit
+        m.qMax = nullptr;
+        std::printf("%s: X = oscillates at some pedal position (Q rows, Range -12..+12 columns)\n", m.name);
+        std::printf("   Q  ");
+        for (int r = -12; r <= 12; ++r) std::printf("%c", r % 6 == 0 ? '|' : ' ');
+        std::printf("\n");
+        int lowestStableRange = -12;  // at stock Q: the lowest Range from which it is stable upwards
+        for (int qi = 8; qi >= -8; --qi) {
+            const double qv = qi / 8.0;
+            std::printf("%+5.2f ", qv);
+            for (int r = -12; r <= 12; ++r) {
+                bool ok = true;
+                for (int i = 0; i <= 10 && ok; ++i) ok = isStable(m, m.pedalToPot(i / 10.0), {.q = qv, .range = (double)r});
+                std::printf("%c", ok ? '.' : 'X');
+                if (qi == 0 && !ok) lowestStableRange = r + 1;
+            }
+            std::printf("\n");
+            std::fflush(stdout);
+        }
+        std::printf("  stable at stock Q from Range %+d; model limit: %s\n\n", lowestStableRange,
+                    m0->qMax ? "qMax(range)" : "none");
+    }
+    return 0;
+}
+
+int loudness(double peakVolts) {
+    const lufs::Reference ref(96000, peakVolts);
+    std::printf("plucked riff, single coil (DI-compensated), %.2f V peak, K-weighted, dB relative to the dry signal\n",
+                peakVolts);
+    std::printf("%-20s", "pedal");
+    for (int i = 0; i <= 10; ++i) std::printf("%6.1f", i / 10.0);
+    std::printf("    mean  trim  (now, after now)\n");
+    double first = 0.0;
+    for (const WahModel* m : models::all()) {
+        std::printf("%-20s", m->name);
+        double mean = 0.0;
+        for (int i = 0; i <= 10; ++i) {
+            Wah w;
+            w.prepare(*m, ref.fs, {.source = Source::SingleCoil});
+            w.setPedal(i / 10.0);
+            const double db = ref.playedDb([&w](double v) { return w.process(v); });
+            mean += db / 11.0;
+            std::printf("%6.1f", db);
+            std::fflush(stdout);
+        }
+        if (m == models::all()[0]) first = mean + m->levelTrimDb;
+        std::printf("  %6.1f %+5.1f  (%+5.1f, %+5.1f)\n", mean, first - mean, m->levelTrimDb, mean + m->levelTrimDb - first);
+    }
+    return 0;
+}
+
+// The wah for core/tools/Bench.h.
+struct BenchWah {
+    Wah w;
+    double process(double vin) { return w.process(vin); }
+    void move(double t) {
+        w.setPedal(bench::sweep(t, 0));
+        if (w.model().knobName != nullptr) w.setKnob(bench::sweep(t, 1));
+    }
+    int iterations() const { return w.circuit().lastIterations(); }
+    int factorizations() const { return w.circuit().lastFactorizations(); }
+    bool fellBack() const { return w.circuit().lastFellBack(); }
+};
+
+int benchmark(int runs, bool every) {
+    const auto make = [](const WahModel& m, double fs) {
+        BenchWah b;
+        b.w.prepare(m, fs, {.source = Source::SingleCoil});
+        return b;
+    };
+    return bench::runModels("wahlab", models::all(), every ? nullptr : gModel, make, runs);
+}
+
+int op() {
+    const Wah w = make(96000, "line", false);
+    const auto& v = w.circuit().dcNodeVoltages();
+    for (size_t k = 1; k < v.size(); ++k) std::printf("node %zu: %.4f V\n", k, v[k]);
+    return 0;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    bool modelGiven = false;
+    gModel = args::model(argc, argv, models::all(), "wahtool", modelGiven);
+    if (argc < 2) { std::fprintf(stderr, "usage: see the top of tools/wahtool.cpp\n"); return 2; }
+    const std::string cmd = argv[1];
+    if (cmd == "models") {
+        for (const WahModel* m : models::all()) std::printf("%s\t%s\n", m->id, m->name);
+        return 0;
+    }
+    const bool nocomp = args::takeLast(argc, argv, "nocomp");
+    if (cmd == "response" && argc >= 5) return response(argv[2], std::atof(argv[3]), argv[4], !nocomp);
+    if (cmd == "tran" && argc >= 9)
+        return tran(argv[2], std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), std::atof(argv[6]),
+                    std::atof(argv[7]), argv[8], !nocomp);
+    if (cmd == "curves") return curves();
+    if (cmd == "loudness") return loudness(argc >= 3 ? std::atof(argv[2]) : 0.25);
+    if (cmd == "bench") return benchmark(argc >= 3 ? std::atoi(argv[2]) : 5, !modelGiven);
+    if (cmd == "op") return op();
+    if (cmd == "voicing") return voicing();
+    if (cmd == "stability") return stability(!modelGiven);
+    std::fprintf(stderr, "bad arguments\n");
+    return 2;
+}

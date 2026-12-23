@@ -1,0 +1,51 @@
+# Builds and publishes a release. tools/release.py sets the version, tags it, makes a draft
+# release with the notes and starts this with the tag; it builds every lab on every platform
+# with build.yml (its tests included), adds the three zips and the
+# Windows and macOS installers to the release and publishes it.
+# Until then the previous release stays the latest, so the plugins' update check never sees a
+# half-built one.
+#
+# Started from main (not by the tag), as GitHub shares caches only within a ref or from the
+# default branch: the JUCE checkout carries over between releases.
+# A failed run can be repeated from the Actions tab (Run workflow, with the tag).
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release's tag (v1.2.3)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ inputs.tag }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: PedalLab-*
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        run: |
+          # As build.yml names them, with the version: PedalLab-0.1.0-Windows.zip,
+          # PedalLab-0.1.0-Windows-Setup.exe, PedalLab-0.1.0-macOS.pkg
+          for f in dist/PedalLab-*; do mv "$f" "dist/PedalLab-${TAG#v}-${f#dist/PedalLab-}"; done
+          ls dist
+          test "$(ls dist/*.zip | wc -l)" = 3
+          test -f "dist/PedalLab-${TAG#v}-Windows-Setup.exe"
+          test -f "dist/PedalLab-${TAG#v}-macOS.pkg"
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

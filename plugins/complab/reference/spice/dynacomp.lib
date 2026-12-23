@@ -1,0 +1,84 @@
+* MXR Dyna Comp: an emitter follower, a CA3080 OTA whose gain is its bias current, a phase
+* splitter, and a detector that pulls that current down as the splitter's output grows.
+*
+* Source: the drawing on R.G. Keen's geofex.com as Nash Reilly entered it in LTspice
+* (github.com/cushychicken/ltspice-guitar-pedals, mxr-dyna-comp.asc: no stated licence, not
+* stored here), whose designators these are; topology and values checked against Aion FX's
+* Aurora documentation (legacy version, "Ross / Dyna Compressor") and Fuzz Central's Ross.
+* Keen's additions are left out: R3 (the input's pull-down), C1 (Vbias) and C11 (the supply).
+* Transistors: 2N3904, as that drawing has them.
+*
+* The signal reaches the OTA's inverting input directly and the other through the trimmer's 2k,
+* against R12/C4 (15k, 10n) to an AC ground: the inputs see 2k / 17k of it, more above 1 kHz,
+* which C6 on the output takes back.
+*
+* The CA3080: i = Iabc tanh(v / 2Vt), its bias pin a diode (core/dsp/Transistors.h), and its
+* output's limits at 9 V as two diodes (Intersil's FN475: 1.2 V from V+, 0.5 V from V-). Its input
+* currents (2 uA at 500 uA) are left out: they are what the trimmer balances. Rabc, a gigohm, is the
+* engine's: only junctions hold that branch.
+*
+* Out and Sens are pot positions t (0..1, as in core/dsp/Pot.h), 1 fully clockwise. Out: 50k
+* linear. Sens: 500k, a variable resistor of (1 - t) 500k. Trim: the wiper's, 0.5 centred.
+.model CA3080ABC D(Is=0.598f N=1)
+.model COMPCLAMP D(Is=1e-14)
+
+* pins 2 (-), 3 (+), 5 (bias), 6 (output), 7 (V+)
+.subckt ca3080 p2 p3 p5 p6 p7
+Vabc p5 p5d 0
+Dabc p5d 0 CA3080ABC
+Rabc p5 0 1G
+Bota 0 p6 I = i(Vabc) * tanh((v(p3) - v(p2)) / (2 * 0.0258646))
+Dhi  p6 hi COMPCLAMP
+Vhi  p7 hi 1.8
+Dlo  lo p6 COMPCLAMP
+Vlo  lo 0  1.1
+.ends ca3080
+
+.subckt dynacomp in out vcc params: Out=1 Sens=1 Trim=0.5
+* Vbias
+R1   vcc v3  56k
+R2   v3  0   27k
+* Q1: input follower
+C2   in  i1  10n
+R4   i1  b1  10k
+R5   b1  v3  1Meg
+Q1   vcc b1  e1  2N3904
+R6   e1  0   10k
+C3   e1  p2  1u
+* the OTA's inputs
+R7   p2  0   1Meg
+R9   p2  tw  {2k*(1-Trim)+1}
+R10  tw  p3  {2k*Trim+1}
+R11  vcc tw  470k
+R8   p3  0   1Meg
+R12  p3  ac  15k
+C4   p3  ac  10n
+C5   ac  0   1u
+X1   p2 p3 abc o vcc ca3080
+R13  o   v3  150k
+C6   o   v3  1n
+* Q2: phase splitter
+Q2   c2  o   e2  2N3904
+R15  vcc c2  10k
+R14  e2  0   10k
+* the detector: Q3 and Q4 discharge C9 on the peaks of either phase
+C7   c2  b3  10n
+D1   0   b3  1N914
+R16  b3  0   1Meg
+Q3   cv  b3  0   2N3904
+C8   e2  b4  10n
+D2   0   b4  1N914
+R17  b4  0   1Meg
+Q4   cv  b4  0   2N3904
+R18  vcc cv  150k
+C9   cv  0   10u
+* Q5: C9's voltage as the OTA's bias current
+Q5   vcc cv  e5  2N3904
+R19  e5  s1  {500k*(1-Sens)+1}
+R23  s1  abc 27k
+* output
+C10  e2  o1  50n
+R20  o1  o2  10k
+R21  o2  out {50k*(1-Out)+1}
+R22  out 0   {50k*Out+1}
+.ends dynacomp

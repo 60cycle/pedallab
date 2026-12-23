@@ -1,0 +1,13 @@
+Dunlop GCB-95: small-signal response, max |error| in dB over 40 Hz..12 kHz (worst pot position):
+  line    vs SPICE, same transistor model  : 0.214 dB (pot 0.001)
+  line    vs SPICE, Gummel-Poon model      : 0.186 dB (pot 1)
+  single  vs SPICE, same transistor model  : 1.141 dB (pot 0.001)
+  single  vs SPICE, Gummel-Poon model      : 1.113 dB (pot 1)
+
+Large signal (sine, line source), engine vs SPICE with the same transistor model:
+      pot     Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE
+    0.875    400    0.10     0.40    0.05%     -8.0/  -8.0  -60.1/ -60.1  -95.5/ -95.5 -132.0/-132.0 -154.9/-154.9
+    0.875    400    1.00     2.97    0.02%      9.1/   9.1  -20.1/ -20.1  -36.2/ -36.2  -51.9/ -51.9  -63.4/ -63.4
+      0.1   1000    0.30     2.01    0.24%      6.1/   6.0  -37.2/ -37.2  -50.2/ -50.3  -59.9/ -59.9  -70.6/ -70.7
+      0.1   1000    2.00     3.71    0.11%     11.6/  11.6   -8.9/  -8.9  -13.0/ -13.1  -15.3/ -15.4  -21.0/ -21.0
+    0.003   2000    1.00     4.51    0.62%     12.6/  12.6    0.3/   0.3   -6.6/  -6.6  -10.8/ -10.8  -23.4/ -23.4

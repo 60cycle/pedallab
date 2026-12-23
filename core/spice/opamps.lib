@@ -1,0 +1,51 @@
+* Op-amps as static macros, the same as the engine's addOpAmp and addFollower
+* (core/dsp/OpAmp.h): two controlled sources around a clamp, no slew rate or bandwidth.
+* Static, because a TL07x's 3 MHz or an LM741's 1 MHz is far above audio at the gains the
+* pedals use, and a pole there would make both solvers stiff. The clamp is the output
+* swing: two diodes (Is 1e-14) from the clamped node to vcc - Swing and to Swing (V- is
+* ground), so it clips softly, about 1.4 V inside the rails at Swing 2.
+*
+* Unity-gain follower: the input copied to the clamp through 1k.
+.subckt opampbuf inp out vcc params: Swing=2
+E1   a   0   inp 0   1
+R1   a   b   1k
+Dhi  b   hi  DCLAMP
+Vhi  vcc hi  {Swing}
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   {Swing}
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends opampbuf
+
+* The same with a pole: the gain falls from 10k at gain-bandwidth Gbw (Hz), a capacitor at the
+* clamp (the engine's addOpAmp with gbw): for a comparator, whose output must be a state to cross
+* its flip (core/dsp/OpAmp.h).
+.subckt opampbw inp inn out vcc params: Swing=2 Gbw=100k
+E1   a   0   inp inn 10k
+R1   a   b   10k
+Cb   b   0   {1 / (2 * 3.141592653589793 * Gbw)}
+Dhi  b   hi  DCLAMP
+Vhi  vcc hi  {Swing}
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   {Swing}
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends opampbw
+
+* A section with its own feedback network: open-loop gain 10k into the clamp through 10k.
+* Not more: with 200k, ngspice's matrix gets too badly conditioned for the comparisons'
+* tolerances and its transient stalls at t = 0. A real TL07x has about 3000 at 1 kHz
+* anyway, and at a closed-loop gain of 3, 10k is within 0.03 % of an ideal op-amp.
+.subckt opamp inp inn out vcc params: Swing=2
+E1   a   0   inp inn 10k
+R1   a   b   10k
+Dhi  b   hi  DCLAMP
+Vhi  vcc hi  {Swing}
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   {Swing}
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends opamp

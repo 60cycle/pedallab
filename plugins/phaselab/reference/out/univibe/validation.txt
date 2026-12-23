@@ -1,0 +1,36 @@
+Shin-ei Uni-Vibe: engine vs SPICE (same transistor and JFET models), at 96 kHz
+  response, line source, controls held; gain error where SPICE is above -20 dB, 30 Hz .. 10 kHz
+  (a notch above 5 kHz sits lower in the engine, by the trapezoidal rule's frequency warping at
+  96 kHz: 1 % at 5 kHz, 3 % at 8 kHz, a quarter of that at 192 kHz; the error is where the gain
+  is steepest, on its slopes)
+    mode 0, LDRs 10000 ohm: max error 0.961 dB; notches Hz DSP/SPICE  155/154  7783/7848
+    mode 0, LDRs 30000,15000,16000,12000 ohm: max error 0.574 dB; notches Hz DSP/SPICE  95/95  5747/5885
+    mode 0, LDRs 100000 ohm: max error 0.030 dB; notches Hz DSP/SPICE  34/33  1140/1152
+    mode 0, LDRs 300000 ohm: max error 0.043 dB; notches Hz DSP/SPICE  25/25  415/421
+    mode 0, LDRs 1e+06 ohm: max error 0.043 dB; notches Hz DSP/SPICE  167/165
+    mode 0, LDRs 3e+06 ohm: max error 0.042 dB; notches Hz DSP/SPICE  104/105
+    mode 1, LDRs 10000 ohm: max error 0.066 dB
+    mode 1, LDRs 30000,15000,16000,12000 ohm: max error 0.046 dB
+    mode 1, LDRs 100000 ohm: max error 0.106 dB
+    mode 1, LDRs 300000 ohm: max error 0.100 dB
+    mode 1, LDRs 1e+06 ohm: max error 0.093 dB
+    mode 1, LDRs 3e+06 ohm: max error 0.091 dB
+  transient, sine from the DC operating point, 300 ms, compared over the last 50 ms
+    case             mode   held    Hz  in Vpk  out Vpk  rms err   harmonics H1..H5 dBV: DSP / SPICE   (Newton)
+    chorus, quiet       0   100k   220   0.010    0.017    0.04%    -35.5/ -35.5 -123.8/-123.6 -158.3/-158.3 -167.5/-167.7 -174.0/-174.1   (mean 4.00, max 4)
+    chorus              0   100k   220   0.300    0.503    0.04%     -6.0/  -6.0  -64.3/ -64.1  -82.3/ -82.2 -118.6/-117.9 -127.0/-126.9   (mean 4.00, max 4)
+    chorus, 1 kHz       0    30k  1000   0.300    0.435    0.02%     -7.2/  -7.2  -68.7/ -68.4  -82.9/ -82.7 -108.4/-108.4 -119.1/-119.1   (mean 4.00, max 6)
+    chorus, hot         0   100k   220   1.500    2.340    0.05%      7.1/   7.1  -17.5/ -17.5  -21.2/ -21.1  -38.3/ -38.5  -35.0/ -34.9   (mean 4.42, max 7)
+    chorus, bright      0    20k   220   0.300    0.169    0.01%    -15.5/ -15.5  -70.5/ -70.4  -81.8/ -81.7 -104.2/-104.1 -122.6/-122.6   (mean 4.00, max 5)
+    vibrato             1   100k   220   0.300    0.478    0.01%     -6.4/  -6.4  -59.4/ -59.2  -77.5/ -77.4 -114.9/-114.2 -122.5/-122.4   (mean 4.00, max 4)
+    vibrato, dark       1  2000k   220   0.300    0.657    0.02%     -3.7/  -3.7  -49.0/ -49.0  -71.3/ -71.4  -92.0/ -92.0 -112.2/-112.2   (mean 4.00, max 4)
+    vibrato, hot        1    30k  1000   1.500    2.252    0.11%      6.1/   6.1  -15.2/ -15.2  -19.8/ -19.8  -20.5/ -20.5  -24.8/ -24.9   (mean 6.48, max 13)
+    single coil         0   100k   220   0.300    0.462    0.04%     -6.7/  -6.7  -65.8/ -65.7  -84.6/ -84.4 -121.7/-121.1 -130.7/-130.6   (mean 4.00, max 4)
+  lfo: rate and lamp current and LDR ranges from its start, over its second half (SPEED, DEPTH rotation; DSP / SPICE)
+    speed 0.20, depth 1.00: 1.195 / 1.195 Hz (0.00%), lamp 10.06 .. 31.46 / 10.06 .. 31.46 mA
+      LDR1 24.8k .. 1894k / 24.8k .. 1894k; LDR2 11.9k .. 1239k / 11.9k .. 1239k; LDR3 13.5k .. 1600k / 13.5k .. 1600k; LDR4 10.9k .. 1803k / 10.9k .. 1803k
+    speed 0.50, depth 0.70: 2.248 / 2.248 Hz (0.00%), lamp 5.30 .. 34.09 / 5.30 .. 34.09 mA
+      LDR1 21.0k .. 1433k / 21.0k .. 1433k; LDR2 9.9k .. 913k / 9.9k .. 913k; LDR3 11.2k .. 1174k / 11.2k .. 1174k; LDR4 8.8k .. 1298k / 8.8k .. 1298k
+    speed 1.00, depth 0.40: 7.378 / 7.379 Hz (0.00%), lamp 9.63 .. 32.33 / 9.63 .. 32.34 mA
+      LDR1 78.3k .. 192k / 78.3k .. 192k; LDR2 40.3k .. 105k / 40.3k .. 105k; LDR3 47.3k .. 127k / 47.3k .. 127k; LDR4 41.4k .. 121k / 41.4k .. 121k
+  worst: response 0.961 dB, transient 0.11% of the SPICE output's AC rms, LFO rate 0.00%, LDR extremes 0.02%

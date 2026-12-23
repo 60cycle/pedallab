@@ -1,0 +1,113 @@
+* Diamond Compressor (CPR-1, 2005): R5 and a vactrol's cell divide the signal, IC1A amplifies it
+* (COMPRESSION), Q5 and Q6 pull C20 down on the peaks of either half, and C20 lights the vactrol's
+* LED; then a tilt EQ. Same designators as plugins/complab/dsp/models/Diamond.cpp, which gives the
+* sources and what is left out.
+*
+* Vol, Comp and Eq are pot positions t (0..1), 1 fully clockwise: Vol 100k, Comp 100k (a variable
+* resistor of t 100k), Eq 50k (1: treble).
+
+* The LM358: opamp of core/spice/opamps.lib with an output that swings to ground.
+.subckt lm358 inp inn out vcc
+E1   a   0   inp inn 10k
+R1   a   b   10k
+Dhi  b   hi  DCLAMP
+Vhi  vcc hi  2.1
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   0.65
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends lm358
+
+* The VTL5C3 (core/dsp/Optics.h, VactrolCell): the LED, and the cell's conductance (node u) and full
+* traps (node h), volts = microsiemens on 1 F. Sens: the generation at 1 mA, 45k there.
+.subckt vtl5c3 an ca x1 x2 params: Sens=0.0051855 M=1.195 Tau=4.33m Beta=1.562e5 Dark=10Meg Rate=5255 Fill=84 Hold=8.11m
+Vled an  an1  DC 0
+Dled an1 ca   VTL5CLED
+Bn   0   u    I={1e6*Sens*pwr(max(i(Vled)*1e3,0),M) - V(u)/Tau - Beta*1e-6*V(u)*V(u) - (Rate*V(u)*(1-V(h)/Fill) - V(h)/Hold)}
+Cu   u   0    1
+Ru   u   0    1e9
+Bh   0   h    I={Rate*V(u)*(1-V(h)/Fill) - V(h)/Hold}
+Ch   h   0    1
+Rh   h   0    1e9
+Bldr x1  x2   I={V(x1,x2)*(1e-6*V(u) + 1/Dark)}
+.model VTL5CLED D(Is=5.9e-20 N=1.511)
+.ends vtl5c3
+
+.subckt diamondbuf b e vcc
+Q1   vcc b   e   MPSA18
+Q2   e   b2  re  2N5088
+R3   vcc b2  22.1k
+D2   b2  d   1N914
+D3   d   0   1N914
+R4   re  0   475
+Re   e   0   1G
+Rd   d   0   1G
+.ends diamondbuf
+
+.subckt diamond in out vcc params: Vol=1 Comp=0.6 Eq=0.5
+R31  vcc vb  10k
+R32  vb  0   10k
+C25  vb  0   47u
+* the input buffer
+RPD  in  0   1Meg
+C1   in  0   100p
+C2   in  i1  100n
+R1   i1  vb  475k
+R2   i1  b1  100
+Xb1  b1  e1  vcc diamondbuf
+* the divider and the amplifier
+C3   e1  c3  330n
+R5   c3  x   100k
+C4   x   c4  100n
+R6   c4  p   1k
+R7   p   vb  475k
+XIC1A p  m   o   vcc opamp
+R9   m   r9  3.32k
+C6   r9  0   1u
+C5   o   m   100p
+R8   o   r8  6.81k
+Rcmp r8  m   {100k*Comp+1}
+* the detector
+C17  o   a   3.3n
+R20  a   vb  475k
+XIC2A a  oa  oa  vcc lm358
+C19  oa  ba  10n
+R23  ba  0   221k
+D6   0   ba  1N914
+Q5   k   ba  0   2N4401
+R25  o   r25 100k
+C21  r25 n   15n
+R27  n   ob  100k
+R26  q   vb  475k
+XIC2B q  n   ob  vcc lm358
+C22  ob  bb  10n
+R28  bb  0   221k
+D7   0   bb  1N914
+Q6   k   bb  0   2N4401
+C20  k   0   2.2u
+Rk   k   0   1G
+Xvac vcc led x   0   vtl5c3
+R24  led k   3.32k
+* the EQ
+R11  o   b3  100
+Xb3  b3  e3  vcc diamondbuf
+C9   e3  t   330n
+R15  t   lo  47.5k
+R16  hi  v   47.5k
+R14  t   v   95.3k
+C10  t   c10 5.6n
+R17  c10 hi  15k
+C13  v   c13 5.6n
+R18  c13 lo  15k
+Reqa hi  w   {50k*(1-Eq)+1}
+Reqb w   lo  {50k*Eq+1}
+C16  w   v   100p
+R19  pb  vb  475k
+XIC1B pb w   v   vcc opamp
+* the output
+C7   v   c7  100n
+R10  c7  top 10k
+Rva  top out {100k*(1-Vol)+1}
+Rvb  out 0   {100k*Vol+1}
+.ends diamond

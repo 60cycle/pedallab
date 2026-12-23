@@ -1,0 +1,124 @@
+* Morley VAI-2 Steve Vai Bad Horsie 2 Contour Wah (electro-optical, switchless).
+*
+* Source: Morley engineering print schmvai2a.dwg, Rev A, 7-31-2001 (Sound Enhancements
+* Inc.), from https://schematicsonline.com/wp-content/uploads/2022/11/
+* Morley_Tel-Ray-steve-vai-bad-horsie-2-contour-wah-model-vai-2.pdf
+* (sha256 ab288c9f7a29768cdcddf3ff26cf3aa4303a48fb6991acc8c80d0e954824f924). The print
+* forbids reproduction, so it is not stored in reference/collected/.
+* Transcribed twice, independently (from that PDF and from a lower-resolution JPG of
+* the same print); the two netlists matched part for part and net for net. Original
+* designators are kept in the comments. Interface: see gcb95.lib.
+*
+* The wah core is the Cry Baby circuit with two 2N3904s; the 100k pot is replaced by
+* LDR2 (lit by LED L2) in series with R24. Around it: TL074 buffers, a JFET switch
+* (F1 wah, F2 bypass), and the Contour stage (U2B, P1 CONTOUR, P2 CONTOUR LEVEL)
+* selected by SW1.
+*
+* What is modelled: the audio path with the wah engaged (the full circuit engages when
+* LDR1 < ~4.65k). Left out, as control circuits outside the signal path: the optical
+* on/off detector (LDR1, CD4069 U1, D2, TP1), the LEDs, and the power input (J3, D1, C1,
+* C18; vcc is an ideal supply). The JFET switch is reduced to its engaged state: F1 is
+* its on-resistance, F2 (and the bypass feed C6, R32 and both gate networks R8, C3, D3,
+* R9, C4, D4) is open. Checked against the full switch with 2N5484 and 1N4148 cards:
+* within 0.06 % RMS in the three of compare.py's five large-signal cases where the full
+* switch runs; in the other two it stalls ngspice's transient at t = 0. The 2N5484 card
+* is a guess anyway (its pinch-off voltage sets when F2 would leak at large signals).
+*
+* Pot = LDR2 position: LDR2 = LdrMin + Pot*(LdrMax-LdrMin), so Pot 1 = darkest LDR =
+* lowest peak, like heel down on the other models. ASSUMPTION: the print gives no value
+* for LDR2 (only "150-200" next to LDR1, and part number M79-211564-000 for both), so
+* LdrMin/LdrMax are a typical CdS range, not a measurement of the pedal.
+* Mode 0 = normal (wah), 1 = contour. P1, P2 = knob positions, each the wiper-to-pin-3
+* fraction of the track (P1: pin 3 is the R41 end, tied to the wiper, so P1 is a
+* rheostat; P2: pin 3 is the R42 end). Which way the knobs turn is not on the print.
+.subckt badhorsie2 in out vcc params: Pot=0.5 Mode=0 P1=0.5 P2=0.5 LdrMin=1k LdrMax=1Meg
+* V/2 reference
+R25  vcc  v2   10k        $ R25
+R26  v2   0    10k        $ R26
+C13  v2   0    1u         $ C13 (electrolytic, + to V/2)
+* input buffer U2C
+C5   in   n5   10n        $ C5
+R10  n5   inb  1k         $ R10
+R11  inb  v2   1Meg       $ R11 bias
+XU2C inb  buf  vcc opampbuf $ U2C follower
+* wah core
+R12  buf  n12  68k        $ R12 input resistor
+C7   n12  b3   10n        $ C7  input coupling
+Q3   c3   b3   e3  2N3904 $ T3  gain stage
+R20  e3   0    220        $ R20
+R18  vcc  vf   1.5k       $ R18 supply filter for the core
+R19  vf   c3   22k        $ R19 collector load
+R13  b3   na   1.5k       $ R13 base to the tank
+R16  na   nl   47         $ R16
+* RL1: the inductor's losses, 67 ohm = the 12 ohm of copper printed on the drawing plus
+* the core's losses: every inductor in the LCR-meter data behind gcb95.lib (ten coil types: Dunlop, Vox,
+* Thomas Organ, Colorsound) adds 33..96 ohm of series loss to its copper at 400 Hz..1 kHz, typically
+* ~55 ohm. ESTIMATE: no measurement of this pedal's response was found to check it against.
+RL1  nl   nm   67         $ L1  losses (copper, printed "12ohm", and core)
+L1   nm   nb   500m       $ L1  inductor (printed 500mH)
+R15  na   nb   33k        $ R15 sets Q (across L1)
+C8   nb   0    4.7u       $ C8
+R14  nb   0    100k       $ R14
+R17  nb   c3   470k       $ R17 DC feedback bias
+C10  c3   wah  0.22u      $ C10 output coupling
+R24  wah  nldr 100k       $ R24 in series with LDR2 (the "pot")
+RLDR2 nldr 0   {LdrMin+Pot*(LdrMax-LdrMin)} $ LDR2
+C11  b4   nldr 0.22u      $ C11
+R21  b4   c3   470k       $ R21 T4 bias from T3 collector
+Q4   c4   b4   e4  2N3904 $ T4  feedback emitter follower
+R22  vf   c4   1k         $ R22
+R23  e4   0    10k        $ R23
+C9   e4   na   10n        $ C9  feedback into the tank
+* contour stage U2B
+R35  wah  n35  100k       $ R35
+R36  n35  n36  82k        $ R36
+C19  n35  n36  1n         $ C19
+C20  n36  inn  4.7n       $ C20
+R37  vcc  inp  1Meg       $ R37
+R38  inp  0    1.2Meg     $ R38
+C21  inp  0    1u         $ C21
+XU2B inp  inn  cout vcc opamp  $ U2B
+C22  inn  n22  5p         $ C22 (drawn in series with R39)
+R39  n22  cout 1.2Meg     $ R39
+R40  inn  cout 470k       $ R40
+C23  inn  np1  2.2n       $ C23
+C24  np1  cout 2.2n       $ C24
+RP1  np1  np1w {50k*(1-P1)+1} $ P1 B50K CONTOUR, pin 1 to wiper (wiper = pin 3)
+R41  np1w 0    1k         $ R41
+C25  cout np2  1u         $ C25
+RP2A np2  clev {100k*(1-P2)+1} $ P2 B100K CONTOUR LEVEL, pin 1 to wiper
+RP2B clev np2b {100k*P2+1}     $ P2, wiper to pin 3
+R42  np2b 0    68k        $ R42
+* mode switch SW1A: W2 common, W3 normal (wah), W1 contour (P2 wiper)
+RSWN sw   wah  {Mode<0.5 ? 0.01 : 1G}  $ SW1A W2-W3
+RSWC sw   clev {Mode<0.5 ? 1G : 0.01}  $ SW1A W2-W1
+* wet buffer U2A
+C14  sw   n14  10n        $ C14
+R27  n14  ina  1k         $ R27
+R28  ina  v2   1Meg       $ R28 bias
+XU2A ina  bufa vcc opampbuf $ U2A follower
+C15  bufa wet  30n        $ C15
+R29  wet  v2   470k       $ R29
+* JFET switch, wah engaged: F2 off (open), F1 on. 219 ohm = 1/gds + Rd + Rs of the
+* 2N5484 card (transistors.lib) at its operating point (Vgs = +0.27 V, the gate held by
+* D3's leakage against the gate junction).
+RF1  wet  mix  219        $ F1 on-resistance
+* output buffer U2D
+R30  mix  v2   470k       $ R30
+C16  mix  nac  47n        $ C16
+R31  nac  v2   470k       $ R31
+R33  nac  ind  1k         $ R33
+XU2D ind  bufd vcc opampbuf $ U2D follower
+C17  bufd n17  100n       $ C17
+R34  n17  out  10k        $ R34
+.ends badhorsie2
+
+* The Contour mode as its own model (dsp/models/BadHorsie2.cpp, badhorsie2contour):
+* Contour = the CONTOUR knob, 0..1 clockwise = P1 (less resistance, higher peak), and
+* WAH LEVEL at minimum (P2 = 0, wiper at the R42 end).
+.subckt badhorsie2contour in out vcc params: Pot=0.5 Contour=0.5
+X1 in out vcc badhorsie2 params: Pot={Pot} Mode=1 P1={Contour} P2=0
+.ends badhorsie2contour
+
+* The TL074's sections are core/spice/opamps.lib's opamp and opampbuf (the clamp about
+* 1.4 V inside the 9 V rails, V- = ground), as dsp/models/BadHorsie2.cpp's.

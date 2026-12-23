@@ -1,0 +1,179 @@
+* Shin-ei Uni-Vibe: a three-transistor preamp whose last stage splits the signal, four phase
+* stages (a Darlington whose collector and emitter feed the next through a capacitor and an
+* LDR), an emitter follower and a mixer; swept by a phase-shift oscillator that drives a lamp,
+* which lights the four LDRs. Three subcircuits: the audio path with the LDRs as parameters
+* (the static checks), the LFO with its lamp, and the LDRs following the lamp's light.
+*
+* Source: R.G. Keen's NeoVibe (geofex.com: the schematic "vibeschm.pdf" and its parts list in
+* "vibeupdate.pdf"), which "replicates the circuit of the old original as manufactured by
+* Unicord", with his designators; the topology checked against Darabundit, Wedelich and
+* Bischoff's drawing of an original unit (DAFx-19, "Digital grey box model of the Uni-Vibe
+* effects pedal", Figure 2, CC BY 3.0). Keen's drawing is not stored here.
+*
+* What is modelled: the audio path, the LFO, the lamp driver and the lamp. Left out: the power
+* supply (two ideal sources: 17 V for the signal, 21 V for the LFO and lamp, the original's
+* as DAFx-19 labels them; Keen's clone regulates 15 V), the second input (R1) and the cancel
+* switch. Transistors: Keen's substitutes, 2N5088 for Q1 (the original's 2SC539) and 2N3904
+* for the rest (2SC828). The Volume pot is at full: its 100k track is the load. R50 (Q13's base
+* to ground, select-on-test) is left open, TR1 at 0, and R42/R43 are 2.2k: the model's header
+* says why. The engine holds each Darlington's middle node with a gigohm (UniVibe.cpp
+* addDarlington), left out here: SPICE's gmin does that.
+*
+* The lamp and the LDRs are not in Keen's drawing as values: see core/dsp/Optics.h and the model
+* (dsp/models/UniVibe.cpp), whose numbers these are. Both are behavioural here, the same
+* equations: the filament's temperature on a node (volts = kelvin) and each LDR's conductance
+* on one (volts = microsiemens). Four subcircuits: the audio path with the LDRs as parameters
+* (the static checks), the LFO with its lamp, and the four LDRs in the lamp's light (one cell's
+* and the four's).
+*
+* Mode = the switch: 0 Chorus (dry and wet), 1 Vibrato (wet). L1..L4: the LDRs (ohms).
+.subckt univibe in out vcc params: Mode=0 L1=100k L2=100k L3=100k L4=100k
+* the preamp: Q1, Q2 common emitter, Q3 split into collector and emitter; feedback from Q3's
+* emitter through R9 to Q1's emitter (gain about 3.75), DC feedback from Q2's emitter (R4)
+R2   in   n1   22k
+R3   n1   0    47k
+C1   n1   b1   1u
+R4   b1   e2   1.2Meg
+R5   vcc  vf   100k
+C3   vf   0    1u
+R7   vf   c1   1.2Meg
+Q1   c1   b1   e1   2N5088
+Q2   c2   c1   e2   2N3904
+R6   e2   0    6.8k
+C2   e2   0    1u
+R10  vcc  c2   47k
+C4   c2   0    330p
+Q3   c3   c2   e3   2N3904
+R11  vcc  c3   4.7k
+R9   e3   e1   3.3k
+R8   e1   0    1.2k
+* phase stage 1: C5 from Q3's collector, C6 + LDR1 + R15 from its emitter, into Q4's base
+C5   c3   p1   15n
+C6   e3   l1   1u
+RL1  l1   m1   {L1}
+R15  m1   p1   4.7k
+* Darlington Q4/Q5, biased by R14/R12 through R13, bootstrapped by C7 from Q5's emitter
+R14  vcc  bb1  100k
+R12  bb1  0    47k
+R13  p1   bb1  100k
+C7   bb1  e5   1u
+Q4   vcc  p1   e4   2N3904
+Q5   c5   e4   e5   2N3904
+R18  vcc  c5   4.7k
+R17  e5   0    4.7k
+C9   c5   p2   220n
+C8   e5   l2   1u
+RL2  l2   m2   {L2}
+R16  m2   p2   4.7k
+* Q6/Q7
+R20  vcc  bb2  100k
+R21  bb2  0    47k
+R19  p2   bb2  100k
+C10  bb2  e7   1u
+Q6   vcc  p2   e6   2N3904
+Q7   c7   e6   e7   2N3904
+R22  vcc  c7   4.7k
+R23  e7   0    4.7k
+C12  c7   p3   470p
+C11  e7   l3   1u
+RL3  l3   m3   {L3}
+R27  m3   p3   4.7k
+* Q8/Q9
+R26  vcc  bb3  100k
+R24  bb3  0    47k
+R25  p3   bb3  100k
+C13  bb3  e9   1u
+Q8   vcc  p3   e8   2N3904
+Q9   c9   e8   e9   2N3904
+R29  vcc  c9   4.7k
+R31  e9   0    4.7k
+C15  c9   p4   4.7n
+C14  e9   l4   1u
+RL4  l4   m4   {L4}
+R28  m4   p4   4.7k
+* Q10: emitter follower, bootstrapped like the stages
+R30  vcc  bb4  68k
+R33  bb4  0    47k
+R32  p4   bb4  100k
+C16  bb4  e10  1u
+Q10  vcc  p4   e10  2N3904
+R34  e10  0    22k
+* the mixer: wet through C17; Chorus R36 with the dry (Q3's emitter, C18 R35), Vibrato R37
+* with R38 to ground; the switch picks one into the Volume pot, at full
+C17  e10  w    1u
+R36  w    mc   100k
+R35  mc   d18  100k
+C18  d18  e3   1u
+R37  w    mv   47k
+R38  mv   0    220k
+Rsc  mc   out  {Mode == 0 ? 1m : 1e12}
+Rsv  mv   out  {Mode == 1 ? 1m : 1e12}
+Rvol out  0    100k
+.ends univibe
+
+* The LFO: Q11/Q12 a Darlington follower, its emitter back to its base through a network of
+* C19, C20, C21 (1u) whose middle nodes the SPEED legs feed (220k R44, R45 each in parallel
+* with 4.7k R42, R43 and a track of the dual 100k pot); D1/D2 across C20 limit the swing.
+* R39/R41 divide the supply for Q11's base, through R40. Speed = the pot's position t
+* (core/dsp/Pot.h, reverse audio from the knob): (1 - t) 100k in each leg, with R42, R43
+* (Rleg). The lamp driver: the INTENSITY pot (50k, Depth = its position t, end A the LFO's
+* output through C22) into Q13's base through C23 and R49; R47 from the collector biases it,
+* R48 and TR1 (Trim, ohms) in its emitter, the lamp in its collector, its current through
+* Vlamp. Kick: a source in series with C21, set for a moment to start the oscillator from its
+* DC operating point. Lamp: rated LampV, LampA at LampK kelvin, time constant LampTau
+* (Optics.h Lamp).
+.subckt univibe_lfo vcc kick lampk params: Speed=0.5 Depth=0.5 Trim=0 Rleg=2.2k
++ LampV=28 LampA=0.04 LampK=2400 LampTau=0.02
+R39  vcc  vl   3.3k
+R41  vl   0    4.7k
+R40  vl   b11  2.2Meg
+Q11  vcc  b11  e11  2N3904
+Q12  vcc  e11  o    2N3904
+R46  o    0    4.7k
+C19  b11  n1   1u
+C20  n1   n2   1u
+D1   n1   n2   1N914
+D2   n2   n1   1N914
+C21  n2   nk   1u
+Ek   nk   0    kick 0  1
+R44  o    n1   220k
+R42  n1   s1   {Rleg}
+RS1  s1   o    {100k*(1-Speed)+1}
+R45  o    n2   220k
+R43  n2   s2   {Rleg}
+RS2  s2   o    {100k*(1-Speed)+1}
+C22  o    dp   10u
+RDa  dp   dw   {50k*(1-Depth)+1}
+RDb  dw   0    {50k*Depth+1}
+C23  dw   hn   10u
+R49  hn   b13  4.7k
+R47  c13  b13  100k
+Q13  c13  b13  e13  2N3904
+R48  e13  t1   68
+RTR1 t1   0    {Trim+1}
+* the lamp, from the supply to Q13's collector: R = Rhot (T/Tr)^1.2; C dT/dt = P - Pr (T^4 -
+* 300^4) / (Tr^4 - 300^4), C = tau 4 Pr Tr^3 / (Tr^4 - 300^4)
+.param Rhot={LampV/LampA} Pr={LampV*LampA} Span={LampK**4-300**4}
+Vlamp vcc  la   DC 0
+Blamp la   c13  I={V(la,c13) / (Rhot*pwr(max(V(lampk),300)/LampK,1.2))}
+Bheat 0    lampk I={V(la,c13)**2 / (Rhot*pwr(max(V(lampk),300)/LampK,1.2)) - Pr*(pwr(max(V(lampk),300),4)-8.1e9)/Span}
+Cheat lampk 0    {LampTau*4*Pr*LampK**3/Span}
+.ends univibe_lfo
+
+* An LDR following the lamp: its conductance (volts = microsiemens) towards 1/Dark + light^Gamma
+* / Ohms, light = exp(c2 / 550 nm (1/LampK - 1/T)), with Attack as it rises, Release as it
+* falls (Optics.h Photocell).
+.subckt univibe_cell lampk g params: Ohms=10k Gamma=0.8 Dark=20Meg Attack=5m Release=50m LampK=2400
+Bc   0    g    I={(1e6/Dark + 1e6/Ohms*pwr(exp(26160.0/LampK - 26160.0/max(V(lampk),300)),Gamma) - V(g))
++ / (1e6/Dark + 1e6/Ohms*pwr(exp(26160.0/LampK - 26160.0/max(V(lampk),300)),Gamma) > V(g) ? Attack : Release)}
+Cc   g    0    1
+.ends univibe_cell
+
+* The four LDRs (UniVibe.cpp kCells): LDR1's Ohms is Sens, the others' in proportion; Rise
+* (the attack) is the model's part, the release 5 ms.
+.subckt univibe_ldrs lampk g1 g2 g3 g4 params: Sens=5.26k Rise=47m
+X1 lampk g1 univibe_cell params: Ohms={Sens} Gamma=0.537 Attack={Rise} Release=5m
+X2 lampk g2 univibe_cell params: Ohms={0.437*Sens} Gamma=0.570 Attack={Rise} Release=5m
+X3 lampk g3 univibe_cell params: Ohms={0.471*Sens} Gamma=0.588 Attack={Rise} Release=5m
+X4 lampk g4 univibe_cell params: Ohms={0.336*Sens} Gamma=0.630 Attack={Rise} Release=5m
+.ends univibe_ldrs

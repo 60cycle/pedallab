@@ -1,0 +1,51 @@
+* Dunlop Cry Baby GCB-95: circuit blocks.
+*
+* Source: Cushychicken/ltspice-guitar-pedals, dunlop-crybaby-wah.asc, netlist
+* extracted from the schematic; original designators kept in the comments.
+* Interface shared by every wah in this folder (see reference/wahs.py):
+*   .subckt <id> in out vcc params: Pot=<0..1>
+* Pot = pot position t, the wiper-to-end-B resistance as a fraction of the track
+* (dsp/WahModel.h). Here end B is ground: Pot 1 = heel down, ~0 = toe down.
+* The +1 ohm keeps both halves non-zero at the end stops (as in the source).
+
+* Wah core: the original circuit (Vox V846 / early GCB-95), which has no input buffer.
+* Ports: in = after the input jack, out = output jack, vcc = +9 V.
+*
+* L1 is 500 mH with 100 ohm in series: the inductor's losses as one resistor (copper about
+* 15-18 ohm, the rest core loss). Measured Dunlop inductors of the GCB-95 era show 60-110
+* ohm of series loss at 400 Hz, and 100-150 ohm fits the response of a real GCB-95
+* (CCRMA's measurement) best; see reference/fit_gcb95.py, which checks both.
+.subckt gcb95 in out vcc params: Pot=0.5 Lw=500m RLdc=100
+R5   in   n2   68k        $ R5  input resistor
+C2   n2   b2   10n        $ C2  input coupling
+Q2   c2   b2   e2  MPSA18 $ Q2  gain stage
+R7   e2   0    390        $ R7
+R6   c2   vcc  22k        $ R6  collector load
+R10  b2   na   1.5k       $ R10 base to the tank
+L1   na   nl   {Lw}       $ L1  inductor
+RL1  nl   nb   {RLdc}     $     its losses (series resistance)
+R9   na   nb   33k        $ R9  sets Q (across L1)
+C11  nb   0    4.7u       $ C11
+R16  nb   0    82k        $ R16
+R8   c2   nb   470k       $ R8  DC feedback bias
+C1   c2   out  0.22u      $ C1  output coupling
+R14  wiper out {100k*(1-Pot)+1} $ pot, wiper to output (end A)
+R12  wiper 0   {100k*Pot+1}     $ pot, wiper to ground (end B)
+C8   b3   wiper 0.22u     $ C8
+R11  b3   c2   470k       $ R11 Q3 bias from Q2 collector
+Q3   c3   b3   fb  MPSA18 $ Q3  feedback emitter follower
+R18  c3   vcc  1k         $ R18
+R19  fb   0    10k        $ R19
+C7   fb   na   10n        $ C7  feedback into the tank
+.ends gcb95
+
+* Input buffer added in later GCB-95 revisions (Q1 MPSA13 Darlington follower).
+.subckt gcb95_inbuf in out vcc
+C3   in   b1   10n        $ C3
+C6   b1   0    22p        $ C6
+R3   b1   0    2.2Meg     $ R3
+R2   c1   b1   1Meg       $ R2
+R1   c1   vcc  1k         $ R1
+X1   c1   b1   out MPSA13 $ Q1
+R4   out  0    10k        $ R4
+.ends gcb95_inbuf

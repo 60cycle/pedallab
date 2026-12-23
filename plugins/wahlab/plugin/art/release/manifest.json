@@ -1,0 +1,242 @@
+{
+  "size": [
+    3840,
+    2576
+  ],
+  "layout_width": 3840,
+  "height_mm": 363.6,
+  "quality": "release",
+  "inputs": {
+    "build_pedal.py": "64ec50fa35d83e09a066ac59084569474e1e2d84216167cf85546f577a792dcf",
+    "../../../../core/assets/pedal/__init__.py": "a10e109076bfbf3b572183011b2995df3dc3a0317df5a7c8bc5d14e8a7959872",
+    "../../../../core/assets/pedal/art.py": "ff7ab32650db8ac7d9cf5aaaeaf30b8cf4f992fcb96c8333ef06c7f6173b8cd5",
+    "../../../../core/assets/pedal/controls.py": "0393fa8fec5c4013a75f54a4b2135295d4959be40ffcff74c06d900a1e5bdfc6",
+    "../../../../core/assets/pedal/geometry.py": "1046e12b0e197725efcb13c5e92672430e4a50a45c910d7bb5ed51637db84947",
+    "../../../../core/assets/pedal/layout.py": "8121aeb8ef4a42a4b668d708682ac737e708ba9b5facc853090726697b9c2b3e",
+    "../../../../core/assets/pedal/materials.py": "19a015e9cd0d832141c89b9953e21e8b48f5befb8b714db182189534824e4dff",
+    "../../../../core/assets/pedal/model.py": "0bf347deb149235f831c10bdd4fbde7e6430ee04f1d7693b1ba7ecbcadfa4c9d",
+    "../../../../core/assets/pedal/stage.py": "458c847477598760a26b3692d50cbf02710d9cdae80a964954c3492022867c92",
+    "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
+    "../../../../core/assets/pedal/tex_floor.jpg": "c472fc29d226e2eca5ad82b30a7ab997d12dcf5cb096c9673396914b930d54cf",
+    "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92",
+    "rocker.py": "bbef3cfc712be12da7a8c57b7cfd95b2a4544c437c23fba8c666cd54efbfcbae"
+  },
+  "layers": {
+    "pedal": {
+      "rect": [
+        2413,
+        607,
+        827,
+        1781
+      ],
+      "frames": 64,
+      "param": "pedal",
+      "note": "frame 0 = heel down, last = toe down"
+    },
+    "knob_input": {
+      "rect": [
+        726,
+        738,
+        341,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_q": {
+      "rect": [
+        1186,
+        738,
+        341,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_range": {
+      "rect": [
+        1589,
+        738,
+        341,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_output": {
+      "rect": [
+        2058,
+        392,
+        341,
+        340
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_boost": {
+      "rect": [
+        2058,
+        738,
+        341,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_sens": {
+      "rect": [
+        1392,
+        1269,
+        341,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_depth": {
+      "rect": [
+        1968,
+        1269,
+        341,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_attack": {
+      "rect": [
+        815,
+        1623,
+        342,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_release": {
+      "rect": [
+        1392,
+        1623,
+        341,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_rate": {
+      "rect": [
+        1968,
+        1623,
+        341,
+        341
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_model": {
+      "rect": [
+        1186,
+        392,
+        341,
+        340
+      ],
+      "frames": 6,
+      "angle": [
+        -120,
+        120
+      ]
+    },
+    "knob_response": {
+      "rect": [
+        1589,
+        392,
+        341,
+        340
+      ],
+      "frames": 5,
+      "angle": [
+        -120,
+        120
+      ]
+    },
+    "toggle_source": {
+      "rect": [
+        690,
+        414,
+        313,
+        288
+      ],
+      "frames": 3,
+      "note": "BUF / SC / HB"
+    },
+    "toggle_auto": {
+      "rect": [
+        780,
+        1291,
+        313,
+        288
+      ],
+      "frames": 3,
+      "note": "OFF / ENV / LFO"
+    },
+    "footswitch_wah": {
+      "rect": [
+        872,
+        2017,
+        228,
+        289
+      ],
+      "frames": 10,
+      "note": "five travel steps, off / on at each step"
+    },
+    "footswitch_boost": {
+      "rect": [
+        2025,
+        2017,
+        227,
+        289
+      ],
+      "frames": 10,
+      "note": "five travel steps, off / on at each step"
+    },
+    "display": {
+      "rect": [
+        2532,
+        321,
+        589,
+        298
+      ],
+      "radius": 17.7
+    }
+  }
+}

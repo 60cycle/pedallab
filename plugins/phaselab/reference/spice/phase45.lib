@@ -1,0 +1,88 @@
+* MXR Phase 45: an input stage with a gain of 1.5, two JFET all-pass stages on a 4 V bias
+* line, the dry and the shifted signal mixed through two resistors, swept by an op-amp
+* relaxation oscillator. Two subcircuits: the audio path with the gates' line as a pin (driven
+* by a source for the static checks), and the LFO.
+*
+* Source: General Guitar Gadgets' trace (schematic "MXR Phase 45", version 2012January13,
+* https://generalguitargadgets.com/effects-projects/phase-shifters/mxr-phase-45/). The site
+* forbids serving the drawing elsewhere, so it is not stored here. Designators are GGG's.
+*
+* What is modelled: the audio path and the LFO. Left out: the supply filter and the bypass
+* switching (R28 stays: it loads the input). The bias line (a 4.7 V zener D1 behind R16 10k,
+* bypassed by C7 10u) is an ideal 4.0 V source, what GGG measured on their replica. The
+* op-amps (TL072) are core/spice/opamps.lib's macros. The JFETs are a matched pair of
+* 2N5952s: the card in transistors.lib, its pinch-off spread by 20 mV (the C++ model's
+* default parts).
+*
+* Mode: the Phase 45 has no switch; the parameter is there for compare.py and does nothing.
+.subckt phase45 in out vcc gate params: Mode=0
+Evb  vb   0    vcc 0  {4.0/9.0}   $ D1, R16, C7: the bias line
+* IC1a: the input, gain 1 + R4/R2
+R28  in   0    1.5Meg
+C1   in   n1   10n
+R1   n1   a    10k
+R3   a    vb   470k
+R2   m0   vb   20k
+R4   m0   x1   10k
+XIC1A a   m0   x1  vcc opamp
+* IC1b, IC2a: all-pass stages; each gate gets the LFO's line through R17, R18 and half the
+* drain voltage through C5, C6
+R5   x1   m1   10k
+R6   m1   x2   10k
+C2   x1   p1   47n
+J1   p1   g1   vb  P45Q1
+R12  p1   h1   10k
+R14  h1   vb   10k
+C5   h1   g1   10n
+R17  gate g1   470k
+XIC1B p1  m1   x2  vcc opamp
+R7   x2   m2   10k
+R8   m2   x3   10k
+C3   x2   p2   47n
+J2   p2   g2   vb  P45Q2
+R13  p2   h2   10k
+R15  h2   vb   10k
+C6   h2   g2   10n
+R18  gate g2   470k
+XIC2A p2  m2   x3  vcc opamp
+* the mix
+R9   x3   mix  10k              $ wet
+R10  x1   mix  10k              $ dry
+C4   mix  out  47n
+R11  out  0    150k
+.model P45Q1 NJF(Vto=-2.490000 Beta=9.677263e-04 Lambda=4m Is=10f)
+.model P45Q2 NJF(Vto=-2.510000 Beta=9.523658e-04 Lambda=4m Is=10f)
+.ends phase45
+
+* The LFO: IC2b a Schmitt trigger around half the supply (R21, R23, R22) charging C10 through
+* R24 and R27 SPEED; C9 slows its flips. The gates' line gets C10's swing through R25 on the
+* bias trimmer R26 sets through R19; C8 holds it at AC ground. R17 and C5, R18 and C6: the
+* audio path's gate networks, which load the line, their capacitors to the bias line (as in
+* the engine's LFO circuit).
+* Speed = R27's position t (core/dsp/Pot.h; 500k reverse audio): the wiper-to-end-B
+* resistance as a fraction, end A at C10, end B the unconnected lug. Trim = R26's wiper to
+* ground (ohms). Kick: a source in series with R20, set for a moment to start the oscillator
+* from its DC operating point (the engine's LfoCircuit::kick).
+.subckt phase45_lfo gate vcc kick params: Speed=0.5 Trim=59k
+Evb  vb   0    vcc 0  {4.0/9.0}
+R21  vcc  p    150k
+R23  p    0    150k
+R22  o    p    150k
+R20  m    nk   150k
+Ek   n    nk   kick 0  1
+C9   n    o    10n
+XIC2B p   n    o   vcc opamp
+R24  o    w24  7.5k
+R27a w24  m    {500k*(1-Speed)+1}
+R27b w24  lug  {500k*Speed+1}
+C10  m    0    10u
+R26a vb   trim {250k-Trim+1}
+R26b trim 0    {Trim+1}
+R19  trim gate 1Meg
+R25  m    gate 3.9Meg
+C8   gate vb   47n
+R17  gate l1   470k
+C5   l1   vb   10n
+R18  gate l2   470k
+C6   l2   vb   10n
+.ends phase45_lfo

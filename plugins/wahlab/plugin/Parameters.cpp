@@ -1,0 +1,99 @@
+#include "Parameters.h"
+
+#include <cmath>
+
+namespace params {
+
+namespace {
+// Order matches wah::Response.
+const juce::StringArray kResponses{"Original", "Even sweep", "Linear", "Fast heel", "Fast toe"};
+// Order matches AutoWah::Mode.
+const juce::StringArray kAutoModes{"Off", "Envelope", "LFO"};
+
+juce::NormalisableRange<float> logRange(float lo, float hi, float centre) {
+    juce::NormalisableRange<float> r(lo, hi);
+    r.setSkewForCentre(centre);
+    return r;
+}
+}  // namespace
+
+juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
+    using namespace juce;
+    AudioProcessorValueTreeState::ParameterLayout layout;
+    layout.add(pedalParameter(0.5f));
+    layout.add(expressionParameter());
+    layout.add(sourceParameter());
+    layout.add(driveParameter(0.0f, 36.0f));
+    layout.add(outputParameter(-36.0f, 12.0f));
+    layout.add(qualityParameter(true));
+    layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::response, 1}, "Pedal response", kResponses, 0,
+                                                      AudioParameterChoiceAttributes().withAutomatable(false)));
+
+    // Voicing: Q (the resistor across the tank) and Range (the tank inductor), 0 = stock.
+    layout.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{id::q, 1}, "Q", NormalisableRange<float>(-1.0f, 1.0f, 0.01f), 0.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) {
+            return std::abs(v) < 0.005f ? String("stock") : (v > 0 ? "+" : "") + String(roundToInt(v * 100.0f)) + " %";
+        })));
+    layout.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{id::range, 1}, "Range", NormalisableRange<float>(-12.0f, 12.0f, 0.1f), 0.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) {
+            return std::abs(v) < 0.05f ? String("stock") : (v > 0 ? "+" : "") + String(v, 1) + " st";
+        })));
+
+    // The extra knob some models have (WahModel::knobName: the Bad Horsie 2 Contour's CONTOUR).
+    layout.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{id::contour, 1}, "Contour", NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.5f,
+        AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(roundToInt(v * 100.0f)) + " %"; })));
+
+    // Auto-wah: an envelope follower or an LFO moves the pedal.
+    layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::autoMode, 1}, "Auto mode", kAutoModes, 0));
+    layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::sens, 1}, "Auto sens",
+                                                     NormalisableRange<float>(0.0f, 10.0f, 0.01f), 5.0f,
+                                                     AudioParameterFloatAttributes().withStringFromValueFunction(
+                                                         [](float v, int) { return String(v, 1); })));
+    layout.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{id::depth, 1}, "Auto depth", NormalisableRange<float>(-1.0f, 1.0f, 0.01f), 1.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) {
+            return (v < 0 ? "down " : v > 0 ? "up " : "") + String(roundToInt(std::abs(v) * 100.0f)) + " %";
+        })));
+    // The unit (ms or s) is in the text, so no label: it would show twice.
+    auto ms = AudioParameterFloatAttributes().withStringFromValueFunction(
+        [](float v, int) { return v >= 1000.0f ? String(v / 1000.0f, 2) + " s" : String(roundToInt(v)) + " ms"; });
+    layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::attack, 1}, "Auto attack",
+                                                     logRange(1.0f, 200.0f, 15.0f), 10.0f, ms));
+    layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::release, 1}, "Auto release",
+                                                     logRange(20.0f, 2000.0f, 200.0f), 250.0f, ms));
+    layout.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{id::rate, 1}, "Auto rate", logRange(0.1f, 10.0f, 1.0f), 1.5f,
+        AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(v, v < 1.0f ? 2 : 1) + " Hz"; })));
+
+    // Footswitches and the boost after the wah.
+    layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::wahOn, 1}, "Wah on", true));
+    layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::boost, 1}, "Boost on", false));
+    layout.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{id::boostDb, 1}, "Boost", NormalisableRange<float>(0.0f, 12.0f, 0.1f), 6.0f,
+        AudioParameterFloatAttributes().withLabel("dB")));
+
+    addPedalSetup(layout);
+    return layout;
+}
+
+Values::Values(juce::AudioProcessorValueTreeState& apvts)
+    : output(apvts.getRawParameterValue(id::output)),
+      response(apvts.getRawParameterValue(id::response)),
+      q(apvts.getRawParameterValue(id::q)),
+      range(apvts.getRawParameterValue(id::range)),
+      contour(apvts.getRawParameterValue(id::contour)),
+      autoMode(apvts.getRawParameterValue(id::autoMode)),
+      sens(apvts.getRawParameterValue(id::sens)),
+      depth(apvts.getRawParameterValue(id::depth)),
+      attack(apvts.getRawParameterValue(id::attack)),
+      release(apvts.getRawParameterValue(id::release)),
+      rate(apvts.getRawParameterValue(id::rate)),
+      boost(apvts.getRawParameterValue(id::boost)),
+      boostDb(apvts.getRawParameterValue(id::boostDb)) {}
+
+}  // namespace params
