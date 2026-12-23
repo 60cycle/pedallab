@@ -80,7 +80,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout() {
         juce::AudioProcessorValueTreeState::ParameterLayout l;
         l.add(params::sourceParameter(), params::driveParameter(-24.0f, 24.0f), params::outputParameter(-24.0f, 24.0f),
-              params::qualityParameter(false), params::knobParameter(kTone, "Tone", 0.5f), params::pedalParameter(0.5f),
+              params::qualityParameter(), params::knobParameter(kTone, "Tone", 0.5f), params::pedalParameter(0.5f),
               params::expressionParameter());
         params::addPedalSetup(l);
         return l;

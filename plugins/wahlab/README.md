@@ -106,7 +106,7 @@ WahLab comes with the PedalLab installer: see [Download](../../README.md#downloa
 | | A/B | Two settings to flip between with one click, saved with the project. The copy button puts the one playing into the other. |
 | | Blind | Hides which of A and B plays, as X and Y shuffled after every pick, and the pedal with it: pick the one you prefer by ear, then Reveal. |
 | **Gear ⚙** | Expression pedal | Usually nothing to do. **Learn** sets the pedal's range exactly, **Invert** swaps heel and toe. Untick **Connected** and this WahLab ignores the pedal, for a pedal meant for another track. Saved with your project. |
-| | Quality | *High* is the most faithful, *Normal* uses less CPU. |
+| | Quality | *Normal* (the default) runs the circuit at 88-96 kHz; *High* at 176-192 kHz, the most faithful, for more CPU. |
 | | Match DRIVE | Pick your pickups (Single coil, Humbucker or Buffered: that sets SOURCE) and play for a few seconds: DRIVE is set so your loudest playing hits the circuit as vintage pickups of that kind would, about 0.7 V for a single coil, 1.4 V for a humbucker, 1 V buffered. Also from IN on the display. Kept for this computer: every new instance of every lab starts matched, and switching SOURCE moves DRIVE with it. Your projects keep their own DRIVE. Clips? Turn your interface's input gain down and match again. |
 | | About | The version, and links: updates, reporting a bug, supporting PedalLab on Ko-fi. When a newer PedalLab is out, a tag beside the gear says so ("9.9.0 OUT"): click it for the settings, with a Download button. |
 | | Updates | Opening the gear asks GitHub, once a session, whether a newer PedalLab is out, and shows it with a Download button. Nothing else is sent. |
@@ -122,7 +122,7 @@ No. Drag the pedal on screen, automate it in your DAW, or let AUTO move it.
 
 **How much CPU does it use?**
 Little, for a full circuit simulation. The two Wild Horso models use about twice as much as the
-others. Running many copies? Set Quality to *Normal* in the gear. Every model's figure:
+others, and *High* quality about doubles it. Every model's figure:
 [CPU use](../../bench/README.md).
 
 **Does it add latency?**

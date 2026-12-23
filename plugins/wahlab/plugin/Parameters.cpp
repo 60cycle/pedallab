@@ -25,7 +25,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
     layout.add(sourceParameter());
     layout.add(driveParameter(0.0f, 36.0f));
     layout.add(outputParameter(-36.0f, 12.0f));
-    layout.add(qualityParameter(true));
+    layout.add(qualityParameter());
     layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::response, 1}, "Pedal response", kResponses, 0,
                                                       AudioParameterChoiceAttributes().withAutomatable(false)));
 

@@ -324,8 +324,7 @@ How much of one CPU core each model takes while you play. Lower is lighter.
 - **Per channel.** A mono guitar on a stereo track runs one channel; a stereo source runs two,
   twice the figure.
 - **Quality**, in the gear ⚙: *Normal* runs the circuit at 88-96 kHz, *High* at 176-192 kHz for
-  about twice the CPU. WahLab and FuzzLab start at High, PhaseLab and CompLab at Normal. Running
-  many copies? Pick Normal.
+  about twice the CPU. Every lab starts at Normal.
 - **Measured** on an {cpu or system} ({system}), {r["date"][:10]}, at commit {r["commit"]}{" with changes" if r["dirty"] == "1" else ""}:
   every model plays the same plucked riff, softly then hard, with its knobs moving. A slower
   computer needs more.

@@ -44,9 +44,9 @@ const char* sourceName(int choice);  // as the display shows it: BUFFERED, SINGL
 std::unique_ptr<juce::AudioParameterFloat> driveParameter(float minDb, float maxDb);
 // Output: the level after the pedal.
 std::unique_ptr<juce::AudioParameterFloat> outputParameter(float minDb, float maxDb);
-// Quality: the circuit at 88-96 kHz (Normal) or 176-192 kHz (High; makeOversampling). Not
-// automatable: it rebuilds the circuit.
-std::unique_ptr<juce::AudioParameterChoice> qualityParameter(bool highByDefault);
+// Quality: the circuit at 88-96 kHz (Normal, the default) or 176-192 kHz (High;
+// makeOversampling). Not automatable: it rebuilds the circuit.
+std::unique_ptr<juce::AudioParameterChoice> qualityParameter();
 
 // A knob on the pedal: its rotation 0..1, shown as 0..10 like the pedals' own knobs.
 std::unique_ptr<juce::AudioParameterFloat> knobParameter(const char* paramId, const char* name, float rotation);

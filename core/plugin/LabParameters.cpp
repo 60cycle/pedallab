@@ -36,10 +36,10 @@ std::unique_ptr<AudioParameterFloat> outputParameter(float minDb, float maxDb) {
                                                  AudioParameterFloatAttributes().withLabel("dB"));
 }
 
-std::unique_ptr<AudioParameterChoice> qualityParameter(bool highByDefault) {
+std::unique_ptr<AudioParameterChoice> qualityParameter() {
     return std::make_unique<AudioParameterChoice>(
         ParameterID{id::quality, 1}, "Quality", StringArray{"Normal (88-96 kHz)", "High (176-192 kHz)"},
-        highByDefault ? 1 : 0, AudioParameterChoiceAttributes().withAutomatable(false));
+        0, AudioParameterChoiceAttributes().withAutomatable(false));
 }
 
 std::unique_ptr<AudioParameterFloat> knobParameter(const char* paramId, const char* name, float rotation) {

@@ -276,9 +276,9 @@ SettingsCallout::SettingsCallout(juce::AudioProcessorValueTreeState& apvts, cons
     for (auto* l : {&qualityLabel, &cpuLabel}) l->setBorderSize({});
     cpu.hold(true);  // timed only while the callout is open
 
-    const juce::String qualityTip = "How fast the circuit runs inside the plugin. High (176-192 kHz) is the most "
-                                    "faithful, with the least harshness when driven hard. Normal (88-96 kHz) uses "
-                                    "less CPU: pick it for many instances or a busy machine.";
+    const juce::String qualityTip = "How fast the circuit runs inside the plugin: Normal (88-96 kHz), or High "
+                                    "(176-192 kHz), the most faithful, with the least harshness when driven hard, "
+                                    "for about twice the CPU.";
     quality.setTooltip(qualityTip);
     qualityLabel.setTooltip(qualityTip);
 

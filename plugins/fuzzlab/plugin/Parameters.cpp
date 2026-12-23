@@ -13,7 +13,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout() {
     layout.add(sourceParameter());
     layout.add(driveParameter(-12.0f, 24.0f));
     layout.add(outputParameter(-36.0f, 24.0f));
-    layout.add(qualityParameter(true));
+    layout.add(qualityParameter());
     layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::fuzzOn, 1}, "Fuzz on", true));
     // The volume pedal is the guitar's volume knob, heel 0 to toe full: no position of its own.
     layout.add(expressionParameter());
