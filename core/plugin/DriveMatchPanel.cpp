@@ -52,13 +52,13 @@ struct Pickup {
 constexpr Pickup kPickups[] = {
     {1, "Single coil",
      "A passive guitar with single coils. Sets SOURCE to SC: the circuit hears a vintage single coil, "
-     "peaking at about 0.7 V."},
+     "peaking at about 0.45 V."},
     {2, "Humbucker",
      "A passive guitar with humbuckers. Sets SOURCE to HB: the circuit hears a vintage humbucker, "
-     "peaking at about 1.4 V."},
+     "peaking at about 0.85 V."},
     {0, "Buffered",
      "Active pickups, or a buffer or another pedal in front. Sets SOURCE to BUF: the circuit hears a "
-     "buffered guitar, peaking at 1 V."},
+     "buffered guitar, peaking at about 0.63 V."},
 };
 constexpr int kSlots = (int)std::size(kPickups);
 constexpr float kInset = 3.0f;  // the slots inside the outline, and between them

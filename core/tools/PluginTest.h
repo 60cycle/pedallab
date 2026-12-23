@@ -251,7 +251,7 @@ inline void checkRendering(juce::AudioPluginInstance& p, double seconds,
 
 // A computer whose guitar was matched (DriveMatch.h; written here as the plugin keeps it, in the
 // run's own folder, Sandbox.h): a new instance starts with DRIVE bringing the guitar's peaks
-// (-20 dBFS) to a vintage single coil's level (-3 dB re 1 V), +17 dB, and a project restored into
+// (-20 dBFS) to a vintage single coil's level (-7 dB re 1 V), +13 dB, and a project restored into
 // it keeps its own DRIVE. Forgotten after. Audio plays between the steps, as in a host.
 inline void checkDriveMatch(Host& host) {
     std::printf("DRIVE matched on this computer:\n");
@@ -283,7 +283,7 @@ inline void checkDriveMatch(Host& host) {
         play(*p);
     }
     const float fresh = driveDb(*matched);
-    check(std::abs(fresh - 17.0f) < 0.05f,
+    check(std::abs(fresh - 13.0f) < 0.05f,
           juce::String::formatted("a new instance starts matched: DRIVE %+.1f dB", fresh));
     setText(*project, "Drive", "5");
     play(*project);

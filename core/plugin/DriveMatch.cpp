@@ -63,11 +63,11 @@ pedal::Source sourceOf(juce::AudioProcessorValueTreeState& apvts) {
 
 float targetDb(pedal::Source s) {
     switch (s) {
-        case pedal::Source::Line: return 0.0f;
-        case pedal::Source::SingleCoil: return -3.0f;
-        case pedal::Source::Humbucker: return 3.0f;
+        case pedal::Source::Line: return -4.0f;
+        case pedal::Source::SingleCoil: return -7.0f;
+        case pedal::Source::Humbucker: return -1.4f;
     }
-    return -3.0f;
+    return -7.0f;
 }
 
 juce::String targetName(pedal::Source s) {

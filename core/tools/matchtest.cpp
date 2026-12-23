@@ -104,12 +104,12 @@ void checkListener() {
 void checkLevels() {
     std::printf("The pickups' levels\n");
     using S = pedal::Source;
-    check(near(driveMatch::targetDb(S::SingleCoil), -3.0) && near(driveMatch::targetDb(S::Line), 0.0) &&
-              near(driveMatch::targetDb(S::Humbucker), 3.0),
-          "single coil -3 dB (0.7 V), buffered 0 dB (1 V), humbucker +3 dB (1.4 V)");
-    check(near(driveMatch::driveFor(-20.0f, S::SingleCoil), 17.0) &&
-              near(driveMatch::driveFor(-20.0f, S::Humbucker), 23.0),
-          "a guitar peaking at -20 dBFS: DRIVE +17 dB as a single coil, +23 dB as a humbucker");
+    check(near(driveMatch::targetDb(S::SingleCoil), -7.0) && near(driveMatch::targetDb(S::Line), -4.0) &&
+              near(driveMatch::targetDb(S::Humbucker), -1.4),
+          "single coil -7 dB (0.45 V), buffered -4 dB (0.63 V), humbucker -1.4 dB (0.85 V)");
+    check(near(driveMatch::driveFor(-20.0f, S::SingleCoil), 13.0) &&
+              near(driveMatch::driveFor(-20.0f, S::Humbucker), 18.6),
+          "a guitar peaking at -20 dBFS: DRIVE +13 dB as a single coil, +18.6 dB as a humbucker");
 }
 
 void checkComputer() {
@@ -127,13 +127,13 @@ void checkComputer() {
     check(driveMatch::remembered() && near(*driveMatch::remembered(), -20.0), "remembered: -20 dBFS");
     {
         Lab lab;
-        check(near(lab.drive(), 17.0), "a new instance (single coil): DRIVE +17 dB");
+        check(near(lab.drive(), 13.0), "a new instance (single coil): DRIVE +13 dB");
         lab.setSource(S::Humbucker);
         driveMatch::followSource(lab.apvts, S::SingleCoil, S::Humbucker);
-        check(near(lab.drive(), 23.0), "switched to humbucker: +23 dB");
+        check(near(lab.drive(), 18.6), "switched to humbucker: +18.6 dB");
         lab.setSource(S::Line);
         driveMatch::followSource(lab.apvts, S::Humbucker, S::Line);
-        check(near(lab.drive(), 20.0), "to buffered: +20 dB");
+        check(near(lab.drive(), 16.0), "to buffered: +16 dB");
         driveMatch::setDrive(lab.apvts, 12.0f);
         lab.setSource(S::SingleCoil);
         driveMatch::followSource(lab.apvts, S::Line, S::SingleCoil);
@@ -142,7 +142,7 @@ void checkComputer() {
     driveMatch::remember(-40.0f);
     {
         Lab lab;
-        check(near(lab.drive(), 24.0), "a very quiet guitar (-40 dBFS, +37 dB needed): DRIVE at its +24 dB end");
+        check(near(lab.drive(), 24.0), "a very quiet guitar (-40 dBFS, +33 dB needed): DRIVE at its +24 dB end");
         lab.setSource(S::Humbucker);
         driveMatch::followSource(lab.apvts, S::SingleCoil, S::Humbucker);
         check(near(lab.drive(), 24.0), "and to humbucker: stays at the end");

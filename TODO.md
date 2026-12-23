@@ -151,9 +151,9 @@ Built once in `core/plugin`, so every lab gets it.
       - Text layouts: tooltips are parsed and laid out twice; About, SupportAsk and Tooltips
         rebuild their TextLayouts in every `paint()`.
 - [ ] The DRIVE match's pickup levels (`core/plugin/DriveMatch.cpp`): the loudest playing hits
-      the circuit at 0.7 V as a single coil, 1 V buffered, 1.4 V as a humbucker. Published
-      measurements agree (Elliott Sound Products, 2021: chords peaking at 0.45 V on single coils,
-      0.85 V on a humbucker, light strings; hard playing about 6 dB more), but guitars differ
+      the circuit at 0.45 V as a single coil, 0.63 V buffered, 0.85 V as a humbucker, as
+      published (Elliott Sound Products, 2021: chords peaking at 0.45 V on single coils, 0.85 V
+      on a humbucker, light strings; hard playing about 6 dB more), but guitars differ
       more than single coils from humbuckers. Check them against a real guitar measured at the
       jack, played hard.
 

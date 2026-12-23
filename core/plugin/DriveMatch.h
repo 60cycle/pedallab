@@ -47,9 +47,10 @@ private:
 namespace driveMatch {
 
 // How hard the loudest playing hits a pedal at its input, by SOURCE, in dB re 1 V (full scale at
-// DRIVE 0 dB): a vintage single coil about 0.7 V, a buffered guitar 1 V, a vintage humbucker about
-// 1.4 V. Published measurements (Elliott Sound Products, 2021: chords peaking at 0.45 V on single
-// coils, 0.85 V on a humbucker, light strings) put these where a player strumming hard lands.
+// DRIVE 0 dB): a vintage single coil about 0.45 V, a buffered guitar about 0.63 V, a vintage
+// humbucker about 0.85 V, as published (Elliott Sound Products, 2021: chords peaking at 0.45 V on
+// single coils, 0.85 V on a humbucker). What the match hears is the player's loud playing, not
+// their hardest: digging in later goes above it, as with a real guitar.
 float targetDb(pedal::Source s);
 // The pickup it names, for the words: "a vintage single coil".
 juce::String targetName(pedal::Source s);
