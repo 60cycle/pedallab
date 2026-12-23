@@ -1,7 +1,8 @@
 #include "Sounds.h"
 
-#include <charconv>
 #include <cmath>
+#include <locale>
+#include <sstream>
 
 #include "LabParameters.h"
 #include "LabProcessor.h"
@@ -10,12 +11,15 @@ namespace {
 const juce::Identifier kPreset{"Preset"}, kParams{"params"}, kLab{"lab"}, kVersion{"version"};
 constexpr float kSame = 1e-3f;  // two values, 0..1, closer than this are the same setting
 
-// Six significant digits: 0.15, not the 0.14999998 a round trip through 0..1 left.
+// Six significant digits: 0.15, not the 0.14999998 a round trip through 0..1 left. A point in every
+// locale, as the host may have set one with a comma. Not std::to_chars: it needs macOS 13.3.
 template <typename T>
 juce::String sixDigits(T value) {
-    char text[32];
-    const auto end = std::to_chars(text, text + sizeof(text), value, std::chars_format::general, 6).ptr;
-    return juce::String(text, (size_t)(end - text));
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text.precision(6);
+    text << value;
+    return juce::String(text.str());
 }
 
 // A sound's value for a parameter, in its own units: what it holds, or the default.
