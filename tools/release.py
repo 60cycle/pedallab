@@ -120,7 +120,7 @@ def changes_prompt(version, last_tag, log):
             diff = f"{diff[:DIFF_LIMIT]}\n[… diff cut at {DIFF_LIMIT} characters]"
         parts += [f"\n<diffstat>\n{stat}\n</diffstat>", f"\n<diff>\n{diff}\n</diff>"]
     else:
-        parts += ["\nThis is the first release: the bump is ignored, and the notes should introduce the three labs"
+        parts += ["\nThis is the first release: the bump is ignored, and the notes should introduce the four labs"
                   " and what sets them apart.",
                   f"\n<readme>\n{(ROOT / 'README.md').read_text()}\n</readme>"]
     return "\n".join(parts)
