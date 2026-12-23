@@ -63,7 +63,9 @@ jobs:
       # also LV2), each plugin's end-to-end test host, and the expression pedal's, the presets' and
       # DRIVE matching's tests
       - name: Build
-        run: cmake --build build --config Release --target WahLab_All wahplugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest CompLab_All compplugintest pedaltest presettest matchtest --parallel
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 4  # not --parallel: without a number, make on macOS starts every compile at once
+        run: cmake --build build --config Release --target WahLab_All wahplugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest CompLab_All compplugintest pedaltest presettest matchtest
 
       # What no host reaches: Learn, Invert and Reset start from the settings panel
       - name: Test the expression pedal's setup
