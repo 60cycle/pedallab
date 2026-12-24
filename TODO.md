@@ -34,9 +34,9 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
 - [ ] **The download's size.** The art is built into every binary, now as JPEG XL (a third of
       the JPEG it was): on Linux PhaseLab's VST3 is 29 MB, WahLab's 24 and FuzzLab's 22. The
       macOS zip has each lab as a universal VST3 and AU, so the art four times over: art loaded
-      from the bundle's `Contents/Resources` instead would be in each bundle once. No universal
-      binary has been built with libjxl yet: check CI's first macOS build. The speed pedal's
-      shadow (PhaseLab, below) is still 9 of PhaseLab's 12 MB of art.
+      from the bundle's `Contents/Resources` instead would be in each bundle once. CI's first
+      universal build with libjxl (fa3fe64) makes a 183 MB `.pkg`. The speed pedal's shadow
+      (PhaseLab, below) is still 9 of PhaseLab's 12 MB of art.
 - [ ] **The CPU chart's times.** `bench/README.md` and `cpu.svg` were recorded at e86e1ab on a
       busy machine (the wahs read 5 % where they took 3 %): record a run again on an idle one
       before the release, as users read them.
