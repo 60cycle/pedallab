@@ -2,7 +2,7 @@
 
 Everything needed to work on the plugins: the source layout, the editor art, what each
 control does inside the circuit, and how a model is checked and added. WahLab comes first;
-FuzzLab, PhaseLab and CompLab, which work the same way, are at the end. The research behind
+FuzzLab, PhaseLab, CompLab and ReverbLab, which work the same way, are at the end. The research behind
 the models themselves is in [models.md](models.md); building from source is in the
 [README](../README.md#build-from-source).
 
@@ -128,6 +128,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
 plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
 plugins/complab/        the CompLab plugin, laid out like FuzzLab (see CompLab below)
+plugins/reverblab/      the ReverbLab plugin, laid out like FuzzLab (see ReverbLab below)
 bench/history.csv       the CPU benchmark's recorded runs: the solver's work (see CPU benchmark);
                         bench.py writes the rest: README.md and cpu.svg (CPU use for GitHub,
                         tracked) and report.html (not tracked)
@@ -180,6 +181,8 @@ blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art release
 blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art release
+blender -b -P plugins/reverblab/assets/pedal/build_pedal.py -- art preview
+blender -b -P plugins/reverblab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
@@ -188,7 +191,7 @@ The table gives WahLab’s dimensions. FuzzLab and CompLab use 1920 × 1440 for 
 3840 wide, and the speed pedal's floor (`extra_width`) adds a third on the right.
 
 FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`,
-CompLab's `-DCOMPLAB_ART=preview`.
+CompLab's `-DCOMPLAB_ART=preview`, ReverbLab's `-DREVERBLAB_ART=preview`.
 FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's Tone) is a
 slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode
 switch whose position names the editor prints, as each model names them. The manifest's
@@ -783,3 +786,73 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz, from rest):
 | Ross Comp | 0.32 % RMS | 0.09 % | within 0.25 dB |
 | Squeezer | 1.35 % RMS | 0.06 % | within 0.25 dB |
 | Diamond | 0.44 % RMS | 0.44 % | within 0.02 dB |
+
+## ReverbLab
+
+ReverbLab (`plugins/reverblab/`) is built like FuzzLab: a reverb engine with no framework
+dependencies (library `reverbdsp`), a file per circuit, SPICE subcircuits for each model, and a
+JUCE plugin around it, on the same shared code. It has no expression pedal. What is new in it:
+tubes, and a part that is not a circuit, the pan.
+
+```
+plugins/reverblab/
+  dsp/ReverbModel.h     what a reverb model is: a netlist function, knobs by role (dwell, mix,
+                        tone), part values, bias probes, the pan's coils
+  dsp/Tank.*            the pan: its springs as modes, between the current in its input coil and the
+                        voltage in its output coil
+  dsp/Reverb.*          runs any model: guitar or line -> circuit, the pan's coils in it and its
+                        springs between them -> amp input
+  dsp/models/           a file per circuit (Fender6G15.cpp, Princeton.cpp), and the list of all
+                        models (Models.cpp)
+  plugin/               JUCE plugin: processor (core's ModelLab), parameters, the editor (its
+                        knobs, the display's PAN row, the CRASH footswitch)
+  tools/reverbtool.cpp  offline engine checks and renders, used by compare.py
+  tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/reverbplugintest)
+  reference/reverbs.py  the models that have a SPICE reference (Python side of dsp/models/)
+  reference/spice/      each model as a SPICE subcircuit
+  reference/compare.py  engine vs SPICE: the circuit with the pan's coils -> out/<id>/validation.txt
+```
+
+Tubes are a device of the solver (`DKCircuit::addTriode`, `addPentode`: Koren's models with the
+grid's conduction; the sets are in `core/dsp/Tubes.h` and, the same, in `core/spice/tubes.lib`).
+A tube's ports take their own step limit in Newton (`PortLimit::kPlate`); every model without
+tubes gives the same output to the bit as before them.
+
+The pan is in the loop, like the Diamond's vactrol: the coils are parts of the netlist, so the
+driver sees the input coil's inductance and the recovery stage the output coil's. After each
+sample the engine gives the tank the input coil's current and puts what the springs induce into
+the output coil as a voltage source for the next one. The springs' shortest delay is 17 ms, so the
+sample between does not show.
+
+The tank (`Tank.cpp`, which says where each number comes from) is a sum of modes: a spring's
+frequencies follow from its delay and its dispersion, their decay from the pan's decay time and
+its treble loss. The modes run at 44 to 64 kHz whatever the circuit's rate (the springs carry
+nothing above 5 kHz): the current is filtered down to it and the voltage back up, and the modes
+make up for the filters' delay. `prepare()` works out every pan's modes, off the audio thread, so
+TANK switches without allocating.
+
+SPICE has no springs. The check against it is of the circuit alone, with the pan's coils in it and
+its springs still, plus a sine induced in the output coil for the way back
+(`Reverb::processCircuit`, `reverbtool tran ... emf`). The pans are checked against the published
+impulse responses they were read from (`reverbtool ir`).
+
+Knobs are by role, not by number: a model names the ones it has (the Princeton only Mix, as
+Reverb), and the editor tapes the others over. MIX is the unit's own mix pot, inside the circuit.
+
+```sh
+build/tools/reverbtool models                                  # ids and knobs
+build/tools/reverbtool pans                                    # the pans and their springs
+build/tools/reverbtool --model reverb6g15 op                   # DC operating point
+build/tools/reverbtool --model reverb6g15 levels 0.05          # into the pan and back, around 1 kHz
+build/tools/reverbtool ir pan.wav 1                            # a pan's answer to a pulse
+build/tools/reverbtool render di.wav out.wav single 0.5,0.5,0.5 1   # a DI recording, on the 2 LONG pan
+build/tools/reverbtool loudness                                # every model's level, and its trim
+uv run --with numpy --with matplotlib plugins/reverblab/reference/compare.py [id ...]
+```
+
+Status (`reference/out/<id>/validation.txt`, 96 kHz, a sine from rest, against SPICE's AC RMS):
+
+| Model | Output | Current into the pan | Worst case |
+|---|---|---|---|
+| Surf 61 | within 1.3 % | within 0.02 % | 5 kHz: 3.1 % in the current |
+| Black 64 | within 0.25 % | within 0.24 % | far into clipping: 2.6 % in the output |

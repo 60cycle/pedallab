@@ -256,15 +256,17 @@ void PedalEditor::addToggle(const char* layerId, const char* paramId, const juce
 }
 
 void PedalEditor::addSwitch(const char* layerId, const char* paramId, const juce::String& label,
-                            const juce::String& tooltip) {
-    auto owned = std::make_unique<Footswitch>(*lab.apvts.getParameter(paramId));
+                            const juce::String& tooltip, bool momentary) {
+    auto owned = std::make_unique<Footswitch>(*lab.apvts.getParameter(paramId), momentary);
     auto& sw = *owned;
     auto& patch = addPatch(layerId, [&sw](int) { return sw.advanceFrame(); });
     patch.cover(sw, patch.layer.rect.reduced(patch.layer.rect.getWidth() / 8));
     sw.setTooltip(tooltip);
-    sw.onChanged = [this, &patch, &sw, label](bool byUser) {
+    sw.onChanged = [this, &patch, &sw, label, momentary](bool byUser) {
         repaint(toScreen(patch.layer.rect));
-        if (byUser) showValue(label, sw.isOn() ? "ON" : "OFF");
+        if (!byUser) return;
+        if (!momentary) showValue(label, sw.isOn() ? "ON" : "OFF");
+        else if (sw.isOn()) showValue(label, {});
     };
     addAndMakeVisible(sw);
     controls.push_back(std::move(owned));

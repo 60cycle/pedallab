@@ -130,6 +130,27 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
       typical curves).
 - Left out: the Demeter Compulator: one schematic found, nothing to check it against.
 
+## ReverbLab
+
+- [ ] Render the release art (`plugins/reverblab/assets/pedal`), then `docs/images/reverblab.jpg`
+      for the READMEs. Until then it builds with `-DREVERBLAB_ART=preview`.
+- [ ] Record its CPU counts (`tools/bench.py --record`). Surf 61 costs about a third more than the
+      Uni-Vibe, the heaviest model before it.
+- [ ] Measure a long pan (an Accutronics type 4): the 2 LONG and 3 LONG are the maker's delays
+      with one measured spring's treble. And how much a pan returns: set from one test point of
+      Fender's reissue (6 mV for 50 mV in).
+- [ ] Check each model against recordings of a real unit: none found yet.
+- [ ] The driver transformers are their Hammond replacements' data (1750AX, 1750A) with turns
+      ratios from one measurement each: measure an original's leakage and primary inductance.
+- [ ] A solid-state unit. Tried: the Surfy Industries SurfyBear (JFETs, a MOSFET current source
+      into the pan). Its circuit matches the maker's check voltages and SPICE at DC, but the
+      solver does not follow the current source when the coil's kick drives its output above the
+      supply: Newton cycles and falls back thousands of times a second. It needs a solver that
+      follows that fold, or a smoother MOSFET (body diode, subthreshold), at a CPU cost worth it.
+      Without MOSFETs: General Guitar Gadgets' Stage Center Reverb (op-amps).
+- More that fit: Hoffman's ReVibe, the Fisher K-10 Space Expander, the Premier 90, Fender's
+  FR-1000, the Grampian 636.
+
 ## Every lab
 
 Built once in `core/plugin`, so every lab gets it.

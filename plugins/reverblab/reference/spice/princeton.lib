@@ -1,0 +1,66 @@
+* Fender Princeton Reverb AA1164 (1964), the amp's reverb from its second stage on: V1B (the
+* second triode, the volume control's megohm at its grid) feeds the dry signal on through 3.3M and
+* the springs through 500 pF and a 12AT7, both halves in parallel, into a transformer; half a
+* 12AX7 recovers them, REVERB sets how much joins the dry signal, and the other half amplifies the
+* two together. Before V1B the amp has its first stage, tone controls and volume; after V3B its
+* phase inverter and power amp.
+*
+* Source: Fender's schematic and layout of the AA1164 (drawing 045427), read against each other
+* and against the AB763 drawings of the Deluxe and Twin Reverb, which share every value of the
+* reverb but the cathodes; the reissue's service drawing gives the test voltages. The voltages
+* Fender prints (+-20 %) are in docs/models.md beside the engine's.
+*
+* The transformer, Fender 125A20B, has no data sheet: 54.7 turns to 1 from the reissue's test
+* voltages across it unloaded (93 V, 1.7 V), and the resistances and inductances of its
+* replacement, Hammond's 1750A (primary 1065 ohm and 31 H, secondary 0.966 ohm, 1.54 H of leakage
+* seen from the primary).
+*
+* vcc is the transformer's supply (400 V); the triodes' (240 V) is taken from it as a fixed
+* fraction, as stiff as the amp's filter capacitors make it. V3B's cathode stands on the 47 ohm
+* that takes the power amp's feedback in the amp; here it only goes to ground.
+*
+* Reverb is the pot's position t (0..1, as in core/dsp/Pot.h), 1 fully clockwise: 100k linear.
+.subckt princeton in out vcc send ret params: Reverb=0.4 Leak=1.54 Csend=500p Cwetv=3n Rdry=3.3Meg
+Ed    d    0    vcc  0    0.6
+* V1B, the second stage
+Rin   in   0    1Meg
+X1b   p1   in   k1   12AX7
+Rk1   k1   0    1.5k
+Ck1   k1   0    25u
+Rp1   p1   d    100k
+Cn1   p1   n1   20n
+* the send: the 12AT7's halves in parallel, and the transformer
+Csnd  n1   gd   {Csend}
+Rgd   gd   0    1Meg
+X2a   pd   gd   kd   12AT7
+X2b   pd   gd   kd   12AT7
+Rkd   kd   0    2.2k
+Ckd   kd   0    25u
+Rpri  pd   pa   1065
+Lleak pa   pb   {Leak}
+Lmag  pb   vcc  31
+Esec  sec  0    pb   vcc  {1/54.7}
+Vsec  sec  secx 0
+Fpri  pb   vcc  Vsec {1/54.7}
+Rsec  secx send 0.966
+* V3A, the recovery stage, then REVERB
+Rret  ret  0    220k
+X3a   pr   ret  kr   12AX7
+Rkr   kr   0    1.5k
+Ckr   kr   0    25u
+Rpr   pr   d    100k
+Cwet  pr   pt   {Cwetv}
+Rrva  pt   w    {100k*(1-Reverb)+1}
+Rrvb  w    0    {100k*Reverb+1}
+Rwet  w    n2   470k
+* the dry signal joins at V3B's grid
+Rdrym n1   n2   {Rdry}
+Cdrym n1   n2   10p
+* V3B
+X3b   p2   n2   k2   12AX7
+Rk2   k2   f    1.5k
+Ck2   k2   f    25u
+Rf    f    0    47
+Rp2   p2   d    100k
+Cout  p2   out  20n
+.ends princeton

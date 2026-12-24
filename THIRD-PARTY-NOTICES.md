@@ -1,6 +1,6 @@
 # Third-party components
 
-PedalLab's own code (WahLab, FuzzLab, PhaseLab, CompLab and the shared core) is licensed under the GNU General Public
+PedalLab's own code (WahLab, FuzzLab, PhaseLab, CompLab, ReverbLab and the shared core) is licensed under the GNU General Public
 License, version 3 or later (`LICENSE`). A built plugin also contains the components below, so a
 binary is distributed as a whole under the GNU Affero General Public License, version 3
 (`LICENSE-AGPL-3.0`).
@@ -41,7 +41,8 @@ The wah models are built from published schematics; `plugins/wahlab/reference/co
 of each `plugins/wahlab/reference/spice/*.lib` name the source. The guitarix schematics are GPL-2.0-or-later.
 The fuzz models are built from published schematics and traces of original units, named in the header of
 each `plugins/fuzzlab/reference/spice/*.lib`; the compressors likewise, in
-`plugins/complab/reference/spice/*.lib`. Each transistor and diode model in `core/spice/transistors.lib`
+`plugins/complab/reference/spice/*.lib`, and the spring reverbs in `plugins/reverblab/reference/spice/*.lib`
+(their pans in `plugins/reverblab/dsp/Tank.h`). Each transistor and diode model in `core/spice/transistors.lib`
 names its source.
 
 ## Trademarks

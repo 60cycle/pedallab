@@ -44,6 +44,40 @@ double pnjlim(double vnew, double vold, double vt, double vcrit) {
     return vnew;
 }
 
+// ln(1 + e^x) and its slope, 1 / (1 + e^-x), without overflow.
+double softplus(double x, double& slope) {
+    if (x > 0.0) {
+        const double e = safeExp(-x);
+        slope = 1.0 / (1.0 + e);
+        return x + std::log1p(e);
+    }
+    const double e = safeExp(x);
+    slope = e / (1.0 + e);
+    return std::log1p(e);
+}
+
+// The w with w + ln w = x (Wright's omega function): what a diode in series with a resistor
+// carries, in closed form. Newton's method from e^x below 1 and x - ln x above; e^x itself far
+// below 0, where it is exact to the last bit.
+double wrightOmega(double x) {
+    if (x < -40.0) return safeExp(x);
+    double w = x < 1.0 ? std::exp(x) : x - std::log(x);
+    for (int n = 0; n < 8; ++n) {
+        const double step = w * (w + std::log(w) - x) / (w + 1.0);
+        w -= step;
+        if (std::abs(step) <= 1e-15 * w) break;
+    }
+    return w;
+}
+
+// A tube's grid, a diode (Is, Vt) in series with rgi from the grid to the cathode: its current at
+// v, and the current's slope.
+double gridCurrent(double v, double rgi, double is, double vt, double& slope) {
+    const double w = wrightOmega(std::log(is * rgi / vt) + (v + is * rgi) / vt);
+    slope = w / ((1.0 + w) * rgi);
+    return w * vt / rgi - is;
+}
+
 // Value of an incidence (a, b) applied to a node-voltage vector (index = node - 1).
 inline double proj(const double* s, int a, int b) {
     return (a ? s[a - 1] : 0.0) - (b ? s[b - 1] : 0.0);
@@ -117,6 +151,19 @@ int DKCircuit::addOta(int inPos, int inNeg, int out, int abc, const OtaParams& p
     return id;
 }
 
+void DKCircuit::addTriode(int plate, int grid, int cathode, const TriodeParams& p) {
+    tubes.push_back({.p = plate, .g = grid, .k = cathode, .g2 = -1,
+                     .q = {.Mu = p.Mu, .Ex = p.Ex, .Kg1 = p.Kg1, .Kg2 = 0.0, .Kp = p.Kp, .Kvb = p.Kvb, .Rgi = p.Rgi,
+                           .Is = p.Is, .Vt = p.Vt},
+                     .port = (int)tubePorts.size()});
+    for (int e = 0; e < 2; ++e) tubePorts.push_back({(int)tubes.size() - 1, e});
+}
+
+void DKCircuit::addPentode(int plate, int screen, int grid, int cathode, const PentodeParams& p) {
+    tubes.push_back({.p = plate, .g = grid, .k = cathode, .g2 = screen, .q = p, .port = (int)tubePorts.size()});
+    for (int e = 0; e < 3; ++e) tubePorts.push_back({(int)tubes.size() - 1, e});
+}
+
 int DKCircuit::addConductance(int a, int b, double siemens) {
     addResistor(a, b, 1.0 / siemens);
     conductances.push_back({a, b, siemens, siemens});
@@ -160,8 +207,10 @@ void DKCircuit::setInductor(int id, double henries) {
 // Diode ports (anode to cathode): i = Is (exp(v/(N Vt)) - 1); a pair's: i = Is (exp(v/(N Vt)) - exp(-v/(N Vt))).
 // OTA ports: its bias pin's diode, as a diode's (if it has the pin), then its inputs':
 // gain Iabc tanh(v / 2Vt) (OtaParams), Iabc the pin's current or the bias set.
-// jac is block diagonal (2x2 per transistor, 1x1 per clamp and diode, 1x1 or 2x2 per OTA);
-// only those entries are written.
+// Tube ports (grid, plate and a pentode's screen, each to the cathode): TriodeParams and
+// PentodeParams in DKCircuit.h; the grid's current is gridCurrent().
+// jac is block diagonal (2x2 per transistor, 1x1 per clamp and diode, 1x1 or 2x2 per OTA, 2x2
+// per triode, 3x3 per pentode); only those entries are written.
 void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
     for (size_t n = 0; n < bjts.size(); ++n) {
         const NpnParams& q = bjts[n].p;
@@ -304,9 +353,49 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
         jac(r, r) = o.p.gain * bias / (ch * ch * twoVt);  // 1 - t^2, without losing it to rounding
         if (o.abc >= 0) jac(r, r - 1) = o.p.gain * dBias * t;
     }
-    if (shunt > 0.0)  // solveShunted(), solveFlip(): every junction port (not a conductance's, nor an OTA's inputs)
+    for (const Tube& t : tubes) {
+        const PentodeParams& q = t.q;
+        const int r = firstTubePort() + t.port, size = t.g2 < 0 ? 2 : 3;
+        for (int a = 0; a < size; ++a) {
+            ij[r + a] = 0.0;
+            for (int b = 0; b < size; ++b) jac(r + a, r + b) = 0.0;
+        }
+        const double vg = vj[r], vp = vj[r + 1];
+        ij[r] = gridCurrent(vg, q.Rgi, q.Is, q.Vt, jac(r, r));
+        if (t.g2 < 0) {
+            if (vp <= 0.0) continue;
+            const double root = std::sqrt(q.Kvb + vp * vp);
+            double slope;
+            const double soft = softplus(q.Kp * (1.0 / q.Mu + vg / root), slope);
+            const double e1 = vp * soft / q.Kp;
+            const double dIp = 2.0 * q.Ex * std::pow(e1, q.Ex - 1.0) / q.Kg1;
+            ij[r + 1] = dIp * e1 / q.Ex;
+            jac(r + 1, r) = dIp * vp * slope / root;
+            jac(r + 1, r + 1) = dIp * (soft / q.Kp - slope * vg * vp * vp / (root * root * root));
+            continue;
+        }
+        const double vs = vj[r + 2];
+        if (vs <= 0.0) continue;
+        if (const double sum = vg + vs / q.Mu; sum > 0.0) {
+            const double root = std::sqrt(sum);
+            ij[r + 2] = sum * root / q.Kg2;
+            jac(r + 2, r) = 1.5 * root / q.Kg2;
+            jac(r + 2, r + 2) = 1.5 * root / (q.Kg2 * q.Mu);
+        }
+        if (vp <= 0.0) continue;
+        double slope;
+        const double soft = softplus(q.Kp * (1.0 / q.Mu + vg / vs), slope);
+        const double e1 = vs * soft / q.Kp;
+        const double dF = 2.0 * q.Ex * std::pow(e1, q.Ex - 1.0) / q.Kg1, f = dF * e1 / q.Ex;
+        const double x = vp / q.Kvb, knee = std::atan(x);
+        ij[r + 1] = f * knee;
+        jac(r + 1, r) = knee * dF * slope;
+        jac(r + 1, r + 1) = f / (q.Kvb * (1.0 + x * x));
+        jac(r + 1, r + 2) = knee * dF * (soft / q.Kp - slope * vg / vs);
+    }
+    if (shunt > 0.0)  // solveShunted(), solveFlip(): every junction and tube port (not a conductance's, nor an OTA's inputs)
         for (int k = 0; k < nv; ++k)
-            if (k < firstConductancePort() || (k >= firstOtaPort() && otaPortOf(k).pin)) {
+            if (k < firstConductancePort() || otaPin(k) || k >= firstTubePort()) {
                 ij[k] += shunt * (vj[k] - (shuntToFlip ? flipFrom[(size_t)k] : 0.0));
                 jac(k, k) += shunt;
             }
@@ -324,6 +413,11 @@ DKCircuit::PortLimit DKCircuit::limitOf(int k) const {
         const Jfet& j = jfetOf(k);
         return {PortLimit::kJunction, j.sign, j.p.N * j.p.Vt, j.vcrit};
     }
+    // A tube's grid has no exponential to overshoot on: Rgi is in series. Its plate: a tube
+    // turned on hard takes its plate from the supply down to the knee of its curves, and a step
+    // from up there, where the current hardly moves with the plate, lands far below 0 V, where
+    // there is none at all: the next one is back at the supply. No further down than a tenth.
+    if (k >= firstTubePort()) return {tubePortOf(k).electrode == 1 ? PortLimit::kPlate : PortLimit::kNone};
     if (k >= firstOtaPort()) {
         const Ota& o = otaOf(k);
         if (otaPortOf(k).pin) return {PortLimit::kJunction, 1.0, o.p.N * o.p.Vt, o.vcrit};
@@ -350,6 +444,7 @@ inline double DKCircuit::limitPort(int k, double target, double old) const {
         if (target > 0.5 * (l.high + l.low)) return l.high + pnjlim(target - l.high, old - l.high, l.vt, l.vcrit);
         return l.low - pnjlim(l.low - target, l.low - old, l.vt, l.vcrit);
     case PortLimit::kWindow: return std::clamp(target, old - l.vt, old + l.vt);
+    case PortLimit::kPlate: return old > 0.5 ? std::max(target, 0.1 * old) : target;
     case PortLimit::kNone: break;
     }
     return target;
@@ -429,7 +524,8 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     fs = sampleRate;
     nx = (int)reactives.size();
     nu = (int)sources.size();
-    nv = 2 * (int)(bjts.size() + jfets.size()) + (int)(clamps.size() + diodes.size() + conductances.size() + otaPorts.size());
+    nv = 2 * (int)(bjts.size() + jfets.size()) +
+         (int)(clamps.size() + diodes.size() + conductances.size() + otaPorts.size() + tubePorts.size());
     ny = (int)outputs.size();
     nr = (int)variableIds.size();
     m = numNodes + nu + (int)vcvss.size() + (int)transformers.size();
@@ -786,6 +882,14 @@ void DKCircuit::stepMatrix(const Mat& FF, int na) {
             const double* f = FF.row(c);
             for (int r = 0; r < nv; ++r) newtonWork(r, b) = f[r] * slope;
             newtonWork(c, b) = -1.0 + f[c] * slope;
+        } else if (size > 2) {  // a pentode's
+            for (int j = 0; j < size; ++j) {
+                for (int r = 0; r < nv; ++r) {
+                    double x = r == c + j ? -1.0 : 0.0;
+                    for (int k = 0; k < size; ++k) x += FF(c + k, r) * J(c + k, c + j);
+                    newtonWork(r, b + j) = x;
+                }
+            }
         } else {
             const double j00 = J(c, c), j01 = J(c, c + 1), j10 = J(c + 1, c), j11 = J(c + 1, c + 1);
             const double *f0 = FF.row(c), *f1 = FF.row(c + 1);

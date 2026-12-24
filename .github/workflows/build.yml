@@ -65,7 +65,7 @@ jobs:
       - name: Build
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: 4  # not --parallel: without a number, make on macOS starts every compile at once
-        run: cmake --build build --config Release --target WahLab_All wahplugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest CompLab_All compplugintest pedaltest presettest matchtest
+        run: cmake --build build --config Release --target WahLab_All wahplugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest CompLab_All compplugintest ReverbLab_All reverbplugintest pedaltest presettest matchtest
 
       # What no host reaches: Learn, Invert and Reset start from the settings panel
       - name: Test the expression pedal's setup
@@ -94,7 +94,7 @@ jobs:
       - name: Test each VST3 and LV2 like a host
         shell: bash
         run: |
-          for t in wahplugintest:wahlab/WahLab fuzzplugintest:fuzzlab/FuzzLab phaseplugintest:phaselab/PhaseLab compplugintest:complab/CompLab; do
+          for t in wahplugintest:wahlab/WahLab fuzzplugintest:fuzzlab/FuzzLab phaseplugintest:phaselab/PhaseLab compplugintest:complab/CompLab reverbplugintest:reverblab/ReverbLab; do
             exe=build/tools/${t%%:*}
             if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/${t%%:*}.exe; fi
             a=build/${t#*:}_artefacts/Release
@@ -113,7 +113,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p out
-          for p in wahlab/WahLab fuzzlab/FuzzLab phaselab/PhaseLab complab/CompLab; do
+          for p in wahlab/WahLab fuzzlab/FuzzLab phaselab/PhaseLab complab/CompLab reverblab/ReverbLab; do
             a=build/${p}_artefacts/Release
             cp -R $a/VST3/${p#*/}.vst3 out/
             if [ "$RUNNER_OS" = "macOS" ]; then cp -R $a/AU/${p#*/}.component out/; fi
@@ -127,7 +127,7 @@ jobs:
       - name: Check what the binaries need
         shell: bash
         run: |
-          plugins="WahLab FuzzLab PhaseLab CompLab"
+          plugins="WahLab FuzzLab PhaseLab CompLab ReverbLab"
           if [ "$RUNNER_OS" = "Linux" ]; then
             for f in $(for p in $plugins; do echo out/$p.vst3/Contents/x86_64-linux/$p.so out/$p.lv2/lib$p.so; done); do
               glibc=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -V -u | tail -1)
@@ -166,18 +166,19 @@ jobs:
 
       # What Logic and GarageBand do before they offer an Audio Unit: one that fails here does not show up there.
       # Type and PLUGIN_CODE from each plugin's CMakeLists.txt, the manufacturer code from the root one: the labs
-      # with a pedal over MIDI (NEEDS_MIDI_INPUT) are aumf (music effect), CompLab is aufx (effect).
+      # with a pedal over MIDI (NEEDS_MIDI_INPUT) are aumf (music effect), CompLab and ReverbLab are aufx (effect).
       - name: Validate the Audio Units
         if: runner.os == 'macOS'
         timeout-minutes: 10
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R out/WahLab.component out/FuzzLab.component out/PhaseLab.component out/CompLab.component ~/Library/Audio/Plug-Ins/Components/
+          cp -R out/WahLab.component out/FuzzLab.component out/PhaseLab.component out/CompLab.component out/ReverbLab.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true    # so that the new components are seen
           auval -v aumf Whlb Sxcy
           auval -v aumf Fzlb Sxcy
           auval -v aumf Phlb Sxcy
           auval -v aufx Cplb Sxcy
+          auval -v aufx Rvlb Sxcy
 
       # One archive per platform with every plugin. An artifact drops the executable bits; a zip made here keeps them.
       - name: Package

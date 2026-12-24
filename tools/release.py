@@ -107,7 +107,7 @@ def changes_prompt(version, last_tag, log):
     scale = (ROOT / "tools" / "release-scale.md").read_text()
     parts = [
         "Decide the version bump for the next release of PedalLab (guitar pedal plugins: WahLab, FuzzLab,",
-        "PhaseLab and CompLab, circuit simulations of real wahs, fuzzes, phasers and compressors) and write its release notes,",
+        "PhaseLab, CompLab and ReverbLab, circuit simulations of real wahs, fuzzes, phasers, compressors and spring reverbs) and write its release notes,",
         "following the scale below. Answer with the structured output only.",
         f"\n<scale>\n{scale}\n</scale>",
         f"\nCurrent version: {version}. " + (f"Last release: {last_tag}." if last_tag else "There is no earlier release."),

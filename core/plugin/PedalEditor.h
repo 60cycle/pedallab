@@ -130,8 +130,10 @@ protected:
     HiddenSlider& addDisplaySlider(const char* paramId, const juce::String& tooltip);
     void addToggle(const char* layerId, const char* paramId, const juce::String& label,
                    const juce::String& tooltip);
+    // A footswitch on a bool parameter: latching, or `momentary`, on while it is held down (the
+    // display then shows `label` alone as it goes down).
     void addSwitch(const char* layerId, const char* paramId, const juce::String& label,
-                   const juce::String& tooltip);
+                   const juce::String& tooltip, bool momentary = false);
 
     void openGuts();
     void setSettingsTip(const juce::String& tip) { bar.settingsTip = tip; }  // the gear's
@@ -154,7 +156,7 @@ protected:
     void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                     juce::Colour amber, juce::Colour dim) const;
 
-    // The display as FuzzLab, PhaseLab and CompLab show it, in layout units: the title row, a row of the
+    // The display as FuzzLab, PhaseLab, CompLab and ReverbLab show it, in layout units: the title row, a row of the
     // lab's own if it has one (`middle`), the input and output meters.
     struct DisplayRows {
         juce::Rectangle<float> top, middle, in, out;
