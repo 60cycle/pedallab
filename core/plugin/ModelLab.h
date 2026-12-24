@@ -136,7 +136,7 @@ private:
         for (size_t i = 0; i < kKnobs; ++i) knobSmooth[i].setTargetValue(k[i]);
     }
 
-    Parts parts() const { return tweaks().values<std::tuple_size_v<Parts>>(); }  // in effect
+    Parts parts() const { return tweaks().template values<std::tuple_size_v<Parts>>(); }  // in effect
 
     // The DC solve of the circuit alone (a line source): well under a millisecond.
     void measureBias() {
