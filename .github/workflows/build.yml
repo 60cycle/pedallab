@@ -165,9 +165,8 @@ jobs:
           fi
 
       # What Logic and GarageBand do before they offer an Audio Unit: one that fails here does not show up there.
-      # Type and PLUGIN_CODE from each plugin's CMakeLists.txt, the manufacturer code from the root one: WahLab is
-      # aumf (music effect: it takes MIDI for the expression pedal), FuzzLab aufx (effect), PhaseLab aumf
-      # (MIDI for the speed pedal), CompLab aufx.
+      # Type and PLUGIN_CODE from each plugin's CMakeLists.txt, the manufacturer code from the root one: the labs
+      # with a pedal over MIDI (NEEDS_MIDI_INPUT) are aumf (music effect), CompLab is aufx (effect).
       - name: Validate the Audio Units
         if: runner.os == 'macOS'
         timeout-minutes: 10
@@ -176,7 +175,7 @@ jobs:
           cp -R out/WahLab.component out/FuzzLab.component out/PhaseLab.component out/CompLab.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true    # so that the new components are seen
           auval -v aumf Whlb Sxcy
-          auval -v aufx Fzlb Sxcy
+          auval -v aumf Fzlb Sxcy
           auval -v aumf Phlb Sxcy
           auval -v aufx Cplb Sxcy
 
