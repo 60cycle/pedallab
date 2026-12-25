@@ -11,6 +11,15 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# The engines (pedalcore and each lab's library) are position-independent code: they end up in the
+# plugins' shared objects. There GCC takes it that another library could replace any of their
+# functions that is not inline when the plugin is loaded: it inlines none of them into another and
+# calls each through the PLT, even from its own source file. None is ever replaced, and
+# -fno-semantic-interposition says so, where the compiler knows the flag (GCC and Clang; MSVC has
+# no such rule). The same output, for less CPU.
+include(CheckCXXCompilerFlag)
+check_cxx_compiler_flag(-fno-semantic-interposition PEDALLAB_HAS_NO_SEMANTIC_INTERPOSITION)
+
 # The circuit simulator every plugin is built on: no framework dependencies.
 add_library(pedalcore STATIC
   core/dsp/DKCircuit.cpp
@@ -19,6 +28,9 @@ target_include_directories(pedalcore PUBLIC core/dsp)
 set_target_properties(pedalcore PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT MSVC)
   target_compile_options(pedalcore PRIVATE -Wall -Wextra)
+endif()
+if(PEDALLAB_HAS_NO_SEMANTIC_INTERPOSITION)
+  target_compile_options(pedalcore PRIVATE -fno-semantic-interposition)
 endif()
 
 # A lab's engine on the simulator, no framework dependencies either: the static library <dsp>,
@@ -34,6 +46,9 @@ function(pedallab_add_engine dsp)
   set_target_properties(${dsp} PROPERTIES POSITION_INDEPENDENT_CODE ON)
   if(NOT MSVC)
     target_compile_options(${dsp} PRIVATE -Wall -Wextra)
+  endif()
+  if(PEDALLAB_HAS_NO_SEMANTIC_INTERPOSITION)
+    target_compile_options(${dsp} PRIVATE -fno-semantic-interposition)
   endif()
 
   add_executable(${ENGINE_TOOL} tools/${ENGINE_TOOL}.cpp)
