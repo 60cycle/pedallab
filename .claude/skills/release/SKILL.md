@@ -6,7 +6,7 @@ disable-model-invocation: true
 allowed-tools: Bash(python3 tools/release.py:*)
 ---
 
-Run the release script from the repo root. It does the local part (checks, version, notes, commit, tag, push, draft release); the `Release` workflow (`.github/workflows/release.yml`) then builds WahLab, FuzzLab, PhaseLab, CompLab and ReverbLab on Windows, macOS and Linux with `build.yml` (every test included), adds the three zips and the Windows and macOS installers to the release and publishes it. Don't do any of those steps by hand.
+Run the release script from the repo root. It does the local part (checks, version, notes, commit, tag, push, draft release); the `Release` workflow (`.github/workflows/release.yml`) then builds WahLab, FuzzLab, PhaseLab, CompLab and SpringLab on Windows, macOS and Linux with `build.yml` (every test included), adds the three zips and the Windows and macOS installers to the release and publishes it. Don't do any of those steps by hand.
 
 Arguments: `$ARGUMENTS`
 

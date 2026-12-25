@@ -10,7 +10,7 @@
     tools/bench.py --report     no run and no build: write the report from the history only (with
                                 --open to show it)
 
-It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, reverbtool) in Release into
+It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, springtool) in Release into
 build/bench (no JUCE), runs their `bench` command (core/tools/Bench.h), pinned to one core where
 taskset exists.
 
@@ -46,7 +46,7 @@ TEMPLATE = Path(__file__).resolve().parent / "bench-report.html"
 SUMMARY = ROOT / "bench" / "README.md"
 LABS = [("wahlab", "wahtool"), ("fuzzlab", "fuzztool"), ("phaselab", "phasetool"),
         ("complab", "comptool"),
-        ("reverblab", "reverbtool")]
+        ("springlab", "springtool")]
 RATES = ["96000", "192000"]  # the circuit's rate at Normal and at High quality (Bench.h's kRates)
 FIELDS = ["date", "commit", "dirty", "compiler", "lab", "model", "rate", "instr", "instr_peak",
           "iter_mean", "iter_max", "iter_peak", "full_mean", "full_peak", "fallbacks"]
@@ -240,7 +240,7 @@ def report(history, current, recorded, names):
     print(f"report: {REPORT}")
 
 
-LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab", "complab": "CompLab", "reverblab": "ReverbLab"}
+LAB_NAMES = {"wahlab": "WahLab", "fuzzlab": "FuzzLab", "phaselab": "PhaseLab", "complab": "CompLab", "springlab": "SpringLab"}
 # The chart and the report page in the plugins' look (core/plugin/Theme.h): dark panels, cream text, amber.
 LOOK = {"panel": "#222224", "inset": "#1b1b1d", "text": "#e9e4d8", "dim": "#8f8f94", "grid": "#333336",
         "axis": "#4a4a4e", "normal": "#4a8bd8", "high": "#eaa03c"}

@@ -156,7 +156,7 @@ protected:
     void paintTitle(juce::Graphics& g, juce::Rectangle<float> row, float nameHeight, bool on, bool hover,
                     juce::Colour amber, juce::Colour dim) const;
 
-    // The display as FuzzLab, PhaseLab, CompLab and ReverbLab show it, in layout units: the title row, a row of the
+    // The display as FuzzLab, PhaseLab, CompLab and SpringLab show it, in layout units: the title row, a row of the
     // lab's own if it has one (`middle`), the input and output meters.
     struct DisplayRows {
         juce::Rectangle<float> top, middle, in, out;

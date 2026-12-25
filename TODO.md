@@ -130,10 +130,8 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
       typical curves).
 - Left out: the Demeter Compulator: one schematic found, nothing to check it against.
 
-## ReverbLab
+## SpringLab
 
-- [ ] Render the release art (`plugins/reverblab/assets/pedal`), then `docs/images/reverblab.jpg`
-      for the READMEs. Until then it builds with `-DREVERBLAB_ART=preview`.
 - [ ] Record its CPU counts (`tools/bench.py --record`), on a quiet machine: Surf 61 is at about
       16 % of a core at 96 kHz, Black 64 at 11 % (the Uni-Vibe: 25 %).
 - [ ] Measure a long pan (an Accutronics type 4): the 2 LONG and 3 LONG are the maker's delays
