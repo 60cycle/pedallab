@@ -314,10 +314,11 @@ tools/bench.py --record     # ... and add its counts to bench/history.csv: commi
 tools/bench.py --check      # Newton iterations and fallbacks against the history (CI)
 ```
 
-It builds wahtool, fuzztool and phasetool into `build/bench/` (Release, no JUCE) and runs
-their `bench` command (`core/tools/Bench.h`), pinned to one core. Every model plays the same
-4 s: a plucked riff at 0.3 V, then at 1.5 V for the transients, every control sweeping, at the
-circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
+It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, reverbtool) into
+`build/bench/` (Release, no JUCE) and runs their `bench` command (`core/tools/Bench.h`), pinned
+to one core. Every model plays the same 4 s: a plucked riff at 0.3 V, then at 1.5 V for the
+transients, every control sweeping, at the circuit rates of both Quality settings (96 and
+192 kHz), one channel. Per model:
 
 - **% of one core**, the best of the runs.
 - **Slowest block**: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) against its real-time

@@ -10,8 +10,9 @@
     tools/bench.py --report     no run and no build: write the report from the history only (with
                                 --open to show it)
 
-It builds wahtool, fuzztool, phasetool and comptool in Release into build/bench (no JUCE), runs their
-`bench` command (core/tools/Bench.h), pinned to one core where taskset exists.
+It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, reverbtool) in Release into
+build/bench (no JUCE), runs their `bench` command (core/tools/Bench.h), pinned to one core where
+taskset exists.
 
 The history keeps only the counts, the same on any machine for the same build: instructions per
 sample (mean, and in the busiest block: what makes the slowest block slow), Newton iterations

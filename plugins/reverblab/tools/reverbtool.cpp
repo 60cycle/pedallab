@@ -33,7 +33,7 @@
 //       the first, its levelTrimDb and the difference left with it.
 //   bench [runs]
 //       CPU cost and Newton iterations of every model (or --model's) at both Quality rates,
-//       the knobs sweeping (core/tools/Bench.h; tools/bench.py runs it).
+//       the knobs sweeping, on the pan TANK starts on (core/tools/Bench.h; tools/bench.py runs it).
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -184,6 +184,7 @@ struct BenchReverb {
 int benchmark(int runs, bool every) {
     const auto make = [](const ReverbModel& m, double fs) {
         BenchReverb b;
+        b.r.setPan(kDefaultPan);
         b.r.prepare(m, fs, {.source = Source::SingleCoil});
         return b;
     };

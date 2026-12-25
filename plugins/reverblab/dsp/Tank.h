@@ -52,6 +52,8 @@ struct Pan {
 
 // In the TANK knob's order.
 std::span<const Pan> pans();
+// Where the TANK knob starts, and what the benchmark plays: 2 LONG, the 6G15's own.
+inline constexpr int kDefaultPan = 1;
 
 class Tank {
 public:
