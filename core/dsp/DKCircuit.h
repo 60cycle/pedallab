@@ -248,7 +248,19 @@ private:
     struct OtaPort { int ota; bool pin; };  // an OTA's port: its bias pin's diode, or its inputs
     // A triode (g2 -1) or a pentode; port: its first port, from firstTubePort(). Its ports are
     // the grid's, the plate's and (a pentode's) the screen's, each against the cathode.
-    struct Tube { int p, g, k, g2; PentodeParams q; int port = 0; };
+    // gridLog, invMu: ln(Is Rgi / Vt) and 1 / Mu, worked out once. The rest is currents()'
+    // scratch, from one of its stages to the next: w the grid's Wright omega (before that, its
+    // voltage in Vt), arg the softplus' argument, e its exp, soft and slope the softplus and its
+    // slope, root sqrt(Kvb + vpk^2) (a triode's), e1 Koren's E1, power E1^(Ex - 1); on: the
+    // plate conducts.
+    struct Tube {
+        int p, g, k, g2;
+        PentodeParams q;
+        int port = 0;
+        double gridLog = 0, invMu = 0;
+        mutable double w = 0, arg = 0, e = 0, soft = 0, slope = 0, root = 0, e1 = 0, power = 0;
+        mutable bool on = false;
+    };
     struct TubePort { int tube; int electrode; };  // 0 the grid, 1 the plate, 2 the screen
 
     int numNodes = 0;
@@ -396,6 +408,7 @@ private:
     void currents(const double* vj, double* ij, detail::Mat& jac) const;
     void addBjt(int c, int b, int e, const NpnParams& p, double sign);
     void addJfet(int d, int g, int s, const JfetParams& p, double sign);
+    void addTube(int plate, int screen, int grid, int cathode, const PentodeParams& p);  // screen -1: a triode
     void buildBase();
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);

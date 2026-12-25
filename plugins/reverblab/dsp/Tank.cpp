@@ -91,6 +91,24 @@ double scatter(int s, int n) {
     return (double)(h & 0xffffffu) / (double)0x7fffff - 1.0;
 }
 
+// A tank sample for `count` modes, whole groups of kLanes: each turns and decays, takes the input
+// `in` and adds its share of the output to its lane of `sum`. The arrays are told apart
+// (__restrict), so the compiler runs a group side by side without first checking, group after
+// group, that none overlaps another: that check was most of the tank's cost.
+void turnModes(float* __restrict re, float* __restrict im, const float* __restrict rotRe, const float* __restrict rotIm,
+               const float* __restrict outRe, const float* __restrict outIm, size_t count, float in,
+               float* __restrict sum) {
+    for (size_t b = 0; b < count; b += kLanes)
+        for (size_t l = 0; l < kLanes; ++l) {
+            const size_t m = b + l;
+            const float r = re[m] * rotRe[m] - im[m] * rotIm[m] + in;
+            const float i = re[m] * rotIm[m] + im[m] * rotRe[m];
+            re[m] = r;
+            im[m] = i;
+            sum[l] += r * outRe[m] + i * outIm[m];
+        }
+}
+
 }  // namespace
 
 namespace coil {
@@ -193,18 +211,10 @@ double Tank::process(double amps) {
         double x = 0.0;
         for (int i = 0, k = inPos; i < n; ++i, k = k == 0 ? n - 1 : k - 1) x += taps[(size_t)i] * inRing[(size_t)k];
         const Modes& t = tables[(size_t)current];
-        const float in = (float)x + 1e-18f;  // never quite at rest: no denormals
         float sum[kLanes] = {};
-        const size_t count = t.rotRe.size();
-        for (size_t b = 0; b < count; b += kLanes)
-            for (size_t l = 0; l < kLanes; ++l) {
-                const size_t m = b + l;
-                const float r = re[m] * t.rotRe[m] - im[m] * t.rotIm[m] + in;
-                const float i2 = re[m] * t.rotIm[m] + im[m] * t.rotRe[m];
-                re[m] = r;
-                im[m] = i2;
-                sum[l] += r * t.outRe[m] + i2 * t.outIm[m];
-            }
+        turnModes(re.data(), im.data(), t.rotRe.data(), t.rotIm.data(), t.outRe.data(), t.outIm.data(),
+                  t.rotRe.size(), (float)x + 1e-18f,  // never quite at rest: no denormals
+                  sum);
         double y = 0.0;
         for (const float s : sum) y += s;
         outPos = (outPos + 1) % (int)outRing.size();

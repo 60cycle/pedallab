@@ -819,6 +819,16 @@ grid's conduction; the sets are in `core/dsp/Tubes.h` and, the same, in `core/sp
 A tube's ports take their own step limit in Newton (`PortLimit::kPlate`); every model without
 tubes gives the same output to the bit as before them.
 
+`DKCircuit::currents` works the tubes out a stage at a time: every grid, then every plate's exp,
+then its logarithm, then its power. A tube's calls wait for one another but not for another
+tube's, so the CPU has a stage's calls under way together, where tube by tube it has one. Each
+tube's operations and their order are its own, so the output is the same to the bit: that took a
+fifth off both models' time, for the same instructions.
+
+The tank's loop over the modes (`turnModes` in `Tank.cpp`) tells its arrays apart with
+`__restrict`, so the compiler runs four modes side by side without first checking, group after
+group, that none overlaps another: half the tank's instructions, for the same output.
+
 The pan is in the loop, like the Diamond's vactrol: the coils are parts of the netlist, so the
 driver sees the input coil's inductance and the recovery stage the output coil's. After each
 sample the engine gives the tank the input coil's current and puts what the springs induce into
