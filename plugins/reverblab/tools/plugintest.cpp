@@ -31,7 +31,10 @@ int main(int argc, char** argv) {
             std::printf("    %-14s = %s\n", prm->getName(32).toRawUTF8(), prm->getCurrentValueAsText().toRawUTF8());
     for (auto name : {"Dwell", "Mix", "Tone", "Tank", "Source", "Drive", "Output", "Quality", "Reverb on", "Crash"})
         check(param(*plugin, name) != nullptr, juce::String("has parameter ") + name);
-    check(plugin->getTailLengthSeconds() >= 3.0, "reports the springs' tail");
+    if (isLv2(*plugin))
+        std::printf("  [skip] the springs' tail: JUCE's LV2 host reads none from a plugin\n");
+    else
+        check(plugin->getTailLengthSeconds() >= 3.0, "reports the springs' tail");
 
     // 1. Robustness and CPU across rates and block sizes, the knobs automated every block.
     std::printf("Rendering with the knobs moving (single coil, quality normal):\n");
