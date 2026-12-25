@@ -58,10 +58,10 @@ private:
     WheelSteps wheelSteps;
 };
 
-// A latching footswitch on a bool parameter: click to toggle.
+// A footswitch on a bool parameter. Latching: click to toggle. Momentary: on while held down.
 class Footswitch : public juce::Component, public juce::SettableTooltipClient {
 public:
-    explicit Footswitch(juce::RangedAudioParameter& param);
+    explicit Footswitch(juce::RangedAudioParameter& param, bool momentary = false);
     bool isOn() const { return on; }
     // The frame to show next: the switch travels down while pressed (a whole press even for a
     // short tap) and back up, the LED lit or not.
@@ -71,7 +71,9 @@ public:
     std::function<void(bool byUser)> onChanged;
 
 private:
+    void set(bool nowOn);  // as the user
     juce::ParameterAttachment attachment;
+    const bool momentary;
     bool on = false, userMove = false;
     bool held = false, descending = false;
     int depth = 0;

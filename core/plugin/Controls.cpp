@@ -75,11 +75,12 @@ void Toggle::mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetai
     if (const int by = wheelSteps.take(wheel)) moveTo(current + by);
 }
 
-Footswitch::Footswitch(juce::RangedAudioParameter& param)
+Footswitch::Footswitch(juce::RangedAudioParameter& param, bool isMomentary)
     : attachment(param, [this](float v) {
           on = v > 0.5f;
           if (onChanged) onChanged(userMove);
-      }) {
+      }),
+      momentary(isMomentary) {
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     attachment.sendInitialUpdate();
 }
@@ -96,19 +97,29 @@ int Footswitch::advanceFrame() {
 }
 
 void Footswitch::mouseDown(const juce::MouseEvent& e) {
-    if (!e.mods.isPopupMenu() && e.mods.isLeftButtonDown()) held = descending = true;
+    if (e.mods.isPopupMenu() || !e.mods.isLeftButtonDown()) return;
+    held = descending = true;
+    if (momentary) set(true);
+}
+
+void Footswitch::set(bool nowOn) {
+    userMove = true;
+    attachment.setValueAsCompleteGesture(nowOn ? 1.0f : 0.0f);
+    userMove = false;
 }
 
 void Footswitch::mouseUp(const juce::MouseEvent& e) {
     if (!held) return;
     held = false;
+    if (momentary) {
+        set(false);
+        return;
+    }
     if (!getLocalBounds().contains(e.getPosition()) || e.mods.isPopupMenu()) {
         descending = false;
         return;
     }
-    userMove = true;
-    attachment.setValueAsCompleteGesture(on ? 0.0f : 1.0f);
-    userMove = false;
+    set(!on);
 }
 
 }  // namespace ui

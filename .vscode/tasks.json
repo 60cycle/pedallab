@@ -5,7 +5,7 @@
       "label": "$(zap) Build + copy: fast",
       "detail": "One pedal or all (it asks) with the fast greybox art, rendered only if that pedal changed, copied to ~/.vst3",
       "type": "shell",
-      "command": "set -o pipefail; sel='${input:pedal}'; [ \"$sel\" = All ] && ps='WahLab FuzzLab PhaseLab CompLab' || ps=$sel; defs=; targets=; for p in $ps; do lab=$(echo $p | tr A-Z a-z); blender -b --python-exit-code 1 -P plugins/$lab/assets/pedal/build_pedal.py -- art preview 2>&1 | grep -E '^ART|EXPORTED|Error|Traceback' || exit 1; defs=\"$defs -D$(echo $p | tr a-z A-Z)_ART=preview\"; targets=\"$targets $p\"_VST3; done; cmake -B build $defs && cmake --build build --target $targets && mkdir -p \"$HOME/.vst3\" && for p in $ps; do lab=$(echo $p | tr A-Z a-z); rm -rf \"$HOME/.vst3/$p Dev.vst3\" && cp -r build/$lab/\"$p\"_artefacts/Release/VST3/\"$p Dev.vst3\" \"$HOME/.vst3/\" && echo \"Copied to ~/.vst3/$p Dev.vst3 (fast art)\" || exit 1; done",
+      "command": "set -o pipefail; sel='${input:pedal}'; [ \"$sel\" = All ] && ps='WahLab FuzzLab PhaseLab CompLab ReverbLab' || ps=$sel; defs=; targets=; for p in $ps; do lab=$(echo $p | tr A-Z a-z); blender -b --python-exit-code 1 -P plugins/$lab/assets/pedal/build_pedal.py -- art preview 2>&1 | grep -E '^ART|EXPORTED|Error|Traceback' || exit 1; defs=\"$defs -D$(echo $p | tr a-z A-Z)_ART=preview\"; targets=\"$targets $p\"_VST3; done; cmake -B build $defs && cmake --build build --target $targets && mkdir -p \"$HOME/.vst3\" && for p in $ps; do lab=$(echo $p | tr A-Z a-z); rm -rf \"$HOME/.vst3/$p Dev.vst3\" && cp -r build/$lab/\"$p\"_artefacts/Release/VST3/\"$p Dev.vst3\" \"$HOME/.vst3/\" && echo \"Copied to ~/.vst3/$p Dev.vst3 (fast art)\" || exit 1; done",
       "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "/bin/bash", "args": ["-c"] } },
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": [],
@@ -15,7 +15,7 @@
       "label": "$(star-full) Build + copy: HQ",
       "detail": "One pedal or all (it asks) with the committed release art, copied to ~/.vst3 (render that art with build_pedal.py -- art release)",
       "type": "shell",
-      "command": "sel='${input:pedal}'; [ \"$sel\" = All ] && ps='WahLab FuzzLab PhaseLab CompLab' || ps=$sel; defs=; targets=; for p in $ps; do defs=\"$defs -D$(echo $p | tr a-z A-Z)_ART=release\"; targets=\"$targets $p\"_VST3; done; cmake -B build $defs && cmake --build build --target $targets && mkdir -p \"$HOME/.vst3\" && for p in $ps; do lab=$(echo $p | tr A-Z a-z); rm -rf \"$HOME/.vst3/$p Dev.vst3\" && cp -r build/$lab/\"$p\"_artefacts/Release/VST3/\"$p Dev.vst3\" \"$HOME/.vst3/\" && echo \"Copied to ~/.vst3/$p Dev.vst3 (HQ art)\" || exit 1; done",
+      "command": "sel='${input:pedal}'; [ \"$sel\" = All ] && ps='WahLab FuzzLab PhaseLab CompLab ReverbLab' || ps=$sel; defs=; targets=; for p in $ps; do defs=\"$defs -D$(echo $p | tr a-z A-Z)_ART=release\"; targets=\"$targets $p\"_VST3; done; cmake -B build $defs && cmake --build build --target $targets && mkdir -p \"$HOME/.vst3\" && for p in $ps; do lab=$(echo $p | tr A-Z a-z); rm -rf \"$HOME/.vst3/$p Dev.vst3\" && cp -r build/$lab/\"$p\"_artefacts/Release/VST3/\"$p Dev.vst3\" \"$HOME/.vst3/\" && echo \"Copied to ~/.vst3/$p Dev.vst3 (HQ art)\" || exit 1; done",
       "options": { "cwd": "${workspaceFolder}", "shell": { "executable": "/bin/bash", "args": ["-c"] } },
       "group": "build",
       "problemMatcher": [],
@@ -50,7 +50,7 @@
       "id": "pedal",
       "type": "pickString",
       "description": "Which pedal?",
-      "options": ["WahLab", "FuzzLab", "PhaseLab", "CompLab", "All"],
+      "options": ["WahLab", "FuzzLab", "PhaseLab", "CompLab", "ReverbLab", "All"],
       "default": "WahLab"
     },
     {

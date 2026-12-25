@@ -5,7 +5,7 @@ release. Claude uses it to pick the version bump and to write the release notes.
 change how releases are judged.
 
 PedalLab is a set of guitar pedal plugins (VST3, Audio Unit, LV2): WahLab, FuzzLab,
-PhaseLab and CompLab, each a simulation of real circuits. People use them in a DAW and save projects with
+PhaseLab, CompLab and ReverbLab, each a simulation of real circuits. People use them in a DAW and save projects with
 them.
 
 ## Picking the bump
@@ -35,7 +35,7 @@ Rules:
   CPU", not "chord method in DKCircuit".
 - Use a Markdown bullet list. With more than about five items, group them under `### New`,
   `### Improved` and `### Fixed`, and leave out any group that has nothing in it. Name the lab
-  a bullet is about (WahLab, FuzzLab, PhaseLab, CompLab) when it is about one.
+  a bullet is about (WahLab, FuzzLab, PhaseLab, CompLab, ReverbLab) when it is about one.
 - Use the models' menu names (Classic 95, Si Face, Uni-Vibe), not their ids.
 - Leave out purely internal work such as refactors, renames and code moves, unless it changes
   what the user hears or sees. If nothing user-visible changed, write one bullet like

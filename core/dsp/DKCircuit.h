@@ -2,7 +2,8 @@
 //
 // The circuit is described as a netlist (resistors, capacitors, inductors,
 // voltage sources, voltage-controlled voltage sources, NPN and PNP transistors, JFETs,
-// diodes, diode clamps and transconductance amplifiers). Reactive elements are discretised with the
+// diodes, diode clamps, transconductance amplifiers and vacuum tubes). Reactive elements are
+// discretised with the
 // trapezoidal rule; the result is a non-linear state-space system
 //
 //   p    = D x + E u
@@ -14,7 +15,8 @@
 // where x holds one state per capacitor/inductor, u the source voltages,
 // v/i the voltages/currents of the non-linear ports (two per transistor and per JFET, one
 // per clamp, per diode or antiparallel diode pair and per variable conductance, one or two
-// per OTA) and y the probed outputs. A port's current flows between the nodes whose voltage
+// per OTA, two per triode, three per pentode) and y the probed outputs. A port's current flows
+// between the nodes whose voltage
 // it is, except an OTA's: it senses its inputs and drives its output.
 //
 // States are physical (Gx*v + i of each reactive element), so variable
@@ -109,6 +111,42 @@ struct OtaParams {
     double Vt = kThermalVoltage;  // thermal voltage (V)
 };
 
+// A vacuum triode, Norman Koren's model ("Improved vacuum tube models for SPICE simulations",
+// 1996), from plate to cathode:
+//   E1 = (vpk / Kp) ln(1 + exp(Kp (1/Mu + vgk / sqrt(Kvb + vpk^2))))
+//   ip = 2 E1^Ex / Kg1      while E1 > 0, else none
+// The grid, driven positive, conducts to the cathode as his subcircuit's does: a diode in series
+// with Rgi (> 0). The capacitances between the electrodes are capacitors in the netlist
+// (core/dsp/Tubes.h). Defaults: his 12AX7.
+struct TriodeParams {
+    double Mu = 100.0;    // amplification factor
+    double Ex = 1.4;      // exponent
+    double Kg1 = 1060.0;  // inverse perveance
+    double Kp = 600.0;    // the knee at low plate voltage
+    double Kvb = 300.0;   // the knee's width (V^2)
+    double Rgi = 2000.0;  // the conducting grid's resistance (ohm)
+    double Is = 1e-9;     // its diode's saturation current (A)
+    double Vt = kThermalVoltage;  // and thermal voltage (V)
+};
+
+// A pentode or beam tetrode, Koren's model: the screen grid g2 sets the current, the plate takes
+// most of it above its knee:
+//   E1  = (vg2k / Kp) ln(1 + exp(Kp (1/Mu + vg1k / vg2k)))
+//   ip  = 2 E1^Ex / Kg1 atan(vpk / Kvb)           while vg2k > 0 and vpk > 0, else none
+//   ig2 = (vg1k + vg2k / Mu)^1.5 / Kg2            while that sum and vg2k are > 0, else none
+// and the control grid g1 as a triode's.
+struct PentodeParams {
+    double Mu = 8.7;      // the screen's amplification factor
+    double Ex = 1.35;
+    double Kg1 = 1460.0;  // the plate's inverse perveance
+    double Kg2 = 4500.0;  // the screen's
+    double Kp = 48.0;
+    double Kvb = 12.0;    // the plate's knee (V)
+    double Rgi = 1000.0;
+    double Is = 1e-9;
+    double Vt = kThermalVoltage;
+};
+
 class DKCircuit {
 public:
     static constexpr int ground = 0;
@@ -139,6 +177,8 @@ public:
     // An OTA (OtaParams) driving `out`, biased by the current into its pin `abc`; abc -1: no
     // pin, its bias set by setOtaBias() (one shared from another circuit). Returns its id.
     int addOta(int inPos, int inNeg, int out, int abc, const OtaParams& p);
+    void addTriode(int plate, int grid, int cathode, const TriodeParams& p);
+    void addPentode(int plate, int screen, int grid, int cathode, const PentodeParams& p);
     // A resistor whose value may change every sample (an LDR, a lamp's filament), at no
     // matrix update: `siemens` is a fixed resistor in the circuit, and a port of the Newton
     // solve carries the difference to the value now (linear, and none while it is the same).
@@ -206,6 +246,22 @@ private:
     // port: its first port, from firstOtaPort(); bias: Iabc without a pin (setOtaBias).
     struct Ota { int inP, inN, out, abc; OtaParams p; int port = 0; double bias = 0, vcrit = 0; };
     struct OtaPort { int ota; bool pin; };  // an OTA's port: its bias pin's diode, or its inputs
+    // A triode (g2 -1) or a pentode; port: its first port, from firstTubePort(). Its ports are
+    // the grid's, the plate's and (a pentode's) the screen's, each against the cathode.
+    // gridLog, invMu: ln(Is Rgi / Vt) and 1 / Mu, worked out once. The rest is currents()'
+    // scratch, from one of its stages to the next: w the grid's Wright omega (before that, its
+    // voltage in Vt), arg the softplus' argument, e its exp, soft and slope the softplus and its
+    // slope, root sqrt(Kvb + vpk^2) (a triode's), e1 Koren's E1, power E1^(Ex - 1); on: the
+    // plate conducts.
+    struct Tube {
+        int p, g, k, g2;
+        PentodeParams q;
+        int port = 0;
+        double gridLog = 0, invMu = 0;
+        mutable double w = 0, arg = 0, e = 0, soft = 0, slope = 0, root = 0, e1 = 0, power = 0;
+        mutable bool on = false;
+    };
+    struct TubePort { int tube; int electrode; };  // 0 the grid, 1 the plate, 2 the screen
 
     int numNodes = 0;
     std::vector<Branch> resistors;
@@ -222,10 +278,13 @@ private:
     std::vector<Conductance> conductances;
     std::vector<Ota> otas;
     std::vector<OtaPort> otaPorts;
+    std::vector<Tube> tubes;
+    std::vector<TubePort> tubePorts;
     std::vector<Branch> outputs;
 
     // Sizes: nx states, nu inputs, nv non-linear ports (2 per transistor, then 2 per JFET,
-    // then 1 per clamp, 1 per diode, 1 per conductance, then per OTA its pin's and its inputs'),
+    // then 1 per clamp, 1 per diode, 1 per conductance, then per OTA its pin's and its inputs',
+    // then per tube its grid's, its plate's and a pentode's screen's),
     // ny outputs, nr variable resistors, m MNA unknowns (nodes, sources, VCVSs).
     int nx = 0, nu = 0, nv = 0, ny = 0, nr = 0, m = 0;
     int ins = 0, outs = 0;  // what drives the system: x, u, i; what comes out of it: x, y, v
@@ -264,13 +323,19 @@ private:
     std::vector<PortBlock> blocks;  // per port, blockStart() and blockSize(), set by prepare()
     // How limitPort() limits a port's step: a junction's (with its sign: +1, or -1 reversed), an
     // antiparallel pair's, a clamp's (towards whichever rail it heads), within a window (vt: its
-    // half width), or not at all.
+    // half width), a tube's plate's (no further down than a tenth), or not at all.
     struct PortLimit {
-        enum Kind : unsigned char { kNone, kJunction, kPair, kClamp, kWindow } kind = kNone;
+        enum Kind : unsigned char { kNone, kJunction, kPair, kClamp, kWindow, kPlate } kind = kNone;
         double sign = 1.0, vt = 0.0, vcrit = 0.0, high = 0.0, low = 0.0;
     };
     std::vector<PortLimit> limits;  // per port, limitOf(), set by prepare()
     std::vector<double> step;
+    // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
+    // with tubes. Any other keeps the step it has, and the chord method with it. reach: the
+    // largest element of F, the most a port's current does to a voltage (ohms); updateMatrices()
+    // keeps it.
+    bool byCurrents = false;
+    double reach = 0.0;
     std::vector<double> potDG, potStep;  // per variable resistor: 1/R - 1/base; scratch
     std::vector<double> outScale;  // per output: 2 gx for a state, else 1
     std::vector<double> next;  // process(): S z
@@ -292,21 +357,31 @@ private:
     // between (from A to B through the element): the same nodes, but for an OTA's inputs, whose
     // current flows from ground into its output. Its block: the ports of one element, whose
     // currents depend on each other's voltages. A transistor's are b->e, b->c; a JFET's g->s,
-    // g->d; an OTA's its bias pin's (if it has the pin) and its inputs'.
+    // g->d; an OTA's its bias pin's (if it has the pin) and its inputs'; a tube's g->k, p->k and
+    // (a pentode's) g2->k.
     int nBjtPorts() const { return 2 * (int)bjts.size(); }
     int nTwoPorts() const { return nBjtPorts() + 2 * (int)jfets.size(); }  // transistors and JFETs
     int firstDiodePort() const { return nTwoPorts() + (int)clamps.size(); }
     int firstConductancePort() const { return firstDiodePort() + (int)diodes.size(); }
     int firstOtaPort() const { return firstConductancePort() + (int)conductances.size(); }
+    int firstTubePort() const { return firstOtaPort() + (int)otaPorts.size(); }
     const Jfet& jfetOf(int k) const { return jfets[(size_t)((k - nBjtPorts()) / 2)]; }
     const OtaPort& otaPortOf(int k) const { return otaPorts[(size_t)(k - firstOtaPort())]; }
     const Ota& otaOf(int k) const { return otas[(size_t)otaPortOf(k).ota]; }
+    const TubePort& tubePortOf(int k) const { return tubePorts[(size_t)(k - firstTubePort())]; }
+    const Tube& tubeOf(int k) const { return tubes[(size_t)tubePortOf(k).tube]; }
+    int tubeNode(int k) const {
+        const Tube& t = tubeOf(k);
+        const int e = tubePortOf(k).electrode;
+        return e == 0 ? t.g : e == 1 ? t.p : t.g2;
+    }
     int portA(int k) const {
         if (k < nBjtPorts()) return bjts[(size_t)(k / 2)].b;
         if (k < nTwoPorts()) return jfetOf(k).g;
         if (k < firstDiodePort()) return clamps[(size_t)(k - nTwoPorts())].node;
         if (k < firstConductancePort()) return diodes[(size_t)(k - firstDiodePort())].a;
         if (k < firstOtaPort()) return conductances[(size_t)(k - firstConductancePort())].a;
+        if (k >= firstTubePort()) return tubeNode(k);
         return otaPortOf(k).pin ? otaOf(k).abc : otaOf(k).inP;
     }
     int portB(int k) const {
@@ -315,17 +390,21 @@ private:
         if (k < firstDiodePort()) return ground;
         if (k < firstConductancePort()) return diodes[(size_t)(k - firstDiodePort())].b;
         if (k < firstOtaPort()) return conductances[(size_t)(k - firstConductancePort())].b;
+        if (k >= firstTubePort()) return tubeOf(k).k;
         return otaPortOf(k).pin ? ground : otaOf(k).inN;
     }
-    bool otaInputs(int k) const { return k >= firstOtaPort() && !otaPortOf(k).pin; }
+    bool otaPin(int k) const { return k >= firstOtaPort() && k < firstTubePort() && otaPortOf(k).pin; }
+    bool otaInputs(int k) const { return k >= firstOtaPort() && k < firstTubePort() && !otaPortOf(k).pin; }
     int currentA(int k) const { return otaInputs(k) ? ground : portA(k); }
     int currentB(int k) const { return otaInputs(k) ? otaOf(k).out : portB(k); }
     int blockStart(int k) const {
         if (k < nTwoPorts()) return k & ~1;
+        if (k >= firstTubePort()) return firstTubePort() + tubeOf(k).port;
         return k < firstOtaPort() ? k : firstOtaPort() + otaOf(k).port;
     }
     int blockSize(int k) const {
         if (k < nTwoPorts()) return 2;
+        if (k >= firstTubePort()) return tubeOf(k).g2 < 0 ? 2 : 3;
         return k < firstOtaPort() || otaOf(k).abc < 0 ? 1 : 2;
     }
     PortLimit limitOf(int k) const;
@@ -335,6 +414,7 @@ private:
     void currents(const double* vj, double* ij, detail::Mat& jac) const;
     void addBjt(int c, int b, int e, const NpnParams& p, double sign);
     void addJfet(int d, int g, int s, const JfetParams& p, double sign);
+    void addTube(int plate, int screen, int grid, int cathode, const PentodeParams& p);  // screen -1: a triode
     void buildBase();
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
@@ -345,6 +425,8 @@ private:
     int findLive();
     void stepMatrix(const detail::Mat& FF, int na);
     void spreadStep(const detail::Mat& work, const std::vector<int>& ports, int na);
+    bool stepByVoltages(const detail::Mat& FF);
+    bool stepByCurrents(const detail::Mat& FF, double still);
     bool takeStep(double& largest);
     // Steps g taken to v, converged: currents to first order, the charges.
     void finishStep();

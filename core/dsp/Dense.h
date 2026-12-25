@@ -187,6 +187,26 @@ inline double dotAdd(double acc, const double* a, const double* b, int n) {
     return acc;
 }
 
+// The dot product of a and b over n elements, a few: up to three written out, where a loop's
+// bookkeeping costs more than its sums.
+inline double smallDot(const double* a, const double* b, int n) {
+    switch (n) {
+    case 1: return a[0] * b[0];
+    case 2: return a[0] * b[0] + a[1] * b[1];
+    case 3: return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    default: return dotAdd(0.0, a, b, n);
+    }
+}
+
+// The largest of M's elements, in size.
+inline double maxAbs(const Mat& M) {
+    double most = 0.0;
+    for (int r = 0; r < M.rows(); ++r)
+        for (int c = 0; c < M.cols(); ++c)
+            if (const double x = std::abs(M(r, c)); x > most) most = x;
+    return most;
+}
+
 // addRows()'s sums for the columns c... from m on: a sum each, which the compiler keeps in registers
 // (an array of them, in loops, it keeps in memory).
 template <int... c>

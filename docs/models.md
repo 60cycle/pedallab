@@ -685,3 +685,104 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
 - Validation (`plugins/complab/reference/out/diamond/validation.txt`): within 0.44 % RMS over a whole run,
   the level within 0.02 dB over any 10 ms.
 - Not yet checked against a real unit.
+
+## ReverbLab: the pans
+
+A spring reverb is two things: a circuit that pushes current through a coil and amplifies what a
+second coil returns, and the pan between them. The circuits are models like every other lab's.
+The pan is not a circuit; this is what it is built from.
+
+| id | TANK | Based on | Springs: delay, highest frequency | Decay |
+|---|---|---|---|---|
+| `2short` | 2 SHORT | Olson X-82, "very similar to the Accutronics Type 1" | 16.8 ms to 2300 Hz, 20.8 ms to 1950 Hz | 2.8 s |
+| `2long` | 2 LONG | Accutronics type 4 (4AB3C1B, the Fender units' pan) | 34 and 41 ms to 4300 Hz | 3.4 s |
+| `3short` | 3 SHORT | The pan of a Leem Pro KA-1210, "similar to the Type 8" | 22.1 ms to 3400 Hz, 23.4 ms to 4100 Hz, 27.8 ms to 3950 Hz | 2.7 s |
+| `3long` | 3 LONG | Accutronics type 9 | 33, 37 and 41 ms to 4300 Hz | 3.4 s |
+
+- A spring: its turns bend in their own plane as a wave runs along the wire (the curved-rod model
+  of Fletcher, Tarnopolskaya and de Hoog, as J. Parker and S. Bilbao use it: "Spring
+  reverberation: a physical perspective", DAFx-09). Low notes travel fastest and nothing above the
+  transition frequency arrives, so two numbers give all of a spring: a low note's time from end to
+  end, and the transition frequency. Between its ends it rings at every frequency that fits: the
+  model is the sum of those modes, a few thousand decaying sines a pan, and every echo with its
+  chirp comes out of that sum.
+- The long pans: the maker's data give the delays and the decay (code 3, long: 2.75 to 4 s). The
+  transition frequency (4.3 kHz) and the treble's loss, which grows with the square of the
+  frequency, are what M. van Walstijn measured on a spring of a type 9 pan ("Numerical calculation
+  of modal spring reverb parameters", DAFx2020).
+- The short pans: the two whose impulse responses Parker and Bilbao published, each spring alone.
+  Read from those: half the time between a spring's echoes, where its spectrum ends, and the
+  decay of its bands.
+- The coils are parts of the circuit: 8 ohm at 1 kHz in (coil A: 0.81 ohm DC, the rest
+  inductance) and 2250 ohm out (coil B), from Accutronics' chart. So the driver sees the coil's
+  inductance, which is why a tube driver's current falls with frequency.
+- The core saturates: every input coil is rated at 3.5 ampere-turns RMS, and with ten times that
+  "you will be lucky to get even twice the output" (R. Elliott, "Care and Feeding of Spring Reverb
+  Tanks", who measured it). A tanh does that. The display's PAN row is the drive against that
+  rating.
+- How much comes back has no published figure: it is set so that the 6G15 returns what Fender's
+  service drawing of the reissue prints, 6 mV at the pan's output with 50 mV in and the knobs half
+  up (the model: 5.7 mV, averaged over tones around 1 kHz). One point, of one unit.
+- CRASH kicks every mode at once, as a bump does.
+- Not in it: the springs' own noise and microphony, two pans of one type differing, the way a
+  spring's ends reflect differently with age. No long pan was measured for it: the 2 LONG and
+  3 LONG are the maker's figures with one measured spring's treble.
+
+## ReverbLab: Fender Reverb Unit 6G15
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `reverb6g15` | Surf 61 | Fender Reverb Unit 6G15 (1961) | Fender's schematic and layout of the 6G15, read against each other; the service drawing of the reissue for the test levels | 12AT7, 6K6GT, 7025 (12AX7), a transformer |
+
+- Circuit: the 12AT7 amplifies the guitar twice, DWELL between its halves; the 6K6GT drives the
+  pan through a transformer; half the 7025 recovers the springs' few millivolts, which TONE and
+  250 pF thin out; the other half, a cathode follower, carries the dry guitar; MIXER is a pot
+  between the two.
+- The tubes are Norman Koren's models ("Improved vacuum tube models for SPICE simulations", 1996)
+  with the grid's conduction. He published no 6K6GT: that set is fitted to the data sheet's class A
+  points (RCA, Tung-Sol), which it gives within 1 mA.
+- The transformer (Fender 125A12A) has no data sheet: 30.15 turns to 1 as measured on an original,
+  and the resistances and inductances of its replacement, Hammond's 1750AX (6.0 H, 345 ohm,
+  423 mH of leakage). An estimate, and two Guts rows for that reason.
+- DC voltages, Fender's (which it gives to 20 %) and the model's: first stage's plate 105 and
+  119 V, second 120 and 125 V, 6K6GT cathode 24 and 25.8 V, its plate 285 and 287 V, recovery
+  plate 160 and 170 V, the triodes' supply 250 and 250 V.
+- What it does: 50 mV at 1 kHz with the knobs half up puts 86 mA into the pan, three times its
+  rating: the unit drives its springs into saturation at ordinary levels, which is its sound.
+- Left out: the power supply (the rectifier and its sag; the supply is a fixed 295 V), hum,
+  the tubes' noise and microphony, the footswitch jack.
+- Guts: the transformer's leakage and primary inductance, the driver's coupling capacitor (how
+  much bass reaches the springs), the capacitor after the recovery stage.
+- Validation (`plugins/reverblab/reference/out/reverb6g15/validation.txt`): the circuit alone
+  with the pan's coils, 13 cases from 10 mV to clipping: the output within 1.3 % RMS of SPICE and
+  the current into the pan within 0.02 %, except at 5 kHz (0.2 % and 3.1 %).
+- Not yet checked against a recording of a real unit.
+
+## ReverbLab: Fender Princeton Reverb, its reverb
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `princeton` | Black 64 | The reverb of a Fender Princeton Reverb AA1164 (1964) | Fender's schematic and layout of the AA1164, read against each other and against the AB763 drawings of the Deluxe and Twin Reverb, which share the reverb's values but the cathodes'; the reissue's service drawing for the test voltages | a 12AT7, one and a half 12AX7, a transformer |
+
+- Circuit: the amp from its second stage on. That triode feeds the dry signal on through 3.3M
+  and the springs through 500 pF and a 12AT7, both halves in parallel, into a transformer; half a
+  12AX7 recovers them, REVERB sets how much joins the dry signal, and the other half amplifies the
+  two together. Before it the amp has its first stage, tone controls and volume; after it the
+  phase inverter and the power amp: none of those is in the model, which ends at line level,
+  trimmed to the guitar's loudness.
+- There is no dwell and no tone: how hard the springs are driven follows the level into the unit
+  (DRIVE), as it follows the amp's volume. The 500 pF keeps the bass out of them.
+- The transformer (Fender 125A20B): 54.7 turns to 1 from the voltages the reissue's service
+  drawing prints across it unloaded (93 V, 1.7 V), and the resistances and inductances of its
+  replacement, Hammond's 1750A (31 H, 1065 ohm, 1.54 H of leakage). An estimate.
+- DC voltages, Fender's and the model's: second stage's plate 160 and 163.5 V, 12AT7 plates 400
+  and 396 V, its cathodes 8.0 and 7.5 V, recovery plate 160 and 163.5 V, last stage's plate 160
+  and 165 V.
+- The triodes' supply (240 V) is a fixed fraction of the 400 V: the amp's filter capacitors hold
+  it. The last stage's cathode stands on the 47 ohm that takes the power amp's feedback in the
+  amp; here it only goes to ground.
+- Guts: the transformer's leakage, the 500 pF, the capacitor after the recovery stage, the 3.3M of
+  the dry path.
+- Validation (`plugins/reverblab/reference/out/princeton/validation.txt`): 12 cases: within
+  0.25 % RMS of SPICE, except far into clipping (2.6 %) and at 5 kHz (0.9 % in the pan's current).
+- Not yet checked against a recording of a real amp.

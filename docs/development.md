@@ -2,7 +2,7 @@
 
 Everything needed to work on the plugins: the source layout, the editor art, what each
 control does inside the circuit, and how a model is checked and added. WahLab comes first;
-FuzzLab, PhaseLab and CompLab, which work the same way, are at the end. The research behind
+FuzzLab, PhaseLab, CompLab and ReverbLab, which work the same way, are at the end. The research behind
 the models themselves is in [models.md](models.md); building from source is in the
 [README](../README.md#build-from-source).
 
@@ -128,6 +128,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
 plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
 plugins/complab/        the CompLab plugin, laid out like FuzzLab (see CompLab below)
+plugins/reverblab/      the ReverbLab plugin, laid out like FuzzLab (see ReverbLab below)
 bench/history.csv       the CPU benchmark's recorded runs: the solver's work (see CPU benchmark);
                         bench.py writes the rest: README.md and cpu.svg (CPU use for GitHub,
                         tracked) and report.html (not tracked)
@@ -180,6 +181,8 @@ blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art release
 blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art release
+blender -b -P plugins/reverblab/assets/pedal/build_pedal.py -- art preview
+blender -b -P plugins/reverblab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
@@ -188,7 +191,7 @@ The table gives WahLab’s dimensions. FuzzLab and CompLab use 1920 × 1440 for 
 3840 wide, and the speed pedal's floor (`extra_width`) adds a third on the right.
 
 FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`,
-CompLab's `-DCOMPLAB_ART=preview`.
+CompLab's `-DCOMPLAB_ART=preview`, ReverbLab's `-DREVERBLAB_ART=preview`.
 FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's Tone) is a
 slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode
 switch whose position names the editor prints, as each model names them. The manifest's
@@ -311,10 +314,11 @@ tools/bench.py --record     # ... and add its counts to bench/history.csv: commi
 tools/bench.py --check      # Newton iterations and fallbacks against the history (CI)
 ```
 
-It builds wahtool, fuzztool and phasetool into `build/bench/` (Release, no JUCE) and runs
-their `bench` command (`core/tools/Bench.h`), pinned to one core. Every model plays the same
-4 s: a plucked riff at 0.3 V, then at 1.5 V for the transients, every control sweeping, at the
-circuit rates of both Quality settings (96 and 192 kHz), one channel. Per model:
+It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, reverbtool) into
+`build/bench/` (Release, no JUCE) and runs their `bench` command (`core/tools/Bench.h`), pinned
+to one core. Every model plays the same 4 s: a plucked riff at 0.3 V, then at 1.5 V for the
+transients, every control sweeping, at the circuit rates of both Quality settings (96 and
+192 kHz), one channel. Per model:
 
 - **% of one core**, the best of the runs.
 - **Slowest block**: the slowest 1.33 ms (a 64-sample buffer at 48 kHz) against its real-time
@@ -680,9 +684,9 @@ the solution is the same. A clamp is between its rails nearly always: that took 
 the Phase 90 and a quarter off the Bad Horsie 2, and the SPICE reports did not change. Where a
 port drops out the renders differ in a float's last bit (the Octavia's rectifier diodes).
 
-In a circuit of 10 nonlinear ports or more (the Phase 90's, the Uni-Vibe's two, the Small
-Stone's audio and LFO circuits, the Big Muff's), building and factoring the Newton step's matrix
-is most of a sample's cost, and the matrix hardly moves from one sample to the next. So
+In a circuit of 10 nonlinear ports or more and no tubes (the Phase 90's, the Uni-Vibe's two, the
+Small Stone's audio and LFO circuits, the Big Muff's), building and factoring the Newton step's
+matrix is most of a sample's cost, and the matrix hardly moves from one sample to the next. So
 `DKCircuit::process` first runs the chord method (`chordSolve`): Newton steps with the last
 matrix the solver factored, each a back substitution. They converge linearly, not
 quadratically, so they take more steps, but cheap ones; where a step is more than 0.3 of the
@@ -693,7 +697,8 @@ to 12 % off the Big Muff's. Their output moves within the solver's tolerance: -1
 against the full Newton's on a riff, and the Small Stone's free-running LFO 0.0014 % fast
 (1.6 ms ahead after two minutes). In a smaller circuit the currents are most of the cost and
 the extra steps cost more than they save (up to a quarter more on the wahs and the Fuzz Faces),
-so its output is the same to the bit.
+so its output is the same to the bit. So they do in a circuit with tubes, of any size, which
+takes Newton's step another way (see ReverbLab).
 
 The solver keeps its matrices by input: a row for each state, source and port current, with what
 it does to every output. A product then adds up whole rows, eight sums side by side, and passes
@@ -783,3 +788,109 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz, from rest):
 | Ross Comp | 0.32 % RMS | 0.09 % | within 0.25 dB |
 | Squeezer | 1.35 % RMS | 0.06 % | within 0.25 dB |
 | Diamond | 0.44 % RMS | 0.44 % | within 0.02 dB |
+
+## ReverbLab
+
+ReverbLab (`plugins/reverblab/`) is built like FuzzLab: a reverb engine with no framework
+dependencies (library `reverbdsp`), a file per circuit, SPICE subcircuits for each model, and a
+JUCE plugin around it, on the same shared code. It has no expression pedal. What is new in it:
+tubes, and a part that is not a circuit, the pan.
+
+```
+plugins/reverblab/
+  dsp/ReverbModel.h     what a reverb model is: a netlist function, knobs by role (dwell, mix,
+                        tone), part values, bias probes, the pan's coils
+  dsp/Tank.*            the pan: its springs as modes, between the current in its input coil and the
+                        voltage in its output coil
+  dsp/Reverb.*          runs any model: guitar or line -> circuit, the pan's coils in it and its
+                        springs between them -> amp input
+  dsp/models/           a file per circuit (Fender6G15.cpp, Princeton.cpp), and the list of all
+                        models (Models.cpp)
+  plugin/               JUCE plugin: processor (core's ModelLab), parameters, the editor (its
+                        knobs, the display's PAN row, the CRASH footswitch)
+  tools/reverbtool.cpp  offline engine checks and renders, used by compare.py
+  tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/reverbplugintest)
+  reference/reverbs.py  the models that have a SPICE reference (Python side of dsp/models/)
+  reference/spice/      each model as a SPICE subcircuit
+  reference/compare.py  engine vs SPICE: the circuit with the pan's coils -> out/<id>/validation.txt
+```
+
+Tubes are a device of the solver (`DKCircuit::addTriode`, `addPentode`: Koren's models with the
+grid's conduction; the sets are in `core/dsp/Tubes.h` and, the same, in `core/spice/tubes.lib`).
+A tube's ports take their own step limit in Newton (`PortLimit::kPlate`); every model without
+tubes gives the same output to the bit as before them.
+
+CPU at 96 kHz, per channel, on the 2 LONG pan (`reverb::kDefaultPan`: where TANK starts, and what
+the benchmark plays): Surf 61 about 16 % of one core, over 11 nonlinear ports (four triodes and
+the 6K6, a pentode); Black 64 about 11 %, over 8 (four triodes). The pan is a tenth of that, more
+or less by its springs: 1,200 instructions a sample for the 2 SHORT, 4,800 for the 3 LONG.
+
+A tube's currents cost more than a transistor's: an exp for the grid, and an exp, a logarithm
+and a power for the plate. They are most of an iteration, so the chord method's extra iterations
+cost more than its cheaper steps save, and a circuit with tubes takes Newton's own step every
+time, solved for the currents instead of the voltages (`DKCircuit::stepByCurrents`). The step
+moves the currents by di = J dv and the voltages by dv = F di - g, so (I - J F) di = -J g, over
+the ports whose current moves with the voltages: where a slope, times the most a current does to
+a voltage (the largest element of F), is above `kMoving`, a millionth of the step. That is
+against F and not a number of siemens because at DC a node only capacitors hold is a teraohm from
+ground, where a sample's F is megohms. The voltages' step is over every port whose voltage moves a
+current, which in a tube is all of them; a grid's current moves only while the grid conducts. So
+the 6G15 nearly always solves 6 unknowns of its 11 and the Princeton's reverb 4 of its 8. The
+6G15 takes 3.5 iterations a sample where the chord method took 6.8, in a third fewer
+instructions; the Princeton's reverb, too small for the chord method, the same 3.3 in a quarter
+fewer. The solution is the same one. The Princeton's output moved in a double's last bits
+(-244 dB at most); the 6G15's by what the chord method left, -164 to -173 dB on the circuit
+alone: against a solve run to 1e-11 V it is now within -221 dB, and was within -164 dB. Through
+the springs, whose modes are floats, either model's output moves by their rounding: -110 dB at
+most.
+
+`DKCircuit::currents` works the tubes out a stage at a time: every grid, then every plate's exp,
+then its logarithm, then its power. A tube's calls wait for one another but not for another
+tube's, so the CPU has a stage's calls under way together, where tube by tube it has one. Each
+tube's operations and their order are its own, so the output is the same to the bit: that took a
+fifth off both models' time, for the same instructions. A grid far below its cathode (`kGridOff`)
+carries -Is to the last bit and takes no exp, and Wright's omega takes its series where the next
+term is lost in rounding.
+
+The tank's loop over the modes (`turnModes` in `Tank.cpp`) tells its arrays apart with
+`__restrict`, so the compiler runs four modes side by side without first checking, group after
+group, that none overlaps another: half the tank's instructions, for the same output.
+
+The pan is in the loop, like the Diamond's vactrol: the coils are parts of the netlist, so the
+driver sees the input coil's inductance and the recovery stage the output coil's. After each
+sample the engine gives the tank the input coil's current and puts what the springs induce into
+the output coil as a voltage source for the next one. The springs' shortest delay is 17 ms, so the
+sample between does not show.
+
+The tank (`Tank.cpp`, which says where each number comes from) is a sum of modes: a spring's
+frequencies follow from its delay and its dispersion, their decay from the pan's decay time and
+its treble loss. The modes run at 44 to 64 kHz whatever the circuit's rate (the springs carry
+nothing above 5 kHz): the current is filtered down to it and the voltage back up, and the modes
+make up for the filters' delay. `prepare()` works out every pan's modes, off the audio thread, so
+TANK switches without allocating.
+
+SPICE has no springs. The check against it is of the circuit alone, with the pan's coils in it and
+its springs still, plus a sine induced in the output coil for the way back
+(`Reverb::processCircuit`, `reverbtool tran ... emf`). The pans are checked against the published
+impulse responses they were read from (`reverbtool ir`).
+
+Knobs are by role, not by number: a model names the ones it has (the Princeton only Mix, as
+Reverb), and the editor tapes the others over. MIX is the unit's own mix pot, inside the circuit.
+
+```sh
+build/tools/reverbtool models                                  # ids and knobs
+build/tools/reverbtool pans                                    # the pans and their springs
+build/tools/reverbtool --model reverb6g15 op                   # DC operating point
+build/tools/reverbtool --model reverb6g15 levels 0.05          # into the pan and back, around 1 kHz
+build/tools/reverbtool ir pan.wav 1                            # a pan's answer to a pulse
+build/tools/reverbtool render di.wav out.wav single 0.5,0.5,0.5 1   # a DI recording, on the 2 LONG pan
+build/tools/reverbtool loudness                                # every model's level, and its trim
+uv run --with numpy --with matplotlib plugins/reverblab/reference/compare.py [id ...]
+```
+
+Status (`reference/out/<id>/validation.txt`, 96 kHz, a sine from rest, against SPICE's AC RMS):
+
+| Model | Output | Current into the pan | Worst case |
+|---|---|---|---|
+| Surf 61 | within 1.3 % | within 0.02 % | 5 kHz: 3.1 % in the current |
+| Black 64 | within 0.25 % | within 0.24 % | far into clipping: 2.6 % in the output |

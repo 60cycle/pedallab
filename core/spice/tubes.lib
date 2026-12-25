@@ -1,0 +1,51 @@
+* Vacuum tubes, the same as the engine's (core/dsp/DKCircuit.h TriodeParams and PentodeParams,
+* core/dsp/Tubes.h): Norman Koren's models ("Improved vacuum tube models for SPICE simulations",
+* Glass Audio 5/1996, normankoren.com), as behavioural sources.
+*
+* The plate current only flows at a positive plate voltage (his formulas go negative below it), and
+* the grid conducts through a plain diode (Is 1 nA) in series with RGI: his DX also has 1 ohm, a
+* capacitance and a transit time, left out here and in the engine.
+* The softplus ln(1 + e^a) is written so that e^a cannot overflow.
+.model TUBEGRID D(Is=1n N=1)
+
+* A triode. CCG, CGP, CCP: the capacitances between cathode, grid and plate.
+.subckt triode p g k params: MU=100 EX=1.4 KG1=1060 KP=600 KVB=300 RGI=2000 CCG=2.3p CGP=2.4p CCP=0.9p
+Bp   p k I = v(p,k) > 0 ? 2 * pwr(max(v(p,k),0) / {KP} * (ln(1 + exp(min({KP} * (1/{MU} + v(g,k) / sqrt({KVB} + v(p,k)^2)), 50))) + max({KP} * (1/{MU} + v(g,k) / sqrt({KVB} + v(p,k)^2)) - 50, 0)), {EX}) / {KG1} : 0
+Rgi  g  gi {RGI}
+Dg   gi k  TUBEGRID
+Ccg  g  k  {CCG}
+Cgp  g  p  {CGP}
+Ccp  p  k  {CCP}
+.ends triode
+
+* A pentode or beam tetrode: plate, screen (g2), control grid (g), cathode.
+.subckt pentode p g2 g k params: MU=8.7 EX=1.35 KG1=1460 KG2=4500 KP=48 KVB=12 RGI=1000 CCG=14p CGP=0.85p CCP=12p
+Be   e1 0 V = v(g2,k) > 0 ? max(v(g2,k),1u) / {KP} * (ln(1 + exp(min({KP} * (1/{MU} + v(g,k) / max(v(g2,k),1u)), 50))) + max({KP} * (1/{MU} + v(g,k) / max(v(g2,k),1u)) - 50, 0)) : 0
+Bp   p  k I = v(p,k) > 0 ? 2 * pwr(v(e1), {EX}) / {KG1} * atan(v(p,k) / {KVB}) : 0
+Bs   g2 k I = v(g2,k) > 0 ? pwr(max(v(g,k) + v(g2,k) / {MU}, 0), 1.5) / {KG2} : 0
+Rgi  g  gi {RGI}
+Dg   gi k  TUBEGRID
+Ccg  g  k  {CCG}
+Cgp  g  p  {CGP}
+Ccp  p  k  {CCP}
+.ends pentode
+
+* Koren's parameter sets.
+.subckt 12AX7 p g k
+X1 p g k triode params: MU=100 EX=1.4 KG1=1060 KP=600 KVB=300 RGI=2000 CCG=2.3p CGP=2.4p CCP=0.9p
+.ends 12AX7
+.subckt 12AT7 p g k
+X1 p g k triode params: MU=60 EX=1.35 KG1=460 KP=300 KVB=300 RGI=2000 CCG=2.7p CGP=2.2p CCP=1.0p
+.ends 12AT7
+
+* A 6K6GT. Koren published no set for it: this one is fitted to the data sheet's class A points
+* (RCA, Tung-Sol), which it gives as
+*   plate, screen, grid      sheet: plate, screen     this set
+*   250 V, 250 V, -18 V      32 mA, 5.5 mA            32.0 mA, 5.5 mA
+*   315 V, 250 V, -21 V      25.5 mA, 4 mA            26.1 mA, 4.2 mA
+*   100 V, 100 V, -7 V       9 mA, 1.6 mA             9.0 mA, 1.4 mA
+* and 2.15 mA/V at the first (the sheet: 2.3). MU is the sheet's triode-connected mu. The
+* capacitances are the sheet's: grid to plate 0.5 pF, input 5.5 pF, output 6 pF.
+.subckt 6K6GT p g2 g k
+X1 p g2 g k pentode params: MU=6.8 EX=1.305 KG1=4250 KG2=14800 KP=48 KVB=26 RGI=1000 CCG=5.5p CGP=0.5p CCP=6p
+.ends 6K6GT

@@ -64,6 +64,19 @@
       <p>Four compressors: the Dyna Comp, the Ross, the Orange Squeezer and the Diamond.</p>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center" valign="middle">
+      <a href="plugins/reverblab/README.md"><img src="docs/images/reverblab.jpg" alt="The ReverbLab plugin: a brown tolex spring reverb unit with its tubes and its spring tank" width="100%"></a>
+    </td>
+    <td width="50%"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <h3><a href="plugins/reverblab/README.md">ReverbLab</a></h3>
+      <p>Two tube spring reverbs, the Fender Reverb Unit and a blackface amp's, on four spring pans.</p>
+    </td>
+    <td width="50%"></td>
+  </tr>
 </table>
 
 ## Download

@@ -1,0 +1,71 @@
+* Fender Reverb Unit 6G15 (1961): two 12AT7 stages with DWELL between them, a 6K6GT driving the
+* pan through a transformer, half a 7025 recovering the springs' signal through TONE and 250 pF,
+* the other half a cathode follower for the dry guitar, and MIXER, a pot between the two.
+*
+* Source: Fender's schematic and layout of the 6G15 (both on el34world.com and in the usual
+* schematic collections), read against each other; every value is on both. Fender drew no
+* designators: the parts are named by where they sit. The voltages it prints (+-20 %) are in
+* docs/models.md beside the engine's.
+*
+* The transformer, Fender 125A12A, has no data sheet: 30.15 turns to 1 as measured on an original,
+* and the resistances and inductances of its replacement, Hammond's 1750AX (primary 345 ohm and
+* 6.0 H, secondary 0.7 ohm, 423 mH of leakage seen from the primary), as an ideal transformer with
+* those around it.
+*
+* The pan plugs in at send (its input coil, to ground) and ret (its output coil, from ground):
+* compare.py puts the coils there, as the engine does.
+*
+* Dwell, Mixer and Tone are pot positions t (0..1, as in core/dsp/Pot.h), 1 fully clockwise:
+* 250k, 250k and 50k, all linear.
+.subckt reverb6g15 in out vcc send ret params: Dwell=0.5 Mixer=0.5 Tone=0.5 Leak=0.423 Lpri=6 Cdrive=2n Cwetv=250p
+* the supply: vcc is B1 (295 V); 10k and 40 uF make B2 for the triodes
+Rb2   vcc  b2   10k
+Cb2   b2   0    40u
+* V1A, half the 12AT7: the plate load tapped a tenth up from the supply
+Rin   in   0    1Meg
+X1a   p1a  in   k1a  12AT7
+Rk1a  k1a  0    1.5k
+Ck1a  k1a  0    25u
+Rp1a  p1a  tap  100k
+Rtap  tap  b2   10k
+Cdw   tap  dw   10n
+* DWELL, then V1B
+Rdwa  dw   g1b  {250k*(1-Dwell)+1}
+Rdwb  g1b  0    {250k*Dwell+1}
+X1b   p1b  g1b  k1b  12AT7
+Rk1b  k1b  0    1.5k
+Rp1b  p1b  b2   100k
+Cdrv  p1b  g2   {Cdrive}
+Rg2   g2   0    220k
+* V2, the 6K6GT, its screen on B1, and the transformer
+X2    p2   vcc  g2   k2   6K6GT
+Rk2   k2   0    1k
+Ck2   k2   0    25u
+Rpri  p2   pa   345
+Lleak pa   pb   {Leak}
+Lmag  pb   vcc  {Lpri}
+Esec  sec  0    pb   vcc  {1/30.15}
+Vsec  sec  secx 0
+Fpri  pb   vcc  Vsec {1/30.15}
+Rsec  secx send 0.7
+* V3A, half the 7025: the recovery stage, its grid on the pan's output coil alone
+X3a   p3a  ret  k3a  12AX7
+Rk3a  k3a  0    1.5k
+Ck3a  k3a  0    250u
+Rp3a  p3a  b2   100k
+Ctn   p3a  tn3  0.1u
+Rtna  tn3  tnw  {50k*(1-Tone)+1}
+Rtnb  tnw  tn1  {50k*Tone+1}
+Ctn1  tn1  0    10n
+Cwet  tnw  wet  {Cwetv}
+* V3B, the other half: the dry guitar's cathode follower
+Cdry  in   g3b  50n
+Rg3a  b2   g3b  2.2Meg
+Rg3b  g3b  0    2.2Meg
+X3b   b2   g3b  k3b  12AX7
+Rk3b  k3b  0    100k
+Cout  k3b  dry  0.1u
+* MIXER: from the dry signal to the springs'
+Rmxa  wet  out  {250k*(1-Mixer)+1}
+Rmxb  out  dry  {250k*Mixer+1}
+.ends reverb6g15
