@@ -686,7 +686,7 @@ thread 923600 (analyzer plots, 0.1 Vrms in) were read back from the plots' pixel
   the level within 0.02 dB over any 10 ms.
 - Not yet checked against a real unit.
 
-## ReverbLab: the pans
+## SpringLab: the pans
 
 A spring reverb is two things: a circuit that pushes current through a coil and amplifies what a
 second coil returns, and the pan between them. The circuits are models like every other lab's.
@@ -728,7 +728,7 @@ The pan is not a circuit; this is what it is built from.
   spring's ends reflect differently with age. No long pan was measured for it: the 2 LONG and
   3 LONG are the maker's figures with one measured spring's treble.
 
-## ReverbLab: Fender Reverb Unit 6G15
+## SpringLab: Fender Reverb Unit 6G15
 
 | id | Menu name | Based on | Source | Parts |
 |---|---|---|---|---|
@@ -753,12 +753,12 @@ The pan is not a circuit; this is what it is built from.
   the tubes' noise and microphony, the footswitch jack.
 - Guts: the transformer's leakage and primary inductance, the driver's coupling capacitor (how
   much bass reaches the springs), the capacitor after the recovery stage.
-- Validation (`plugins/reverblab/reference/out/reverb6g15/validation.txt`): the circuit alone
+- Validation (`plugins/springlab/reference/out/reverb6g15/validation.txt`): the circuit alone
   with the pan's coils, 13 cases from 10 mV to clipping: the output within 1.3 % RMS of SPICE and
   the current into the pan within 0.02 %, except at 5 kHz (0.2 % and 3.1 %).
 - Not yet checked against a recording of a real unit.
 
-## ReverbLab: Fender Princeton Reverb, its reverb
+## SpringLab: Fender Princeton Reverb, its reverb
 
 | id | Menu name | Based on | Source | Parts |
 |---|---|---|---|---|
@@ -783,6 +783,6 @@ The pan is not a circuit; this is what it is built from.
   amp; here it only goes to ground.
 - Guts: the transformer's leakage, the 500 pF, the capacitor after the recovery stage, the 3.3M of
   the dry path.
-- Validation (`plugins/reverblab/reference/out/princeton/validation.txt`): 12 cases: within
+- Validation (`plugins/springlab/reference/out/princeton/validation.txt`): 12 cases: within
   0.25 % RMS of SPICE, except far into clipping (2.6 %) and at 5 kHz (0.9 % in the pan's current).
 - Not yet checked against a recording of a real amp.

@@ -2,7 +2,7 @@
 
 Everything needed to work on the plugins: the source layout, the editor art, what each
 control does inside the circuit, and how a model is checked and added. WahLab comes first;
-FuzzLab, PhaseLab, CompLab and ReverbLab, which work the same way, are at the end. The research behind
+FuzzLab, PhaseLab, CompLab and SpringLab, which work the same way, are at the end. The research behind
 the models themselves is in [models.md](models.md); building from source is in the
 [README](../README.md#build-from-source).
 
@@ -128,7 +128,7 @@ plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
 plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab below)
 plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
 plugins/complab/        the CompLab plugin, laid out like FuzzLab (see CompLab below)
-plugins/reverblab/      the ReverbLab plugin, laid out like FuzzLab (see ReverbLab below)
+plugins/springlab/      the SpringLab plugin, laid out like FuzzLab (see SpringLab below)
 bench/history.csv       the CPU benchmark's recorded runs: the solver's work (see CPU benchmark);
                         bench.py writes the rest: README.md and cpu.svg (CPU use for GitHub,
                         tracked) and report.html (not tracked)
@@ -181,8 +181,8 @@ blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/phaselab/assets/pedal/build_pedal.py -- art release
 blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art release
-blender -b -P plugins/reverblab/assets/pedal/build_pedal.py -- art preview
-blender -b -P plugins/reverblab/assets/pedal/build_pedal.py -- art release
+blender -b -P plugins/springlab/assets/pedal/build_pedal.py -- art preview
+blender -b -P plugins/springlab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
@@ -191,7 +191,7 @@ The table gives WahLab’s dimensions. FuzzLab and CompLab use 1920 × 1440 for 
 3840 wide, and the speed pedal's floor (`extra_width`) adds a third on the right.
 
 FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`,
-CompLab's `-DCOMPLAB_ART=preview`, ReverbLab's `-DREVERBLAB_ART=preview`.
+CompLab's `-DCOMPLAB_ART=preview`, SpringLab's `-DSPRINGLAB_ART=preview`.
 FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's Tone) is a
 slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode
 switch whose position names the editor prints, as each model names them. The manifest's
@@ -314,7 +314,7 @@ tools/bench.py --record     # ... and add its counts to bench/history.csv: commi
 tools/bench.py --check      # Newton iterations and fallbacks against the history (CI)
 ```
 
-It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, reverbtool) into
+It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, springtool) into
 `build/bench/` (Release, no JUCE) and runs their `bench` command (`core/tools/Bench.h`), pinned
 to one core. Every model plays the same 4 s: a plucked riff at 0.3 V, then at 1.5 V for the
 transients, every control sweeping, at the circuit rates of both Quality settings (96 and
@@ -698,7 +698,7 @@ against the full Newton's on a riff, and the Small Stone's free-running LFO 0.00
 (1.6 ms ahead after two minutes). In a smaller circuit the currents are most of the cost and
 the extra steps cost more than they save (up to a quarter more on the wahs and the Fuzz Faces),
 so its output is the same to the bit. So they do in a circuit with tubes, of any size, which
-takes Newton's step another way (see ReverbLab).
+takes Newton's step another way (see SpringLab).
 
 The solver keeps its matrices by input: a row for each state, source and port current, with what
 it does to every output. A product then adds up whole rows, eight sums side by side, and passes
@@ -789,15 +789,15 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz, from rest):
 | Squeezer | 1.35 % RMS | 0.06 % | within 0.25 dB |
 | Diamond | 0.44 % RMS | 0.44 % | within 0.02 dB |
 
-## ReverbLab
+## SpringLab
 
-ReverbLab (`plugins/reverblab/`) is built like FuzzLab: a reverb engine with no framework
-dependencies (library `reverbdsp`), a file per circuit, SPICE subcircuits for each model, and a
+SpringLab (`plugins/springlab/`) is built like FuzzLab: a reverb engine with no framework
+dependencies (library `springdsp`), a file per circuit, SPICE subcircuits for each model, and a
 JUCE plugin around it, on the same shared code. It has no expression pedal. What is new in it:
 tubes, and a part that is not a circuit, the pan.
 
 ```
-plugins/reverblab/
+plugins/springlab/
   dsp/ReverbModel.h     what a reverb model is: a netlist function, knobs by role (dwell, mix,
                         tone), part values, bias probes, the pan's coils
   dsp/Tank.*            the pan: its springs as modes, between the current in its input coil and the
@@ -808,8 +808,8 @@ plugins/reverblab/
                         models (Models.cpp)
   plugin/               JUCE plugin: processor (core's ModelLab), parameters, the editor (its
                         knobs, the display's PAN row, the CRASH footswitch)
-  tools/reverbtool.cpp  offline engine checks and renders, used by compare.py
-  tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/reverbplugintest)
+  tools/springtool.cpp  offline engine checks and renders, used by compare.py
+  tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/springplugintest)
   reference/reverbs.py  the models that have a SPICE reference (Python side of dsp/models/)
   reference/spice/      each model as a SPICE subcircuit
   reference/compare.py  engine vs SPICE: the circuit with the pan's coils -> out/<id>/validation.txt
@@ -871,21 +871,21 @@ TANK switches without allocating.
 
 SPICE has no springs. The check against it is of the circuit alone, with the pan's coils in it and
 its springs still, plus a sine induced in the output coil for the way back
-(`Reverb::processCircuit`, `reverbtool tran ... emf`). The pans are checked against the published
-impulse responses they were read from (`reverbtool ir`).
+(`Reverb::processCircuit`, `springtool tran ... emf`). The pans are checked against the published
+impulse responses they were read from (`springtool ir`).
 
 Knobs are by role, not by number: a model names the ones it has (the Princeton only Mix, as
 Reverb), and the editor tapes the others over. MIX is the unit's own mix pot, inside the circuit.
 
 ```sh
-build/tools/reverbtool models                                  # ids and knobs
-build/tools/reverbtool pans                                    # the pans and their springs
-build/tools/reverbtool --model reverb6g15 op                   # DC operating point
-build/tools/reverbtool --model reverb6g15 levels 0.05          # into the pan and back, around 1 kHz
-build/tools/reverbtool ir pan.wav 1                            # a pan's answer to a pulse
-build/tools/reverbtool render di.wav out.wav single 0.5,0.5,0.5 1   # a DI recording, on the 2 LONG pan
-build/tools/reverbtool loudness                                # every model's level, and its trim
-uv run --with numpy --with matplotlib plugins/reverblab/reference/compare.py [id ...]
+build/tools/springtool models                                  # ids and knobs
+build/tools/springtool pans                                    # the pans and their springs
+build/tools/springtool --model reverb6g15 op                   # DC operating point
+build/tools/springtool --model reverb6g15 levels 0.05          # into the pan and back, around 1 kHz
+build/tools/springtool ir pan.wav 1                            # a pan's answer to a pulse
+build/tools/springtool render di.wav out.wav single 0.5,0.5,0.5 1   # a DI recording, on the 2 LONG pan
+build/tools/springtool loudness                                # every model's level, and its trim
+uv run --with numpy --with matplotlib plugins/springlab/reference/compare.py [id ...]
 ```
 
 Status (`reference/out/<id>/validation.txt`, 96 kHz, a sine from rest, against SPICE's AC RMS):

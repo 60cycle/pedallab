@@ -47,20 +47,20 @@ Name: "wahlab"; Description: "WahLab: six classic wahs"; Types: full custom
 Name: "fuzzlab"; Description: "FuzzLab: six classic fuzzes"; Types: full custom
 Name: "phaselab"; Description: "PhaseLab: phasers, the Uni-Vibe and a tremolo"; Types: full custom
 Name: "complab"; Description: "CompLab: three classic compressors"; Types: full custom
-Name: "reverblab"; Description: "ReverbLab: classic spring reverbs"; Types: full custom
+Name: "springlab"; Description: "SpringLab: classic spring reverbs"; Types: full custom
 
 [InstallDelete]
 Type: filesandordirs; Name: "{commoncf64}\VST3\WahLab.vst3"; Components: wahlab
 Type: filesandordirs; Name: "{commoncf64}\VST3\FuzzLab.vst3"; Components: fuzzlab
 Type: filesandordirs; Name: "{commoncf64}\VST3\PhaseLab.vst3"; Components: phaselab
 Type: filesandordirs; Name: "{commoncf64}\VST3\CompLab.vst3"; Components: complab
-Type: filesandordirs; Name: "{commoncf64}\VST3\ReverbLab.vst3"; Components: reverblab
+Type: filesandordirs; Name: "{commoncf64}\VST3\SpringLab.vst3"; Components: springlab
 
 [Files]
 Source: "{#Out}\WahLab.vst3\*"; DestDir: "{commoncf64}\VST3\WahLab.vst3"; Components: wahlab; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Out}\FuzzLab.vst3\*"; DestDir: "{commoncf64}\VST3\FuzzLab.vst3"; Components: fuzzlab; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Out}\PhaseLab.vst3\*"; DestDir: "{commoncf64}\VST3\PhaseLab.vst3"; Components: phaselab; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Out}\CompLab.vst3\*"; DestDir: "{commoncf64}\VST3\CompLab.vst3"; Components: complab; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#Out}\ReverbLab.vst3\*"; DestDir: "{commoncf64}\VST3\ReverbLab.vst3"; Components: reverblab; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Out}\SpringLab.vst3\*"; DestDir: "{commoncf64}\VST3\SpringLab.vst3"; Components: springlab; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Out}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Out}\README.md"; DestDir: "{app}"; Flags: ignoreversion
