@@ -7,8 +7,8 @@
 
 namespace pedal {
 
-using detail::Mat, detail::addRows, detail::dotAdd, detail::isZero, detail::luDecompose, detail::luSolve,
-    detail::smallSolve, detail::eliminate, detail::solveAgain;
+using detail::Mat, detail::addRows, detail::dotAdd, detail::smallDot, detail::maxAbs, detail::isZero,
+    detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
 
 namespace {
 
@@ -18,12 +18,23 @@ constexpr double kConverged = 1e-6;
 // through a clamp's voltage and back.
 constexpr double kLimited = 1e-12;
 // process() tries chordSolve() first in a circuit of at least kChordPorts ports, where building
-// and factoring the step's matrix is most of a step's cost (in a smaller one, the currents are,
-// and the chord's extra steps cost more than they save). A chord step must be at most kChordRatio
-// of the last, and kChordIterations of them converge, or Newton takes over.
+// and factoring the step's matrix is most of a step's cost (in a smaller one, and in one with
+// tubes, the currents are, and the chord's extra steps cost more than they save). A chord step
+// must be at most kChordRatio of the last, and kChordIterations of them converge, or Newton takes
+// over.
 constexpr int kChordPorts = 10;
 constexpr double kChordRatio = 0.3;
 constexpr int kChordIterations = 8;
+// stepByCurrents() solves for a port's current where it moves with the voltages: where one of its
+// slopes, times the most a current does to a voltage (the largest element of the step's F, in
+// ohms: megohms in a sample's, a teraohm at DC for a node only capacitors hold), is above this.
+// Below it the current is a millionth of the step, and the step that ends a solve is under
+// kConverged: within 1e-12 V.
+constexpr double kMoving = 1e-6;
+
+// A tube's grid this many Vt under its cathode carries -Is, whatever more it is: Is e^-38 is under
+// half the last bit of Is.
+constexpr double kGridOff = -38.0;
 
 // e^x, up to e^80, and none below e^-80: what a junction biased that far off adds is lost next to
 // the 1 it is taken from, and its slope next to any other's.
@@ -45,10 +56,13 @@ double pnjlim(double vnew, double vold, double vt, double vcrit) {
 }
 
 // The w with w + ln w = x (Wright's omega function): what a diode in series with a resistor
-// carries, in closed form. Newton's method from e^x below 1 and x - ln x above; e^x itself far
-// below 0, where it is exact to the last bit.
+// carries, in closed form. Newton's method from e^x below 1 and x - ln x above; far below 0 its
+// series e^x - e^2x + ..., whose next term (3/2 e^3x) is lost in rounding.
 double wrightOmega(double x) {
-    if (x < -40.0) return safeExp(x);
+    if (x < -19.0) {
+        const double e = safeExp(x);
+        return e - e * e;
+    }
     double w = x < 1.0 ? std::exp(x) : x - std::log(x);
     for (int n = 0; n < 8; ++n) {
         const double step = w * (w + std::log(w) - x) / (w + 1.0);
@@ -357,7 +371,8 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
             if (t.on) t.arg = q.Kp * (t.invMu + vg / vs);
         }
     }
-    for (const Tube& t : tubes) t.w = wrightOmega(t.gridLog + t.w);
+    // A grid kGridOff Vt below its cathode: its current is -Is to the last bit, and it takes no exp.
+    for (const Tube& t : tubes) t.w = t.w < kGridOff ? 0.0 : wrightOmega(t.gridLog + t.w);
     for (const Tube& t : tubes)
         if (t.on) t.e = safeExp(t.arg > 0.0 ? -t.arg : t.arg);
     for (const Tube& t : tubes) {  // the softplus ln(1 + e^arg) and its slope 1 / (1 + e^-arg), without overflow
@@ -585,6 +600,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
         limits[(size_t)k] = limitOf(k);
     }
     step.assign(nv, 0.0);
+    byCurrents = !tubes.empty();
     flipFrom.assign(nv, 0.0);
     jumps.assign(2, nv);
     numJumps = lastJump = 0;
@@ -698,6 +714,7 @@ void DKCircuit::updateMatrices() {
         double* port = c < nx + nu ? P.row(c) : F.row(c - nx - nu);
         for (int q = 0; q < nv; ++q) port[q] = k[nx + ny + q] * s;
     }
+    if (byCurrents) reach = maxAbs(F);
 }
 
 void DKCircuit::solveDc(const std::vector<double>& dcSources) {
@@ -950,29 +967,75 @@ bool DKCircuit::takeStep(double& largest) {
     return true;
 }
 
+// Newton's step from the residual in g, left in g: solved for the live ports' voltages. False where
+// its matrix is singular.
+bool DKCircuit::stepByVoltages(const Mat& FF) {
+    const int na = findLive();
+    stepMatrix(FF, na);
+    for (int a = 0; a < na; ++a) {
+        const int r = livePorts[(size_t)a];
+        stepRows[(size_t)a] = newtonWork.row(r);
+        step[(size_t)a] = g[r];
+    }
+    if (!eliminate(stepRows.data(), pivots.data(), step.data(), na)) return false;
+    spreadStep(newtonWork, livePorts, na);
+    // the circuit's own step: keep its factors for chordSolve()
+    if (nv >= kChordPorts && &FF == &F && shunt == 0.0) {
+        std::swap(newtonWork, keptWork);
+        std::swap(livePorts, keptLivePorts);
+        keptLive = na;
+        std::copy_n(keptLivePorts.begin(), na, keptOrder.begin());
+        for (int k = 0; k < na; ++k) std::swap(keptOrder[(size_t)k], keptOrder[(size_t)pivots[(size_t)k]]);
+    }
+    return true;
+}
+
+// The same step, solved for the currents: it moves the currents by di = J dv and the voltages by
+// dv = FF di - g, so (I - J FF) di = -J g. That is over the ports whose current moves (a slope
+// above `still` in their row of J: kMoving), fewer than the live ports in a circuit with tubes
+// (byCurrents): a grid's does only while it conducts. Then dv from them.
+bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
+    int* const moving = livePorts.data();
+    int n = 0;
+    for (int a = 0; a < nv; ++a) {
+        const auto [c0, size] = blocks[(size_t)a];
+        const double* slopes = J.row(a) + c0;
+        bool moves = false;
+        for (int c = 0; c < size; ++c) moves |= std::abs(slopes[c]) > still;
+        if (moves) moving[n++] = a;
+    }
+    double* const di = step.data();
+    for (int r = 0; r < n; ++r) {
+        const auto [c0, size] = blocks[(size_t)moving[r]];
+        const double* slopes = J.row(moving[r]) + c0;
+        double* row = newtonWork.row(r);
+        for (int b = 0; b < n; ++b) row[b] = -smallDot(slopes, FF.row(moving[b]) + c0, size);
+        row[r] += 1.0;
+        if (n & 1) row[n] = 0.0;  // eliminate() takes the elements two at a time: the odd one out
+        stepRows[(size_t)r] = row;
+        di[r] = -smallDot(slopes, g.data() + c0, size);
+    }
+    if (!eliminate(stepRows.data(), pivots.data(), di, n)) return false;
+    double* const dv = g.data();
+    const int width = FF.width();  // g's too: whole groups, no rest
+    for (int r = 0; r < width; ++r) dv[r] = -dv[r];
+    for (int b = 0; b < n; ++b) {
+        const double moved = di[b];
+        const double* f = FF.row(moving[b]);
+        for (int r = 0; r < width; ++r) dv[r] += moved * f[r];
+    }
+    return true;
+}
+
 // Solves v = pp + FF i(v) for v (starting from the current v); leaves i = i(v). Newton converges
 // quadratically: after a step < 1 uV the error is ~1e-11 V.
 bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) {
+    // stepByCurrents(): a current moves where a slope of its is above this (S): kMoving over FF's reach
+    const double still = byCurrents ? kMoving / (&FF == &F ? reach : maxAbs(FF)) : 0.0;
     for (iterations = 1; iterations <= maxIterations; ++iterations) {
         residual(pp, FF);
-        const int na = findLive();
-        stepMatrix(FF, na);
-        for (int a = 0; a < na; ++a) {
-            const int r = livePorts[(size_t)a];
-            stepRows[(size_t)a] = newtonWork.row(r);
-            step[(size_t)a] = g[r];
-        }
         ++factorizations;
-        if (!eliminate(stepRows.data(), pivots.data(), step.data(), na)) return false;
-        spreadStep(newtonWork, livePorts, na);
-        // the circuit's own step: keep its factors for chordSolve()
-        if (nv >= kChordPorts && &FF == &F && shunt == 0.0) {
-            std::swap(newtonWork, keptWork);
-            std::swap(livePorts, keptLivePorts);
-            keptLive = na;
-            std::copy_n(keptLivePorts.begin(), na, keptOrder.begin());
-            for (int k = 0; k < na; ++k) std::swap(keptOrder[(size_t)k], keptOrder[(size_t)pivots[(size_t)k]]);
-        }
+        if (!(byCurrents ? stepByCurrents(FF, still) : stepByVoltages(FF))) return false;
         double largest;
         if (takeStep(largest)) return true;
     }

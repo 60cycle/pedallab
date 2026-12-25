@@ -134,8 +134,8 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 
 - [ ] Render the release art (`plugins/reverblab/assets/pedal`), then `docs/images/reverblab.jpg`
       for the READMEs. Until then it builds with `-DREVERBLAB_ART=preview`.
-- [ ] Record its CPU counts (`tools/bench.py --record`). Surf 61 costs about a third more than the
-      Uni-Vibe, the heaviest model before it.
+- [ ] Record its CPU counts (`tools/bench.py --record`), on a quiet machine: Surf 61 is at about
+      16 % of a core at 96 kHz, Black 64 at 11 % (the Uni-Vibe: 25 %).
 - [ ] Measure a long pan (an Accutronics type 4): the 2 LONG and 3 LONG are the maker's delays
       with one measured spring's treble. And how much a pan returns: set from one test point of
       Fender's reissue (6 mV for 50 mV in).

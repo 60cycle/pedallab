@@ -330,6 +330,12 @@ private:
     };
     std::vector<PortLimit> limits;  // per port, limitOf(), set by prepare()
     std::vector<double> step;
+    // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
+    // with tubes. Any other keeps the step it has, and the chord method with it. reach: the
+    // largest element of F, the most a port's current does to a voltage (ohms); updateMatrices()
+    // keeps it.
+    bool byCurrents = false;
+    double reach = 0.0;
     std::vector<double> potDG, potStep;  // per variable resistor: 1/R - 1/base; scratch
     std::vector<double> outScale;  // per output: 2 gx for a state, else 1
     std::vector<double> next;  // process(): S z
@@ -419,6 +425,8 @@ private:
     int findLive();
     void stepMatrix(const detail::Mat& FF, int na);
     void spreadStep(const detail::Mat& work, const std::vector<int>& ports, int na);
+    bool stepByVoltages(const detail::Mat& FF);
+    bool stepByCurrents(const detail::Mat& FF, double still);
     bool takeStep(double& largest);
     // Steps g taken to v, converged: currents to first order, the charges.
     void finishStep();

@@ -684,9 +684,9 @@ the solution is the same. A clamp is between its rails nearly always: that took 
 the Phase 90 and a quarter off the Bad Horsie 2, and the SPICE reports did not change. Where a
 port drops out the renders differ in a float's last bit (the Octavia's rectifier diodes).
 
-In a circuit of 10 nonlinear ports or more (the Phase 90's, the Uni-Vibe's two, the Small
-Stone's audio and LFO circuits, the Big Muff's), building and factoring the Newton step's matrix
-is most of a sample's cost, and the matrix hardly moves from one sample to the next. So
+In a circuit of 10 nonlinear ports or more and no tubes (the Phase 90's, the Uni-Vibe's two, the
+Small Stone's audio and LFO circuits, the Big Muff's), building and factoring the Newton step's
+matrix is most of a sample's cost, and the matrix hardly moves from one sample to the next. So
 `DKCircuit::process` first runs the chord method (`chordSolve`): Newton steps with the last
 matrix the solver factored, each a back substitution. They converge linearly, not
 quadratically, so they take more steps, but cheap ones; where a step is more than 0.3 of the
@@ -697,7 +697,8 @@ to 12 % off the Big Muff's. Their output moves within the solver's tolerance: -1
 against the full Newton's on a riff, and the Small Stone's free-running LFO 0.0014 % fast
 (1.6 ms ahead after two minutes). In a smaller circuit the currents are most of the cost and
 the extra steps cost more than they save (up to a quarter more on the wahs and the Fuzz Faces),
-so its output is the same to the bit.
+so its output is the same to the bit. So they do in a circuit with tubes, of any size, which
+takes Newton's step another way (see ReverbLab).
 
 The solver keeps its matrices by input: a row for each state, source and port current, with what
 it does to every output. A product then adds up whole rows, eight sums side by side, and passes
@@ -819,11 +820,37 @@ grid's conduction; the sets are in `core/dsp/Tubes.h` and, the same, in `core/sp
 A tube's ports take their own step limit in Newton (`PortLimit::kPlate`); every model without
 tubes gives the same output to the bit as before them.
 
+CPU at 96 kHz, per channel, on the 2 LONG pan (`reverb::kDefaultPan`: where TANK starts, and what
+the benchmark plays): Surf 61 about 16 % of one core, over 11 nonlinear ports (four triodes and
+the 6K6, a pentode); Black 64 about 11 %, over 8 (four triodes). The pan is a tenth of that, more
+or less by its springs: 1,200 instructions a sample for the 2 SHORT, 4,800 for the 3 LONG.
+
+A tube's currents cost more than a transistor's: an exp for the grid, and an exp, a logarithm
+and a power for the plate. They are most of an iteration, so the chord method's extra iterations
+cost more than its cheaper steps save, and a circuit with tubes takes Newton's own step every
+time, solved for the currents instead of the voltages (`DKCircuit::stepByCurrents`). The step
+moves the currents by di = J dv and the voltages by dv = F di - g, so (I - J F) di = -J g, over
+the ports whose current moves with the voltages: where a slope, times the most a current does to
+a voltage (the largest element of F), is above `kMoving`, a millionth of the step. That is
+against F and not a number of siemens because at DC a node only capacitors hold is a teraohm from
+ground, where a sample's F is megohms. The voltages' step is over every port whose voltage moves a
+current, which in a tube is all of them; a grid's current moves only while the grid conducts. So
+the 6G15 nearly always solves 6 unknowns of its 11 and the Princeton's reverb 4 of its 8. The
+6G15 takes 3.5 iterations a sample where the chord method took 6.8, in a third fewer
+instructions; the Princeton's reverb, too small for the chord method, the same 3.3 in a quarter
+fewer. The solution is the same one. The Princeton's output moved in a double's last bits
+(-244 dB at most); the 6G15's by what the chord method left, -164 to -173 dB on the circuit
+alone: against a solve run to 1e-11 V it is now within -221 dB, and was within -164 dB. Through
+the springs, whose modes are floats, either model's output moves by their rounding: -110 dB at
+most.
+
 `DKCircuit::currents` works the tubes out a stage at a time: every grid, then every plate's exp,
 then its logarithm, then its power. A tube's calls wait for one another but not for another
 tube's, so the CPU has a stage's calls under way together, where tube by tube it has one. Each
 tube's operations and their order are its own, so the output is the same to the bit: that took a
-fifth off both models' time, for the same instructions.
+fifth off both models' time, for the same instructions. A grid far below its cathode (`kGridOff`)
+carries -Is to the last bit and takes no exp, and Wright's omega takes its series where the next
+term is lost in rounding.
 
 The tank's loop over the modes (`turnModes` in `Tank.cpp`) tells its arrays apart with
 `__restrict`, so the compiler runs four modes side by side without first checking, group after
