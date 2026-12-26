@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -461,23 +462,51 @@ DKCircuit::PortLimit DKCircuit::limitOf(int k) const {
         return {d.pair ? PortLimit::kPair : PortLimit::kJunction, 1.0, d.p.N * d.p.Vt, d.vcrit};
     }
     const Clamp& c = clamps[(size_t)(k - nTwoPorts())];
-    return {PortLimit::kClamp, 1.0, c.p.Vt, c.vcrit, c.p.vHigh, c.p.vLow};
+    return {PortLimit::kClamp, 1.0, c.p.Vt, c.vcrit, c.p.vHigh, c.p.vLow, 0.5 * (c.p.vHigh + c.p.vLow)};
 }
 
-inline double DKCircuit::limitPort(int k, double target, double old) const {
+// A clamp's limit: its diode's, on the voltage to the rail the target is nearer.
+inline double DKCircuit::limitClamp(const PortLimit& l, double target, double old) {
+    if (target > l.mid) return l.high + pnjlim(target - l.high, old - l.high, l.vt, l.vcrit);
+    return l.low - pnjlim(l.low - target, l.low - old, l.vt, l.vcrit);
+}
+
+// Where port k may go on a step from old to target. Not inline: movePorts() needs it only for the
+// few steps large enough to be limited, and its loops are shorter without it.
+double DKCircuit::limitPort(int k, double target, double old) const {
     const PortLimit& l = limits[(size_t)k];
     switch (l.kind) {
     case PortLimit::kJunction: return l.sign * pnjlim(l.sign * target, l.sign * old, l.vt, l.vcrit);
     case PortLimit::kPair:  // the reverse diode below 0 V
         return target < 0.0 ? -pnjlim(-target, -old, l.vt, l.vcrit) : pnjlim(target, old, l.vt, l.vcrit);
-    case PortLimit::kClamp:
-        if (target > 0.5 * (l.high + l.low)) return l.high + pnjlim(target - l.high, old - l.high, l.vt, l.vcrit);
-        return l.low - pnjlim(l.low - target, l.low - old, l.vt, l.vcrit);
+    case PortLimit::kClamp: return limitClamp(l, target, old);
     case PortLimit::kWindow: return std::clamp(target, old - l.vt, old + l.vt);
     case PortLimit::kPlate: return old > 0.5 ? std::max(target, 0.1 * old) : target;
     case PortLimit::kNone: break;
     }
     return target;
+}
+
+// The least step, in size (V), that limitPort() can change with the limit l: where target - old,
+// as the machine subtracts them, is smaller, limitPort() returns the target itself, to the bit.
+//  - A junction's or a pair's: pnjlim() changes no step of 2 Vt or less. A junction's sign, which
+//    its voltages and then the result are multiplied by, is +1 or -1: exact.
+//  - A window's: its half width. The window's ends are old - vt and old + vt, each rounded to the
+//    nearest number, so a target outside is vt or more from old, and still is once that is rounded.
+//  - A plate's: it is stopped only from above 0.5 V, at a tenth of that, which is a step of 0.45 V
+//    at least: 0.4, with room for the rounding.
+//  - No limit: none, however large.
+//  - A clamp's: any. Its voltage is taken to the rail and back, which rounds it.
+double DKCircuit::leastStep(const PortLimit& l) {
+    switch (l.kind) {
+    case PortLimit::kJunction:
+    case PortLimit::kPair: return 2.0 * l.vt;
+    case PortLimit::kWindow: return l.vt;
+    case PortLimit::kPlate: return 0.4;
+    case PortLimit::kNone: return std::numeric_limits<double>::infinity();
+    case PortLimit::kClamp: break;
+    }
+    return 0.0;
 }
 
 // MNA system matrix [[G, Nu^T], [Nu, 0]], plus one row and column per VCVS and per
@@ -595,10 +624,14 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     vStart.assign(nv, 0.0);
     blocks.resize((size_t)nv);
     limits.resize((size_t)nv);
+    least.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) {
         blocks[(size_t)k] = {blockStart(k), blockSize(k)};
         limits[(size_t)k] = limitOf(k);
+        least[(size_t)k] = leastStep(limits[(size_t)k]);
     }
+    firstClampPort = nTwoPorts();
+    endClampPort = firstDiodePort();
     step.assign(nv, 0.0);
     byCurrents = !tubes.empty();
     flipFrom.assign(nv, 0.0);
@@ -950,18 +983,47 @@ void DKCircuit::spreadStep(const Mat& work, const std::vector<int>& ports, int n
     for (int a = 0; a < na; ++a) g[ports[(size_t)a]] = step[(size_t)a];
 }
 
-// Moves v by the step in g, each port's limited (limitPort). True where that was the last: none was
-// limited, none above kConverged. `largest`: the largest (V).
-bool DKCircuit::takeStep(double& largest) {
+// Moves every port's voltage on to target(k, its voltage now), limited (limitPort()): by a step of
+// Newton's (takeStep()), or to process()'s prediction. True where a port's was limited.
+// Nearly every step is under its port's least (leastStep()) and taken as it is, for a subtraction
+// and a comparison whatever the port's kind. A clamp's never is: the clamps, a range of the ports,
+// have a loop of their own, with their own limit.
+// Declared inline, like takeStep(): it is every step's way to the next one's currents, and left to
+// decide by its size GCC makes it a call there, which a sample feels (about 4 % of its time).
+template <class Target>
+inline bool DKCircuit::movePorts(Target target) {
     bool limited = false;
-    largest = 0.0;
-    for (int k = 0; k < nv; ++k) {
-        const double target = v[k] + g[k];
-        const double lim = limitPort(k, target, v[k]);
-        limited |= std::abs(lim - target) > kLimited;
-        largest = std::max(largest, std::abs(g[k]));
+    const auto limitedTo = [&](int k, double to, double lim) {
+        limited |= std::abs(lim - to) > kLimited;
         v[k] = lim;
+    };
+    const auto unclamped = [&](int k, int end) {  // ports k to end, none of them a clamp's
+        for (; k < end; ++k) {
+            const double old = v[k], to = target(k, old);
+            if (std::abs(to - old) < least[(size_t)k]) v[k] = to;
+            else limitedTo(k, to, limitPort(k, to, old));
+        }
+    };
+    unclamped(0, firstClampPort);
+    for (int k = firstClampPort; k < endClampPort; ++k) {
+        const double old = v[k], to = target(k, old);
+        limitedTo(k, to, limitClamp(limits[(size_t)k], to, old));
     }
+    unclamped(endClampPort, nv);
+    return limited;
+}
+
+// Moves v by the step in g, each port's limited (movePorts()). True where that was the last: none
+// was limited, none above kConverged. `largest`: the largest (V).
+// Inline, for the solvers' loops: a small circuit has few enough ports for a call to be felt.
+inline bool DKCircuit::takeStep(double& largest) {
+    // the largest so far. Not `largest` itself: through a reference it is loaded and stored per port
+    double most = 0.0;
+    const bool limited = movePorts([&](int k, double old) {
+        most = std::max(most, std::abs(g[k]));
+        return old + g[k];
+    });
+    largest = most;
     if (limited || !(largest < kConverged)) return false;
     finishStep();
     return true;
@@ -1086,11 +1148,12 @@ void DKCircuit::process(const double* u, double* y) {
     std::fill(p.begin(), p.end(), 0.0);
     addRows(P, z.data(), p.data());
     if (nv) {
-        for (int k = 0; k < nv; ++k) {
-            const double now = v[k];
-            v[k] = limitPort(k, 2.0 * now - vPrev[k], now);
+        // predicted: each port as far on again as it moved over the last sample
+        movePorts([this](int k, double now) {
+            const double predicted = 2.0 * now - vPrev[k];
             vPrev[k] = now;
-        }
+            return predicted;
+        });
         // The chord steps first (kChordPorts), then, where they don't converge, Newton from the
         // same prediction.
         factorizations = 0;
