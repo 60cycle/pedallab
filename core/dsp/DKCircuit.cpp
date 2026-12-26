@@ -249,7 +249,9 @@ void DKCircuit::setInductor(int id, double henries) {
 // PentodeParams in DKCircuit.h. The grid is a diode (Is, Vt) in series with Rgi: with w the
 // Wright omega of ln(Is Rgi / Vt) + (v + Is Rgi) / Vt, its current is w Vt / Rgi - Is.
 // jac is block diagonal (2x2 per transistor, 1x1 per clamp and diode, 1x1 or 2x2 per OTA, 2x2
-// per triode, 3x3 per pentode); only those entries are written.
+// per triode, 3x3 per pentode); only those entries are written. Some of a tube's are 0 whatever
+// its voltages (its grid's current depends on the grid alone, its screen's not on the plate): they
+// are never written, and stay the 0 that prepare() made them.
 //
 // deviceCurrents() works out every device but the tubes, and of each its currents (Part::values),
 // their slopes (Part::slopes) or both: the chord method takes the currents alone in every step,
@@ -512,18 +514,17 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
     }
     for (const Tube& t : tubes)
         if (t.on) t.power = std::pow(t.e1, t.q.Ex - 1.0);
-    for (const Tube& t : tubes) {  // the currents and their slopes
+    for (const Tube& t : tubes) {  // the currents and their slopes, each written once
         const PentodeParams& q = t.q;
-        const int r = tube0 + t.port, size = t.g2 < 0 ? 2 : 3;
-        for (int a = 0; a < size; ++a) {
-            ij[r + a] = 0.0;
-            for (int b = 0; b < size; ++b) jac(r + a, r + b) = 0.0;
-        }
+        const int r = tube0 + t.port;
         const double vg = vj[r], vp = vj[r + 1];
         jac(r, r) = t.w / ((1.0 + t.w) * q.Rgi);
         ij[r] = t.w * q.Vt / q.Rgi - q.Is;
         if (t.g2 < 0) {
-            if (!t.on) continue;
+            if (!t.on) {
+                ij[r + 1] = jac(r + 1, r) = jac(r + 1, r + 1) = 0.0;
+                continue;
+            }
             const double dIp = 2.0 * q.Ex * t.power / q.Kg1;
             ij[r + 1] = dIp * t.e1 / q.Ex;
             jac(r + 1, r) = dIp * vp * t.slope / t.root;
@@ -531,14 +532,18 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
             continue;
         }
         const double vs = vj[r + 2];
-        if (vs <= 0.0) continue;
-        if (const double sum = vg + vs / q.Mu; sum > 0.0) {
+        if (const double sum = vg + vs / q.Mu; vs > 0.0 && sum > 0.0) {
             const double root = std::sqrt(sum);
             ij[r + 2] = sum * root / q.Kg2;
             jac(r + 2, r) = 1.5 * root / q.Kg2;
             jac(r + 2, r + 2) = 1.5 * root / (q.Kg2 * q.Mu);
+        } else {
+            ij[r + 2] = jac(r + 2, r) = jac(r + 2, r + 2) = 0.0;
         }
-        if (!t.on) continue;
+        if (!t.on) {
+            ij[r + 1] = jac(r + 1, r) = jac(r + 1, r + 1) = jac(r + 1, r + 2) = 0.0;
+            continue;
+        }
         const double dF = 2.0 * q.Ex * t.power / q.Kg1, f = dF * t.e1 / q.Ex;
         const double x = vp / q.Kvb, knee = std::atan(x);
         ij[r + 1] = f * knee;

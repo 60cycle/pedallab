@@ -457,7 +457,8 @@ private:
     template <class Fn> void eachBlock(Fn fn) const;
     // Size m, or m + the inductors for DC.
     void stampSystem(detail::Mat& M, bool dc) const;
-    // The ports' currents at the voltages vj (ij) and their slopes (jac).
+    // The ports' currents at the voltages vj (ij) and their slopes (jac). jac has to start out
+    // cleared, as prepare() leaves J: a tube's slopes that are always 0 are not written.
     void currents(const double* vj, double* ij, detail::Mat& jac) const;
     // Those of every device but the tubes, or one part of them (Part: Values, Slopes or Both, in
     // DKCircuit.cpp). The currents alone keep each device's terms; the slopes alone are those of
