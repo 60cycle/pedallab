@@ -369,7 +369,7 @@ private:
     std::vector<const double*> effects;  // and of its F, what their currents do to every voltage (stepByCurrents())
     std::vector<int> pivots;         // where eliminate() found its pivots, the last time
     detail::FewPorts fewPorts;       // a small circuit's ports, for its steps by columns (smallStep())
-    detail::MovingOrder movingOrder; // one's with tubes, for its steps by columns with its own F (movingStep())
+    detail::StepOrder stepOrder;     // what the last step by rows left for those, and a tube circuit's (movingStep())
     // The last matrix newtonSolve() eliminated for the circuit's own step (newtonWork, livePorts),
     // kept for chordSolve(), and the ports its pivot rows are; keptLive: its live ports, -1 none yet.
     detail::Mat keptWork;

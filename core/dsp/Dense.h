@@ -515,233 +515,18 @@ PEDALLAB_FOR_AVX std::uint64_t moveByFours(int n, const double* g, const double*
 }
 #endif
 
-// A Newton step of a few ports, by columns: DKCircuit's residual(), stepByVoltages() and takeStep() in
-// one, for a circuit of up to kFewPorts ports. Solved by rows (stepMatrix(), eliminate(), spreadStep()),
-// the step's matrix has a row for each port, and every part of the work is a loop over the ports with a
-// few numbers in each. Here it is kept by columns, a number for each port in the ports' own order, and
-// a port is a lane of the CPU's vectors: a column is built, and a pivot's row taken off the others, two
-// or four ports at a time. Each number comes from the same operations in the same order as by rows, so
-// the step is the same to the bit.
-//
-// No pivot is searched for and no row is moved. The pivots are those of the last step solved by rows
-// (StepOrder), as they nearly always are again. The multipliers show where they are not, and that
-// step is solved by rows. A port left out, or whose row has been the pivot's, takes part with a
-// multiplier of 0, which leaves its numbers what they are.
-//
-// Only a zero can come out otherwise, with the other sign: by rows nothing is subtracted where the
-// multiplier is 0, here a zero is, and -0 - -0 is +0. The sign of a zero decides the sign of other
-// zeros and nothing else: no voltage, current or output is another number for it.
-
-constexpr int kFewPorts = 8;
-
-// A port's block: the ports of its element (a transistor's two), the first and how many. Their
-// currents depend on each other's voltages, on no other port's.
-struct PortBlock { int start, size; };
-
-// A block is live, and in the elimination, where one of its slopes is above this in size (S).
-constexpr double kLiveSlope = 1e-18;
-
-// Newton has converged when no port's step is above this (V) and none was limited.
-constexpr double kConverged = 1e-6;
-
-// What the last step solved by rows found, for the steps by columns after it.
-struct StepOrder {
-    int live = 0;               // how many ports were live; 0: none, or no step yet
-    int port[kFewPorts] = {};   // which, in order; then the others
-    int pivot[kFewPorts] = {};  // the port whose row each of its pivots came from
-    // Per pivot, for each port: open, 1 where its row is still to come, else 0; and most, the largest
-    // its multiplier may be, in size, for eliminate() to take the same pivot again. That takes the
-    // first of the largest, the rows in the order that its swaps have left: a row after the pivot's
-    // may have as large a number, a multiplier of 1; a row before it only a smaller one, at most the
-    // last number under 1 (a quotient of two different numbers never rounds to 1).
-    alignas(16) double open[kFewPorts][kFewPorts] = {};
-    alignas(16) double most[kFewPorts][kFewPorts] = {};
-
-    // ports: all nv, the n live ones first, in order; pivots: eliminate()'s, of the rows left each time.
-    void keep(const int* ports, const int* pivots, int n, int nv) {
-        *this = {};
-        live = n;
-        int rows[kFewPorts];  // the ports in their rows' order
-        for (int a = 0; a < nv; ++a) rows[a] = port[a] = ports[a];
-        for (int k = 0; k < n; ++k) {
-            const int best = pivots[k];
-            for (int r = k; r < n; ++r) {
-                if (r == best) continue;
-                open[k][rows[r]] = 1.0;
-                most[k][rows[r]] = r < best ? 1.0 - 0x1p-53 : 1.0;
-            }
-            std::swap(rows[k], rows[best]);
-            pivot[k] = rows[k];
-        }
-    }
-};
-
-// A small circuit's ports, for its steps by columns.
-struct FewPorts {
-    int nv = 0;
-    PortBlock blocks[kFewPorts] = {};  // each port's
-    // Per port, where a step is taken as it is, whatever the port's limit (DKCircuit::movePorts()): where
-    // it is under `least`, in size, or, a clamp's, where it ends above `from` and not above `high`.
-    double least[kFewPorts] = {}, from[kFewPorts] = {}, high[kFewPorts] = {};
-    StepOrder order;
-};
-
-// How far a step by columns got.
-enum class Stepped {
-    none,   // nowhere: the live ports or the pivots are not those of the order kept
-    found,  // the step is in g, and v as it was: a port's limit may change its step
-    moved,  // v has moved by the step
-    last    // the same, and no port's step was above kConverged
-};
-
-// fn(r) for every lane r, four to a loop, which GCC makes vectors of. It is told to leave that loop
-// a loop until then: unrolled with those around it (PEDALLAB_UNROLL), it stays a lane at a time.
+// fn(r) for every lane r, from the four on that lane `from` is in. Four to a loop, which GCC makes vectors of.
+// It is told to leave that loop a loop until then: unrolled with those around it (PEDALLAB_UNROLL), it stays a
+// lane at a time.
 template <int lanes, class Fn>
-PEDALLAB_SIZED void eachLane(Fn fn) {
+PEDALLAB_SIZED void eachLane(int from, Fn fn) {
     PEDALLAB_UNROLL
-    for (int first = 0; first < lanes; first += 4) {
+    for (int first = from & ~3; first < lanes; first += 4) {
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC unroll 1
 #endif
         for (int r = first; r < first + 4; ++r) fn(r);
     }
-}
-
-// stepByColumns() once the matrix is built, its n columns in col: code of its own for each number of
-// live ports, from n down.
-template <int lanes, int n>
-PEDALLAB_SIZED Stepped solveColumns(double (*col)[kFewPorts], const Mat& FF, const FewPorts& ports, const double* i,
-                                    const double* pp, double* v, double* g) {
-    const StepOrder& order = ports.order;
-    if (order.live != n) {
-        if constexpr (n > 1) return solveColumns<lanes, n - 1>(col, FF, ports, i, pp, v, g);
-        else return Stepped::none;
-    }
-    alignas(32) double f[kFewPorts][kFewPorts];  // each pivot's multipliers
-    alignas(32) double over[kFewPorts];          // 1 for a port that had one too large
-    eachLane<lanes>([&](int r) { over[r] = 0.0; });
-    PEDALLAB_UNROLL
-    for (int k = 0; k + 1 < n; ++k) {
-        const int p = order.pivot[k];
-        const double pivot = col[k][p];
-        eachLane<lanes>([&](int r) {
-            f[k][r] = order.open[k][r] * col[k][r] / pivot;
-            over[r] = std::abs(f[k][r]) <= order.most[k][r] ? over[r] : 1.0;  // a NaN too: a pivot of 0
-        });
-        PEDALLAB_UNROLL
-        for (int c = k + 1; c < n; ++c) {
-            const double y = col[c][p];
-            eachLane<lanes>([&](int r) { col[c][r] = col[c][r] - f[k][r] * y; });
-        }
-    }
-    double anyOver = 0.0;
-    for (int r = 0; r < lanes; ++r) anyOver += over[r];
-    if (anyOver > 0.0 || isZero(col[n - 1][order.pivot[n - 1]])) return Stepped::none;
-
-    // The residual, by itself: as one more column it would have to be there before the elimination.
-    // Here it takes next to no time. The divisions above wait for each other, and a CPU works ahead
-    // on this meanwhile; in front of them it would hold them up.
-    alignas(32) double old[kFewPorts], b[kFewPorts];
-    eachLane<lanes>([&](int r) { old[r] = v[r]; });
-    sumColumns(std::make_integer_sequence<int, lanes>{}, FF.row(0), lanes, ports.nv, i, Residual{pp, old, b});
-    double step[kFewPorts], last = 0.0;
-    PEDALLAB_UNROLL
-    for (int k = 0; k < n; ++k) {
-        const int p = order.pivot[k];
-        double acc = b[p];
-        PEDALLAB_FUSED
-        for (int c = 0; c < k; ++c) acc -= f[c][p] * step[c];
-        step[k] = acc;
-    }
-
-    // Port r's step is x, and its voltage moves on by it at once: the next currents wait for it. That is
-    // right for nearly every step. Where the port's limit may change it, `largest`, the largest step in
-    // size, comes out infinite, and v goes back to where it was.
-    constexpr double kInfinite = std::numeric_limits<double>::infinity();
-    double largest = 0.0;
-    const auto move = [&](int r, double x) {
-        const double to = old[r] + x;
-        v[r] = to;
-        g[r] = x;
-        const bool asItIs = std::abs(to - old[r]) < ports.least[r] || (to > ports.from[r] && !(to > ports.high[r]));
-        largest = std::max(largest, asItIs ? std::abs(x) : kInfinite);
-    };
-    PEDALLAB_UNROLL
-    for (int k = n - 1; k >= 0; --k) {  // backSubstitute()
-        const int p = order.pivot[k];
-        double acc = step[k];
-        if (k + 1 < n) acc -= col[k + 1][p] * last;
-        PEDALLAB_FUSED
-        for (int c = k + 2; c < n; ++c) acc -= col[c][p] * step[c];
-        step[k] = last = acc / col[k][p];
-        move(order.port[k], last);
-    }
-    if (n < lanes && n < ports.nv) {  // the ports left out: minus the residual, and what the live ones' steps do
-        double rest[kFewPorts];
-        eachLane<lanes>([&](int r) { rest[r] = -b[r]; });
-        PEDALLAB_UNROLL
-        PEDALLAB_FUSED
-        for (int c = 0; c < n; ++c) {
-            const double x = step[c];
-            eachLane<lanes>([&](int r) { rest[r] += col[c][r] * x; });
-        }
-        for (int a = n; a < ports.nv; ++a) move(order.port[a], rest[order.port[a]]);
-    }
-    if (largest < kConverged) return Stepped::last;
-    if (largest < kInfinite) return Stepped::moved;
-    eachLane<lanes>([&](int r) { v[r] = old[r]; });
-    return Stepped::found;
-}
-
-// The step of v = pp + FF i from the voltages v, left in g, and v moved by it. i and J: the currents at v
-// and their slopes, only the blocks. FF's and J's rows, pp, v and g have as many elements as there are
-// lanes, zeros past port nv.
-template <int lanes>
-PEDALLAB_INLINE Stepped stepByColumns(const Mat& FF, const Mat& J, const FewPorts& ports, const double* i,
-                                      const double* pp, double* v, double* g) {
-    const StepOrder& order = ports.order;
-    static constexpr double kMinusOne[2 * kFewPorts] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0};
-    alignas(32) double col[kFewPorts][kFewPorts];
-    int n = 0;
-    // From block to block: f0, its first port's row of FF, and own, what that port's column starts
-    // from: -1 at the port itself, 0 at the others (the next port's: own - 1).
-    const double *f0 = FF.row(0), *own = kMinusOne + kFewPorts;
-    for (int c = 0, size; c < ports.nv; c += size, f0 += size * lanes, own -= size) {
-        size = ports.blocks[c].size;
-        const double* j0 = J.row(0) + c * (lanes + 1);
-        if (size == 1) {
-            if (!anyAbove(j0, 1, kLiveSlope)) continue;
-            if (n == order.live || order.port[n] != c) return Stepped::none;
-            const double slope = j0[0];
-            eachLane<lanes>([&](int r) { col[n][r] = own[r] + f0[r] * slope; });
-            n += 1;
-        } else {
-            const double *f1 = f0 + lanes, *j1 = j0 + lanes;
-            if (!anyAbove(j0, 2, kLiveSlope) && !anyAbove(j1, 2, kLiveSlope)) continue;
-            if (n == order.live || order.port[n] != c) return Stepped::none;
-            const double j00 = j0[0], j01 = j0[1], j10 = j1[0], j11 = j1[1];
-            eachLane<lanes>([&](int r) {
-                const double x0 = own[r] + f0[r] * j00 + f1[r] * j10, x1 = own[r - 1] + f0[r] * j01 + f1[r] * j11;
-                col[n][r] = x0;
-                col[n + 1][r] = x1;
-            });
-            n += 2;
-        }
-    }
-    if (n != order.live) return Stepped::none;
-    return solveColumns<lanes, lanes>(col, FF, ports, i, pp, v, g);
-}
-
-// stepByColumns(), a function to call, and its twin.
-template <int lanes>
-Stepped smallStep(const Mat& FF, const Mat& J, const FewPorts& ports, const double* i, const double* pp, double* v,
-                  double* g) {
-    return stepByColumns<lanes>(FF, J, ports, i, pp, v, g);
-}
-template <int lanes>
-PEDALLAB_FOR_AVX Stepped smallStepAvx(const Mat& FF, const Mat& J, const FewPorts& ports, const double* i,
-                                      const double* pp, double* v, double* g) {
-    return stepByColumns<lanes>(FF, J, ports, i, pp, v, g);
 }
 
 // A chord step (DKCircuit::chordSolve()): the step from a residual by the factors that eliminate() has left of
@@ -944,167 +729,318 @@ PEDALLAB_INLINE void chordStepBy(ChordFactors& m, double* g) {
 inline void chordStep(ChordFactors& m, double* g) { chordStepBy<16>(m, g); }
 PEDALLAB_FOR_AVX void chordStepAvx(ChordFactors& m, double* g) { chordStepBy<32>(m, g); }
 
-// A Newton step of a circuit with tubes, by columns: DKCircuit::stepByCurrents(), where the currents of up
-// to kFewMoving ports move. Its matrix is I - J F over those ports. As in stepByColumns(), a port is a lane
-// of the CPU's vectors, no pivot is searched for and no row is moved: the ports and the pivots are those of
-// the last step solved by rows, and where they are not this step's, it is solved by rows too. Each number
-// comes from the same operations in the same order as by rows, so the step is the same to the bit; only a
-// zero can have the other sign, which decides nothing (see there).
+// Newton's steps by columns: stepByColumns() for a circuit of a few ports, stepByMoving() for one with tubes.
+// Solved by rows (DKCircuit's stepByVoltages() and stepByCurrents()), a step's matrix has a row for each port,
+// and every part of the work is a loop over the ports with a few numbers in each. Here it is kept by columns, a
+// number for each port, and a port is a lane of the CPU's vectors: a column is built, and a pivot's row taken
+// off the others, two or four ports at a time. Each number comes from the same operations in the same order as
+// by rows, so the step is the same to the bit.
 //
-// Two things are different. The lanes are the moving ports alone, in the order of their pivots: the k-th
-// pivot is in lane k, a place the compiler knows. Its own multiplier there is 1, so the lane takes itself
-// off and is 0 from then on, its later multipliers too: none has to be left out, as StepOrder::open does.
-// And of what a column is built from only the slopes are new in every step. F's elements are kept, laid out
-// by lane, until a knob moves.
+// No pivot is searched for and no row is moved. The ports that take part and the pivots are those of the last
+// step solved by rows (StepOrder), as they nearly always are again. The slopes and the multipliers show where
+// they are not, and that step is solved by rows. The lanes are in the order of the pivots: the k-th is in lane
+// k, a place the compiler knows. Its own multiplier is 1, so the lane takes itself off and is 0 from then on,
+// its later multipliers too: none has to be left out.
+//
+// Only a zero can come out otherwise, with the other sign: by rows nothing is subtracted where the
+// multiplier is 0, here a zero is, and -0 - -0 is +0. The sign of a zero decides the sign of other
+// zeros and nothing else: no voltage, current or output is another number for it.
 
-constexpr int kFewMoving = 8;
+constexpr int kFewPorts = 8;  // the most that take part, and the most a circuit has for stepByColumns()
+
+// A port's block: the ports of its element (a transistor's two), the first and how many. Their
+// currents depend on each other's voltages, on no other port's.
+struct PortBlock { int start, size; };
+
+// A block is live, and in the elimination, where one of its slopes is above this in size (S).
+constexpr double kLiveSlope = 1e-18;
+
+// Newton has converged when no port's step is above this (V) and none was limited.
+constexpr double kConverged = 1e-6;
+
+constexpr double kInfinite = std::numeric_limits<double>::infinity();
 
 // What the last step solved by rows found, for the steps by columns after it.
-struct MovingOrder {
+struct StepOrder {
     static constexpr int kParts = 3;      // the most ports a block has, a pentode's
-    static constexpr int kMostIdle = 32;  // the most slopes the other ports may have
-    int count = 0;              // how many ports moved; 0: none, more than have lanes, or no step yet
-    int port[kFewMoving] = {};  // which, in order: the columns
-    // For each lane and each port of its block, where the slope of its current by that port's voltage is in
-    // J, and where that voltage is in g. A smaller block's last ones are elements of J outside of it, which
-    // are 0. The lanes past the last port have the first lane's, to pass where it does.
-    int slope[kParts][kFewMoving] = {}, volt[kParts][kFewMoving] = {};
-    int idle = 0;                   // how many slopes the ports that did not move have
-    int idleSlope[kMostIdle] = {};  // where they are in J
-    // For each column, by lane: 1 for the column's own port, else 0; and what its current does to the
-    // voltages of the lane's block (F), 0 past a smaller block's last port and past the last lane's.
-    alignas(32) double own[kFewMoving][kFewMoving] = {};
-    alignas(32) double effect[kParts][kFewMoving][kFewMoving] = {};
+    static constexpr int kMostIdle = 32;  // the most slopes the ports left out may have
+    bool byCurrents = false;   // for stepByMoving(), whose matrix is I - J F, not F J - I
+    int count = 0;             // how many ports took part; 0: none, more than have lanes, or no step yet
+    int port[kFewPorts] = {};  // which, in order: the columns
+    int lane[kFewPorts] = {};  // each lane's: the same in the order of their pivots, then those left out
+    // The slopes that tell which ports take part, by their places in J: of each that does its largest, and all
+    // of those left out.
+    int numSteep = 0, numIdle = 0, steep[kFewPorts] = {}, idle[kMostIdle] = {};
+    // For each pivot, the largest a lane's multiplier may be, in size, for eliminate() to take the same one
+    // again. That takes the first of the largest, the rows in the order that its swaps have left: a row after
+    // the pivot's may have as large a number, a multiplier of 1; a row before it only a smaller one, at most
+    // the last number under 1 (a quotient of two different numbers never rounds to 1). A port left out may
+    // have any.
+    alignas(32) double most[kFewPorts][kFewPorts] = {};
+    // What each column is built from, by lane: the 1 or -1 of its own port, and the elements of F that the
+    // slopes are multiplied with.
+    alignas(32) double own[kFewPorts][kFewPorts] = {}, effect[kParts][kFewPorts][kFewPorts] = {};
+    // Where those slopes are in J, for each column, or by currents for each lane, and where the voltages are that
+    // these are the slopes by. A smaller block's last ones are elements outside of it, which are 0.
+    int slope[kParts][kFewPorts] = {}, volt[kParts][kFewPorts] = {};
 
-    // moving: the n ports that moved, in order; pivots: eliminate()'s, of the rows left each time.
-    void keep(const Mat& F, const Mat& J, const PortBlock* blocks, const int* moving, const int* pivots, int n) {
-        count = idle = 0;
-        if (n > kFewMoving) return;
-        for (int p = 0, a = 0; p < J.rows(); ++p) {
+    // ports: the n that took part, in order, by a slope above `limit` of their own or of their block;
+    // pivots: eliminate()'s, of the rows left each time.
+    void keep(const Mat& F, const Mat& J, const PortBlock* blocks, const int* ports, const int* pivots, int n,
+              double limit) {
+        count = numSteep = numIdle = 0;
+        if (n > kFewPorts) return;
+        for (int p = 0, a = 0, others = n; p < J.rows(); ++p) {
             const auto [start, size] = blocks[p];
-            if (a < n && moving[a] == p) {
-                port[a++] = p;
-                continue;
+            const int first = p * J.width() + start;
+            if (a < n && ports[a] == p) {
+                port[a] = lane[a] = p;
+                ++a;
+                double largest = limit;
+                for (int k = 0; k < size; ++k)
+                    if (const double x = std::abs(J(p, start + k)); x > largest) {
+                        largest = x;
+                        steep[numSteep] = first + k;
+                    }
+                numSteep += largest > limit;
+            } else {
+                if (numIdle + size > kMostIdle) return;
+                for (int k = 0; k < size; ++k) idle[numIdle++] = first + k;
+                if (others < kFewPorts) lane[others++] = p;
             }
-            if (idle + size > kMostIdle) return;
-            for (int k = 0; k < size; ++k) idleSlope[idle++] = p * J.width() + start + k;
         }
-        int rows[kFewMoving] = {};  // the pivots' columns, in their order
-        for (int a = 0; a < n; ++a) rows[a] = a;
-        for (int k = 0; k < n; ++k) std::swap(rows[k], rows[pivots[k]]);
-        for (int r = 0; r < kFewMoving; ++r) {
-            const int row = rows[r < n ? r : 0], p = port[row];
-            const auto [start, size] = blocks[p];
-            for (int k = 0; k < kParts; ++k) {
-                slope[k][r] = p * J.width() + (start + k) % J.width();
-                volt[k][r] = k < size ? start + k : start;
-                for (int c = 0; c < n; ++c) effect[k][c][r] = r < n && k < size ? F(port[c], start + k) : 0.0;
-            }
-            for (int c = 0; c < n; ++c) own[c][r] = r < n && c == row ? 1.0 : 0.0;
+        for (int k = 0; k < n; ++k) std::swap(lane[k], lane[pivots[k]]);
+        int rows[kFewPorts];  // the rows' lanes, in the order at each pivot: from the last back, its swap undone
+        for (int l = 0; l < kFewPorts; ++l) rows[l] = l;
+        for (int k = n - 1; k >= 0; --k) {
+            std::swap(rows[k], rows[pivots[k]]);
+            for (int r = k; r < kFewPorts; ++r)
+                most[k][rows[r]] = r < pivots[k] ? 1.0 - 0x1p-53 : r < n ? 1.0 : kInfinite;
         }
         count = n;
+        lay(F, blocks);
+    }
+
+    // What the columns are built from, for F as it is now: again where a knob has moved.
+    void lay(const Mat& F, const PortBlock* blocks) {
+        const int width = F.width();
+        for (int c = 0; c < count; ++c)
+            for (int l = 0; l < kFewPorts; ++l) own[c][l] = lane[l] != port[c] ? 0.0 : byCurrents ? 1.0 : -1.0;
+        if (byCurrents) {
+            for (int l = 0; l < kFewPorts; ++l) {
+                const auto [start, size] = blocks[lane[l]];
+                for (int k = 0; k < kParts; ++k) {
+                    volt[k][l] = (start + k) % width;
+                    slope[k][l] = lane[l] * width + volt[k][l];
+                    for (int c = 0; c < count; ++c) effect[k][c][l] = k < size ? F(port[c], start + k) : 0.0;
+                }
+            }
+        } else {
+            for (int c = 0; c < count; ++c) {
+                const auto [start, size] = blocks[port[c]];
+                for (int k = 0; k < 2; ++k) {
+                    slope[k][c] = k < size ? (start + k) * width + port[c] : start * width + (start + k) % width;
+                    const double* f = F.row(k < size ? start + k : start);
+                    for (int l = 0; l < width; ++l) effect[k][c][l] = f[lane[l]];
+                }
+            }
+        }
+    }
+
+    // Whether the same ports take part, by the slopes j as they are now.
+    bool samePorts(const double* j, double limit) const {
+        const auto above = [&](int at) { return std::abs(j[at]) > limit; };
+        return std::all_of(steep, steep + numSteep, above) && std::none_of(idle, idle + numIdle, above);
     }
 };
 
-// eachLane() from the four on that lane `from` is in. (A function of its own: with eachLane() a case of it,
-// GCC compiles the small circuits' steps another way.)
-template <int lanes, class Fn>
-PEDALLAB_SIZED void eachLaneFrom(int from, Fn fn) {
-    PEDALLAB_UNROLL
-    for (int first = from & ~3; first < lanes; first += 4) {
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC unroll 1
-#endif
-        for (int r = first; r < first + 4; ++r) fn(r);
+// The n unknowns of a step, solved by columns: what the two kinds of step have in common.
+template <int n>
+struct Columns {
+    static constexpr int kLanes = (n + 3) / 4 * 4;  // those that take part: n, in whole fours
+    alignas(32) double a[kFewPorts][kFewPorts];     // the matrix, by column
+    alignas(32) double f[kFewPorts][kFewPorts];     // each pivot's multipliers
+    alignas(32) double over[kFewPorts];             // 1 for a lane that had one too large
+    double u[kFewPorts][kFewPorts];                 // the pivots' rows, as their turn comes
+    double x[kFewPorts];                            // the unknowns
+
+    // eliminate(), column after column: the pivots before it are taken off it, then it is divided by its own,
+    // which gives that one's multipliers.
+    PEDALLAB_SIZED void eliminate(const StepOrder& o) {
+        eachLane<kLanes>(0, [&](int r) { over[r] = 0.0; });
+        PEDALLAB_UNROLL
+        for (int c = 0; c < n; ++c) {
+            PEDALLAB_UNROLL
+            for (int k = 0; k < c; ++k) {
+                const double y = u[k][c] = a[c][k];
+                eachLane<kLanes>(k + 1, [&](int r) { a[c][r] = a[c][r] - f[k][r] * y; });
+            }
+            const double pivot = u[c][c] = a[c][c];
+            if (c + 1 == n) break;
+            eachLane<kLanes>(c + 1, [&](int r) {
+                f[c][r] = a[c][r] / pivot;
+                over[r] = std::abs(f[c][r]) <= o.most[c][r] ? over[r] : 1.0;  // a NaN too: a pivot of 0
+            });
+        }
     }
+
+    // The pivots taken off the right-hand side b, and the last unknown.
+    PEDALLAB_SIZED void forward(double* b) {
+        PEDALLAB_UNROLL
+        for (int c = 0; c + 1 < n; ++c) {
+            const double y = x[c] = b[c];
+            eachLane<kLanes>(c + 1, [&](int r) { b[r] = b[r] - f[c][r] * y; });
+        }
+        x[n - 1] = b[n - 1] / u[n - 1][n - 1];
+    }
+
+    // Whether the pivots are this step's too, asked once and here: the CPU does not wait for the answer, but
+    // goes on. The last unknown comes first (it is not finite over a last pivot of 0): it takes all of the
+    // work on b, which GCC would else put off until after the test, and so would the CPU.
+    PEDALLAB_SIZED bool pivotsHold() const {
+        double anyOver = 0.0;
+        for (int r = 0; r < kLanes; ++r) anyOver += over[r];
+        return std::isfinite(x[n - 1]) && !(anyOver > 0.0);
+    }
+
+    // Unknown k, from those after it: backSubstitute().
+    PEDALLAB_SIZED double back(int k) {
+        double acc = x[k];
+        PEDALLAB_FUSED
+        for (int c = k + 1; c < n; ++c) {
+            acc -= u[k][c] * x[c];
+            PEDALLAB_KEEP_SCALAR;
+        }
+        return x[k] = acc / u[k][k];
+    }
+};
+
+// A small circuit's ports, for its steps by columns.
+struct FewPorts {
+    int nv = 0;
+    // Per port, where a step is taken as it is, whatever the port's limit (DKCircuit::movePorts()): where
+    // it is under `least`, in size, or, a clamp's, where it ends above `from` and not above `high`.
+    double least[kFewPorts] = {}, from[kFewPorts] = {}, high[kFewPorts] = {};
+};
+
+// How far a small circuit's step by columns got.
+enum class Stepped {
+    none,   // nowhere: the live ports or the pivots are not those of the order kept
+    found,  // the step is in g, and v as it was: a port's limit may change its step
+    moved,  // v has moved by the step
+    last    // the same, and no port's step was above kConverged
+};
+
+// DKCircuit's residual(), stepByVoltages() and takeStep() in one, where n ports are live: the step of
+// v = pp + F i from the voltages v, left in g, and v moved by it. i and J: the currents at v and their slopes,
+// 0 outside the blocks. l: the lanes; F's and J's rows, pp, v and g have as many elements, zeros past port nv.
+template <int n, int... l>
+PEDALLAB_SIZED Stepped stepByColumns(std::integer_sequence<int, l...>, const StepOrder& o, const FewPorts& ports,
+                                     const Mat& F, const Mat& J, const double* i, const double* pp, double* v,
+                                     double* g) {
+    constexpr int lanes = sizeof...(l);
+    const double* j = J.row(0);
+    Columns<n> by;
+    alignas(32) double built[kFewPorts][kFewPorts];  // the matrix again, for the ports left out
+    PEDALLAB_UNROLL
+    for (int c = 0; c < n; ++c) {
+        const double s0 = j[o.slope[0][c]], s1 = j[o.slope[1][c]];
+        const double *own = o.own[c], *e0 = o.effect[0][c], *e1 = o.effect[1][c];
+        eachLane<lanes>(0, [&](int r) { by.a[c][r] = built[c][r] = own[r] + e0[r] * s0 + e1[r] * s1; });
+    }
+    by.eliminate(o);
+
+    // The residual, by itself: as one more column it would have to be there before the elimination.
+    // Here it takes next to no time. The divisions above wait for each other, and a CPU works ahead
+    // on this meanwhile; in front of them it would hold them up. It is of v, not of v's copy: GCC 11, which
+    // builds the Linux release, stores that in two halves, and a load of the whole waits for both.
+    alignas(32) double old[kFewPorts], rest[kFewPorts];
+    eachLane<lanes>(0, [&](int r) { old[r] = v[r]; });
+    sumColumns(std::make_integer_sequence<int, lanes>{}, F.row(0), lanes, ports.nv, i, Residual{pp, v, rest});
+    alignas(32) double b[] = {rest[o.lane[l]]...};
+    by.forward(b);
+    if (!by.pivotsHold() || !o.samePorts(j, kLiveSlope)) [[unlikely]] return Stepped::none;
+
+    // Port r's step is x, and its voltage moves on by it at once: the next currents wait for it. That is
+    // right for nearly every step. Where the port's limit may change it, `largest`, the largest step in
+    // size, comes out infinite, and v goes back to where it was.
+    double largest = 0.0;
+    const auto move = [&](int r, double x) {
+        const double to = old[r] + x;
+        v[r] = to;
+        g[r] = x;
+        const bool asItIs = std::abs(to - old[r]) < ports.least[r] || (to > ports.from[r] && !(to > ports.high[r]));
+        largest = std::max(largest, asItIs ? std::abs(x) : kInfinite);
+    };
+    move(o.port[n - 1], by.x[n - 1]);
+    PEDALLAB_UNROLL
+    for (int k = n - 2; k >= 0; --k) move(o.port[k], by.back(k));
+    if (n < lanes && n < ports.nv) {  // the ports left out: minus the residual, and what the live ones' steps do
+        alignas(32) double left[] = {-rest[o.lane[l]]...};
+        PEDALLAB_UNROLL
+        PEDALLAB_FUSED
+        for (int c = 0; c < n; ++c) {
+            const double x = by.x[c];
+            eachLane<lanes>(n, [&](int r) { left[r] += built[c][r] * x; });
+        }
+        for (int a = n; a < ports.nv; ++a) move(o.lane[a], left[a]);
+    }
+    if (largest < kConverged) return Stepped::last;
+    if (largest < kInfinite) return Stepped::moved;
+    eachLane<lanes>(0, [&](int r) { v[r] = old[r]; });
+    return Stepped::found;
 }
 
-// The step from the residual in g, left in g: di from (I - J F) di = -J g, then F di - g. False, and g as it
-// was, where the ports that move (a slope above `still`) or the pivots are not those of `o`, or a number is
-// not finite. J: the slopes, 0 outside the blocks. l: the lanes, n in whole fours.
+// DKCircuit::stepByCurrents(), where n currents move: the step from the residual in g, left in g: di from
+// (I - J F) di = -J g, then F di - g. False, and g as it was, where the currents that move (by a slope above
+// `still`) or the pivots are not those of `o`. J: the slopes, 0 outside the blocks. l: the lanes, n in whole
+// fours.
 template <int n, int... l>
-PEDALLAB_SIZED bool stepByMoving(std::integer_sequence<int, l...>, const MovingOrder& o, const Mat& F, const Mat& J,
+PEDALLAB_SIZED bool stepByMoving(std::integer_sequence<int, l...>, const StepOrder& o, const Mat& F, const Mat& J,
                                  double still, double* g) {
     constexpr int lanes = sizeof...(l);
-    using Lanes = double[sizeof...(l)];  // a number for each
     // The slopes and the voltages by lane, loaded one at a time, as they have just been stored
     // (PEDALLAB_KEEP_SCALAR says why).
     const double* j = J.row(0);
     alignas(32) const double s0[] = {j[o.slope[0][l]]...}, s1[] = {j[o.slope[1][l]]...}, s2[] = {j[o.slope[2][l]]...};
     alignas(32) const double g0[] = {g[o.volt[0][l]]...}, g1[] = {g[o.volt[1][l]]...}, g2[] = {g[o.volt[2][l]]...};
-    alignas(32) Lanes col[kFewMoving], b;  // the matrix, and the right-hand side
+    Columns<n> by;
+    alignas(32) double b[kFewPorts];  // the right-hand side
     PEDALLAB_UNROLL
     for (int c = 0; c < n; ++c) {
         const double *own = o.own[c], *e0 = o.effect[0][c], *e1 = o.effect[1][c], *e2 = o.effect[2][c];
-        eachLane<lanes>([&](int r) { col[c][r] = own[r] - (s0[r] * e0[r] + s1[r] * e1[r] + s2[r] * e2[r]); });
+        eachLane<lanes>(0, [&](int r) { by.a[c][r] = own[r] - (s0[r] * e0[r] + s1[r] * e1[r] + s2[r] * e2[r]); });
     }
-    eachLane<lanes>([&](int r) { b[r] = -(s0[r] * g0[r] + s1[r] * g1[r] + s2[r] * g2[r]); });
-
-    // Column after column: the pivots before it are taken off it, then it is over its own pivot, its
-    // multipliers. eliminate() takes the same pivot where it is the largest alone: where every multiplier but
-    // its own is under 1 in size (a quotient of two different numbers never rounds to 1). With another as
-    // large, the choice is a matter of how its swaps have left the rows, and is left to it.
-    static constexpr double kUnder[2 * kFewMoving] = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
-                                                      2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
-    alignas(32) Lanes f[kFewMoving];  // each pivot's multipliers
-    alignas(32) Lanes over;           // 1 for a lane that had one too large
-    double u[kFewMoving][kFewMoving], x[kFewMoving];  // the pivots' rows, as their turn comes, and their b
-    eachLane<lanes>([&](int r) { over[r] = 0.0; });
+    eachLane<lanes>(0, [&](int r) { b[r] = -(s0[r] * g0[r] + s1[r] * g1[r] + s2[r] * g2[r]); });
+    by.eliminate(o);
+    by.forward(b);
+    if (!by.pivotsHold() || !o.samePorts(j, still)) [[unlikely]] return false;
     PEDALLAB_UNROLL
-    for (int c = 0; c < n; ++c) {
-        double* a = col[c];
-        PEDALLAB_UNROLL
-        for (int k = 0; k < c; ++k) {
-            const double y = u[k][c] = a[k];
-            eachLaneFrom<lanes>(k + 1, [&](int r) { a[r] = a[r] - f[k][r] * y; });
-        }
-        const double pivot = u[c][c] = a[c], y = x[c] = b[c];
-        if (c + 1 == n) break;
-        const double* under = kUnder + kFewMoving - c;
-        eachLaneFrom<lanes>(c + 1, [&](int r) {
-            f[c][r] = a[r] / pivot;
-            over[r] = std::abs(f[c][r]) < under[r] ? over[r] : 1.0;  // a NaN too: a pivot of 0
-        });
-        eachLaneFrom<lanes>(c + 1, [&](int r) { b[r] = b[r] - f[c][r] * y; });
-    }
-    double last = x[n - 1] /= u[n - 1][n - 1];
-
-    // Whether the ports and the pivots are this step's too, at the end and once: the CPU does not wait for
-    // the answer, but goes on. The last unknown comes first (it is not finite over a last pivot of 0): it
-    // takes all of the work on b, which GCC would else put off until after the test, and so would the CPU.
-    eachLane<lanes>([&](int r) {
-        const double steepest = std::max(std::max(std::abs(s0[r]), std::abs(s1[r])), std::abs(s2[r]));
-        over[r] = steepest > still ? over[r] : 1.0;
-    });
-    double anyOver = 0.0, idle = 0.0;
-    for (int r = 0; r < lanes; ++r) anyOver += over[r];
-    for (int k = 0; k < o.idle; ++k) idle = std::max(idle, std::abs(j[o.idleSlope[k]]));
-    if (!std::isfinite(last) || anyOver > 0.0 || idle > still) [[unlikely]] return false;
-
-    PEDALLAB_UNROLL
-    for (int k = n - 2; k >= 0; --k) {  // backSubstitute()
-        double acc = x[k] - u[k][k + 1] * last;
-        PEDALLAB_FUSED
-        for (int c = k + 2; c < n; ++c) {
-            acc -= u[k][c] * x[c];
-            PEDALLAB_KEEP_SCALAR;
-        }
-        x[k] = last = acc / u[k][k];
-    }
-    const double* row[kFewMoving];
+    for (int k = n - 2; k >= 0; --k) by.back(k);
+    const double* row[kFewPorts];
     PEDALLAB_UNROLL
     for (int c = 0; c < n; ++c) row[c] = F.row(o.port[c]);
-    subtractFromRows(row, n, F.width(), x, g);
+    subtractFromRows(row, n, F.width(), by.x, g);
     return true;
 }
 
-// stepByMoving() for n moving ports, a function to call, and its twin.
+// The two, functions to call for each n, and their twins.
+template <int n, int lanes>
+Stepped smallStep(const StepOrder& o, const FewPorts& ports, const Mat& F, const Mat& J, const double* i,
+                  const double* pp, double* v, double* g) {
+    return stepByColumns<n>(std::make_integer_sequence<int, lanes>{}, o, ports, F, J, i, pp, v, g);
+}
+template <int n, int lanes>
+PEDALLAB_FOR_AVX Stepped smallStepAvx(const StepOrder& o, const FewPorts& ports, const Mat& F, const Mat& J,
+                                      const double* i, const double* pp, double* v, double* g) {
+    return stepByColumns<n>(std::make_integer_sequence<int, lanes>{}, o, ports, F, J, i, pp, v, g);
+}
 template <int n>
-bool movingStep(const MovingOrder& o, const Mat& F, const Mat& J, double still, double* g) {
+bool movingStep(const StepOrder& o, const Mat& F, const Mat& J, double still, double* g) {
     return stepByMoving<n>(std::make_integer_sequence<int, (n + 3) / 4 * 4>{}, o, F, J, still, g);
 }
 template <int n>
-PEDALLAB_FOR_AVX bool movingStepAvx(const MovingOrder& o, const Mat& F, const Mat& J, double still, double* g) {
+PEDALLAB_FOR_AVX bool movingStepAvx(const StepOrder& o, const Mat& F, const Mat& J, double still, double* g) {
     return stepByMoving<n>(std::make_integer_sequence<int, (n + 3) / 4 * 4>{}, o, F, J, still, g);
 }
 

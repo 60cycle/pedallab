@@ -714,9 +714,10 @@ A circuit of up to 8 ports and no tubes (the wahs, the Fuzz Faces, the Octavia, 
 solves nearly every Newton step by columns, each port a lane of the CPU's vectors
 (`stepByColumns`): the same operations as by rows (`residual`, `stepMatrix`, `eliminate`,
 `spreadStep`, `takeStep`) in the same order, on two ports at a time or, with AVX, four. It takes the
-pivots of the last step solved by rows, and where they are not this step's any more, 0 to 4 steps in
-100, the step is solved by rows. So a change to one of the two is a change to both. A step that a
-port's limit may change it finds, but leaves to `takeStep`.
+live ports and the pivots of the last step solved by rows (`StepOrder`), the lanes in the pivots'
+order, and where they are not this step's any more, 0 to 4 steps in 100, the step is solved by rows.
+So a change to one of the two is a change to both. A step that a port's limit may change it finds,
+but leaves to `takeStep`.
 
 The devices' currents take an exponential for every junction, and their slopes a division of it.
 `DKCircuit::deviceCurrents` works both out for all junctions before it goes through the devices,
@@ -876,10 +877,9 @@ most.
 
 Where 8 of the currents or fewer move, that step too is solved by columns (`stepByMoving` in
 `core/dsp/Dense.h`), as a small circuit's is: each port that moves a lane of the CPU's vectors, the
-same operations in the same order as by rows. The lanes are in the order of the last pivots, and
-what a step needs of F is kept laid out for them. A step with other ports or pivots than the last
-one solved by rows, and the first after a knob has moved, is solved by rows: 1 to 2 in 100. So here
-too a change to one of the two is a change to both.
+same operations in the same order as by rows. The elimination is the same code (`Columns`), only the
+matrix is another. A step with other ports or pivots than the last one solved by rows is solved by
+rows: about 1 in 100. So here too a change to one of the two is a change to both.
 
 `DKCircuit::currents` works the tubes out a stage at a time: every grid, then every plate's exp,
 then its logarithm, then its power. A tube's calls wait for one another but not for another
