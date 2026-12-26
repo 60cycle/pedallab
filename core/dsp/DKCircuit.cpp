@@ -8,8 +8,9 @@
 
 namespace pedal {
 
-using detail::Mat, detail::addRows, detail::addRowsAvx, detail::dotAdd, detail::smallDot, detail::maxAbs,
-    detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
+using detail::Mat, detail::addRows, detail::addRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
+    detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate,
+    detail::solveAgain;
 
 namespace {
 
@@ -1186,14 +1187,7 @@ bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
         di[r] = -smallDot(slopes, g.data() + c0, size);
     }
     if (!eliminate(stepRows.data(), pivots.data(), di, n)) return false;
-    double* const dv = g.data();
-    const int width = FF.width();  // g's too: whole groups, no rest
-    for (int r = 0; r < width; ++r) dv[r] = -dv[r];
-    for (int b = 0; b < n; ++b) {
-        const double moved = di[b];
-        const double* f = FF.row(moving[b]);
-        for (int r = 0; r < width; ++r) dv[r] += moved * f[r];
-    }
+    subtractFromRows(FF, moving, n, di, g.data());  // dv = FF di - g, left in g (as wide as FF's rows)
     return true;
 }
 

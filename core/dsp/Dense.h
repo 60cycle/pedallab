@@ -283,6 +283,40 @@ PEDALLAB_INLINE void addRows(const Mat& M, const double* b, double* out) {
 // addRows()'s twin: a pass's eight sums in two registers, not four.
 PEDALLAB_FOR_AVX void addRowsAvx(const Mat& M, const double* b, double* out) { addRows(M, b, out); }
 
+// subtractFromRows()'s sums for the columns c... from m on, in registers like addColumns()'s: each
+// starts from minus what out has.
+template <int... c>
+inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* m, int stride, const int* rows, int n,
+                                const double* b, double* out) {
+    double sum[] = {-out[c]...};
+    // Clang, left alone, takes two rows a pass here for arm64 and then rounds each product before
+    // adding it, where the rows left over fuse the two, as a sum kept in memory always does: other
+    // bits than before. Told to leave the loop as it is, it fuses every one.
+#if defined(__clang__)
+#pragma clang loop vectorize(disable) interleave(disable)
+#endif
+    for (int k = 0; k < n; ++k) {
+        const double f = b[k];
+        const double* row = m + (size_t)rows[k] * (size_t)stride;
+        ((sum[c] += f * row[c]), ...);
+    }
+    ((out[c] = sum[c]), ...);
+}
+
+// out = b M - out over the n rows of M that `rows` lists: to minus what each column has, its listed
+// rows' elements times theirs of b, added in the list's order. Every one of them, a zero b's too:
+// passed over, as addRows() does, it could leave a zero of the other sign. The sums go side by side,
+// eight at a time, and stay in registers from the first row to the last: kept in out, each addition
+// would wait for the last one's store to come back. out: M.width() elements.
+inline void subtractFromRows(const Mat& M, const int* rows, int n, const double* b, double* out) {
+    int c = 0;
+    for (; c + 8 <= M.width(); c += 8)
+        subtractFromColumns(std::make_integer_sequence<int, 8>{}, M.row(0) + c, M.width(), rows, n, b, out + c);
+    if (c < M.width())
+        subtractFromColumns(std::make_integer_sequence<int, Mat::kGroup>{}, M.row(0) + c, M.width(), rows, n, b,
+                            out + c);
+}
+
 #undef PEDALLAB_FOR_AVX
 #undef PEDALLAB_INLINE
 #undef PEDALLAB_KEEP_SCALAR
