@@ -581,8 +581,21 @@ DKCircuit::PortLimit DKCircuit::limitOf(int k) const {
         const Diode& d = diodes[(size_t)(k - firstDiodePort())];
         return {d.pair ? PortLimit::kPair : PortLimit::kJunction, 1.0, d.p.N * d.p.Vt, d.vcrit};
     }
+    // A clamp. Between its rails, where neither diode is near its critical voltage, all its limit does
+    // is take the voltage v to a rail and back (limitClamp()): v - rail, then + rail. That gives v
+    // itself, to the bit, wherever the difference is exact, and movePorts() can leave it out there.
+    // The difference is exact
+    //  - above the middle: a number and one up to twice as large have an exact difference (Sterbenz'
+    //    lemma), and half the upper rail is under the middle, unless the lower rail is under 0 V;
+    //  - below it too, if the lower rail is a multiple of the last place (ulp) of `half`, the largest
+    //    difference there: each difference is then a multiple of that or of v's own last place,
+    //    whichever is finer, and fits a double's 53 bits. 2 V is such a rail, and 1.1 V on a 9 V
+    //    supply; an LM358's 0.65 V is not.
     const Clamp& c = clamps[(size_t)(k - nTwoPorts())];
-    return {PortLimit::kClamp, 1.0, c.p.Vt, c.vcrit, c.p.vHigh, c.p.vLow, 0.5 * (c.p.vHigh + c.p.vLow)};
+    const double high = c.p.vHigh, low = c.p.vLow, mid = 0.5 * (high + low), half = mid - low;
+    const bool below = low >= 0.0 && isZero(std::fmod(low, std::nextafter(half, high) - half));
+    const double from = below ? low : std::max(mid, 0.5 * high);
+    return {PortLimit::kClamp, 1.0, c.p.Vt, c.vcrit, high, low, mid, from};
 }
 
 // A clamp's limit: its diode's, on the voltage to the rail the target is nearer.
@@ -616,7 +629,8 @@ double DKCircuit::limitPort(int k, double target, double old) const {
 //  - A plate's: it is stopped only from above 0.5 V, at a tenth of that, which is a step of 0.45 V
 //    at least: 0.4, with room for the rounding.
 //  - No limit: none, however large.
-//  - A clamp's: any. Its voltage is taken to the rail and back, which rounds it.
+//  - A clamp's: any. Its voltage is taken to the rail and back, which can round it: whether it does
+//    is a matter of where the step ends, not of its size (PortLimit::from).
 double DKCircuit::leastStep(const PortLimit& l) {
     switch (l.kind) {
     case PortLimit::kJunction:
@@ -1128,8 +1142,9 @@ void DKCircuit::spreadStep(const Mat& work, const std::vector<int>& ports, int n
 // Moves every port's voltage on to target(k, its voltage now), limited (limitPort()): by a step of
 // Newton's (takeStep()), or to process()'s prediction. True where a port's was limited.
 // Nearly every step is under its port's least (leastStep()) and taken as it is, for a subtraction
-// and a comparison whatever the port's kind. A clamp's never is: the clamps, a range of the ports,
-// have a loop of their own, with their own limit.
+// and a comparison whatever the port's kind. The clamps, a range of the ports, have a loop of their
+// own: nearly every one is between its rails, where its voltage is taken as it is too, for two
+// comparisons (PortLimit::from).
 // Declared inline, like takeStep(): it is every step's way to the next one's currents, and left to
 // decide by its size GCC makes it a call there, which a sample feels (about 4 % of its time).
 template <class Target>
@@ -1148,8 +1163,10 @@ inline bool DKCircuit::movePorts(Target target) {
     };
     unclamped(0, firstClampPort);
     for (int k = firstClampPort; k < endClampPort; ++k) {
+        const PortLimit& l = limits[(size_t)k];
         const double old = v[k], to = target(k, old);
-        limitedTo(k, to, limitClamp(limits[(size_t)k], to, old));
+        if (to > l.from && !(to > l.high)) [[likely]] v[k] = to;
+        else limitedTo(k, to, limitClamp(l, to, old));
     }
     unclamped(endClampPort, nv);
     return limited;

@@ -356,17 +356,18 @@ private:
     std::vector<detail::PortBlock> blocks;  // per port, blockStart() and blockSize(), set by prepare()
     // How limitPort() limits a port's step: a junction's (with its sign: +1, or -1 reversed), an
     // antiparallel pair's, a clamp's (towards whichever rail it heads: the one on its side of mid,
-    // halfway between them), within a window (vt: its half width), a tube's plate's (no further
-    // down than a tenth), or not at all.
+    // halfway between them; above `from`, up to the upper rail, it changes nothing), within a window
+    // (vt: its half width), a tube's plate's (no further down than a tenth), or not at all.
     struct PortLimit {
         enum Kind : unsigned char { kNone, kJunction, kPair, kClamp, kWindow, kPlate } kind = kNone;
-        double sign = 1.0, vt = 0.0, vcrit = 0.0, high = 0.0, low = 0.0, mid = 0.0;
+        double sign = 1.0, vt = 0.0, vcrit = 0.0, high = 0.0, low = 0.0, mid = 0.0, from = 0.0;
     };
     std::vector<PortLimit> limits;  // per port, limitOf(), set by prepare()
     // Per port, the least step its limit can change (leastStep()): nearly every step is smaller,
     // and movePorts() takes it as it is. Set by prepare().
     std::vector<double> least;
-    // The clamps' ports, which have no such step: movePorts() has a loop of their own for them.
+    // The clamps' ports, which have no such step: whether their limit changes a voltage is a matter
+    // of where it is (PortLimit::from). movePorts() has a loop of their own for them.
     int firstClampPort = 0, endClampPort = 0;
     std::vector<double> step;
     // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
