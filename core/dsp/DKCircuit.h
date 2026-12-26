@@ -48,7 +48,7 @@ struct NpnParams {
     double Bf = 2365.0;     // forward current gain
     double Br = 5.774;      // reverse current gain
     double Vaf = 100.0;     // forward Early voltage (V)
-    double Ise = 166.7e-15; // base-emitter leakage saturation current (A)
+    double Ise = 166.7e-15; // base-emitter leakage saturation current (A); 0: none
     double Ne = 1.579;      // base-emitter leakage emission coefficient
     double Isc = 0.0;       // base-collector leakage saturation current (A); 0: none
     double Nc = 2.0;        // base-collector leakage emission coefficient
@@ -236,6 +236,7 @@ private:
         NpnParams p;
         double sign = 1.0, vcrit = 0;
         bool charged = false;  // Tf, Tr, Cje or Cjc set
+        bool leaks = false;    // Ise set
         double qbeLast = 0, qbcLast = 0, qbe2 = 0, qbc2 = 0;  // q[n-1], q[n-2]
         mutable double qbeNow = 0, qbcNow = 0, dqbeBe = 0, dqbeBc = 0, dqbcBc = 0;
         struct Terms { double vbe, vbc, ef, er, el, ec, iF, iR; };

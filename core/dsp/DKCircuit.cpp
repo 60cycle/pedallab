@@ -122,6 +122,7 @@ void DKCircuit::addTransformer(int p, int pn, int s, int sn, double turns) {
 void DKCircuit::addBjt(int c, int b, int e, const NpnParams& p, double sign) {
     Bjt q{.c = c, .b = b, .e = e, .p = p, .sign = sign, .vcrit = vcrit(p.Vt, p.Is)};
     q.charged = p.Tf > 0.0 || p.Tr > 0.0 || p.Cje > 0.0 || p.Cjc > 0.0;
+    q.leaks = !isZero(p.Ise);
     bjts.push_back(q);
 }
 
@@ -240,7 +241,10 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
             vbc = s * vj[2 * n + 1];
             ef = safeExp(vbe / q.Vt);
             er = safeExp(vbc / q.Vt);
-            el = safeExp(vbe / (q.Ne * q.Vt));
+            // A card without base-emitter leakage (Ise 0) takes no exponential for it: el is 0, as for
+            // a junction biased far off. Whatever el is, Ise times it is a zero; with this one the
+            // terms below add -0 to ib and +0 to dib_be, which changes neither by a bit.
+            el = h.leaks ? safeExp(vbe / (q.Ne * q.Vt)) : 0.0;
             iF = q.Is * (ef - 1.0);
             iR = q.Is * (er - 1.0);
         }
