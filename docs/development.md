@@ -710,10 +710,10 @@ which is to be kept when changing them.
 
 A circuit of up to 8 ports and no tubes (the wahs, the Fuzz Faces, the Octavia, the Squeezer)
 solves nearly every Newton step by columns, each port a lane of the CPU's vectors
-(`stepByColumns`): the same operations as by rows (`stepMatrix`, `eliminate`, `spreadStep`) in the
-same order, on two ports at a time or, with AVX, four. It takes the pivots of the last step solved
-by rows, and where they are not this step's any more, 0 to 4 steps in 100, the step is solved by
-rows. So a change to one of the two is a change to both.
+(`stepByColumns`): the same operations as by rows (`residual`, `stepMatrix`, `eliminate`,
+`spreadStep`) in the same order, on two ports at a time or, with AVX, four. It takes the pivots of
+the last step solved by rows, and where they are not this step's any more, 0 to 4 steps in 100, the
+step is solved by rows. So a change to one of the two is a change to both.
 
 The devices' currents take an exponential for every junction, and their slopes a division of it.
 `DKCircuit::deviceCurrents` works both out for all junctions before it goes through the devices,

@@ -504,13 +504,13 @@ inline void subtractFromRows(const double* const* row, int n, int width, const d
     else if (c < width) subtractFromColumns(std::make_integer_sequence<int, Mat::kGroup>{}, row, n, c, b, out + c);
 }
 
-// A Newton step of a few ports, by columns: DKCircuit::stepByVoltages() for a circuit of up to
-// kFewPorts ports. Solved by rows (stepMatrix(), eliminate(), spreadStep()), the step's matrix has a
-// row for each port, and every part of the work is a loop over the ports with a few numbers in each.
-// Here it is kept by columns, a number for each port in the ports' own order, and a port is a lane
-// of the CPU's vectors: a column is built, and a pivot's row taken off the others, two or four ports
-// at a time. Each number comes from the same operations in the same order as by rows, so the step is
-// the same to the bit.
+// A Newton step of a few ports, by columns: DKCircuit's residual() and stepByVoltages() in one, for a
+// circuit of up to kFewPorts ports. Solved by rows (stepMatrix(), eliminate(), spreadStep()), the step's
+// matrix has a row for each port, and every part of the work is a loop over the ports with a few
+// numbers in each. Here it is kept by columns, a number for each port in the ports' own order, and a
+// port is a lane of the CPU's vectors: a column is built, and a pivot's row taken off the others, two or
+// four ports at a time. Each number comes from the same operations in the same order as by rows, so the
+// step is the same to the bit.
 //
 // No pivot is searched for and no row is moved. The pivots are those of the last step solved by rows
 // (StepOrder), as they nearly always are again. The multipliers show where they are not, and that
@@ -578,9 +578,10 @@ PEDALLAB_SIZED void eachLane(Fn fn) {
 // stepByColumns() once the matrix is built, its n columns in col: code of its own for each number of
 // live ports, from n down.
 template <int lanes, int n>
-PEDALLAB_SIZED bool solveColumns(double (*col)[kFewPorts], int nv, const StepOrder& order, double* g) {
+PEDALLAB_SIZED bool solveColumns(double (*col)[kFewPorts], const Mat& FF, int nv, const StepOrder& order,
+                                 const double* i, const double* pp, const double* v, double* g) {
     if (order.live != n) {
-        if constexpr (n > 1) return solveColumns<lanes, n - 1>(col, nv, order, g);
+        if constexpr (n > 1) return solveColumns<lanes, n - 1>(col, FF, nv, order, i, pp, v, g);
         else return false;
     }
     alignas(32) double f[kFewPorts][kFewPorts];  // each pivot's multipliers
@@ -604,14 +605,16 @@ PEDALLAB_SIZED bool solveColumns(double (*col)[kFewPorts], int nv, const StepOrd
     for (int r = 0; r < lanes; ++r) anyOver += over[r];
     if (anyOver > 0.0 || isZero(col[n - 1][order.pivot[n - 1]])) return false;
 
-    // The residual by itself and an element at a time, as solveAgain() takes it: as one more column
-    // it would be loaded four at a time where it has just been stored two at a time, which is slow
-    // (PEDALLAB_KEEP_SCALAR says why).
+    // The residual, by itself: as one more column it would have to be there before the elimination.
+    // Here it takes next to no time. The divisions above wait for each other, and a CPU works ahead
+    // on this meanwhile; in front of them it would hold them up.
+    alignas(32) double b[kFewPorts];
+    sumColumns(std::make_integer_sequence<int, lanes>{}, FF.row(0), lanes, nv, i, Residual{pp, v, b});
     double step[kFewPorts], last = 0.0;
     PEDALLAB_UNROLL
     for (int k = 0; k < n; ++k) {
         const int p = order.pivot[k];
-        double acc = g[p];
+        double acc = b[p];
         PEDALLAB_FUSED
         for (int c = 0; c < k; ++c) acc -= f[c][p] * step[c];
         step[k] = acc;
@@ -628,7 +631,7 @@ PEDALLAB_SIZED bool solveColumns(double (*col)[kFewPorts], int nv, const StepOrd
 
     if (n < lanes && n < nv) {  // the ports left out: minus the residual, and what the live ones' steps do
         double rest[kFewPorts];
-        eachLane<lanes>([&](int r) { rest[r] = -g[r]; });
+        eachLane<lanes>([&](int r) { rest[r] = -b[r]; });
         PEDALLAB_UNROLL
         PEDALLAB_FUSED
         for (int c = 0; c < n; ++c) {
@@ -642,12 +645,12 @@ PEDALLAB_SIZED bool solveColumns(double (*col)[kFewPorts], int nv, const StepOrd
     return true;
 }
 
-// The step from the residual in g, left in g. False, and g as it was, where the live ports or the
-// pivots are not those of `order`. J: the slopes, only the blocks. FF's and J's rows and g have as
-// many elements as there are lanes, FF's and g's past port nv zeros.
+// The step of v = pp + FF i from the voltages v, left in g; i and J: the currents at v and their
+// slopes, only the blocks. False, and g as it was, where the live ports or the pivots are not those of
+// `order`. FF's and J's rows, pp, v and g have as many elements as there are lanes, zeros past port nv.
 template <int lanes>
 PEDALLAB_INLINE bool stepByColumns(const Mat& FF, const Mat& J, const PortBlock* blocks, int nv, const StepOrder& order,
-                                   double* g) {
+                                   const double* i, const double* pp, const double* v, double* g) {
     static constexpr double kMinusOne[2 * kFewPorts] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0};
     alignas(32) double col[kFewPorts][kFewPorts];
     int n = 0;
@@ -676,18 +679,19 @@ PEDALLAB_INLINE bool stepByColumns(const Mat& FF, const Mat& J, const PortBlock*
             n += 2;
         }
     }
-    return n == order.live && solveColumns<lanes, lanes>(col, nv, order, g);
+    return n == order.live && solveColumns<lanes, lanes>(col, FF, nv, order, i, pp, v, g);
 }
 
 // stepByColumns(), a function to call, and its twin.
 template <int lanes>
-bool smallStep(const Mat& FF, const Mat& J, const PortBlock* blocks, int nv, const StepOrder& order, double* g) {
-    return stepByColumns<lanes>(FF, J, blocks, nv, order, g);
+bool smallStep(const Mat& FF, const Mat& J, const PortBlock* blocks, int nv, const StepOrder& order, const double* i,
+               const double* pp, const double* v, double* g) {
+    return stepByColumns<lanes>(FF, J, blocks, nv, order, i, pp, v, g);
 }
 template <int lanes>
-PEDALLAB_FOR_AVX bool smallStepAvx(const Mat& FF, const Mat& J, const PortBlock* blocks, int nv,
-                                   const StepOrder& order, double* g) {
-    return stepByColumns<lanes>(FF, J, blocks, nv, order, g);
+PEDALLAB_FOR_AVX bool smallStepAvx(const Mat& FF, const Mat& J, const PortBlock* blocks, int nv, const StepOrder& order,
+                                   const double* i, const double* pp, const double* v, double* g) {
+    return stepByColumns<lanes>(FF, J, blocks, nv, order, i, pp, v, g);
 }
 
 #undef PEDALLAB_FUSED

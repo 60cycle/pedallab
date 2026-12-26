@@ -1294,11 +1294,8 @@ inline bool DKCircuit::takeStep(double& largest) {
 }
 
 // Newton's step from the residual in g, left in g: solved for the live ports' voltages. False where
-// its matrix is singular. In a small circuit nearly every step is solved by columns; by rows, then,
-// only where the live ports or the pivots are others than at the last one by rows.
+// its matrix is singular.
 bool DKCircuit::stepByVoltages(const Mat& FF) {
-    const bool few = nv <= kFewPorts;
-    if (few && (nv <= 4 ? stepOf4 : stepOf8)(FF, J, blocks.data(), nv, stepOrder, g.data())) return true;
     const int na = findLive();
     stepMatrix(FF, na);
     for (int a = 0; a < na; ++a) {
@@ -1308,7 +1305,7 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
     }
     if (!eliminate(stepRows.data(), pivots.data(), step.data(), na)) return false;
     spreadStep(newtonWork, livePorts, na);
-    if (few) stepOrder.keep(livePorts.data(), pivots.data(), na);
+    if (nv <= kFewPorts) stepOrder.keep(livePorts.data(), pivots.data(), na);
     // the circuit's own step: keep its factors for chordSolve()
     if (nv >= kChordPorts && &FF == &F && shunt == 0.0) {
         std::swap(newtonWork, keptWork);
@@ -1363,11 +1360,17 @@ bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
 bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) {
     // stepByCurrents(): a current moves where a slope of its is above this (S): kMoving over FF's reach
     const double still = byCurrents ? kMoving / (&FF == &F ? reach : maxAbs(FF)) : 0.0;
+    // In a small circuit nearly every step is solved by columns, its residual with it; by rows, then,
+    // only where the live ports or the pivots are others than at the last one by rows.
+    const bool few = nv <= kFewPorts && !byCurrents;
+    const auto byColumns = nv <= 4 ? stepOf4 : stepOf8;
     for (iterations = 1; iterations <= maxIterations; ++iterations) {
         currents(v.data(), i(), J);
-        residual(pp, FF);
         ++factorizations;
-        if (!(byCurrents ? stepByCurrents(FF, still) : stepByVoltages(FF))) return false;
+        if (!(few && byColumns(FF, J, blocks.data(), nv, stepOrder, i(), pp, v.data(), g.data()))) {
+            residual(pp, FF);
+            if (!(byCurrents ? stepByCurrents(FF, still) : stepByVoltages(FF))) return false;
+        }
         double largest;
         if (takeStep(largest)) {
             finishStep();
