@@ -366,6 +366,7 @@ private:
     // where these are many (keptTogether), the left-out ports' rows as columns, a column for each port
     // from firstOther on, for chordSolve() to work out their steps side by side.
     std::vector<int> keptColumns;
+    std::vector<detail::Divisor> keptPivots;  // its diagonal, which every one of those steps divides by
     detail::Mat keptOthers;
     int firstOther = 0;
     bool keptReady = false, keptTogether = false;

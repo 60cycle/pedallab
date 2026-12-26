@@ -27,9 +27,9 @@ using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeF
     detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::dotAddListed,
     detail::smallDot, detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose,
     detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain, detail::forwardFours,
-    detail::listNonzeros, detail::backSubstituteListed, detail::kFewPorts, detail::kLiveSlope, detail::kConverged,
-    detail::Stepped, detail::smallStep, detail::smallStepAvx, detail::kFewMoving, detail::movingStep,
-    detail::movingStepAvx;
+    detail::listNonzeros, detail::backSubstituteListed, detail::divisor, detail::kFewPorts, detail::kLiveSlope,
+    detail::kConverged, detail::Stepped, detail::smallStep, detail::smallStepAvx, detail::kFewMoving,
+    detail::movingStep, detail::movingStepAvx;
 
 namespace {
 
@@ -903,6 +903,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     keptLivePorts = livePorts;
     keptOrder.assign(stepRows.size(), 0);
     keptColumns.assign((size_t)(nv * (nv + 1)), 0);  // all elements and an end to each row: more than it takes
+    keptPivots.assign((size_t)nv, {});
     keptLive = -1;
     vStart = p;
     blocks.resize((size_t)nv);
@@ -1520,12 +1521,14 @@ void DKCircuit::finishStep() {
 }
 
 // Lists the kept matrix's elements that are not zero (keptColumns), for its chord steps to pass over the
-// rest, and turns its left-out ports' rows over (keptOthers) where those have many. Not as soon as
-// newtonSolve() keeps it but for its first chord step: in the Dyna Comp two of three are replaced before that.
+// rest, readies its pivots to divide by (keptPivots), and turns its left-out ports' rows over (keptOthers)
+// where those have many. Not as soon as newtonSolve() keeps it but for its first chord step: in the Dyna Comp
+// two of three are replaced before that.
 void DKCircuit::readyKept() {
     const int na = keptLive;
     int* list = keptColumns.data();
     for (int a = na - 1; a >= 0; --a) list = listNonzeros(keptWork.row(keptOrder[(size_t)a]), a + 1, na, list);
+    for (int a = 0; a < na; ++a) keptPivots[(size_t)a] = divisor(keptWork.row(keptOrder[(size_t)a])[a]);
     const int* const others = list;
     for (int d = na; d < nv; ++d) list = listNonzeros(keptWork.row(keptLivePorts[(size_t)d]), 0, na, list);
     // side by side their sums take a pass for each live port, about the work of two listed elements
@@ -1566,7 +1569,7 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
         if (kAnyLoop) {
             const int* columns = keptColumns.data();
             forwardFours(stepRows.data(), keptOrder.data(), g.data(), step.data(), na);
-            backSubstituteListed(stepRows.data(), columns, step.data(), na);
+            backSubstituteListed(stepRows.data(), keptPivots.data(), columns, step.data(), na);
             // spreadStep(), its sums side by side (a live port's among them is written over) or without zeros
             if (keptTogether) {
                 product<TakeFrom>(keptOthers, step.data(), g.data() + firstOther);

@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "Divisor.h"
+
 // In the body of a short sum over what a solve has just found, for GCC: the loop stays an element
 // at a time. GCC would make a vector loop of it, which is no quicker through the sum (it multiplies
 // two elements at once, but the additions still wait for each other) and loads b two elements in
@@ -346,13 +348,13 @@ inline int* listNonzeros(const double* row, int first, int end, int* list) {
 // backSubstitute() without the products whose factor is 0, for x86-64 like forwardFours(). It is the longest
 // chain of a chord step, each product one more subtraction to wait for, and up to half of them have a factor
 // of exactly 0. c: the lists (listNonzeros()) of the others, each row's after its diagonal, from the last row
-// up; moved on to what follows them.
+// up; moved on to what follows them. pivot: the diagonal.
 // Such a product takes a zero off: that changes no number, only the sign of a zero, which is of no account (as
 // in a step by columns, below). With an infinite element it would be NaN; the chord steps end there either way.
 // The last two elements found stay in registers (x1, x2), where backSubstitute() keeps one: read back from b,
 // where it has only just been stored, an element comes later still. A row waits for the last one or, where
 // that needed no others itself (in the Phase 90 every other does not), for the one before it.
-inline void backSubstituteListed(const double* const* row, const int*& c, double* b, int n) {
+inline void backSubstituteListed(const double* const* row, const Divisor* pivot, const int*& c, double* b, int n) {
     double x1 = 0.0, x2 = 0.0;
     for (int k = n - 1; k >= 0; --k, ++c) {
         const double* rk = row[k];
@@ -367,7 +369,7 @@ inline void backSubstituteListed(const double* const* row, const int*& c, double
         }
         for (; *c >= 0; ++c) acc -= rk[*c] * b[*c];
         x2 = x1;
-        b[k] = x1 = acc / rk[k];
+        b[k] = x1 = over(acc, pivot[k]);
     }
 }
 

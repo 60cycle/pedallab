@@ -1,0 +1,85 @@
+// Division by a number that is known long before what it divides: the same double in half the time.
+//
+// A division takes a CPU 13 cycles or so, a product 3 and a fused multiply-add 4, and the solver's longest
+// chains are divisions that wait for each other. Many of their divisors are known beforehand: the pivots of
+// a matrix that is kept. With 1 / d = high + low, high its first 53 bits and low the next, x / d is
+// x high + (x low): the last product first, then the other one and the sum in one rounding.
+//
+// That is the double nearest to x / d, as a division gives, unless x / d lies closer to the middle between
+// two doubles than the two errors made: those of low and of x low, together under 2^-106 for x and d from 1 to
+// 2. With x = X 2^-52 and d = Y 2^-52 (X and Y whole), a quotient of 1 or more is further than that from any
+// such middle, and one under 1 is too, unless X 2^54 is one more or one less than a multiple of Y. An even Y
+// has no such X, an odd one has two that add up to Y, so that at most one of them is a double's (2^52 or
+// more). divisor() tries that one. After N. Brisebarre, J.-M. Muller and S. K. Raina, "Accelerating correctly
+// rounded floating-point division when the divisor is known in advance", IEEE Transactions on Computers 53
+// (2004).
+#pragma once
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <cstdint>
+
+#if defined(__GNUC__) && defined(__x86_64__)
+#define PEDALLAB_KNOWN_DIVISORS 1
+#include <immintrin.h>
+#else
+#define PEDALLAB_KNOWN_DIVISORS 0
+#endif
+
+namespace pedal::detail {
+
+struct Divisor {
+    double by = 1.0;
+    double high = 0.0, low = 0.0;  // 1 / by in two parts; both 0 where over() is to divide
+};
+
+#if PEDALLAB_KNOWN_DIVISORS
+
+inline const bool kFused = [] {
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("fma") != 0;
+}();
+
+// a b + c in one rounding. An assembly statement, so that the function it is in need not be one for a CPU
+// with fused multiply-adds: there GCC would fuse any product with the sum that takes it.
+inline double fused(double a, double b, double c) {
+    __asm__("vfmadd231sd %2, %1, %0" : "+x"(c) : "x"(a), "xm"(b));
+    return c;
+}
+
+// x / d, to the bit. The quotient is divided for where the two parts are 0, and where it is so small that
+// x low may have lost bits, is 0 (its sign could be wrong) or is not a number (as an infinite x can make it).
+inline double over(double x, const Divisor& d) {
+    const double quotient = fused(x, d.high, x * d.low);
+    if (std::abs(quotient) >= 0x1p-900) [[likely]] return quotient;
+    return x / d.by;
+}
+
+// d to divide by. One in sixty does not pass and stays a division.
+inline Divisor divisor(double d) {
+    const double size = std::abs(d);
+    if (!kFused || !(size > 0x1p-100 && size < 0x1p100)) return {d};
+    Divisor known{d, 1.0 / d};
+    known.low = fused(-d, known.high, 1.0) / d;
+    constexpr std::uint64_t one = std::uint64_t{1} << 52;
+    const std::uint64_t Y = (std::bit_cast<std::uint64_t>(d) & (one - 1)) | one;
+    if (Y & 1) {
+        std::uint64_t v = (3 * Y) ^ 2;  // 1 / Y modulo 2^64: right in its last 5 bits, then in 10, 20, 40, 80
+        for (int n = 0; n < 4; ++n) v *= 2 - Y * v;
+        const std::uint64_t t = (0 - v) & (4 * one - 1);  // Y t + 1 is a multiple of 2^54
+        std::uint64_t X = (std::uint64_t)(((unsigned __int128)Y * t + 1) >> 54);
+        X = std::max(X, Y - X);
+        if (X >= one && over((double)X, known) != (double)X / d) return {d};
+    }
+    return known;
+}
+
+#else
+
+inline double over(double x, const Divisor& d) { return x / d.by; }
+inline Divisor divisor(double d) { return {d}; }
+
+#endif
+
+}  // namespace pedal::detail
