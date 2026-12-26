@@ -24,13 +24,13 @@
 namespace pedal {
 
 using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeFrom, detail::sumPass,
-    detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::dotAddListed,
-    detail::smallDot, detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose,
-    detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain, detail::forwardFours,
-    detail::listNonzeros, detail::backSubstituteListed, detail::divisor, detail::kFewPorts, detail::kLiveSlope,
-    detail::kConverged, detail::Stepped, detail::smallStep, detail::smallStepAvx, detail::kFewMoving,
-    detail::movingStep, detail::movingStepAvx, detail::Two, detail::kLanes, detail::ofEach, detail::load,
-    detail::lane;
+    detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd,
+    detail::dotAddListed, detail::smallDot, detail::minusDots, detail::anyAbove, detail::maxAbs,
+    detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate,
+    detail::solveAgain, detail::forwardFours, detail::listNonzeros, detail::backSubstituteListed,
+    detail::divisor, detail::over, detail::kFewPorts, detail::kLiveSlope, detail::kConverged, detail::Stepped,
+    detail::smallStep, detail::smallStepAvx, detail::kFewMoving, detail::movingStep, detail::movingStepAvx,
+    detail::Two, detail::kLanes, detail::ofEach, detail::load, detail::lane;
 
 namespace {
 
@@ -273,7 +273,9 @@ void DKCircuit::addPentode(int plate, int screen, int grid, int cathode, const P
 
 void DKCircuit::addTube(int plate, int screen, int grid, int cathode, const PentodeParams& p) {
     tubes.push_back({.p = plate, .g = grid, .k = cathode, .g2 = screen, .q = p, .port = (int)tubePorts.size(),
-                     .gridLog = std::log(p.Is * p.Rgi / p.Vt), .invMu = 1.0 / p.Mu});
+                     .gridLog = std::log(p.Is * p.Rgi / p.Vt), .invMu = 1.0 / p.Mu,
+                     .Vt = divisor(p.Vt), .Rgi = divisor(p.Rgi), .Kp = divisor(p.Kp), .Kg1 = divisor(p.Kg1),
+                     .Ex = divisor(p.Ex)});
     for (int e = 0; e < (screen < 0 ? 2 : 3); ++e) tubePorts.push_back({(int)tubes.size() - 1, e});
 }
 
@@ -590,15 +592,17 @@ __attribute__((target("avx2,fma"))) static Four safeExp4(Four x) {
 __attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, const double* vj, double* ij, Mat& jac) {
     const auto& [a, b, c, d] = t.port;
     const Four vg = {vj[a], vj[b], vj[c], vj[d]}, vp = {vj[a + 1], vj[b + 1], vj[c + 1], vj[d + 1]};
-    const Four Is = _mm256_load_pd(t.Is), Rgi = _mm256_load_pd(t.Rgi), Vt = _mm256_load_pd(t.Vt);
-    const Four gridLog = _mm256_load_pd(t.gridLog), invMu = _mm256_load_pd(t.invMu), Kp = _mm256_load_pd(t.Kp);
-    const Four Kvb = _mm256_load_pd(t.Kvb), Ex = _mm256_load_pd(t.Ex), Kg1 = _mm256_load_pd(t.Kg1);
+    const Four Is = _mm256_load_pd(t.Is), Rgi = _mm256_load_pd(t.Rgi.by), Vt = _mm256_load_pd(t.Vt.by);
+    const Four gridLog = _mm256_load_pd(t.gridLog), invMu = _mm256_load_pd(t.invMu), Kp = _mm256_load_pd(t.Kp.by);
+    const Four Kvb = _mm256_load_pd(t.Kvb), Ex = _mm256_load_pd(t.Ex.by);
 
     // The grids. Few conduct at a time: wrightOmega() stays a call for each that does.
-    const Four volts = (vg + Is * Rgi) / Vt, x = gridLog + volts;
+    const Four volts = over(vg + Is * Rgi, t.Vt), x = gridLog + volts;
     const auto omega = [&](int k) { return volts[k] < kGridOff ? 0.0 : wrightOmega(x[k]); };
     const Four w = {omega(0), omega(1), omega(2), omega(3)};
-    const Four grid = w * Vt / Rgi - Is, gridByGrid = w / ((1.0 + w) * Rgi);
+    // Most often w is 0, for which over() would have to divide: such a lane goes along with 1.
+    const auto still = w == 0.0;
+    const Four grid = (still ? 0.0 : over((still ? 1.0 : w) * Vt, t.Rgi)) - Is, gridByGrid = w / ((1.0 + w) * Rgi);
 
     // The plates. One that is off goes along with 1 V, which pow4() has no trouble with, and is 0 in the end.
     const auto off = vp <= 0.0;
@@ -606,11 +610,11 @@ __attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, co
     const auto up = arg > 0.0;
     const Four e = safeExp4(up ? -arg : arg), ln = detail::log1p4(e);
     const Four slope = (up ? 1.0 : e) / (1.0 + e), soft = up ? arg + ln : ln;
-    const Four e1 = (off ? 1.0 : vp) * soft / Kp, power = detail::pow4(e1, Ex - 1.0);
-    const Four dIp = 2.0 * Ex * power / Kg1;
-    const Four plate = off ? 0.0 : dIp * e1 / Ex;
+    const Four e1 = over((off ? 1.0 : vp) * soft, t.Kp), power = detail::pow4(e1, Ex - 1.0);
+    const Four dIp = over(2.0 * Ex * power, t.Kg1);
+    const Four plate = off ? 0.0 : over(dIp * e1, t.Ex);
     const Four plateByGrid = off ? 0.0 : dIp * vp * slope / root;
-    const Four plateByPlate = off ? 0.0 : dIp * (soft / Kp - slope * vg * vp * vp / (root * root * root));
+    const Four plateByPlate = off ? 0.0 : dIp * (over(soft, t.Kp) - slope * vg * vp * vp / (root * root * root));
 
     for (int k = 0; k < 4; ++k) {
         const int r = t.port[k];
@@ -1072,14 +1076,14 @@ void DKCircuit::sortTubes() {
         for (int k = lane; k < 4; ++k) {
             four.port[k] = firstTube + t.port;
             four.Is[k] = t.q.Is;
-            four.Rgi[k] = t.q.Rgi;
-            four.Vt[k] = t.q.Vt;
             four.gridLog[k] = t.gridLog;
             four.invMu[k] = t.invMu;
-            four.Kp[k] = t.q.Kp;
             four.Kvb[k] = t.q.Kvb;
-            four.Ex[k] = t.q.Ex;
-            four.Kg1[k] = t.q.Kg1;
+            four.Rgi.set(k, t.Rgi);
+            four.Vt.set(k, t.Vt);
+            four.Kp.set(k, t.Kp);
+            four.Ex.set(k, t.Ex);
+            four.Kg1.set(k, t.Kg1);
         }
         lane = (lane + 1) % 4;
     }

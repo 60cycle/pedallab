@@ -288,17 +288,18 @@ private:
     struct OtaPort { int ota; bool pin; };  // an OTA's port: its bias pin's diode, or its inputs
     // A triode (g2 -1) or a pentode; port: its first port, from firstTubePort(). Its ports are
     // the grid's, the plate's and (a pentode's) the screen's, each against the cathode.
-    // gridLog, invMu: ln(Is Rgi / Vt) and 1 / Mu, worked out once. The rest is tubeCurrents()'
-    // scratch, from one of its stages to the next: w the grid's Wright omega (before that, its
-    // voltage in Vt), arg the softplus' argument, e the exp of -|arg|, soft and slope the softplus
-    // and its slope, root sqrt(Kvb + vpk^2) (a triode's), e1 Koren's E1 (before that, the voltage
-    // in front of its ln: a triode's vpk, a pentode's vg2k), power E1^(Ex - 1); on: the plate
-    // conducts.
+    // gridLog, invMu: ln(Is Rgi / Vt) and 1 / Mu, worked out once; Vt to Ex: the parameters of
+    // those names, as divisors. The rest is tubeCurrents()' scratch, from one of its stages to the
+    // next: w the grid's Wright omega (before that, its voltage in Vt), arg the softplus' argument,
+    // e the exp of -|arg|, soft and slope the softplus and its slope, root sqrt(Kvb + vpk^2) (a
+    // triode's), e1 Koren's E1 (before that, the voltage in front of its ln: a triode's vpk, a
+    // pentode's vg2k), power E1^(Ex - 1); on: the plate conducts.
     struct Tube {
         int p, g, k, g2;
         PentodeParams q;
         int port = 0;
         double gridLog = 0, invMu = 0;
+        detail::Divisor Vt, Rgi, Kp, Kg1, Ex;
         mutable double w = 0, arg = 0, e = 0, soft = 0, slope = 0, root = 0, e1 = 0, power = 0;
         mutable bool on = false;
     };
@@ -306,7 +307,8 @@ private:
     // circuit's, and what their Tube and its parameters have by the same names.
     struct Triodes {
         int port[4];
-        alignas(32) double Is[4], Rgi[4], Vt[4], gridLog[4], invMu[4], Kp[4], Kvb[4], Ex[4], Kg1[4];
+        alignas(32) double Is[4], gridLog[4], invMu[4], Kvb[4];
+        detail::FourDivisors Rgi, Vt, Kp, Ex, Kg1;
     };
     struct TubePort { int tube; int electrode; };  // 0 the grid, 1 the plate, 2 the screen
 

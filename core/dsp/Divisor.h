@@ -34,6 +34,12 @@ struct Divisor {
     double high = 0.0, low = 0.0;  // 1 / by in two parts; both 0 where over() is to divide
 };
 
+// Four of them, a lane of the CPU's vectors each.
+struct FourDivisors {
+    alignas(32) double by[4], high[4], low[4];
+    void set(int lane, const Divisor& d) { by[lane] = d.by, high[lane] = d.high, low[lane] = d.low; }
+};
+
 #if PEDALLAB_KNOWN_DIVISORS
 
 inline const bool kFused = [] {
@@ -54,6 +60,16 @@ inline double over(double x, const Divisor& d) {
     const double quotient = fused(x, d.high, x * d.low);
     if (std::abs(quotient) >= 0x1p-900) [[likely]] return quotient;
     return x / d.by;
+}
+
+// Four of them side by side. Where one has to be divided for, all four are.
+__attribute__((target("avx2"), always_inline)) inline __m256d over(__m256d x, const FourDivisors& d) {
+    __m256d quotient = x * _mm256_load_pd(d.low);
+    __asm__("vfmadd231pd %2, %1, %0" : "+x"(quotient) : "x"(x), "m"(d.high));
+    const __m256d size = _mm256_andnot_pd(_mm256_set1_pd(-0.0), quotient);
+    const __m256d sound = _mm256_cmp_pd(size, _mm256_set1_pd(0x1p-900), _CMP_GE_OQ);
+    if (_mm256_movemask_pd(sound) == 15) [[likely]] return quotient;
+    return x / _mm256_load_pd(d.by);
 }
 
 // d to divide by. One in sixty does not pass and stays a division.
