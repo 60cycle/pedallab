@@ -124,36 +124,52 @@ constexpr bool sideBySide(int others) { return kAnyLoop && others > 1; }
 #if PEDALLAB_EXP4
 const bool kExp4 = detail::hasExp4();
 
-// takeExps() four at a time. Four junctions that are all biased far off, as those listed last often
-// are, take no exponential. Every sum is in exp4(): in a function built for fused multiply-adds GCC
-// would fuse one here with the product it takes.
-__attribute__((target("avx2,fma"))) void takeExpsByFour(int n, const int* port, const double* nvt,
-                                                        const double* v, double* e) {
+// workOutJunctions() four at a time. Four that are all biased far off, as those listed last often are,
+// take no exponential. Every sum is in exp4(): in a function built for fused multiply-adds GCC would
+// fuse one here with the product it takes.
+template <class Part>
+__attribute__((target("avx2,fma"))) void workOutFours(int n, const int* port, const double* nvt, const double* is,
+                                                      const double* v, double* e, double* slope) {
     const __m256d least = _mm256_set1_pd(-80.0), most = _mm256_set1_pd(80.0);
     for (int k = 0; k < n; k += 4) {
-        // the voltages one by one, as they were stored just now: a load of several at once would wait
-        // until they are all in the cache
-        const __m256d volts = _mm256_setr_pd(v[port[k]], v[port[k + 1]], v[port[k + 2]], v[port[k + 3]]);
-        const __m256d x = _mm256_div_pd(volts, _mm256_loadu_pd(nvt + k));
-        const __m256d off = _mm256_cmp_pd(x, least, _CMP_LT_OQ);
-        if (_mm256_movemask_pd(off) == 0b1111) {
-            _mm256_storeu_pd(e + k, _mm256_setzero_pd());
-            continue;
+        const __m256d nvt4 = _mm256_loadu_pd(nvt + k);
+        __m256d e4;
+        if (Part::values) {
+            // the voltages one by one, as they were stored just now: a load of several at once would wait
+            // until they are all in the cache
+            const __m256d volts = _mm256_setr_pd(v[port[k]], v[port[k + 1]], v[port[k + 2]], v[port[k + 3]]);
+            const __m256d x = _mm256_div_pd(volts, nvt4);
+            const __m256d off = _mm256_cmp_pd(x, least, _CMP_LT_OQ);
+            if (_mm256_movemask_pd(off) == 0b1111) {
+                _mm256_storeu_pd(e + k, _mm256_setzero_pd());
+                _mm256_storeu_pd(slope + k, _mm256_setzero_pd());
+                continue;
+            }
+            // min and max give their second operand where either is not a number, so x stays one that is not
+            const __m256d held = _mm256_max_pd(least, _mm256_min_pd(most, x));
+            e4 = _mm256_andnot_pd(off, detail::exp4(held));
+            _mm256_storeu_pd(e + k, e4);
+        } else {
+            e4 = _mm256_loadu_pd(e + k);
         }
-        // min and max give their second operand where either is not a number, so x stays one that is not
-        const __m256d held = _mm256_max_pd(least, _mm256_min_pd(most, x));
-        _mm256_storeu_pd(e + k, _mm256_andnot_pd(off, detail::exp4(held)));
+        if (Part::slopes) _mm256_storeu_pd(slope + k, _mm256_div_pd(_mm256_mul_pd(_mm256_loadu_pd(is + k), e4), nvt4));
     }
 }
 #endif
 
-// The exponentials of n junctions, each at the voltage of its port: e = safeExp(v / nvt). The lists
-// are in whole fours (DKCircuit::listJunctions()).
-void takeExps(int n, const int* port, const double* nvt, const double* v, double* e) {
+// Of n junctions, each at the voltage of its port: the exponential e = safeExp(v / nvt), for the
+// currents, and the slope is e / nvt, for the slopes; for the slopes alone, of the exponentials last
+// worked out. The lists are in whole fours (DKCircuit::listJunctions()).
+template <class Part>
+void workOutJunctions(int n, const int* port, const double* nvt, const double* is, const double* v,
+                      double* e, double* slope) {
 #if PEDALLAB_EXP4
-    if (kExp4 && n > 0) return takeExpsByFour(n, port, nvt, v, e);
+    if (kExp4 && n > 0) return workOutFours<Part>(n, port, nvt, is, v, e, slope);
 #endif
-    for (int k = 0; k < n; ++k) e[k] = safeExp(v[port[k]] / nvt[k]);
+    for (int k = 0; k < n; ++k) {
+        if (Part::values) e[k] = safeExp(v[port[k]] / nvt[k]);
+        if (Part::slopes) slope[k] = is[k] * e[k] / nvt[k];
+    }
 }
 
 // A small circuit's Newton step by columns (Dense.h), of up to four ports and of up to eight.
@@ -308,14 +324,16 @@ void DKCircuit::setInductor(int id, double henries) {
 // and iR: a compiler may fuse a product into the sum that takes it (FMA), and one worked out a
 // second time, for the slopes alone, could round differently.
 //
-// The junctions' exponentials come before the devices, all of them (takeExps()), and are there for the
-// slopes after the currents. In the devices' loops each was a call, which leaves nothing in the vector
-// registers, and one came after the other.
+// The junctions' exponentials and slopes come before the devices, all of them (workOutJunctions()). In
+// the devices' loops each exponential was a call, which leaves nothing in the vector registers. And
+// with the exponentials there all at once, the slopes' divisions, one by one, would queue for the CPU's
+// one divider.
 template <class Part>
 void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
     constexpr bool values = Part::values, slopes = Part::slopes, keep = values && !slopes;
     double* const ej = junctionExp.data();
-    if (values) takeExps(numJunctions, junctionPort.data(), junctionVt.data(), vj, ej);
+    double* const gj = junctionSlope.data();
+    workOutJunctions<Part>(numJunctions, junctionPort.data(), junctionVt.data(), junctionIs.data(), vj, ej, gj);
     int on = 0, off = firstOff;  // the next junction of those that conduct, and of those mostly off
     for (size_t n = 0; n < bjts.size(); ++n) {
         const Bjt& h = bjts[n];
@@ -323,18 +341,17 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
         const double s = h.sign;
         Bjt::Terms terms = h.terms;  // worked out with the currents; the slopes alone start from the ones kept
         auto& [vbe, vbc, iF, iR] = terms;
-        const double ef = ej[on++], er = ej[off++];
-        // A card without base-emitter leakage (Ise 0) takes no exponential for it: el is 0, as for
-        // a junction biased far off. Whatever el is, Ise times it is a zero; with this one the
-        // terms below add -0 to ib and +0 to dib_be, which changes neither by a bit.
-        const double el = h.leaks ? ej[on++] : 0.0;
+        const double ef = ej[on], gF = gj[on++], er = ej[off], gR = gj[off++];
+        // A card without base-emitter leakage (Ise 0) has no junction for it: el and gL are 0, as for
+        // one biased far off. Whatever el is, Ise times it is a zero; with this one the terms below
+        // add -0 to ib and +0 to dib_be, which changes neither by a bit.
+        const double el = h.leaks ? ej[on] : 0.0, gL = h.leaks ? gj[on++] : 0.0;
         if (values) {
             vbe = s * vj[2 * n];
             vbc = s * vj[2 * n + 1];
             iF = q.Is * (ef - 1.0);
             iR = q.Is * (er - 1.0);
         }
-        const double gF = q.Is * ef / q.Vt, gR = q.Is * er / q.Vt, gL = q.Ise * el / (q.Ne * q.Vt);
         const double early = 1.0 - vbc / q.Vaf;
         const double ic = (iF - iR) * early - iR / q.Br;
         double ib = iF / q.Bf + q.Ise * (el - 1.0) + iR / q.Br;
@@ -343,9 +360,8 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
         const double dib_be = gF / q.Bf + gL;
         double dib_bc = gR / q.Br;
         if (q.Isc > 0.0) {
-            const double ec = ej[off++];
-            ib += q.Isc * (ec - 1.0);
-            dib_bc += q.Isc * ec / (q.Nc * q.Vt);
+            ib += q.Isc * (ej[off] - 1.0);
+            dib_bc += gj[off++];
         }
         if (keep) h.terms = terms;
         const int r0 = (int)(2 * n), r1 = r0 + 1;
@@ -395,7 +411,7 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
         const int r0 = nBjtPorts() + (int)(2 * n), r1 = r0 + 1;
         Jfet::Terms terms = j.terms;
         auto& [vgs, vgd] = terms;
-        const double egs = ej[off++], egd = ej[off++];
+        const double egs = ej[off], ggs = gj[off++], egd = ej[off], ggd = gj[off++];
         if (values) {
             vgs = s * vj[r0];
             vgd = s * vj[r1];
@@ -431,17 +447,16 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
             didGs = gds;
             didGd = -(gm + gds);
         }
-        const double nvt = q.N * q.Vt;
         if (values) {
             ij[r0] = s * (q.Is * (egs - 1.0) + id);
             ij[r1] = s * (q.Is * (egd - 1.0) - id);
         }
         if (keep) j.terms = terms;
         if (slopes) {
-            jac(r0, r0) = q.Is * egs / nvt + didGs;
+            jac(r0, r0) = ggs + didGs;
             jac(r0, r1) = didGd;
             jac(r1, r0) = -didGs;
-            jac(r1, r1) = q.Is * egd / nvt - didGd;
+            jac(r1, r1) = ggd - didGd;
         }
     }
     for (int n = 0, count = (int)clamps.size(); n < count; ++n) {
@@ -470,15 +485,14 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
         const Diode& d = diodes[n];
         const DiodeParams& q = d.p;
         const int r = firstDiodePort() + (int)n;
-        const double nvt = q.N * q.Vt;
-        const double e = ej[on++];
+        const double e = ej[on], ge = gj[on++];
         if (d.pair) {
             const double en = ej[on++];
             if (values) ij[r] = q.Is * (e - en);
-            if (slopes) jac(r, r) = q.Is * (e + en) / nvt;
+            if (slopes) jac(r, r) = q.Is * (e + en) / (q.N * q.Vt);
         } else {
             if (values) ij[r] = q.Is * (e - 1.0);
-            if (slopes) jac(r, r) = q.Is * e / nvt;
+            if (slopes) jac(r, r) = ge;
         }
     }
     for (size_t n = 0; n < conductances.size(); ++n) {
@@ -493,9 +507,8 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
         auto& [x, t] = terms;
         double bias = o.bias, dBias = 0.0;
         if (o.abc >= 0) {  // the bias pin's diode, then the inputs
-            const double nvt = o.p.N * o.p.Vt, e = ej[on++];
-            bias = o.p.Is * (e - 1.0);
-            dBias = o.p.Is * e / nvt;
+            bias = o.p.Is * (ej[on] - 1.0);
+            dBias = gj[on++];
             if (values) ij[r] = bias;
             if (slopes) {
                 jac(r, r) = dBias;
@@ -843,39 +856,42 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
 void DKCircuit::listJunctions() {
     junctionPort.clear();
     junctionVt.clear();
-    const auto add = [this](int port, double sign, double nvt) {
+    junctionIs.clear();
+    const auto add = [this](int port, double sign, double nvt, double is) {
         junctionPort.push_back(port);
         junctionVt.push_back(sign * nvt);
+        junctionIs.push_back(sign * is);
     };
     int k = 0;
     for (const Bjt& h : bjts) {
-        add(k, h.sign, h.p.Vt);
-        if (h.leaks) add(k, h.sign, h.p.Ne * h.p.Vt);
+        add(k, h.sign, h.p.Vt, h.p.Is);
+        if (h.leaks) add(k, h.sign, h.p.Ne * h.p.Vt, h.p.Ise);
         k += 2;
     }
     k = firstDiodePort();
     for (const Diode& d : diodes) {
-        add(k, 1.0, d.p.N * d.p.Vt);
-        if (d.pair) add(k, -1.0, d.p.N * d.p.Vt);
+        add(k, 1.0, d.p.N * d.p.Vt, d.p.Is);
+        if (d.pair) add(k, -1.0, d.p.N * d.p.Vt, d.p.Is);
         ++k;
     }
     for (const Ota& o : otas)
-        if (o.abc >= 0) add(firstOtaPort() + o.port, 1.0, o.p.N * o.p.Vt);
+        if (o.abc >= 0) add(firstOtaPort() + o.port, 1.0, o.p.N * o.p.Vt, o.p.Is);
     firstOff = (int)junctionPort.size();
     k = 1;
     for (const Bjt& h : bjts) {
-        add(k, h.sign, h.p.Vt);
-        if (h.p.Isc > 0.0) add(k, h.sign, h.p.Nc * h.p.Vt);
+        add(k, h.sign, h.p.Vt, h.p.Is);
+        if (h.p.Isc > 0.0) add(k, h.sign, h.p.Nc * h.p.Vt, h.p.Isc);
         k += 2;
     }
     k = nBjtPorts();
     for (const Jfet& j : jfets) {
-        for (int port : {k, k + 1}) add(port, j.sign, j.p.N * j.p.Vt);
+        for (int port : {k, k + 1}) add(port, j.sign, j.p.N * j.p.Vt, j.p.Is);
         k += 2;
     }
     numJunctions = (int)junctionPort.size();
-    while (junctionPort.size() % 4 != 0) add(junctionPort.back(), 1.0, junctionVt.back());
+    while (junctionPort.size() % 4 != 0) add(junctionPort.back(), 1.0, junctionVt.back(), junctionIs.back());
     junctionExp.assign(junctionPort.size(), 0.0);
+    junctionSlope = junctionExp;
 }
 
 // Solves the system, the variable resistors at their values now (their base values from

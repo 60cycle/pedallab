@@ -715,16 +715,16 @@ same order, on two ports at a time or, with AVX, four. It takes the pivots of th
 by rows, and where they are not this step's any more, 0 to 4 steps in 100, the step is solved by
 rows. So a change to one of the two is a change to both.
 
-The devices' currents take an exponential for every junction. `DKCircuit::deviceCurrents` works
-them all out before it goes through the devices, from a list (`listJunctions`): on Linux, where the
-CPU has AVX2 and fused multiply-adds, four at a time by glibc's own `exp`, done for four numbers
-side by side (`core/dsp/Exp.h`), elsewhere one after the other by `std::exp`. The list ends with the
-junctions that are mostly biased off (the transistors' collectors, the JFETs' gates), so that they
-share their fours, and four that are all off take no exponential. The output is the same to the
-bit. That took 15 to 22 % off the instructions of the circuits that run the chord method (the Phase
-90, whose junctions are nearly all JFET gates, 2 %) and 3 to 20 % off the wahs', the fuzzes' and
-the Squeezer's; the Phase 45 and the Tremulator, with hardly a junction that conducts, take 2 to
-3 % more.
+The devices' currents take an exponential for every junction, and their slopes a division of it.
+`DKCircuit::deviceCurrents` works both out for all junctions before it goes through the devices,
+from a list (`listJunctions`): on Linux, where the CPU has AVX2 and fused multiply-adds, four at a
+time, with glibc's own `exp` done for four numbers side by side (`core/dsp/Exp.h`), elsewhere one
+after the other with `std::exp`. The list ends with the junctions that are mostly biased off (the
+transistors' collectors, the JFETs' gates), so that they share their fours, and four that are all
+off take no exponential. The output is the same to the bit. That took 15 to 22 % off the
+instructions of the circuits that run the chord method (the Phase 90, whose junctions are nearly
+all JFET gates, 2 %) and 4 to 20 % off the wahs', the fuzzes' and the Squeezer's; the Phase 45 and
+the Tremulator, with hardly a junction that conducts, take 3 % more.
 
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
 the split between the two circuits would lose: its LFO circuit carries a copy of them, their

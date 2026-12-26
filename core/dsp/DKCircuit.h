@@ -376,16 +376,17 @@ private:
     // The tubes' first port, firstTubePort(), which currents() needs in every step. Set by prepare().
     int firstTube = 0;
     // The junctions of the transistors, the JFETs, the diodes and the OTAs' pins, listed for
-    // deviceCurrents() to take all their exponentials e^(v / N Vt) before it goes through the devices.
-    // Of each: the port whose voltage v is; its N Vt, less than 0 where it conducts at negative
-    // voltages (a PNP's, a pair's second diode); its exponential, at the last voltages asked for.
+    // deviceCurrents() to work out the exponential e^(v / N Vt) and the slope Is e^(v / N Vt) / (N Vt) of
+    // them all before it goes through the devices. Of each: the port whose voltage v is; its N Vt and
+    // its Is, both less than 0 where it conducts at negative voltages (a PNP's, a pair's second
+    // diode); its exponential and its slope, at the last voltages asked for.
     // First those that conduct in a circuit at work, then, from firstOff on, those that are mostly
     // biased off (a transistor's collector, a JFET's gate). numJunctions in all, then the last one
     // again to make up whole fours. Set by prepare() (listJunctions()).
     int numJunctions = 0, firstOff = 0;
     std::vector<int> junctionPort;
-    std::vector<double> junctionVt;
-    mutable std::vector<double> junctionExp;
+    std::vector<double> junctionVt, junctionIs;
+    mutable std::vector<double> junctionExp, junctionSlope;
     std::vector<double> step;  // in whole fours (forwardFours()), as stepRows and keptOrder
     // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
     // with tubes. Any other keeps the step it has, and the chord method with it. reach: the
