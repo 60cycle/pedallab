@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -907,7 +908,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
 
     // the ports' voltages, each vector of them as long as F's rows, padding included: residual()
     p.assign((size_t)Mat::padded(nv), 0.0);
-    v = vPrev = g = p;
+    v = vPrev = before = g = p;
     J.assign(nv, nv);
     P.assign(nx + nu, nv);
     F.assign(nv, nv);
@@ -935,11 +936,14 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     vStart = p;
     blocks.resize((size_t)nv);
     limits.resize((size_t)nv);
-    least.resize((size_t)nv);
+    least.assign(p.size(), std::numeric_limits<double>::infinity());
+    from = high = p;
     for (int k = 0; k < nv; ++k) {
         blocks[(size_t)k] = {blockStart(k), blockSize(k)};
         limits[(size_t)k] = limitOf(k);
         least[(size_t)k] = leastStep(limits[(size_t)k]);
+        from[(size_t)k] = limits[(size_t)k].from;
+        high[(size_t)k] = limits[(size_t)k].high;
         if (k < kFewPorts) {
             fewPorts.blocks[k] = blocks[(size_t)k];
             fewPorts.least[k] = least[(size_t)k];
@@ -1480,8 +1484,24 @@ inline bool DKCircuit::movePorts(Target target) {
 
 // Moves v by the step in g, each port's limited (movePorts()). True where that was the last: none
 // was limited, none above kConverged; finishStep() is then due. `largest`: the largest (V).
+// A circuit of more than kFewPorts ports moves four at a time where the CPU has AVX, and then limits
+// those that need it, a few in a hundred steps.
 // Inline, for the solvers' loops: a small circuit has few enough ports for a call to be felt.
 inline bool DKCircuit::takeStep(double& largest) {
+#if defined(__GNUC__) && defined(__x86_64__)
+    if (kAvx && nv > kFewPorts && nv <= 64) {
+        bool limited = false;
+        for (auto left = detail::moveByFours(nv, g.data(), least.data(), from.data(), high.data(), v.data(),
+                                             before.data(), largest);
+             left != 0; left &= left - 1) {
+            const int k = std::countr_zero(left);
+            const double to = v[k], lim = limitPort(k, to, before[(size_t)k]);
+            limited |= std::abs(lim - to) > kLimited;
+            v[k] = lim;
+        }
+        return !limited && largest < kConverged;
+    }
+#endif
     // the largest so far. Not `largest` itself: through a reference it is loaded and stored per port
     double most = 0.0;
     const bool limited = movePorts([&](int k, double old) {
@@ -1619,8 +1639,8 @@ void DKCircuit::readyKept() {
         // the first of its group, for g to have whole groups from it on; findLive() lists from the last down
         firstOther = keptLivePorts[(size_t)nv - 1] / Mat::kGroup * Mat::kGroup;
         keptOthers.reshape(na, nv - firstOther);
-        for (int r = firstOther; r < nv; ++r)
-            for (int a = 0; a < na; ++a) keptOthers(a, r - firstOther) = keptWork(r, a);
+        for (int r = firstOther; r < Mat::padded(nv); ++r)
+            for (int a = 0; a < na; ++a) keptOthers(a, r - firstOther) = r < nv ? keptWork(r, a) : 0.0;
     }
     keptReady = true;
 }

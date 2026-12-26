@@ -5,11 +5,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <utility>
 #include <vector>
 
 #include "Divisor.h"
+
+#if defined(__GNUC__) && defined(__x86_64__)
+#include <immintrin.h>
+#endif
 
 // In the body of a short sum over what a solve has just found, for GCC: the loop stays an element
 // at a time. GCC would make a vector loop of it, which is no quicker through the sum (it multiplies
@@ -555,6 +560,40 @@ inline void subtractFromRows(const double* const* row, int n, int width, const d
     if (width - c == 8) subtractFromColumns(std::make_integer_sequence<int, 8>{}, row, n, c, b, out + c);
     else if (c < width) subtractFromColumns(std::make_integer_sequence<int, Mat::kGroup>{}, row, n, c, b, out + c);
 }
+
+#if defined(__GNUC__) && defined(__x86_64__)
+// DKCircuit::takeStep()'s loop over n ports, up to 64, for a CPU with AVX: four at a time, whatever their
+// kinds. v moves by the step in g; `was`: where it was; largest: the largest step, in size. Returns, a bit
+// each, the ports whose limit may still change where they went: those that movePorts() would not take as they
+// are. least, from, high: what FewPorts has by those names. Every list is in whole fours, zeros after the
+// last port (`least`: infinity).
+// The steps are read one by one, as a solve has just stored them: a load of four at once would wait until
+// they are all in the cache. The empty assembly statement keeps GCC from making one of them.
+PEDALLAB_FOR_AVX std::uint64_t moveByFours(int n, const double* g, const double* least, const double* from,
+                                           const double* high, double* v, double* was, double& largest) {
+    const auto alone = [](double x) {
+        __asm__("" : "+x"(x));
+        return x;
+    };
+    const __m256d sign = _mm256_set1_pd(-0.0);
+    __m256d most = _mm256_setzero_pd();
+    std::uint64_t asTheyAre = 0;
+    for (int k = 0; k < n; k += 4) {
+        const __m256d step = _mm256_setr_pd(alone(g[k]), alone(g[k + 1]), alone(g[k + 2]), alone(g[k + 3]));
+        const __m256d old = _mm256_loadu_pd(v + k), to = _mm256_add_pd(old, step);
+        const __m256d size = _mm256_andnot_pd(sign, _mm256_sub_pd(to, old));
+        const __m256d small = _mm256_cmp_pd(size, _mm256_loadu_pd(least + k), _CMP_LT_OQ);
+        const __m256d inside = _mm256_and_pd(_mm256_cmp_pd(to, _mm256_loadu_pd(from + k), _CMP_GT_OQ),
+                                             _mm256_cmp_pd(to, _mm256_loadu_pd(high + k), _CMP_NGT_UQ));
+        asTheyAre |= (std::uint64_t)_mm256_movemask_pd(_mm256_or_pd(small, inside)) << k;
+        most = _mm256_max_pd(_mm256_andnot_pd(sign, step), most);  // the second one where a step is not a number
+        _mm256_storeu_pd(was + k, old);
+        _mm256_storeu_pd(v + k, to);
+    }
+    largest = std::max(std::max(most[0], most[1]), std::max(most[2], most[3]));
+    return ~asTheyAre & (~std::uint64_t{0} >> (64 - n));
+}
+#endif
 
 // A Newton step of a few ports, by columns: DKCircuit's residual(), stepByVoltages() and takeStep() in
 // one, for a circuit of up to kFewPorts ports. Solved by rows (stepMatrix(), eliminate(), spreadStep()),

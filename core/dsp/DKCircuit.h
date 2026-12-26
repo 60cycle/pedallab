@@ -398,8 +398,10 @@ private:
     };
     std::vector<PortLimit> limits;  // per port, limitOf(), set by prepare()
     // Per port, the least step its limit can change (leastStep()): nearly every step is smaller,
-    // and movePorts() takes it as it is. Set by prepare().
-    std::vector<double> least;
+    // and movePorts() takes it as it is. Beside it the limit's from and high, for takeStep() to look
+    // at four ports of any kind at once (moveByFours()). Set by prepare().
+    std::vector<double> least, from, high;
+    std::vector<double> before;  // takeStep(): the voltages that the step moved
     // The clamps' ports, which have no such step: whether their limit changes a voltage is a matter
     // of where it is (PortLimit::from). movePorts() has a loop of their own for them.
     int firstClampPort = 0, endClampPort = 0;
