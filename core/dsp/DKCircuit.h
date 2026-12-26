@@ -227,8 +227,9 @@ private:
     // difference is its resistor `delta`); vLast: its voltage at the last step.
     struct Reactive { int a, b; double value; bool inductor; double gx = 0, gxBase = 0, vLast = 0; int delta = -1; };
     // A device's Terms: what its currents and their slopes both take, worked out with the currents
-    // (its ports' voltages, their exponentials, a transistor's iF and iR). `terms`: those of the
-    // currents last worked out alone (deviceCurrents()), kept for their slopes.
+    // (its ports' voltages, a transistor's iF and iR), beside the exponentials of its junctions
+    // (junctionExp). `terms`: those of the currents last worked out alone (deviceCurrents()), kept
+    // for their slopes.
     // sign: +1 NPN, -1 PNP. The charges (Tf, Tr) at the last two steps; the Now values and
     // their slopes are currents()' scratch, for the step being solved.
     struct Bjt {
@@ -239,7 +240,7 @@ private:
         bool leaks = false;    // Ise set
         double qbeLast = 0, qbcLast = 0, qbe2 = 0, qbc2 = 0;  // q[n-1], q[n-2]
         mutable double qbeNow = 0, qbcNow = 0, dqbeBe = 0, dqbeBc = 0, dqbcBc = 0;
-        struct Terms { double vbe, vbc, ef, er, el, ec, iF, iR; };
+        struct Terms { double vbe, vbc, iF, iR; };
         mutable Terms terms{};
     };
     // sign: +1 N-channel, -1 P-channel.
@@ -247,7 +248,7 @@ private:
         int d, g, s;
         JfetParams p;
         double sign = 1.0, vcrit = 0;
-        struct Terms { double vgs, vgd, egs, egd; };
+        struct Terms { double vgs, vgd; };
         mutable Terms terms{};
     };
     struct Vcvs { int op, on, cp, cn; double gain; };
@@ -265,8 +266,6 @@ private:
         DiodeParams p;
         double vcrit = 0;
         bool pair = false;
-        struct Terms { double e, en; };
-        mutable Terms terms{};
     };
     struct Conductance { int a, b; double g0, g; };  // g0: the fixed resistor's
     // port: its first port, from firstOtaPort(); bias: Iabc without a pin (setOtaBias).
@@ -275,7 +274,7 @@ private:
         OtaParams p;
         int port = 0;
         double bias = 0, vcrit = 0;
-        struct Terms { double e, x, t; };  // the pin's diode's exponential; the inputs' v / 2Vt, its tanh
+        struct Terms { double x, t; };  // the inputs' v / 2Vt, its tanh
         mutable Terms terms{};
     };
     struct OtaPort { int ota; bool pin; };  // an OTA's port: its bias pin's diode, or its inputs
@@ -376,6 +375,17 @@ private:
     int firstClampPort = 0, endClampPort = 0;
     // The tubes' first port, firstTubePort(), which currents() needs in every step. Set by prepare().
     int firstTube = 0;
+    // The junctions of the transistors, the JFETs, the diodes and the OTAs' pins, listed for
+    // deviceCurrents() to take all their exponentials e^(v / N Vt) before it goes through the devices.
+    // Of each: the port whose voltage v is; its N Vt, less than 0 where it conducts at negative
+    // voltages (a PNP's, a pair's second diode); its exponential, at the last voltages asked for.
+    // First those that conduct in a circuit at work, then, from firstOff on, those that are mostly
+    // biased off (a transistor's collector, a JFET's gate). numJunctions in all, then the last one
+    // again to make up whole fours. Set by prepare() (listJunctions()).
+    int numJunctions = 0, firstOff = 0;
+    std::vector<int> junctionPort;
+    std::vector<double> junctionVt;
+    mutable std::vector<double> junctionExp;
     std::vector<double> step;  // in whole fours (forwardFours()), as stepRows and keptOrder
     // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
     // with tubes. Any other keeps the step it has, and the chord method with it. reach: the
@@ -468,8 +478,10 @@ private:
     void currents(const double* vj, double* ij, detail::Mat& jac) const;
     // Those of every device but the tubes, or one part of them (Part: Values, Slopes or Both, in
     // DKCircuit.cpp). The currents alone keep each device's terms; the slopes alone are those of
-    // the currents last worked out alone, from the terms kept, and take no voltages.
+    // the currents last worked out alone, from the terms and the exponentials kept, and take no
+    // voltages.
     template <class Part> void deviceCurrents(const double* vj, double* ij, detail::Mat& jac) const;
+    void listJunctions();
     void addBjt(int c, int b, int e, const NpnParams& p, double sign);
     void addJfet(int d, int g, int s, const JfetParams& p, double sign);
     void addTube(int plate, int screen, int grid, int cathode, const PentodeParams& p);  // screen -1: a triode
