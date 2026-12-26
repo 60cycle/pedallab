@@ -401,9 +401,9 @@ private:
     // The clamps' ports, which have no such step: whether their limit changes a voltage is a matter
     // of where it is (PortLimit::from). movePorts() has a loop of their own for them.
     int firstClampPort = 0, endClampPort = 0;
-    // The first port of the JFETs, nBjtPorts(), and of the tubes, firstTubePort(), which currents()
-    // needs in every step. Set by prepare().
-    int firstJfetPort = 0, firstTube = 0;
+    // The first port of the JFETs, nBjtPorts(), of the OTAs, firstOtaPort(), and of the tubes,
+    // firstTubePort(), which every sample and every step need. Set by prepare().
+    int firstJfetPort = 0, firstOta = 0, firstTube = 0;
     // The junctions of the transistors, the JFETs, the diodes and the OTAs' pins, listed for
     // deviceCurrents() to work out the exponential e^(v / N Vt) and the slope Is e^(v / N Vt) / (N Vt) of
     // them all before it goes through the devices (workOutJunctions()). Of each: the port whose voltage v
@@ -510,7 +510,7 @@ private:
     static double limitClamp(const PortLimit& l, double target, double old);
     double limitPort(int k, double target, double old) const;
     template <class Target> bool movePorts(Target target);
-    template <class Fn> void eachBlock(Fn fn) const;
+    template <class Fn> void eachBlock(int from, Fn fn) const;
     // Size m, or m + the inductors for DC.
     void stampSystem(detail::Mat& M, bool dc) const;
     // The ports' currents at the voltages vj (ij) and their slopes (jac). jac has to start out

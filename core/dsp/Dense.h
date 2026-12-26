@@ -353,6 +353,19 @@ inline bool anyAbove(const double* a, int n, double limit) {
     }
 }
 
+// out += J b over the ports from `from` up to `end`, all of devices of `size` ports: J has nothing but the
+// devices' blocks, along its diagonal.
+template <int size>
+inline void addBlocks(const Mat& J, int from, int end, const double* b, double* out) {
+    for (int k = from; k < end; k += size)
+        for (int r = k; r < k + size; ++r) {
+            double sum = out[r];
+            for (int c = k; c < k + size; ++c) sum += J(r, c) * b[c];
+            out[r] = sum;
+            PEDALLAB_KEEP_SCALAR;
+        }
+}
+
 // The largest of M's elements, in size.
 inline double maxAbs(const Mat& M) {
     double most = 0.0;

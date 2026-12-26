@@ -1002,6 +1002,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     firstJfetPort = nBjtPorts();
     firstClampPort = nTwoPorts();
     endClampPort = firstDiodePort();
+    firstOta = firstOtaPort();
     firstTube = firstTubePort();
     layOutBjts();
     for (Ota& o : otas) {
@@ -1429,13 +1430,13 @@ inline void DKCircuit::residual(const double* pp, const Mat& FF) {
     product<Residual>(FF, i(), pp, v.data(), g.data());
 }
 
-// fn(k, size) for each block of ports: its first port and its size. Every size but a pentode's, 1
+// fn(k, size) for each block of ports from port `from` on: its first port and its size. Every size but a pentode's, 1
 // or 2, is passed as a constant that its type holds, so that fn is compiled for each: its loops over
 // the block, counted from 0, are then written out by every compiler, inlined or not. A device has
 // few slopes, and a loop's bookkeeping costs more than going through them.
 template <class Fn>
-inline void DKCircuit::eachBlock(Fn fn) const {
-    for (int k = 0; k < nv;) {
+inline void DKCircuit::eachBlock(int from, Fn fn) const {
+    for (int k = from; k < nv;) {
         const int size = blocks[(size_t)k].size;
         if (size == 2) fn(k, std::integral_constant<int, 2>{});
         else if (size == 1) fn(k, std::integral_constant<int, 1>{});
@@ -1452,7 +1453,7 @@ inline void DKCircuit::eachBlock(Fn fn) const {
 // Inline, like takeStep(): every step by rows begins with it.
 inline int DKCircuit::findLive() {
     int na = 0, others = nv;
-    eachBlock([&](int k, auto size) {
+    eachBlock(0, [&](int k, auto size) {
         bool live = false;
         for (int r = 0; r < size && !live; ++r) live = anyAbove(J.row(k + r) + k, size, kLiveSlope);
         for (int r = 0; r < size; ++r) livePorts[(size_t)(live ? na++ : --others)] = k + r;
@@ -1661,9 +1662,12 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
 }
 
 void DKCircuit::finishStep() {
-    // first-order update of the currents to the final v
+    // first-order update of the currents to the final v: first the ports known to be in pairs (transistors,
+    // JFETs) and those on their own, then the OTAs' and the tubes', whose blocks have to be looked up
     double* const amps = i();
-    eachBlock([&](int k, auto size) {
+    detail::addBlocks<2>(J, 0, firstClampPort, g.data(), amps);
+    detail::addBlocks<1>(J, firstClampPort, firstOta, g.data(), amps);
+    eachBlock(firstOta, [&](int k, auto size) {
         for (int r = 0; r < size; ++r)
             for (int c = 0; c < size; ++c) amps[k + r] += J(k + r, k + c) * g[k + c];
     });
