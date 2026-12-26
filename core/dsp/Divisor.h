@@ -105,10 +105,28 @@ inline Divisor divisor(double d) {
     return known;
 }
 
+// d to divide by with sooner(), before there is time for divisor()'s test.
+inline Divisor untested(double d) {
+    if (!kFused) return {d};
+    const double high = 1.0 / d;
+    return {d, high, fused(-high, d, 1.0) * high};
+}
+
+// x / d, sooner than the CPU divides, which it does as well: `off` grows by how far the two are apart. That is
+// 0 but for one quotient in 2^50 or so; where it is not, or not a number, the caller has to divide after all.
+inline double sooner(double x, const Divisor& d, double& off) {
+    if (!kFused) return x / d.by;
+    const double quotient = fused(x, d.high, x * d.low);
+    off += std::abs(quotient - x / d.by);
+    return quotient;
+}
+
 #else
 
 inline double over(double x, const Divisor& d) { return x / d.by; }
 inline Divisor divisor(double d) { return {d}; }
+inline Divisor untested(double d) { return {d}; }
+inline double sooner(double x, const Divisor& d, double&) { return x / d.by; }
 
 #endif
 

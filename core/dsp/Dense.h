@@ -863,6 +863,8 @@ struct Columns {
     alignas(32) double over[kFewPorts];             // 1 for a lane that had one too large
     double u[kFewPorts][kFewPorts];                 // the pivots' rows, as their turn comes
     double x[kFewPorts];                            // the unknowns
+    Divisor by[kFewPorts];                          // the pivots again, for back()
+    double off = 0.0;                               // not 0: an unknown of back()'s is wrong (sooner())
 
     // eliminate(), column after column: the pivots before it are taken off it, then it is divided by its own,
     // which gives that one's multipliers.
@@ -877,6 +879,7 @@ struct Columns {
             }
             const double pivot = u[c][c] = a[c][c];
             if (c + 1 == n) break;
+            by[c] = untested(pivot);
             eachLane<kLanes>(c + 1, [&](int r) {
                 f[c][r] = a[c][r] / pivot;
                 over[r] = std::abs(f[c][r]) <= o.most[c][r] ? over[r] : 1.0;  // a NaN too: a pivot of 0
@@ -903,7 +906,8 @@ struct Columns {
         return std::isfinite(x[n - 1]) && !(anyOver > 0.0);
     }
 
-    // Unknown k, from those after it: backSubstitute().
+    // Unknown k, from those after it: backSubstitute(). Each waits for the one before, but its pivot has long
+    // been there.
     PEDALLAB_SIZED double back(int k) {
         double acc = x[k];
         PEDALLAB_FUSED
@@ -911,7 +915,7 @@ struct Columns {
             acc -= u[k][c] * x[c];
             PEDALLAB_KEEP_SCALAR;
         }
-        return x[k] = acc / u[k][k];
+        return x[k] = sooner(acc, by[k], off);
     }
 };
 
@@ -975,6 +979,10 @@ PEDALLAB_SIZED Stepped stepByColumns(std::integer_sequence<int, l...>, const Ste
     move(o.port[n - 1], by.x[n - 1]);
     PEDALLAB_UNROLL
     for (int k = n - 2; k >= 0; --k) move(o.port[k], by.back(k));
+    if (!(by.off <= 0.0)) [[unlikely]] {
+        eachLane<lanes>(0, [&](int r) { v[r] = old[r]; });
+        return Stepped::none;
+    }
     if (n < lanes && n < ports.nv) {  // the ports left out: minus the residual, and what the live ones' steps do
         alignas(32) double left[] = {-rest[o.lane[l]]...};
         PEDALLAB_UNROLL
@@ -1017,6 +1025,7 @@ PEDALLAB_SIZED bool stepByMoving(std::integer_sequence<int, l...>, const StepOrd
     if (!by.pivotsHold() || !o.samePorts(j, still)) [[unlikely]] return false;
     PEDALLAB_UNROLL
     for (int k = n - 2; k >= 0; --k) by.back(k);
+    if (!(by.off <= 0.0)) [[unlikely]] return false;
     const double* row[kFewPorts];
     PEDALLAB_UNROLL
     for (int c = 0; c < n; ++c) row[c] = F.row(o.port[c]);
