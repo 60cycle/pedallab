@@ -6,7 +6,7 @@ binary is distributed as a whole under the GNU Affero General Public License, ve
 (`LICENSE-AGPL-3.0`).
 
 Every binary download carries a `licenses/` folder with the full licence text of each component.
-`tools/collect-licenses.sh` fills that folder from the JUCE and libjxl checkouts CMake fetched.
+`tools/collect-licenses.sh` fills that folder, from this repository and from the JUCE and libjxl checkouts CMake fetched.
 
 ## Linked into the plugin
 
@@ -25,6 +25,7 @@ Every binary download carries a `licenses/` folder with the full licence text of
 | libjxl (its decoder: the editor's art is JPEG XL) | 0.13.0 | BSD-3-Clause, with a patent grant (`PATENTS`) | https://github.com/libjxl/libjxl |
 | Highway (bundled with libjxl) | as bundled | BSD-3-Clause (or Apache-2.0) | https://github.com/google/highway |
 | Brotli decoder (bundled with libjxl) | as bundled | MIT | https://github.com/google/brotli |
+| Arm Optimized Routines (its `exp`, taken over in `core/dsp/Exp.h`; Linux builds only) | parts of `math/exp.c` and `math/exp_data.c` | MIT, © Arm Limited (`core/dsp/Exp.LICENSE.txt`) | https://github.com/ARM-software/optimized-routines |
 
 This software is based in part on the work of the Independent JPEG Group.
 
