@@ -214,6 +214,29 @@ PEDALLAB_SIZED void backSubstitute(const double* const* row, double* b, int n) {
     }
 }
 
+// backSubstitute() by pivots that eliminate() has only just found. It is one chain, half as long like this: an
+// unknown waits neither for its division, whose divisor has long been there (sooner()), nor for the products
+// whose factor is 0, up to half of them. Such a product would have taken a zero off: that changes no number, only
+// the sign of a zero, which is of no account (as in a step by columns, below). Where a quotient was not the
+// division's, or not finite, which `off` shows, backSubstitute() does it all again.
+// Not where nothing comes sooner: there it is backSubstitute(), whose bits no other loop gives on Apple Silicon.
+PEDALLAB_SIZED void backSubstituteSooner(const double* const* row, double* b, int n) {
+    constexpr int kMost = 32;
+    if (!kFused || n > kMost) return backSubstitute(row, b, n);
+    double x[kMost], last = 0.0, off = 0.0;
+    PEDALLAB_UNROLL
+    for (int k = n - 1; k >= 0; --k) {
+        const double* rk = row[k];
+        double acc = b[k];
+        if (k + 1 < n) acc -= rk[k + 1] * last;
+        for (int c = k + 2; c < n; ++c)
+            if (!isZero(rk[c])) acc -= rk[c] * x[c];
+        x[k] = last = sooner(acc, untested(rk[k]), off);
+    }
+    if (off <= 0.0) [[likely]] std::copy_n(x, n, b);
+    else backSubstitute(row, b, n);
+}
+
 // Solves a x = b in place by Gaussian elimination with partial pivoting. row: pointers to a's n rows
 // (a Mat's: where n is odd, their elements still go two at a time). They end up in the
 // pivots' order, holding a's factors for solveAgain(): the multipliers below the diagonal, and from
@@ -255,7 +278,7 @@ PEDALLAB_SIZED bool eliminateOf(double** row, int* pivot, double* b, int n) {
             b[r] -= f * b[k];
         }
     }
-    backSubstitute(row, b, n);
+    backSubstituteSooner(row, b, n);
     return true;
 }
 

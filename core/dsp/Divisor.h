@@ -123,6 +123,8 @@ inline double sooner(double x, const Divisor& d, double& off) {
 
 #else
 
+inline constexpr bool kFused = false;
+
 inline double over(double x, const Divisor& d) { return x / d.by; }
 inline Divisor divisor(double d) { return {d}; }
 inline Divisor untested(double d) { return {d}; }
