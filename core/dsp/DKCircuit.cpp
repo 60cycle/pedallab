@@ -1062,15 +1062,14 @@ inline void DKCircuit::eachBlock(Fn fn) const {
 // has the column -1 on its own row: its step follows from the others', so the elimination is over
 // the rest. The residual has every current: the solution is the same, only the steps to it differ,
 // by the slopes left out (below 1e-18 S, against ports of at most megohms).
-int DKCircuit::findLive() {
+// Inline, like takeStep(): every one of Newton's steps begins with it.
+inline int DKCircuit::findLive() {
     int na = 0, others = nv;
-    for (int k = 0; k < nv; k += blocks[(size_t)k].size) {
-        const int end = k + blocks[(size_t)k].size;
+    eachBlock([&](int k, auto size) {
         bool live = false;
-        for (int r = k; r < end && !live; ++r)
-            for (int c = k; c < end; ++c) live |= std::abs(J(r, c)) > 1e-18;
-        for (int r = k; r < end; ++r) livePorts[(size_t)(live ? na++ : --others)] = r;
-    }
+        for (int r = 0; r < size && !live; ++r) live = anyAbove(J.row(k + r) + k, size, 1e-18);
+        for (int r = 0; r < size; ++r) livePorts[(size_t)(live ? na++ : --others)] = k + r;
+    });
     return na;
 }
 
