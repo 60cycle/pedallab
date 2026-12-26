@@ -226,6 +226,9 @@ private:
     // gx: trapezoidal conductance now; gxBase: the one stamped by buildBase (a variable inductor's
     // difference is its resistor `delta`); vLast: its voltage at the last step.
     struct Reactive { int a, b; double value; bool inductor; double gx = 0, gxBase = 0, vLast = 0; int delta = -1; };
+    // A device's Terms: what its currents and their slopes both take, worked out with the currents
+    // (its ports' voltages, their exponentials, a transistor's iF and iR). `terms`: those of the
+    // currents last worked out alone (deviceCurrents()), kept for their slopes.
     // sign: +1 NPN, -1 PNP. The charges (Tf, Tr) at the last two steps; the Now values and
     // their slopes are currents()' scratch, for the step being solved.
     struct Bjt {
@@ -235,16 +238,44 @@ private:
         bool charged = false;  // Tf, Tr, Cje or Cjc set
         double qbeLast = 0, qbcLast = 0, qbe2 = 0, qbc2 = 0;  // q[n-1], q[n-2]
         mutable double qbeNow = 0, qbcNow = 0, dqbeBe = 0, dqbeBc = 0, dqbcBc = 0;
+        struct Terms { double vbe, vbc, ef, er, el, ec, iF, iR; };
+        mutable Terms terms{};
     };
     // sign: +1 N-channel, -1 P-channel.
-    struct Jfet { int d, g, s; JfetParams p; double sign = 1.0, vcrit = 0; };
+    struct Jfet {
+        int d, g, s;
+        JfetParams p;
+        double sign = 1.0, vcrit = 0;
+        struct Terms { double vgs, vgd, egs, egd; };
+        mutable Terms terms{};
+    };
     struct Vcvs { int op, on, cp, cn; double gain; };
     struct Transformer { int p, pn, s, sn; double turns; };
-    struct Clamp { int node; ClampParams p; double vcrit = 0; };
-    struct Diode { int a, b; DiodeParams p; double vcrit = 0; bool pair = false; };
+    struct Clamp {
+        int node;
+        ClampParams p;
+        double vcrit = 0;
+        struct Terms { bool idle; double eh, el; };  // idle: between its rails, where it carries nothing
+        mutable Terms terms{};
+    };
+    struct Diode {
+        int a, b;
+        DiodeParams p;
+        double vcrit = 0;
+        bool pair = false;
+        struct Terms { double e, en; };
+        mutable Terms terms{};
+    };
     struct Conductance { int a, b; double g0, g; };  // g0: the fixed resistor's
     // port: its first port, from firstOtaPort(); bias: Iabc without a pin (setOtaBias).
-    struct Ota { int inP, inN, out, abc; OtaParams p; int port = 0; double bias = 0, vcrit = 0; };
+    struct Ota {
+        int inP, inN, out, abc;
+        OtaParams p;
+        int port = 0;
+        double bias = 0, vcrit = 0;
+        struct Terms { double e, x, t; };  // the pin's diode's exponential; the inputs' v / 2Vt, its tanh
+        mutable Terms terms{};
+    };
     struct OtaPort { int ota; bool pin; };  // an OTA's port: its bias pin's diode, or its inputs
     // A triode (g2 -1) or a pentode; port: its first port, from firstTubePort(). Its ports are
     // the grid's, the plate's and (a pentode's) the screen's, each against the cathode.
@@ -317,6 +348,7 @@ private:
     detail::Mat keptWork;
     std::vector<int> keptLivePorts, keptOrder;
     int keptLive = -1;
+    bool chordAtOnce = false;  // chordSolve() converged in its first step, at the last sample
     std::vector<double> vStart;  // process(): the predicted v, to start Newton from
     int factorizations = 0;  // see lastFactorizations()
     struct PortBlock { int start, size; };
@@ -420,7 +452,12 @@ private:
     template <class Target> bool movePorts(Target target);
     // Size m, or m + the inductors for DC.
     void stampSystem(detail::Mat& M, bool dc) const;
+    // The ports' currents at the voltages vj (ij) and their slopes (jac).
     void currents(const double* vj, double* ij, detail::Mat& jac) const;
+    // Those of every device but the tubes, or one part of them (Part: Values, Slopes or Both, in
+    // DKCircuit.cpp). The currents alone keep each device's terms; the slopes alone are those of
+    // the currents last worked out alone, from the terms kept, and take no voltages.
+    template <class Part> void deviceCurrents(const double* vj, double* ij, detail::Mat& jac) const;
     void addBjt(int c, int b, int e, const NpnParams& p, double sign);
     void addJfet(int d, int g, int s, const JfetParams& p, double sign);
     void addTube(int plate, int screen, int grid, int cathode, const PentodeParams& p);  // screen -1: a triode
