@@ -28,6 +28,7 @@ Every binary download carries a `licenses/` folder with the full licence text of
 | Arm Optimized Routines (its `exp`, taken over in `core/dsp/Exp.h`; Linux builds only) | parts of `math/exp.c` and `math/exp_data.c` | MIT, © Arm Limited (`core/dsp/Exp.LICENSE.txt`) | https://github.com/ARM-software/optimized-routines |
 | Arm Optimized Routines (its `pow`, taken over in `core/dsp/Pow.h`; Linux builds only) | parts of `math/pow.c` and `math/pow_log_data.c` | MIT, © Arm Limited (`core/dsp/Exp.LICENSE.txt`) | https://github.com/ARM-software/optimized-routines |
 | Sun's `log1p` as the GNU C Library has it (taken over in `core/dsp/Log1p.h`; Linux builds only) | parts of `s_log1p.c` | freely granted with its notice, © Sun Microsystems (`core/dsp/Log1p.LICENSE.txt`) | https://sourceware.org/glibc/ |
+| Sun's `tanh`, `cosh` and `expm1` as the GNU C Library has them (taken over in `core/dsp/Tanh.h`; Linux builds only) | parts of `s_tanh.c`, `e_cosh.c` and `s_expm1.c` | freely granted with its notice, © Sun Microsystems (`core/dsp/Log1p.LICENSE.txt`) | https://sourceware.org/glibc/ |
 
 This software is based in part on the work of the Independent JPEG Group.
 

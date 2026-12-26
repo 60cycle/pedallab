@@ -12,6 +12,7 @@
 #include "Exp.h"
 #include "Log1p.h"
 #include "Pow.h"
+#include "Tanh.h"
 
 // Whether fourTriodes() is there: where exp4() and its kind are, but not in a build that is itself for a CPU
 // with fused multiply-adds (-march=native). There GCC fuses products of tubeCurrents() with the sums that
@@ -59,6 +60,9 @@ constexpr double kMoving = 1e-6;
 struct Values { static constexpr bool values = true, slopes = false; };
 struct Slopes { static constexpr bool values = false, slopes = true; };
 struct Both { static constexpr bool values = true, slopes = true; };
+
+// An OTA's slope takes the cosh of no more than this: its square is still a number.
+constexpr double kMostCosh = 300.0;
 
 // A tube's grid this many Vt under its cathode carries -Is, whatever more it is: Is e^-38 is under
 // half the last bit of Is.
@@ -120,7 +124,9 @@ inline void product(const Mat& M, const double* b, Vectors... to) {
 }
 
 #if PEDALLAB_EXP4
-const bool kExp4 = detail::hasExp4();
+const bool kExp4 = detail::hasExp4(), kTanh4 = detail::hasTanh4();
+// From how many OTAs on workOutOtas() takes them four at a time: the library is quicker with one.
+constexpr size_t kFewestOtas = 2;
 
 // workOutJunctions() four at a time. Four that are all biased far off, as those listed last often are,
 // take no exponential. Every sum is in exp4(): in a function built for fused multiply-adds GCC would
@@ -425,13 +431,15 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, co
 // The junctions' exponentials and slopes come before the devices, all of them (workOutJunctions()). In
 // the devices' loops each exponential was a call, which leaves nothing in the vector registers. And
 // with the exponentials there all at once, the slopes' divisions, one by one, would queue for the CPU's
-// one divider.
+// one divider. An OTA's tanh and cosh need nothing of the other devices either, and are begun as early
+// (workOutOtas()).
 template <class Part>
 void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
     constexpr bool values = Part::values, slopes = Part::slopes, keep = values && !slopes;
     double* const ej = junctionExp.data();
     double* const gj = junctionSlope.data();
     workOutJunctions<Part>(numJunctions, junctionPort.data(), junctionVt.data(), junctionIs.data(), vj, ej, gj);
+    if (!otas.empty()) workOutOtas<Part>(vj);
     int on = 0, off = firstOff;  // the next junction of those that conduct, and of those mostly off
     if constexpr (kLanes<Two> == 2)  // else all of them are in oddBjts (layOutBjts())
         for (const auto& q : bjtPairs) bjtCurrents<Part>(q, on, off, vj, ij, jac);
@@ -535,8 +543,7 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
     }
     for (const Ota& o : otas) {
         int r = firstOtaPort() + o.port;
-        Ota::Terms terms = o.terms;
-        auto& [x, t] = terms;
+        const auto& [x, t, ch] = o.terms;
         double bias = o.bias, dBias = 0.0;
         if (o.abc >= 0) {  // the bias pin's diode, then the inputs
             bias = o.p.Is * (ej[on] - 1.0);
@@ -549,19 +556,58 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
             ++r;
         }
         const double twoVt = 2.0 * o.p.Vt;
-        if (values) {
-            x = vj[r] / twoVt;
-            t = std::tanh(x);
-            ij[r] = o.p.gain * bias * t;
-        }
-        if (keep) o.terms = terms;
+        if (values) ij[r] = o.p.gain * bias * t;
         if (slopes) {
-            const double ch = std::cosh(std::min(std::abs(x), 300.0));
             jac(r, r) = o.p.gain * bias / (ch * ch * twoVt);  // 1 - t^2, without losing it to rounding
             if (o.abc >= 0) jac(r, r - 1) = o.p.gain * dBias * t;
         }
     }
 }
+
+// The OTAs' terms at the voltages vj: v / 2Vt of their inputs and its tanh, for the currents, and its cosh, for
+// the slopes; for the slopes alone, at the voltages of the currents last worked out.
+template <class Part>
+void DKCircuit::workOutOtas(const double* vj) const {
+#if PEDALLAB_EXP4
+    if (kTanh4 && otas.size() >= kFewestOtas) return workOutFourOtas<Part>(vj);
+#endif
+    for (const Ota& o : otas) {
+        auto& [x, t, ch] = o.terms;
+        if (Part::values) {
+            x = vj[o.inputs] / (2.0 * o.p.Vt);
+            t = std::tanh(x);
+        }
+        if (Part::slopes) ch = std::cosh(std::min(std::abs(x), kMostCosh));
+    }
+}
+
+#if PEDALLAB_EXP4
+// workOutOtas() four at a time, the last one again to make up whole fours.
+template <class Part>
+__attribute__((target("avx2,fma"))) void DKCircuit::workOutFourOtas(const double* vj) const {
+    for (size_t k = 0, last = otas.size() - 1; k <= last; k += 4) {
+        const Ota &a = otas[k], &b = otas[std::min(k + 1, last)], &c = otas[std::min(k + 2, last)], &d = otas[std::min(k + 3, last)];
+        __m256d x = _mm256_setr_pd(a.terms.x, b.terms.x, c.terms.x, d.terms.x);
+        if (Part::values) {
+            const __m256d volts = _mm256_setr_pd(vj[a.inputs], vj[b.inputs], vj[c.inputs], vj[d.inputs]);
+            const __m256d vt = _mm256_setr_pd(a.p.Vt, b.p.Vt, c.p.Vt, d.p.Vt);
+            x = _mm256_div_pd(volts, _mm256_mul_pd(_mm256_set1_pd(2.0), vt));
+            const __m256d t = detail::tanh4(x);
+            int lane = 0;
+            for (const Ota* o : {&a, &b, &c, &d}) {
+                o->terms.x = x[lane];
+                o->terms.t = t[lane++];
+            }
+        }
+        if (Part::slopes) {
+            // min gives its second operand where either is not a number, so x stays one that is not
+            const __m256d ch = detail::cosh4(_mm256_min_pd(_mm256_set1_pd(kMostCosh), detail::abs4(x)));
+            int lane = 0;
+            for (const Ota* o : {&a, &b, &c, &d}) o->terms.ch = ch[lane++];
+        }
+    }
+}
+#endif
 
 #if PEDALLAB_FOUR_TRIODES
 
@@ -946,6 +992,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     endClampPort = firstDiodePort();
     firstTube = firstTubePort();
     layOutBjts();
+    for (Ota& o : otas) o.inputs = firstOtaPort() + o.port + (o.abc >= 0 ? 1 : 0);
     listJunctions();
     step.assign(stepRows.size(), 0.0);
     byCurrents = !tubes.empty();

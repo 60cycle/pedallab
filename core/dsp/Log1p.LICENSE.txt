@@ -1,5 +1,6 @@
-Log1p.h is made from the log1p() of the GNU C Library, https://sourceware.org/glibc/
-(sysdeps/ieee754/dbl-64/s_log1p.c), which is Sun's and carries this notice:
+Log1p.h and Tanh.h are made from the log1p(), tanh(), cosh() and expm1() of the GNU C Library,
+https://sourceware.org/glibc/ (sysdeps/ieee754/dbl-64/: s_log1p.c, s_tanh.c, e_cosh.c and s_expm1.c),
+which are Sun's and carry this notice:
 
 Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
 

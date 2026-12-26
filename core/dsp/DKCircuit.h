@@ -250,7 +250,7 @@ private:
     // A device's Terms: what its currents and their slopes both take, worked out with the currents
     // (its ports' voltages; a transistor's vbe, 1 - vbc/Vaf, iF and iR), beside the exponentials of
     // its junctions (junctionExp). `terms`: those of the currents last worked out alone
-    // (deviceCurrents()), kept for their slopes.
+    // (deviceCurrents()), kept for their slopes; an OTA's are kept whenever they are worked out.
     // sign: +1 N-channel, -1 P-channel.
     struct Jfet {
         int d, g, s;
@@ -276,13 +276,14 @@ private:
         bool pair = false;
     };
     struct Conductance { int a, b; double g0, g; };  // g0: the fixed resistor's
-    // port: its first port, from firstOtaPort(); bias: Iabc without a pin (setOtaBias).
+    // port: its first port, from firstOtaPort(); inputs: its inputs' port, of all of them, set by prepare();
+    // bias: Iabc without a pin (setOtaBias).
     struct Ota {
         int inP, inN, out, abc;
         OtaParams p;
-        int port = 0;
+        int port = 0, inputs = 0;
         double bias = 0, vcrit = 0;
-        struct Terms { double x, t; };  // the inputs' v / 2Vt, its tanh
+        struct Terms { double x, t, ch; };  // the inputs' v / 2Vt, its tanh and its cosh (workOutOtas())
         mutable Terms terms{};
     };
     struct OtaPort { int ota; bool pin; };  // an OTA's port: its bias pin's diode, or its inputs
@@ -520,6 +521,9 @@ private:
     template <class Fn> void eachBjts(Fn fn);  // fn(BjtLanes) of all the transistors
     template <class Num> BjtLanes<Num> bjtLanes(int first) const;
     void layOutBjts();
+    // The OTAs' terms for it, before it goes through the devices; four OTAs at once where the CPU can.
+    template <class Part> void workOutOtas(const double* vj) const;
+    template <class Part> void workOutFourOtas(const double* vj) const;
     void listJunctions();
     // The tubes', both parts, and those of four triodes at once.
     void tubeCurrents(const double* vj, double* ij, detail::Mat& jac) const;
