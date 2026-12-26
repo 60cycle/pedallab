@@ -331,12 +331,60 @@ inline void forwardFours(const double* const* row, const int* order, const doubl
     }
 }
 
+// Lists the columns of row's elements from `first` up to `end` that are not zero, in order, then -1. Returns
+// where the next list goes. Every column is written, and the next one over it where its element is zero: a
+// test of each would be a branch that the CPU cannot foresee.
+inline int* listNonzeros(const double* row, int first, int end, int* list) {
+    for (int c = first; c < end; ++c) {
+        *list = c;
+        list += isZero(row[c]) ? 0 : 1;
+    }
+    *list = -1;
+    return list + 1;
+}
+
+// backSubstitute() without the products whose factor is 0, for x86-64 like forwardFours(). It is the longest
+// chain of a chord step, each product one more subtraction to wait for, and up to half of them have a factor
+// of exactly 0. c: the lists (listNonzeros()) of the others, each row's after its diagonal, from the last row
+// up; moved on to what follows them.
+// Such a product takes a zero off: that changes no number, only the sign of a zero, which is of no account (as
+// in a step by columns, below). With an infinite element it would be NaN; the chord steps end there either way.
+// The last two elements found stay in registers (x1, x2), where backSubstitute() keeps one: read back from b,
+// where it has only just been stored, an element comes later still. A row waits for the last one or, where
+// that needed no others itself (in the Phase 90 every other does not), for the one before it.
+inline void backSubstituteListed(const double* const* row, const int*& c, double* b, int n) {
+    double x1 = 0.0, x2 = 0.0;
+    for (int k = n - 1; k >= 0; --k, ++c) {
+        const double* rk = row[k];
+        double acc = b[k];
+        if (*c == k + 1) {
+            acc -= rk[k + 1] * x1;
+            ++c;
+        }
+        if (*c == k + 2) {
+            acc -= rk[k + 2] * x2;
+            ++c;
+        }
+        for (; *c >= 0; ++c) acc -= rk[*c] * b[*c];
+        x2 = x1;
+        b[k] = x1 = acc / rk[k];
+    }
+}
+
 // acc plus the dot product of a and b over n elements, added in order.
 inline double dotAdd(double acc, const double* a, const double* b, int n) {
     for (int k = 0; k < n; ++k) {
         acc += a[k] * b[k];
         PEDALLAB_KEEP_SCALAR;
     }
+    return acc;
+}
+
+// dotAdd() without a's elements that are 0, for x86-64. c: the list (listNonzeros()) of the others; moved on
+// to what follows it.
+inline double dotAddListed(double acc, const double* a, const double* b, const int*& c) {
+    for (; *c >= 0; ++c) acc += a[*c] * b[*c];
+    ++c;
     return acc;
 }
 

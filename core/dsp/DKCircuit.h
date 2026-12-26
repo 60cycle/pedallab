@@ -357,11 +357,18 @@ private:
     detail::MovingOrder movingOrder; // one's with tubes, for its steps by columns with its own F (movingStep())
     // The last matrix newtonSolve() eliminated for the circuit's own step (newtonWork, livePorts),
     // kept for chordSolve(), and the ports its pivot rows are; keptLive: its live ports, -1 none yet.
-    // keptOthers: its left-out ports' rows as columns, a column for each port from firstOther on, for
-    // chordSolve() to work out their steps side by side.
-    detail::Mat keptWork, keptOthers;
+    detail::Mat keptWork;
     std::vector<int> keptLivePorts, keptOrder;
-    int keptLive = -1, firstOther = 0;
+    int keptLive = -1;
+    // What its chord steps go by on x86-64, made ready for the first of them (readyKept()).
+    // keptColumns: its elements that are not zero, in lists (listNonzeros()): for each pivot row, from
+    // the last up, those after the diagonal, then for each left-out port's row all of them. keptOthers:
+    // where these are many (keptTogether), the left-out ports' rows as columns, a column for each port
+    // from firstOther on, for chordSolve() to work out their steps side by side.
+    std::vector<int> keptColumns;
+    detail::Mat keptOthers;
+    int firstOther = 0;
+    bool keptReady = false, keptTogether = false;
     bool chordAtOnce = false;  // chordSolve() converged in its first step, at the last sample
     std::vector<double> vStart;  // process(): the predicted v, to start Newton from
     int factorizations = 0;  // see lastFactorizations()
@@ -507,6 +514,7 @@ private:
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
     bool chordSolve(const double* pp, int maxIterations);
+    void readyKept();
     // A step of either: what it has to take off, the ports it solves for, its matrix, the other
     // ports' steps, and taking it.
     void residual(const double* pp, const detail::Mat& FF);

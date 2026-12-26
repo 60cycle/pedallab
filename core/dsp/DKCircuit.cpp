@@ -24,11 +24,12 @@
 namespace pedal {
 
 using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeFrom, detail::sumPass,
-    detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
-    detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve,
-    detail::smallSolve, detail::eliminate, detail::solveAgain, detail::backSubstitute, detail::forwardFours,
-    detail::kFewPorts, detail::kLiveSlope, detail::kConverged, detail::Stepped, detail::smallStep, detail::smallStepAvx,
-    detail::kFewMoving, detail::movingStep, detail::movingStepAvx;
+    detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::dotAddListed,
+    detail::smallDot, detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose,
+    detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain, detail::forwardFours,
+    detail::listNonzeros, detail::backSubstituteListed, detail::kFewPorts, detail::kLiveSlope, detail::kConverged,
+    detail::Stepped, detail::smallStep, detail::smallStepAvx, detail::kFewMoving, detail::movingStep,
+    detail::movingStepAvx;
 
 namespace {
 
@@ -117,20 +118,16 @@ inline void product(const Mat& M, const double* b, Vectors... to) {
     else sumWideRows<Kind>(M, b, to...);
 }
 
-// Whether a chord step may take the sums of solveAgain() and dotAdd() (Dense.h) side by side, in loops
-// of its own: on x86-64, where the build has no fused multiply-adds and a sum has the same bits however
-// its loop is written. Not on Apple Silicon: Clang fuses the products there with their additions, but not
-// all: it takes eight at a time, each rounded on its own, and fuses those left over. No other loop gives
-// those bits.
+// Whether a chord step may take the sums of solveAgain() and dotAdd() (Dense.h) in loops of its own, side by
+// side or without the zeros: on x86-64, where the build has no fused multiply-adds and a sum has the same
+// bits however its loop is written. Not on Apple Silicon: Clang fuses the products there with their
+// additions, but not all: it takes eight at a time, each rounded on its own, and fuses those left over. No
+// other loop gives those bits.
 #if defined(__x86_64__) || defined(_M_X64)
 constexpr bool kAnyLoop = true;
 #else
 constexpr bool kAnyLoop = false;
 #endif
-
-// Whether it takes the steps of the ports left out side by side (keptOthers): from two of them on, one is
-// less work by itself.
-constexpr bool sideBySide(int others) { return kAnyLoop && others > 1; }
 
 #if PEDALLAB_EXP4
 const bool kExp4 = detail::hasExp4();
@@ -905,6 +902,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     keptWork = keptOthers = newtonWork;
     keptLivePorts = livePorts;
     keptOrder.assign(stepRows.size(), 0);
+    keptColumns.assign((size_t)(nv * (nv + 1)), 0);  // all elements and an end to each row: more than it takes
     keptLive = -1;
     vStart = p;
     blocks.resize((size_t)nv);
@@ -1433,13 +1431,7 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
         keptLive = na;
         std::copy_n(keptLivePorts.begin(), na, keptOrder.begin());
         for (int k = 0; k < na; ++k) std::swap(keptOrder[(size_t)k], keptOrder[(size_t)pivots[(size_t)k]]);
-        if (sideBySide(nv - na)) {
-            // the first of its group, for g to have whole groups from it on; findLive() lists from the last down
-            firstOther = keptLivePorts[(size_t)nv - 1] / Mat::kGroup * Mat::kGroup;
-            keptOthers.reshape(na, nv - firstOther);
-            for (int r = firstOther; r < nv; ++r)
-                for (int a = 0; a < na; ++a) keptOthers(a, r - firstOther) = keptWork(r, a);
-        }
+        keptReady = false;
     }
     return true;
 }
@@ -1527,6 +1519,27 @@ void DKCircuit::finishStep() {
         }
 }
 
+// Lists the kept matrix's elements that are not zero (keptColumns), for its chord steps to pass over the
+// rest, and turns its left-out ports' rows over (keptOthers) where those have many. Not as soon as
+// newtonSolve() keeps it but for its first chord step: in the Dyna Comp two of three are replaced before that.
+void DKCircuit::readyKept() {
+    const int na = keptLive;
+    int* list = keptColumns.data();
+    for (int a = na - 1; a >= 0; --a) list = listNonzeros(keptWork.row(keptOrder[(size_t)a]), a + 1, na, list);
+    const int* const others = list;
+    for (int d = na; d < nv; ++d) list = listNonzeros(keptWork.row(keptLivePorts[(size_t)d]), 0, na, list);
+    // side by side their sums take a pass for each live port, about the work of two listed elements
+    keptTogether = list - others > 2 * na;
+    if (keptTogether) {
+        // the first of its group, for g to have whole groups from it on; findLive() lists from the last down
+        firstOther = keptLivePorts[(size_t)nv - 1] / Mat::kGroup * Mat::kGroup;
+        keptOthers.reshape(na, nv - firstOther);
+        for (int r = firstOther; r < nv; ++r)
+            for (int a = 0; a < na; ++a) keptOthers(a, r - firstOther) = keptWork(r, a);
+    }
+    keptReady = true;
+}
+
 // Solves v = p + F i(v) for v as newtonSolve() does, but every step with the matrix of the last
 // step newtonSolve() factored (keptWork), a chord method: a step costs a back substitution
 // instead of building and factoring the matrix, but converges only linearly. False where a step
@@ -1535,6 +1548,7 @@ void DKCircuit::finishStep() {
 // kept: their slopes are worked out once, after the step that converges, for finishStep(). That
 // leaves no port out: a circuit that keeps a matrix has no tubes, and nothing shunts a port here.
 bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
+    if (kAnyLoop && !keptReady) readyKept();
     const int na = keptLive;
     // in whole fours, as forwardFours() takes them: with any rows after the last
     for (int a = 0; a < Mat::padded(na); ++a) stepRows[(size_t)a] = keptWork.row(keptOrder[(size_t)a]);
@@ -1543,7 +1557,6 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
     // quarter more instructions than together, and save nothing where the first step is the last.
     const bool alone = !chordAtOnce;
     chordAtOnce = false;
-    const bool together = sideBySide(nv - na);
     double last = 1e300, largest;
     for (int it = 1; it <= maxIterations; ++it) {
         ++iterations;
@@ -1551,16 +1564,22 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
         else currents(v.data(), i(), J);
         residual(pp, F);
         if (kAnyLoop) {
+            const int* columns = keptColumns.data();
             forwardFours(stepRows.data(), keptOrder.data(), g.data(), step.data(), na);
-            backSubstitute(stepRows.data(), step.data(), na);
+            backSubstituteListed(stepRows.data(), columns, step.data(), na);
+            // spreadStep(), its sums side by side (a live port's among them is written over) or without zeros
+            if (keptTogether) {
+                product<TakeFrom>(keptOthers, step.data(), g.data() + firstOther);
+            } else {
+                for (int d = na; d < nv; ++d) {
+                    const int r = keptLivePorts[(size_t)d];
+                    g[r] = dotAddListed(-g[r], keptWork.row(r), step.data(), columns);
+                }
+            }
+            for (int a = 0; a < na; ++a) g[keptLivePorts[(size_t)a]] = step[(size_t)a];
         } else {
             for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];
             solveAgain(stepRows.data(), step.data(), na);
-        }
-        if (together) {  // spreadStep(), its sums side by side; a live port's among them is written over
-            product<TakeFrom>(keptOthers, step.data(), g.data() + firstOther);
-            for (int a = 0; a < na; ++a) g[keptLivePorts[(size_t)a]] = step[(size_t)a];
-        } else {
             spreadStep(keptWork, keptLivePorts, na);
         }
         if (takeStep(largest)) {
