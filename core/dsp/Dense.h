@@ -409,13 +409,15 @@ inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* 
 // out = b M - out over n rows (row: pointers to them) of `width` elements, a Mat's whole groups: to
 // minus what each column has, its rows' elements times theirs of b, added in the rows' order. Every
 // one of them, a zero b's too: passed over, as sumRows() does, it could leave a zero of the other
-// sign. The sums go side by side, eight at a time, and stay in registers from the first row to the
-// last: kept in out, each addition would wait for the last one's store to come back.
+// sign. The sums go side by side, up to twelve in a pass over the rows (Surf 61 has as many), and stay
+// in registers from the first row to the last: kept in out, each addition would wait for the last
+// one's store to come back.
 inline void subtractFromRows(const double* const* row, int n, int width, const double* b, double* out) {
     int c = 0;
-    for (; c + 8 <= width; c += 8)
-        subtractFromColumns(std::make_integer_sequence<int, 8>{}, row, n, c, b, out + c);
-    if (c < width) subtractFromColumns(std::make_integer_sequence<int, Mat::kGroup>{}, row, n, c, b, out + c);
+    for (; c + 12 <= width; c += 12)
+        subtractFromColumns(std::make_integer_sequence<int, 12>{}, row, n, c, b, out + c);
+    if (width - c == 8) subtractFromColumns(std::make_integer_sequence<int, 8>{}, row, n, c, b, out + c);
+    else if (c < width) subtractFromColumns(std::make_integer_sequence<int, Mat::kGroup>{}, row, n, c, b, out + c);
 }
 
 // A Newton step of a few ports, by columns: DKCircuit::stepByVoltages() for a circuit of up to
