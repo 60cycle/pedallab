@@ -22,6 +22,15 @@
 #define PEDALLAB_KEEP_SCALAR ((void)0)
 #endif
 
+// In front of a loop that adds products up in registers, for Clang: on Apple Silicon every product is
+// then fused with its addition, as it is for a sum kept in memory. Left alone, Clang takes two or more
+// at a time there and rounds each product before adding it: other bits.
+#if defined(__clang__)
+#define PEDALLAB_FUSED _Pragma("clang loop vectorize(disable) interleave(disable)")
+#else
+#define PEDALLAB_FUSED
+#endif
+
 namespace pedal::detail {
 
 // Row-major matrix, its rows padded to whole groups of kGroup elements, so that a loop over a row can
@@ -424,9 +433,9 @@ template <class Kind, int... c>
 PEDALLAB_INLINE void sumColumns(std::integer_sequence<int, c...>, const double* m, int stride, int rows,
                                 const double* b, const Kind& to) {
     double sum[] = {to.start(c)...};
+    PEDALLAB_FUSED
     for (int k = 0; k < rows; ++k, m += stride) {
         const double f = b[k];
-        if (isZero(f)) continue;
         ((sum[c] += f * m[c]), ...);
     }
     (to.end(c, sum[c]), ...);
@@ -448,8 +457,9 @@ PEDALLAB_INLINE void sumPass(const Mat& M, int c, const double* b, Vectors... to
 // sum's additions wait for each other but not for another sum's: the more columns a pass takes, the
 // more of them are under way at once, where pass after pass each leaves most of the CPU's adders
 // idle. `most`: as many as the CPU has registers for, with some to spare; more would go through
-// memory. A row whose b is exactly 0 (the current of a clamp between its rails) adds nothing and is
-// passed over. `to`: M.width() elements each.
+// memory. A row whose b is exactly 0 (the current of a clamp between its rails) is added like the
+// others: it changes no sum, but for the sign of a zero, and a test of every row for it would cost more
+// than it saved. `to`: M.width() elements each.
 template <class Kind, int most, class... Vectors>
 PEDALLAB_INLINE void sumRows(const Mat& M, const double* b, Vectors... to) {
     int c = 0;
@@ -472,12 +482,7 @@ template <int... c>
 inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* const* row, int n, int from,
                                 const double* b, double* out) {
     double sum[] = {-out[c]...};
-    // Clang, left alone, takes two rows a pass here for arm64 and then rounds each product before
-    // adding it, where the rows left over fuse the two, as a sum kept in memory always does: other
-    // bits than before. Told to leave the loop as it is, it fuses every one.
-#if defined(__clang__)
-#pragma clang loop vectorize(disable) interleave(disable)
-#endif
+    PEDALLAB_FUSED
     for (int k = 0; k < n; ++k) {
         const double f = b[k];
         const double* rk = row[k] + from;
@@ -487,11 +492,10 @@ inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* 
 }
 
 // out = b M - out over n rows (row: pointers to them) of `width` elements, a Mat's whole groups: to
-// minus what each column has, its rows' elements times theirs of b, added in the rows' order. Every
-// one of them, a zero b's too: passed over, as sumRows() does, it could leave a zero of the other
-// sign. The sums go side by side, up to twelve in a pass over the rows (Surf 61 has as many), and stay
-// in registers from the first row to the last: kept in out, each addition would wait for the last
-// one's store to come back.
+// minus what each column has, its rows' elements times theirs of b, added in the rows' order. The sums
+// go side by side, up to twelve in a pass over the rows (Surf 61 has as many), and stay in registers
+// from the first row to the last: kept in out, each addition would wait for the last one's store to
+// come back.
 inline void subtractFromRows(const double* const* row, int n, int width, const double* b, double* out) {
     int c = 0;
     for (; c + 12 <= width; c += 12)
@@ -570,15 +574,6 @@ PEDALLAB_SIZED void eachLane(Fn fn) {
         for (int r = first; r < first + 4; ++r) fn(r);
     }
 }
-
-// In front of a loop below that adds products up in a register, for Clang: on Apple Silicon every
-// product is then fused with its addition, as it is by rows. subtractFromColumns() says what Clang
-// does otherwise.
-#if defined(__clang__)
-#define PEDALLAB_FUSED _Pragma("clang loop vectorize(disable) interleave(disable)")
-#else
-#define PEDALLAB_FUSED
-#endif
 
 // stepByColumns() once the matrix is built, its n columns in col: code of its own for each number of
 // live ports, from n down.
