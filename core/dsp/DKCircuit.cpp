@@ -9,6 +9,17 @@
 #include <utility>
 
 #include "Exp.h"
+#include "Log1p.h"
+#include "Pow.h"
+
+// Whether fourTriodes() is there: where exp4() and its kind are, but not in a build that is itself for a CPU
+// with fused multiply-adds (-march=native). There GCC fuses products of tubeCurrents() with the sums that
+// take them, and not the same ones in vectors.
+#if PEDALLAB_EXP4 && !defined(__FMA__)
+#define PEDALLAB_FOUR_TRIODES 1
+#else
+#define PEDALLAB_FOUR_TRIODES 0
+#endif
 
 namespace pedal {
 
@@ -538,14 +549,69 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
     }
 }
 
-void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
-    // A circuit of tubes alone, its first port a tube's, has no other device to go through.
-    if (firstTube > 0) deviceCurrents<Both>(vj, ij, jac);
-    // The tubes, a stage at a time. A tube's currents take a chain of library calls, each waiting
-    // for the last (the grid's exp; the plate's exp, log1p and pow), but for none of another
-    // tube's. Stage by stage the CPU has every tube's call under way at once; tube by tube it has
-    // one, and waits. Each tube's operations are the same and in the same order either way.
-    for (const Tube& t : tubes) {  // what the calls take
+#if PEDALLAB_FOUR_TRIODES
+
+// A number of each of four tubes. GCC and Clang have the arithmetic, the comparisons and ?: for it.
+using Four = __m256d;
+
+// safeExp() of four numbers, none of them above 0.
+__attribute__((target("avx2,fma"))) static Four safeExp4(Four x) {
+    const Four e = detail::exp4(x);  // where x is too far down for it, any number: it is not taken
+    return x < -80.0 ? 0.0 : e;
+}
+
+// The currents of four triodes and their slopes, with their library calls side by side: what tubeCurrents()
+// works out for one, by the same operations on the same numbers in the same order, so the same results to
+// the bit. A change to one of the two is a change to both.
+//
+// Any CPU that gets here has fused multiply-adds (hasExp4()), but the function is compiled without them: GCC
+// would fuse products with the sums that take them, which rounds otherwise. The library's functions need
+// them, and are calls from here.
+__attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, const double* vj, double* ij, Mat& jac) {
+    double vg[4], vp[4], root[4], arg[4], slope[4], soft[4], e1[4];
+    for (int k = 0; k < 4; ++k) {
+        vg[k] = vj[t.port[k]];
+        vp[k] = vj[t.port[k] + 1];
+        root[k] = std::sqrt(t.Kvb[k] + vp[k] * vp[k]);
+        arg[k] = t.Kp[k] * (t.invMu[k] + vg[k] / root[k]);
+    }
+    const Four x = {-std::abs(arg[0]), -std::abs(arg[1]), -std::abs(arg[2]), -std::abs(arg[3])};
+    const Four e = safeExp4(x), ln = detail::log1p4(e);
+    for (int k = 0; k < 4; ++k) {
+        slope[k] = (arg[k] > 0.0 ? 1.0 : e[k]) / (1.0 + e[k]);
+        soft[k] = arg[k] > 0.0 ? arg[k] + ln[k] : ln[k];
+        // a tube that is off goes along with 1 V, which pow4() has no trouble with
+        e1[k] = (vp[k] <= 0.0 ? 1.0 : vp[k]) * soft[k] / t.Kp[k];
+    }
+    const Four base = {e1[0], e1[1], e1[2], e1[3]};
+    const Four exponent = {t.Ex[0] - 1.0, t.Ex[1] - 1.0, t.Ex[2] - 1.0, t.Ex[3] - 1.0};
+    const Four power = detail::pow4(base, exponent);
+    for (int k = 0; k < 4; ++k) {
+        const int r = t.port[k];
+        const double volts = (vg[k] + t.Is[k] * t.Rgi[k]) / t.Vt[k];
+        const double w = volts < kGridOff ? 0.0 : wrightOmega(t.gridLog[k] + volts);
+        jac(r, r) = w / ((1.0 + w) * t.Rgi[k]);
+        ij[r] = w * t.Vt[k] / t.Rgi[k] - t.Is[k];
+        if (vp[k] <= 0.0) {
+            ij[r + 1] = jac(r + 1, r) = jac(r + 1, r + 1) = 0.0;
+            continue;
+        }
+        const double dIp = 2.0 * t.Ex[k] * power[k] / t.Kg1[k];
+        ij[r + 1] = dIp * e1[k] / t.Ex[k];
+        jac(r + 1, r) = dIp * vp[k] * slope[k] / root[k];
+        jac(r + 1, r + 1) =
+            dIp * (soft[k] / t.Kp[k] - slope[k] * vg[k] * vp[k] * vp[k] / (root[k] * root[k] * root[k]));
+    }
+}
+
+#endif
+
+// The tubes, a stage at a time. A tube's currents take a chain of library calls, each waiting
+// for the last (the grid's exp; the plate's exp, log1p and pow), but for none of another
+// tube's. Stage by stage the CPU has every tube's call under way at once; tube by tube it has
+// one, and waits. Each tube's operations are the same and in the same order either way.
+void DKCircuit::tubeCurrents(const double* vj, double* ij, Mat& jac) const {
+    for (const Tube& t : singleTubes) {  // what the calls take
         const PentodeParams& q = t.q;
         const int r = firstTube + t.port;
         const double vg = vj[r], vp = vj[r + 1];
@@ -564,10 +630,10 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
         }
     }
     // A grid kGridOff Vt below its cathode: its current is -Is to the last bit, and it takes no exp.
-    for (const Tube& t : tubes) t.w = t.w < kGridOff ? 0.0 : wrightOmega(t.gridLog + t.w);
-    for (const Tube& t : tubes)
+    for (const Tube& t : singleTubes) t.w = t.w < kGridOff ? 0.0 : wrightOmega(t.gridLog + t.w);
+    for (const Tube& t : singleTubes)
         if (t.on) t.e = safeExp(-std::abs(t.arg));
-    for (const Tube& t : tubes) {  // the softplus ln(1 + e^arg) and its slope 1 / (1 + e^-arg), without overflow
+    for (const Tube& t : singleTubes) {  // the softplus ln(1 + e^arg) and its slope 1 / (1 + e^-arg), without overflow
         if (!t.on) continue;
         const double ln = std::log1p(t.e);
         if (t.arg > 0.0) {
@@ -579,9 +645,13 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
         }
         t.e1 = t.e1 * t.soft / t.q.Kp;  // from the voltage that the first stage left there
     }
-    for (const Tube& t : tubes)
+#if PEDALLAB_FOUR_TRIODES
+    // The triodes by four, between two of the others' stages: the calls of both are then under way at once.
+    for (const Triodes& t : triodes) fourTriodes(t, vj, ij, jac);
+#endif
+    for (const Tube& t : singleTubes)
         if (t.on) t.power = std::pow(t.e1, t.q.Ex - 1.0);
-    for (const Tube& t : tubes) {  // the currents and their slopes, each written once
+    for (const Tube& t : singleTubes) {  // the currents and their slopes, each written once
         const PentodeParams& q = t.q;
         const int r = firstTube + t.port;
         const double vg = vj[r], vp = vj[r + 1];
@@ -618,6 +688,12 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
         jac(r + 1, r + 1) = f / (q.Kvb * (1.0 + x * x));
         jac(r + 1, r + 2) = knee * dF * (t.soft / q.Kp - t.slope * vg / vs);
     }
+}
+
+void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
+    // A circuit of tubes alone, its first port a tube's, has no other device to go through.
+    if (firstTube > 0) deviceCurrents<Both>(vj, ij, jac);
+    if (!tubes.empty()) tubeCurrents(vj, ij, jac);
     if (shunt > 0.0)  // solveShunted(), solveFlip(): every junction and tube port (not a conductance's, nor an OTA's inputs)
         for (int k = 0; k < nv; ++k)
             if (k < firstConductancePort() || otaPin(k) || k >= firstTubePort()) {
@@ -853,6 +929,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     listJunctions();
     step.assign(stepRows.size(), 0.0);
     byCurrents = !tubes.empty();
+    sortTubes();
     flipFrom = p;
     jumps.assign(2, nv);
     numJumps = lastJump = 0;
@@ -906,6 +983,36 @@ void DKCircuit::listJunctions() {
     while (junctionPort.size() % 4 != 0) add(junctionPort.back(), 1.0, junctionVt.back(), junctionIs.back());
     junctionExp.assign(junctionPort.size(), 0.0);
     junctionSlope = junctionExp;
+}
+
+// Which tubes tubeCurrents() takes by four, and which one by one.
+void DKCircuit::sortTubes() {
+    static const bool byFour = PEDALLAB_FOUR_TRIODES && detail::hasLog1p4();  // and exp4() and pow4() with it
+    triodes.clear();
+    singleTubes.clear();
+    int lane = 0;  // the next triode's
+    for (const Tube& t : tubes) {
+        if (!byFour || t.g2 >= 0) {
+            singleTubes.push_back(t);
+            continue;
+        }
+        if (lane == 0) triodes.emplace_back();
+        Triodes& four = triodes.back();
+        // the lanes after its own too: they are the next ones', or stay copies of the last
+        for (int k = lane; k < 4; ++k) {
+            four.port[k] = firstTube + t.port;
+            four.Is[k] = t.q.Is;
+            four.Rgi[k] = t.q.Rgi;
+            four.Vt[k] = t.q.Vt;
+            four.gridLog[k] = t.gridLog;
+            four.invMu[k] = t.invMu;
+            four.Kp[k] = t.q.Kp;
+            four.Kvb[k] = t.q.Kvb;
+            four.Ex[k] = t.q.Ex;
+            four.Kg1[k] = t.q.Kg1;
+        }
+        lane = (lane + 1) % 4;
+    }
 }
 
 // Solves the system, the variable resistors at their values now (their base values from

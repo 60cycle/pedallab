@@ -880,6 +880,14 @@ fifth off both models' time, for the same instructions. A grid far below its cat
 carries -Is to the last bit and takes no exp, and Wright's omega takes its series where the next
 term is lost in rounding.
 
+On Linux, where the CPU has AVX2 and fused multiply-adds, the triodes are taken by four
+(`fourTriodes`), between two of the others' stages, and a call works for all four: `exp4`,
+`log1p4` and `pow4` are glibc's `exp`, `log1p` and `pow` done for four numbers side by side
+(`core/dsp/Exp.h`, `Log1p.h`, `Pow.h`). Where fewer than four are left, copies of the last one
+fill up. A pentode keeps calls of its own, and so does a grid that conducts. The output is the
+same to the bit, for 16 % fewer instructions in the 6G15 and 23 % in the Princeton's reverb. The
+triode's equations are in the code twice for it, so a change to one is a change to both.
+
 The tank's loop over the modes (`turnGroups` in `Tank.cpp`) tells its arrays apart with
 `__restrict`, so the compiler runs four modes side by side without first checking, group after
 group, that none overlaps another: half the tank's instructions, for the same output.
