@@ -376,7 +376,7 @@ private:
     int firstClampPort = 0, endClampPort = 0;
     // The tubes' first port, firstTubePort(), which currents() needs in every step. Set by prepare().
     int firstTube = 0;
-    std::vector<double> step;
+    std::vector<double> step;  // in whole fours (forwardFours()), as stepRows and keptOrder
     // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
     // with tubes. Any other keeps the step it has, and the chord method with it. reach: the
     // largest element of F, the most a port's current does to a voltage (ohms); updateMatrices()

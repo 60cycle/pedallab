@@ -275,6 +275,51 @@ inline void solveAgain(const double* const* row, double* b, int n) {
     backSubstitute(row, b, n);
 }
 
+// solveAgain()'s forward substitution four rows at a time, for x86-64. b: g's elements in the rows' order
+// (`order`: g's element for each row), each less what the elements of b before it carry.
+// A row's products are taken off in the same order as there. What it saves is a wait: a row ends with
+// the element found just before it, and read back from b, that one first has to come out of the store
+// it has only just gone into, which takes a CPU about as long as the product and the subtraction. So
+// the last four elements found stay in registers (x0 to x3), and only older ones are read from b.
+// Each is stored as soon as it is found, before the next one's factors are read: stored together at
+// the end, GCC makes one wide store of the four, and that waits for the last of them.
+// row, order and b have whole fours of elements; the rows after the n-th may be any, they only go along.
+// Not on Apple Silicon, where these sums have bits that only solveAgain()'s loop gives (DKCircuit.cpp's
+// kAnyLoop).
+inline void forwardFours(const double* const* row, const int* order, const double* g, double* b, int n) {
+    double x0 = 0.0, x1 = 0.0, x2 = 0.0, x3 = 0.0;
+    for (int r = 0; r < n; r += 4) {
+        const double *a0 = row[r], *a1 = row[r + 1], *a2 = row[r + 2], *a3 = row[r + 3];
+        double s0 = g[order[r]], s1 = g[order[r + 1]], s2 = g[order[r + 2]], s3 = g[order[r + 3]];
+        const auto take = [&](int c, double x) {  // off the four rows, their products with b[c] = x
+            s0 -= a0[c] * x;
+            s1 -= a1[c] * x;
+            s2 -= a2[c] * x;
+            s3 -= a3[c] * x;
+        };
+        for (int c = 0; c < r - 4; ++c) {
+            take(c, b[c]);
+            PEDALLAB_KEEP_SCALAR;
+        }
+        if (r > 0) {
+            take(r - 4, x0);
+            take(r - 3, x1);
+            take(r - 2, x2);
+            take(r - 1, x3);
+        }
+        b[r] = x0 = s0;
+        s1 -= a1[r] * x0;
+        b[r + 1] = x1 = s1;
+        s2 -= a2[r] * x0;
+        s2 -= a2[r + 1] * x1;
+        b[r + 2] = x2 = s2;
+        s3 -= a3[r] * x0;
+        s3 -= a3[r + 1] * x1;
+        s3 -= a3[r + 2] * x2;
+        b[r + 3] = x3 = s3;
+    }
+}
+
 // acc plus the dot product of a and b over n elements, added in order.
 inline double dotAdd(double acc, const double* a, const double* b, int n) {
     for (int k = 0; k < n; ++k) {

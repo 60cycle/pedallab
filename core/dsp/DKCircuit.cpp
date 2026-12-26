@@ -12,8 +12,8 @@ namespace pedal {
 using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeFrom, detail::sumPass,
     detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
     detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve,
-    detail::smallSolve, detail::eliminate, detail::solveAgain, detail::kFewPorts, detail::kLiveSlope,
-    detail::smallStep, detail::smallStepAvx;
+    detail::smallSolve, detail::eliminate, detail::solveAgain, detail::backSubstitute, detail::forwardFours,
+    detail::kFewPorts, detail::kLiveSlope, detail::smallStep, detail::smallStepAvx;
 
 namespace {
 
@@ -766,13 +766,14 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     outScale.assign((size_t)outs, 1.0);
     newtonWork.assign(nv, nv);
     livePorts.assign(nv, 0);
-    stepRows.assign(nv, nullptr);
+    stepRows.assign((size_t)Mat::padded(nv), nullptr);
     effects.assign(nv + 1, nullptr);  // stepByCurrents() takes them two at a time: one more for an odd number
     pivots.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) pivots[(size_t)k] = k;
     stepOrder = {};
     keptWork = keptOthers = newtonWork;
-    keptLivePorts = keptOrder = livePorts;
+    keptLivePorts = livePorts;
+    keptOrder.assign(stepRows.size(), 0);
     keptLive = -1;
     vStart = p;
     blocks.resize((size_t)nv);
@@ -786,7 +787,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     firstClampPort = nTwoPorts();
     endClampPort = firstDiodePort();
     firstTube = firstTubePort();
-    step.assign(nv, 0.0);
+    step.assign(stepRows.size(), 0.0);
     byCurrents = !tubes.empty();
     flipFrom = p;
     jumps.assign(2, nv);
@@ -1310,7 +1311,8 @@ void DKCircuit::finishStep() {
 // leaves no port out: a circuit that keeps a matrix has no tubes, and nothing shunts a port here.
 bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
     const int na = keptLive;
-    for (int a = 0; a < na; ++a) stepRows[(size_t)a] = keptWork.row(keptOrder[(size_t)a]);
+    // in whole fours, as forwardFours() takes them: with any rows after the last
+    for (int a = 0; a < Mat::padded(na); ++a) stepRows[(size_t)a] = keptWork.row(keptOrder[(size_t)a]);
     // Where the last sample's first step converged, this sample's likely will (a still or quiet
     // input), and its steps take the slopes with their currents: the two parts apart cost about a
     // quarter more instructions than together, and save nothing where the first step is the last.
@@ -1323,8 +1325,13 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
         if (alone) deviceCurrents<Values>(v.data(), i(), J);
         else currents(v.data(), i(), J);
         residual(pp, F);
-        for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];
-        solveAgain(stepRows.data(), step.data(), na);
+        if (kAnyLoop) {
+            forwardFours(stepRows.data(), keptOrder.data(), g.data(), step.data(), na);
+            backSubstitute(stepRows.data(), step.data(), na);
+        } else {
+            for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];
+            solveAgain(stepRows.data(), step.data(), na);
+        }
         if (together) {  // spreadStep(), its sums side by side; a live port's among them is written over
             product<TakeFrom>(keptOthers, step.data(), g.data() + firstOther);
             for (int a = 0; a < na; ++a) g[keptLivePorts[(size_t)a]] = step[(size_t)a];
