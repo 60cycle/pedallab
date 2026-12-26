@@ -246,6 +246,20 @@ inline double smallDot(const double* a, const double* b, int n) {
     }
 }
 
+// Whether one of a's n elements is above `limit` in size; a few: up to three written out, like
+// smallDot()'s sums.
+inline bool anyAbove(const double* a, int n, double limit) {
+    switch (n) {
+    case 1: return std::abs(a[0]) > limit;
+    case 2: return std::abs(a[0]) > limit || std::abs(a[1]) > limit;
+    case 3: return std::abs(a[0]) > limit || std::abs(a[1]) > limit || std::abs(a[2]) > limit;
+    default:
+        for (int k = 0; k < n; ++k)
+            if (std::abs(a[k]) > limit) return true;
+        return false;
+    }
+}
+
 // The largest of M's elements, in size.
 inline double maxAbs(const Mat& M) {
     double most = 0.0;

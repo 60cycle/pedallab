@@ -9,8 +9,8 @@
 namespace pedal {
 
 using detail::Mat, detail::addRows, detail::addRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
-    detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate,
-    detail::solveAgain;
+    detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve,
+    detail::eliminate, detail::solveAgain;
 
 namespace {
 
@@ -1170,10 +1170,7 @@ bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
     int n = 0;
     for (int a = 0; a < nv; ++a) {
         const auto [c0, size] = blocks[(size_t)a];
-        const double* slopes = J.row(a) + c0;
-        bool moves = false;
-        for (int c = 0; c < size; ++c) moves |= std::abs(slopes[c]) > still;
-        if (moves) moving[n++] = a;
+        if (anyAbove(J.row(a) + c0, size, still)) moving[n++] = a;
     }
     double* const di = step.data();
     for (int r = 0; r < n; ++r) {
