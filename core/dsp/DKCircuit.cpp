@@ -8,9 +8,9 @@
 
 namespace pedal {
 
-using detail::Mat, detail::addRows, detail::addRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
-    detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve,
-    detail::eliminate, detail::solveAgain;
+using detail::Mat, detail::addPass, detail::addWideRows, detail::addWideRowsAvx, detail::subtractFromRows,
+    detail::dotAdd, detail::smallDot, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose,
+    detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
 
 namespace {
 
@@ -87,16 +87,17 @@ inline double proj(const double* s, int a, int b) {
     return (a ? s[a - 1] : 0.0) - (b ? s[b - 1] : 0.0);
 }
 
-// Whether the products run on their twin (Dense.h): on a CPU with AVX, asked here once.
-const bool kAvxRows = detail::hasAvx();
+// What a wide matrix's products are handed to (Dense.h), and from how many columns on it is one:
+// from eight the twin, on a CPU with AVX (asked here once), else from twelve the kernel.
+const bool kAvx = detail::hasAvx();
+const auto addWide = kAvx ? addWideRowsAvx : addWideRows;
+const int kWide = kAvx ? 8 : 12;
 
-// out += b M (addRows()), by its twin where M has a whole pass of eight columns: the twin makes
-// that pass's four operations a row two. Narrower, M is a single pass of four columns, and the
-// twin's call costs about what it saves. (The width is asked first: a small circuit's products
-// are not held up by the other question.)
+// out += b M (addRows()). A narrower matrix is a single pass, which runs here: the call would cost
+// about what a wider pass saves.
 inline void addProduct(const Mat& M, const double* b, double* out) {
-    if (M.width() >= 8 && kAvxRows) addRowsAvx(M, b, out);
-    else addRows(M, b, out);
+    if (M.width() >= kWide) addWide(M, b, out);
+    else addPass<8>(M, 0, b, out);
 }
 
 }  // namespace

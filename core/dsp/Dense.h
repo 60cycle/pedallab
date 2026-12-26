@@ -326,19 +326,35 @@ PEDALLAB_INLINE void addColumns(std::integer_sequence<int, c...>, const double* 
     ((out[c] = sum[c]), ...);
 }
 
-// out += b M: to each of M's columns its rows' elements times theirs of b, added in the rows' order.
-// The sums go side by side, eight at a time. A row whose b is exactly 0 (the current of a clamp
-// between its rails) adds nothing and is passed over. out: M.width() elements.
-PEDALLAB_INLINE void addRows(const Mat& M, const double* b, double* out) {
-    int c = 0;
-    for (; c + 8 <= M.width(); c += 8)
-        addColumns(std::make_integer_sequence<int, 8>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
-    if (c < M.width())
-        addColumns(std::make_integer_sequence<int, Mat::kGroup>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
+// One pass over the rows for all the columns M has from c on, n at most. A row is whole groups (Mat),
+// so they are n, a group fewer or fewer still, and each number has a pass of its own: a pass has as
+// many sums as it was compiled for.
+template <int n>
+PEDALLAB_INLINE void addPass(const Mat& M, int c, const double* b, double* out) {
+    if (M.width() - c == n)
+        addColumns(std::make_integer_sequence<int, n>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
+    else if constexpr (n > Mat::kGroup) addPass<n - Mat::kGroup>(M, c, b, out);
 }
 
-// addRows()'s twin: a pass's eight sums in two registers, not four.
-PEDALLAB_FOR_AVX void addRowsAvx(const Mat& M, const double* b, double* out) { addRows(M, b, out); }
+// out += b M: to each of M's columns its rows' elements times theirs of b, added in the rows' order.
+// The sums go side by side, `most` columns to a pass, and those left over in one more. A sum's
+// additions wait for each other but not for another sum's: the more columns a pass takes, the more
+// of them are under way at once, where pass after pass each leaves most of the CPU's adders idle.
+// `most`: as many as the CPU has registers for, with some to spare; more would go through memory. A
+// row whose b is exactly 0 (the current of a clamp between its rails) adds nothing and is passed
+// over. out: M.width() elements.
+template <int most>
+PEDALLAB_INLINE void addRows(const Mat& M, const double* b, double* out) {
+    int c = 0;
+    for (; c + most <= M.width(); c += most)
+        addColumns(std::make_integer_sequence<int, most>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
+    addPass<most - Mat::kGroup>(M, c, b, out);
+}
+
+// addRows() for a matrix of many columns, a function to call, and its twin: a pass's sums are in
+// eight registers, of two each or of four.
+inline void addWideRows(const Mat& M, const double* b, double* out) { addRows<16>(M, b, out); }
+PEDALLAB_FOR_AVX void addWideRowsAvx(const Mat& M, const double* b, double* out) { addRows<32>(M, b, out); }
 
 // subtractFromRows()'s sums for the columns c... from m on, in registers like addColumns()'s: each
 // starts from minus what out has.
