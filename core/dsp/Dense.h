@@ -289,30 +289,29 @@ inline double smallDot(const double* a, const double* b, int n) {
     }
 }
 
-// minusDots()'s sums over the elements k... of the rows, from m on. a's elements are loaded before
-// the loop, each by itself, and stay in registers: read in the loop, GCC loads two in one piece, and
-// they are slopes that have just been stored one at a time (PEDALLAB_KEEP_SCALAR says why that is
-// slow).
+// minusDots()'s sums over the elements k... of the rows, from column c on. a's elements are loaded
+// before the loop, each by itself, and stay in registers: read in the loop, GCC loads two in one
+// piece, and they are slopes that have just been stored one at a time (PEDALLAB_KEEP_SCALAR says why
+// that is slow).
 template <int... k>
-inline void minusPairs(std::integer_sequence<int, k...>, const double* m, int stride, const int* rows, int n,
-                       const double* a, double* out) {
+inline void minusPairs(std::integer_sequence<int, k...>, const double* const* row, int n, int c, const double* a,
+                       double* out) {
     const double f[] = {a[k]...};
     for (int r = 0; r < n; r += 2) {
-        const double* m0 = m + (size_t)rows[r] * (size_t)stride;
-        const double* m1 = m + (size_t)rows[r + 1] * (size_t)stride;
+        const double *m0 = row[r] + c, *m1 = row[r + 1] + c;
         const double x0 = -(... + (f[k] * m0[k])), x1 = -(... + (f[k] * m1[k]));
         out[r] = x0;
         out[r + 1] = x1;
     }
 }
 
-// out = for each of the n rows of M that `rows` lists, minus the smallDot() of a's size elements, one
-// to three, and the row's from column c on. Two rows at a time: n is even.
-inline void minusDots(const Mat& M, const int* rows, int n, int c, int size, const double* a, double* out) {
+// out = for each of n rows (row: pointers to them), minus the smallDot() of a's size elements, one to
+// three, and the row's from column c on. Two rows at a time: n is even.
+inline void minusDots(const double* const* row, int n, int c, int size, const double* a, double* out) {
     switch (size) {
-    case 1: return minusPairs(std::make_integer_sequence<int, 1>{}, M.row(0) + c, M.width(), rows, n, a, out);
-    case 2: return minusPairs(std::make_integer_sequence<int, 2>{}, M.row(0) + c, M.width(), rows, n, a, out);
-    default: return minusPairs(std::make_integer_sequence<int, 3>{}, M.row(0) + c, M.width(), rows, n, a, out);
+    case 1: return minusPairs(std::make_integer_sequence<int, 1>{}, row, n, c, a, out);
+    case 2: return minusPairs(std::make_integer_sequence<int, 2>{}, row, n, c, a, out);
+    default: return minusPairs(std::make_integer_sequence<int, 3>{}, row, n, c, a, out);
     }
 }
 
@@ -387,10 +386,10 @@ void sumWideRows(const Mat& M, const double* b, double* out) { sumRows<onto, 16>
 template <bool onto>
 PEDALLAB_FOR_AVX void sumWideRowsAvx(const Mat& M, const double* b, double* out) { sumRows<onto, 32>(M, b, out); }
 
-// subtractFromRows()'s sums for the columns c... from m on, in registers like sumColumns()'s: each
-// starts from minus what out has.
+// subtractFromRows()'s sums for the columns c..., counted from `from`, in registers like
+// sumColumns()'s: each starts from minus what out has.
 template <int... c>
-inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* m, int stride, const int* rows, int n,
+inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* const* row, int n, int from,
                                 const double* b, double* out) {
     double sum[] = {-out[c]...};
     // Clang, left alone, takes two rows a pass here for arm64 and then rounds each product before
@@ -401,24 +400,22 @@ inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* 
 #endif
     for (int k = 0; k < n; ++k) {
         const double f = b[k];
-        const double* row = m + (size_t)rows[k] * (size_t)stride;
-        ((sum[c] += f * row[c]), ...);
+        const double* rk = row[k] + from;
+        ((sum[c] += f * rk[c]), ...);
     }
     ((out[c] = sum[c]), ...);
 }
 
-// out = b M - out over the n rows of M that `rows` lists: to minus what each column has, its listed
-// rows' elements times theirs of b, added in the list's order. Every one of them, a zero b's too:
-// passed over, as sumRows() does, it could leave a zero of the other sign. The sums go side by side,
-// eight at a time, and stay in registers from the first row to the last: kept in out, each addition
-// would wait for the last one's store to come back. out: M.width() elements.
-inline void subtractFromRows(const Mat& M, const int* rows, int n, const double* b, double* out) {
+// out = b M - out over n rows (row: pointers to them) of `width` elements, a Mat's whole groups: to
+// minus what each column has, its rows' elements times theirs of b, added in the rows' order. Every
+// one of them, a zero b's too: passed over, as sumRows() does, it could leave a zero of the other
+// sign. The sums go side by side, eight at a time, and stay in registers from the first row to the
+// last: kept in out, each addition would wait for the last one's store to come back.
+inline void subtractFromRows(const double* const* row, int n, int width, const double* b, double* out) {
     int c = 0;
-    for (; c + 8 <= M.width(); c += 8)
-        subtractFromColumns(std::make_integer_sequence<int, 8>{}, M.row(0) + c, M.width(), rows, n, b, out + c);
-    if (c < M.width())
-        subtractFromColumns(std::make_integer_sequence<int, Mat::kGroup>{}, M.row(0) + c, M.width(), rows, n, b,
-                            out + c);
+    for (; c + 8 <= width; c += 8)
+        subtractFromColumns(std::make_integer_sequence<int, 8>{}, row, n, c, b, out + c);
+    if (c < width) subtractFromColumns(std::make_integer_sequence<int, Mat::kGroup>{}, row, n, c, b, out + c);
 }
 
 // A Newton step of a few ports, by columns: DKCircuit::stepByVoltages() for a circuit of up to

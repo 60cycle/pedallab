@@ -757,8 +757,9 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     LW = LdG;
     outScale.assign((size_t)outs, 1.0);
     newtonWork.assign(nv, nv);
-    livePorts.assign(nv + 1, 0);  // stepByCurrents() takes them two at a time: one more for an odd number
+    livePorts.assign(nv, 0);
     stepRows.assign(nv, nullptr);
+    effects.assign(nv + 1, nullptr);  // stepByCurrents() takes them two at a time: one more for an odd number
     pivots.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) pivots[(size_t)k] = k;
     stepOrder = {};
@@ -1229,25 +1230,28 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
 // (byCurrents): a grid's does only while it conducts. Then dv from them.
 bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
     int* const moving = livePorts.data();
+    const double** const effect = effects.data();
     int n = 0;
     for (int a = 0; a < nv; ++a) {
         const auto [c0, size] = blocks[(size_t)a];
-        if (anyAbove(J.row(a) + c0, size, still)) moving[n++] = a;
+        if (!anyAbove(J.row(a) + c0, size, still)) continue;
+        moving[n] = a;
+        effect[n++] = FF.row(a);
     }
     double* const di = step.data();
     const int even = n + (n & 1);  // eliminate() takes the elements two at a time: with an odd one out, one more
-    moving[n] = 0;                 // that one is any port's: it only goes along
+    effect[n] = FF.row(0);         // that one is any port's: it only goes along
     for (int r = 0; r < n; ++r) {
         const auto [c0, size] = blocks[(size_t)moving[r]];
         const double* slopes = J.row(moving[r]) + c0;
         double* row = newtonWork.row(r);
-        minusDots(FF, moving, even, c0, size, slopes, row);
+        minusDots(effect, even, c0, size, slopes, row);
         row[r] += 1.0;
         stepRows[(size_t)r] = row;
         di[r] = -smallDot(slopes, g.data() + c0, size);
     }
     if (!eliminate(stepRows.data(), pivots.data(), di, n)) return false;
-    subtractFromRows(FF, moving, n, di, g.data());  // dv = FF di - g, left in g (as wide as FF's rows)
+    subtractFromRows(effect, n, FF.width(), di, g.data());  // dv = FF di - g, left in g (as wide as FF's rows)
     return true;
 }
 

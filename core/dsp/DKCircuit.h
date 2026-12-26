@@ -345,6 +345,7 @@ private:
     detail::Mat potA, LdG, LW, newtonWork;
     std::vector<int> livePorts;      // newtonSolve(): the ports in the elimination, then the others
     std::vector<double*> stepRows;   // their rows of the step's matrix, for the solve at hand
+    std::vector<const double*> effects;  // and of its F, what their currents do to every voltage (stepByCurrents())
     std::vector<int> pivots;         // where eliminate() found its pivots, the last time
     detail::StepOrder stepOrder;     // both, in a small circuit: for its steps by columns (smallStep())
     // The last matrix newtonSolve() eliminated for the circuit's own step (newtonWork, livePorts),
