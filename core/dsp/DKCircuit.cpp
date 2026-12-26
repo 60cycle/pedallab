@@ -8,8 +8,8 @@
 
 namespace pedal {
 
-using detail::Mat, detail::addRows, detail::dotAdd, detail::smallDot, detail::maxAbs, detail::isZero,
-    detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
+using detail::Mat, detail::addRows, detail::addRowsAvx, detail::dotAdd, detail::smallDot, detail::maxAbs,
+    detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
 
 namespace {
 
@@ -84,6 +84,18 @@ double wrightOmega(double x) {
 // Value of an incidence (a, b) applied to a node-voltage vector (index = node - 1).
 inline double proj(const double* s, int a, int b) {
     return (a ? s[a - 1] : 0.0) - (b ? s[b - 1] : 0.0);
+}
+
+// Whether the products run on their twin (Dense.h): on a CPU with AVX, asked here once.
+const bool kAvxRows = detail::hasAvx();
+
+// out += b M (addRows()), by its twin where M has a whole pass of eight columns: the twin makes
+// that pass's four operations a row two. Narrower, M is a single pass of four columns, and the
+// twin's call costs about what it saves. (The width is asked first: a small circuit's products
+// are not held up by the other question.)
+inline void addProduct(const Mat& M, const double* b, double* out) {
+    if (M.width() >= 8 && kAvxRows) addRowsAvx(M, b, out);
+    else addRows(M, b, out);
 }
 
 }  // namespace
@@ -820,9 +832,9 @@ void DKCircuit::updateMatrices() {
         for (int c = 0; c < nr; ++c) {
             for (int k = 0; k < nr; ++k) potStep[k] = isZero(potDG[k]) ? 0.0 : W(k, c);
             std::fill_n(LW.row(c), LW.width(), 0.0);
-            addRows(LdG, potStep.data(), LW.row(c));
+            addProduct(LdG, potStep.data(), LW.row(c));
         }
-        for (int c = 0; c < ins; ++c) addRows(LW, Pr.row(c), K.row(c));
+        for (int c = 0; c < ins; ++c) addProduct(LW, Pr.row(c), K.row(c));
     }
 
     // From voltages to what the state-space form takes: the next state is 2 gx times a reactive's
@@ -1004,10 +1016,17 @@ bool DKCircuit::solveFlip() {
     return ok;
 }
 
-// In g what v is over pp + FF i, for the step to take off; i: the ports' currents at v.
-void DKCircuit::residual(const double* pp, const Mat& FF) {
+// The residual's start, g = pp - v: before the currents are worked out, not after. It is stored
+// two numbers at a time, and the product's twin reads g four at a time, which has to wait until
+// they are in the cache. The currents give them the time.
+void DKCircuit::startResidual(const double* pp) {
     for (int r = 0; r < nv; ++r) g[r] = pp[r] - v[r];
-    addRows(FF, i(), g.data());
+}
+
+// In g, started as pp - v, what v is over pp + FF i, for the step to take off; i: the ports'
+// currents at v.
+void DKCircuit::residual(const Mat& FF) {
+    addProduct(FF, i(), g.data());
     for (int r = 0; r < nv; ++r) g[r] = -g[r];
 }
 
@@ -1184,8 +1203,9 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
     // stepByCurrents(): a current moves where a slope of its is above this (S): kMoving over FF's reach
     const double still = byCurrents ? kMoving / (&FF == &F ? reach : maxAbs(FF)) : 0.0;
     for (iterations = 1; iterations <= maxIterations; ++iterations) {
+        startResidual(pp);
         currents(v.data(), i(), J);
-        residual(pp, FF);
+        residual(FF);
         ++factorizations;
         if (!(byCurrents ? stepByCurrents(FF, still) : stepByVoltages(FF))) return false;
         double largest;
@@ -1232,9 +1252,10 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
     double last = 1e300, largest;
     for (int it = 1; it <= maxIterations; ++it) {
         ++iterations;
+        startResidual(pp);
         if (alone) deviceCurrents<Values>(v.data(), i(), J);
         else currents(v.data(), i(), J);
-        residual(pp, F);
+        residual(F);
         for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];
         solveAgain(stepRows.data(), step.data(), na);
         spreadStep(keptWork, keptLivePorts, na);
@@ -1253,7 +1274,7 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
 void DKCircuit::process(const double* u, double* y) {
     for (int j = 0; j < nu; ++j) z[(size_t)(nx + j)] = u[j];
     std::fill(p.begin(), p.end(), 0.0);
-    addRows(P, z.data(), p.data());
+    addProduct(P, z.data(), p.data());
     if (nv) {
         // predicted: each port as far on again as it moved over the last sample
         movePorts([this](int k, double now) {
@@ -1288,7 +1309,7 @@ void DKCircuit::process(const double* u, double* y) {
         }
     }
     std::fill(next.begin(), next.end(), 0.0);
-    addRows(S, z.data(), next.data());
+    addProduct(S, z.data(), next.data());
     for (int r = 0; r < ny; ++r) y[r] = next[(size_t)(nx + r)];
     // a variable inductor's voltage now (x' = 2 gx v + x), for setInductor()
     for (int k : variableInductors) {

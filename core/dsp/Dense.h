@@ -61,6 +61,33 @@ inline bool isZero(double x) { return x == 0.0; }
 #pragma GCC diagnostic pop
 #endif
 
+// Twins. An x86-64 build runs on any CPU of that kind, so its vector code takes two doubles at a
+// time (SSE2), where a CPU with AVX takes four. A kernel below with enough of them to take has a
+// twin: a function compiled for a CPU with AVX (PEDALLAB_FOR_AVX), the kernel's own code inlined
+// into it (PEDALLAB_INLINE: called, it would run as the build made it). The same operations on the
+// same numbers in the same order, so the same results to the bit: AVX brings no fused
+// multiply-add. GCC and Clang make such a function, the calling file's own (static), so that a
+// plugin calls it directly, as it does that file's other functions. With another compiler, or
+// for another kind of CPU, a twin is its kernel once more and hasAvx() is false.
+#if defined(__GNUC__) && defined(__x86_64__)
+#define PEDALLAB_FOR_AVX __attribute__((target("avx"))) static inline
+#define PEDALLAB_INLINE __attribute__((always_inline)) inline
+#else
+#define PEDALLAB_FOR_AVX inline
+#define PEDALLAB_INLINE inline
+#endif
+
+// Whether this CPU runs the twins. For whoever chooses between a kernel and its twin to ask
+// once: the twin is a call where the kernel is inlined, worth it only from a size on.
+inline bool hasAvx() {
+#if defined(__GNUC__) && defined(__x86_64__)
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("avx") != 0;
+#else
+    return false;
+#endif
+}
+
 // In-place LU decomposition with partial pivoting of a square matrix.
 inline bool luDecompose(Mat& a, std::vector<int>& piv) {
     const int n = a.rows();
@@ -231,8 +258,8 @@ inline double maxAbs(const Mat& M) {
 // addRows()'s sums for the columns c... from m on: a sum each, which the compiler keeps in registers
 // (an array of them, in loops, it keeps in memory).
 template <int... c>
-inline void addColumns(std::integer_sequence<int, c...>, const double* m, int stride, int rows, const double* b,
-                       double* out) {
+PEDALLAB_INLINE void addColumns(std::integer_sequence<int, c...>, const double* m, int stride, int rows,
+                                const double* b, double* out) {
     double sum[] = {out[c]...};
     for (int k = 0; k < rows; ++k, m += stride) {
         const double f = b[k];
@@ -245,7 +272,7 @@ inline void addColumns(std::integer_sequence<int, c...>, const double* m, int st
 // out += b M: to each of M's columns its rows' elements times theirs of b, added in the rows' order.
 // The sums go side by side, eight at a time. A row whose b is exactly 0 (the current of a clamp
 // between its rails) adds nothing and is passed over. out: M.width() elements.
-inline void addRows(const Mat& M, const double* b, double* out) {
+PEDALLAB_INLINE void addRows(const Mat& M, const double* b, double* out) {
     int c = 0;
     for (; c + 8 <= M.width(); c += 8)
         addColumns(std::make_integer_sequence<int, 8>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
@@ -253,6 +280,11 @@ inline void addRows(const Mat& M, const double* b, double* out) {
         addColumns(std::make_integer_sequence<int, Mat::kGroup>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
 }
 
+// addRows()'s twin: a pass's eight sums in two registers, not four.
+PEDALLAB_FOR_AVX void addRowsAvx(const Mat& M, const double* b, double* out) { addRows(M, b, out); }
+
+#undef PEDALLAB_FOR_AVX
+#undef PEDALLAB_INLINE
 #undef PEDALLAB_KEEP_SCALAR
 
 }  // namespace pedal::detail
