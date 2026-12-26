@@ -13,6 +13,7 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/DKCircuit.*       generic solver: netlist in, samples out
   dsp/Dense.h           the solver's dense matrix, and the solves and products it runs on it
   dsp/Exp.h             e^x of four numbers at once, with the bits of glibc's exp (Exp.LICENSE.txt: Arm's)
+  dsp/Pow.h, Log1p.h    x^y and ln(1 + x) likewise (Arm's too, and Sun's: Log1p.LICENSE.txt)
   dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal),
                         and an engine's config (EngineConfig) and input stage
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
