@@ -726,8 +726,9 @@ A circuit of up to 8 ports and no tubes (the wahs, the Fuzz Faces, the Octavia, 
 solves nearly every Newton step by columns, each port a lane of the CPU's vectors
 (`stepByColumns`): the same operations as by rows (`residual`, `stepMatrix`, `eliminate`,
 `spreadStep`, `takeStep`) in the same order, on two ports at a time or, with AVX, four. It takes the
-live ports and the pivots of the last step solved by rows (`StepOrder`), the lanes in the pivots'
-order, and where they are not this step's any more, 0 to 4 steps in 100, the step is solved by rows.
+live ports and the pivots of the last step (`StepOrder`), the lanes in the pivots' order. Where they
+are not this step's any more, 0 to 4 steps in 100, it tries those of a few steps before
+(`StepOrders`), and where none of them is this step's either, the step is solved by rows.
 So a change to one of the two is a change to both. A step that a port's limit may change it finds,
 but leaves to `takeStep`.
 

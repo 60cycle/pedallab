@@ -761,10 +761,10 @@ PEDALLAB_FOR_AVX void chordStepAvx(ChordFactors& m, double* g) { chordStepBy<32>
 // by rows, so the step is the same to the bit.
 //
 // No pivot is searched for and no row is moved. The ports that take part and the pivots are those of the last
-// step solved by rows (StepOrder), as they nearly always are again. The slopes and the multipliers show where
-// they are not, and that step is solved by rows. The lanes are in the order of the pivots: the k-th is in lane
-// k, a place the compiler knows. Its own multiplier is 1, so the lane takes itself off and is 0 from then on,
-// its later multipliers too: none has to be left out.
+// step (StepOrder), as they nearly always are again. The slopes and the multipliers show where they are not:
+// then they are mostly those of a step not long before (StepOrders), and else that step is solved by rows. The
+// lanes are in the order of the pivots: the k-th is in lane k, a place the compiler knows. Its own multiplier
+// is 1, so the lane takes itself off and is 0 from then on, its later multipliers too: none has to be left out.
 //
 // Only a zero can come out otherwise, with the other sign: by rows nothing is subtracted where the
 // multiplier is 0, here a zero is, and -0 - -0 is +0. The sign of a zero decides the sign of other
@@ -784,11 +784,12 @@ constexpr double kConverged = 1e-6;
 
 constexpr double kInfinite = std::numeric_limits<double>::infinity();
 
-// What the last step solved by rows found, for the steps by columns after it.
+// What a step solved by rows found, for the steps by columns after it.
 struct StepOrder {
     static constexpr int kParts = 3;      // the most ports a block has, a pentode's
     static constexpr int kMostIdle = 32;  // the most slopes the ports left out may have
     bool byCurrents = false;   // for stepByMoving(), whose matrix is I - J F, not F J - I
+    bool laid = false;         // lay() has been here since F last changed
     int count = 0;             // how many ports took part; 0: none, more than have lanes, or no step yet
     int port[kFewPorts] = {};  // which, in order: the columns
     int lane[kFewPorts] = {};  // each lane's: the same in the order of their pivots, then those left out
@@ -847,6 +848,7 @@ struct StepOrder {
 
     // What the columns are built from, for F as it is now: again where a knob has moved.
     void lay(const Mat& F, const PortBlock* blocks) {
+        laid = true;
         const int width = F.width();
         for (int c = 0; c < count; ++c)
             for (int l = 0; l < kFewPorts; ++l) own[c][l] = lane[l] != port[c] ? 0.0 : byCurrents ? 1.0 : -1.0;
@@ -875,6 +877,56 @@ struct StepOrder {
     bool samePorts(const double* j, double limit) const {
         const auto above = [&](int at) { return std::abs(j[at]) > limit; };
         return std::all_of(steep, steep + numSteep, above) && std::none_of(idle, idle + numIdle, above);
+    }
+};
+
+// The orders of the last few steps that had one of their own: as a signal swings, a circuit goes back and forth
+// between a few. A step by columns takes the last one's; where that is not its own, another() finds it.
+struct StepOrders {
+    static constexpr int kept = 4;
+    int count = 0;  // the ports in last(); 0: the last step had none, or too many, or there was none yet
+    StepOrder order[kept];
+    int recent[kept] = {0, 1, 2, 3};  // their places in `order`, the last used first
+
+    const StepOrder& last() const { return order[recent[0]]; }
+
+    void use(int a) {
+        std::rotate(recent, recent + a, recent + a + 1);
+        count = last().count;
+    }
+
+    // Whether step(order) solves the step by an order other than the last: the first that does is the last from
+    // here on. Only those whose ports are the ones that take part, by the slopes j, are tried: the pivots show
+    // only in the step itself, and one in vain is lost time.
+    template <class Step>
+    bool another(const Mat& F, const double* j, const PortBlock* blocks, double limit, Step step) {
+        for (int a = count > 0 ? 1 : 0; a < kept; ++a) {
+            StepOrder& o = order[recent[a]];
+            if (o.count == 0 || !o.samePorts(j, limit)) continue;
+            if (!o.laid) o.lay(F, blocks);
+            if (!step(o)) continue;
+            use(a);
+            return true;
+        }
+        return false;
+    }
+
+    // StepOrder::keep(), in place of the one not used for longest. A step without ports has no order, and
+    // leaves those kept as they are.
+    void keep(const Mat& F, const Mat& J, const PortBlock* blocks, const int* ports, const int* pivots, int n,
+              double limit) {
+        if (n == 0 || n > kFewPorts) {
+            count = 0;
+            return;
+        }
+        order[recent[kept - 1]].keep(F, J, blocks, ports, pivots, n, limit);
+        use(kept - 1);
+    }
+
+    // F has changed: the last one is laid out again at once, the others if they are used again.
+    void lay(const Mat& F, const PortBlock* blocks) {
+        for (StepOrder& o : order) o.laid = false;
+        if (count > 0) order[recent[0]].lay(F, blocks);
     }
 };
 

@@ -32,7 +32,7 @@ using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeF
     detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain,
     detail::divisor, detail::over, detail::kFewPorts, detail::kLiveSlope, detail::kConverged, detail::Stepped,
     detail::smallStep, detail::smallStepAvx, detail::movingStep, detail::movingStepAvx, detail::Two,
-    detail::kLanes, detail::ofEach, detail::load, detail::lane, detail::quotient;
+    detail::StepOrder, detail::kLanes, detail::ofEach, detail::load, detail::lane, detail::quotient;
 
 namespace {
 
@@ -1037,7 +1037,8 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     step.assign(stepRows.size(), 0.0);
     byCurrents = !tubes.empty();
     sortTubes();
-    stepOrder = {.byCurrents = byCurrents};
+    stepOrders = {};
+    for (StepOrder& o : stepOrders.order) o.byCurrents = byCurrents;
     flipFrom = p;
     jumps.assign(2, nv);
     numJumps = lastJump = 0;
@@ -1277,7 +1278,7 @@ void DKCircuit::updateMatrices() {
         for (int q = 0; q < nv; ++q) port[q] = k[nx + ny + q] * s;
     }
     if (byCurrents) reach = maxAbs(F);
-    stepOrder.lay(F, blocks.data());
+    stepOrders.lay(F, blocks.data());
 }
 
 void DKCircuit::solveDc(const std::vector<double>& dcSources) {
@@ -1611,7 +1612,7 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
     if (!eliminate(stepRows.data(), pivots.data(), step.data(), na)) return false;
     spreadStep(newtonWork, livePorts, na);
     if (nv <= kFewPorts && &FF == &F)
-        stepOrder.keep(F, J, blocks.data(), livePorts.data(), pivots.data(), na, kLiveSlope);
+        stepOrders.keep(F, J, blocks.data(), livePorts.data(), pivots.data(), na, kLiveSlope);
     // the circuit's own step: keep its factors for chordSolve()
     if (nv >= kChordPorts && &FF == &F && shunt == 0.0) {
         std::swap(newtonWork, keptWork);
@@ -1629,11 +1630,16 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
 // above `still` in their row of J: kMoving), fewer than the live ports in a circuit with tubes
 // (byCurrents): a grid's does only while it conducts. Then dv from them.
 // Nearly every step of a sample is solved by columns; by rows, then, only where the moving ports or the
-// pivots are others than at the last one by rows.
+// pivots are others than at any of the steps whose order is kept.
 bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
-    const bool own = &FF == &F;  // the circuit's own step: stepOrder is for F
-    const int kept = own ? stepOrder.count : 0;
-    if (kept > 0 && stepOfMoving[(size_t)kept - 1](stepOrder, F, J, still, g.data())) return true;
+    const bool own = &FF == &F;  // the circuit's own step: stepOrders is for F
+    if (own) {
+        const auto byColumns = [&](const StepOrder& o) {
+            return stepOfMoving[(size_t)o.count - 1](o, F, J, still, g.data());
+        };
+        if (stepOrders.count > 0 && byColumns(stepOrders.last())) return true;
+        if (stepOrders.another(F, J.row(0), blocks.data(), still, byColumns)) return true;
+    }
     int* const moving = livePorts.data();
     const double** const effect = effects.data();
     int n = 0;
@@ -1657,8 +1663,20 @@ bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
     }
     if (!eliminate(stepRows.data(), pivots.data(), di, n)) return false;
     subtractFromRows(effect, n, FF.width(), di, g.data());  // dv = FF di - g, left in g (as wide as FF's rows)
-    if (own) stepOrder.keep(F, J, blocks.data(), moving, pivots.data(), n, still);
+    if (own) stepOrders.keep(F, J, blocks.data(), moving, pivots.data(), n, still);
     return true;
+}
+
+// A small circuit's step by columns, by the order of a step before the last (StepOrders). A function of its
+// own: it is seldom needed, and in newtonSolve()'s loop it would cost every step a few instructions.
+Stepped DKCircuit::stepByAnother(const double* pp) {
+    const auto* byColumns = nv <= 4 ? stepOf4.data() : stepOf8.data();
+    Stepped done = Stepped::none;
+    stepOrders.another(F, J.row(0), blocks.data(), kLiveSlope, [&](const StepOrder& o) {
+        done = byColumns[o.count - 1](o, fewPorts, F, J, i(), pp, v.data(), g.data());
+        return done != Stepped::none;
+    });
+    return done;
 }
 
 // Solves v = pp + FF i(v) for v (starting from the current v); leaves i = i(v). Newton converges
@@ -1667,16 +1685,17 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
     // stepByCurrents(): a current moves where a slope of its is above this (S): kMoving over FF's reach
     const double still = byCurrents ? kMoving / (&FF == &F ? reach : maxAbs(FF)) : 0.0;
     // In a small circuit nearly every step is taken by columns, from its residual to the voltages it
-    // leads to; by rows, then, only where the live ports or the pivots are others than at the last one
-    // by rows.
-    const bool few = nv <= kFewPorts && !byCurrents && &FF == &F;  // stepOrder is for F
+    // leads to; by rows, then, only where the live ports or the pivots are others than at any of the
+    // steps whose order is kept.
+    const bool few = nv <= kFewPorts && !byCurrents && &FF == &F;  // stepOrders is for F
     const auto* byColumns = nv <= 4 ? stepOf4.data() : stepOf8.data();
     for (iterations = 1; iterations <= maxIterations; ++iterations) {
         currents(v.data(), i(), J);
         ++factorizations;
-        const int kept = few ? stepOrder.count : 0;
-        const Stepped done = kept > 0
-            ? byColumns[kept - 1](stepOrder, fewPorts, F, J, i(), pp, v.data(), g.data()) : Stepped::none;
+        const int count = few ? stepOrders.count : 0;
+        Stepped done = count > 0
+            ? byColumns[count - 1](stepOrders.last(), fewPorts, F, J, i(), pp, v.data(), g.data()) : Stepped::none;
+        if (few && done == Stepped::none) [[unlikely]] done = stepByAnother(pp);
         if (done == Stepped::moved) continue;
         if (done == Stepped::none) {
             residual(pp, FF);
