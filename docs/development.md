@@ -852,9 +852,20 @@ fifth off both models' time, for the same instructions. A grid far below its cat
 carries -Is to the last bit and takes no exp, and Wright's omega takes its series where the next
 term is lost in rounding.
 
-The tank's loop over the modes (`turnModes` in `Tank.cpp`) tells its arrays apart with
+The tank's loop over the modes (`turnGroups` in `Tank.cpp`) tells its arrays apart with
 `__restrict`, so the compiler runs four modes side by side without first checking, group after
 group, that none overlaps another: half the tank's instructions, for the same output.
+
+On an x86-64 CPU with AVX the loop runs as built a second time, for AVX (`turnGroupsAvx`;
+`turnModes` chooses by what the CPU said as the plugin loaded): a group of eight modes is one
+8-float operation where it was two of four, half the loop's instructions again. Each mode's
+operations and their order are the same, so the output is the same to the bit. That is why it is
+built for AVX alone and not for FMA: a fused multiply-add rounds once where the loop rounds
+twice. The attribute and the builtin for it are GCC's and Clang's, so MSVC builds the plain loop
+only, and the Windows plugins run that. The modes' arrays start on a cache line
+(`Tank::Aligned`): of an array 16 bytes off, where the default allocator leaves about half of
+them, every other group of eight lies across two lines, and each read or write of it is two
+accesses for one.
 
 The pan is in the loop, like the Diamond's vactrol: the coils are parts of the netlist, so the
 driver sees the input coil's inductance and the recovery stage the output coil's. After each

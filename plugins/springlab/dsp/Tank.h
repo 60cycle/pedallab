@@ -16,6 +16,8 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
+#include <new>
 #include <span>
 #include <vector>
 
@@ -71,14 +73,31 @@ public:
     void kick(double strength);
 
 private:
+    // The modes' arrays start on a cache line (64 bytes), which the default allocator does not see
+    // to. Where the CPU takes a group of eight floats in one piece (Tank.cpp's AVX kernel), every
+    // other group of an array 16 bytes off lies across two lines, and each read or write of it is
+    // two accesses for one.
+    template <class T>
+    struct Aligned {
+        using value_type = T;
+        static constexpr std::align_val_t kLine{64};
+        Aligned() = default;
+        template <class U>
+        Aligned(const Aligned<U>&) {}
+        T* allocate(size_t n) { return static_cast<T*>(::operator new(n * sizeof(T), kLine)); }
+        void deallocate(T* p, size_t) { ::operator delete(p, kLine); }
+        bool operator==(const Aligned&) const { return true; }
+    };
+    using Floats = std::vector<float, Aligned<float>>;
+
     struct Modes {
-        std::vector<float> rotRe, rotIm;  // a sample's turn and decay
-        std::vector<float> outRe, outIm;  // its share of the output, the filters' delay made up for
-        std::vector<float> kick;          // what a firm kick gives it
+        Floats rotRe, rotIm;  // a sample's turn and decay
+        Floats outRe, outIm;  // its share of the output, the filters' delay made up for
+        Floats kick;          // what a firm kick gives it
     };
 
     std::vector<Modes> tables;  // per pan
-    std::vector<float> re, im;  // the modes' state, sized for the largest pan
+    Floats re, im;              // the modes' state, sized for the largest pan
     int current = 0;
     double turns = 1.0;         // the input coil's
     int factor = 1;             // circuit samples per tank sample

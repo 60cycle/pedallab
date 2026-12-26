@@ -92,12 +92,20 @@ double scatter(int s, int n) {
 }
 
 // A tank sample for `count` modes, whole groups of kLanes: each turns and decays, takes the input
-// `in` and adds its share of the output to its lane of `sum`. The arrays are told apart
-// (__restrict), so the compiler runs a group side by side without first checking, group after
-// group, that none overlaps another: that check was most of the tank's cost.
-void turnModes(float* __restrict re, float* __restrict im, const float* __restrict rotRe, const float* __restrict rotIm,
-               const float* __restrict outRe, const float* __restrict outIm, size_t count, float in,
-               float* __restrict sum) {
+// `in` and adds its share of the output to its lane's sum; the lanes' sum is the tank's output.
+// The arrays are told apart (__restrict), so the compiler runs a group side by side without first
+// checking, group after group, that none overlaps another: that check was most of the tank's cost.
+// The lanes are added up here too: left to the caller, the 8-float kernel's sums would be written
+// to memory in one piece and read back in two, and the CPU waits with such a read until the write
+// is done. Always inline: each kernel below is this loop, built for what its CPUs can do, so both
+// do the same operations in the same order and the output is the same to the bit.
+#if defined(__GNUC__)
+[[gnu::always_inline]]
+#endif
+inline double turnGroups(float* __restrict re, float* __restrict im, const float* __restrict rotRe,
+                         const float* __restrict rotIm, const float* __restrict outRe, const float* __restrict outIm,
+                         size_t count, float in) {
+    float sum[kLanes] = {};
     for (size_t b = 0; b < count; b += kLanes)
         for (size_t l = 0; l < kLanes; ++l) {
             const size_t m = b + l;
@@ -107,6 +115,38 @@ void turnModes(float* __restrict re, float* __restrict im, const float* __restri
             im[m] = i;
             sum[l] += r * outRe[m] + i * outIm[m];
         }
+    double y = 0.0;
+    for (const float s : sum) y += s;
+    return y;
+}
+
+// The kernel for x86-64 CPUs with AVX: a group of eight modes is one 8-float operation, where the
+// plain one (SSE2, all that every x86-64 CPU has) takes two of four: half the instructions. AVX
+// alone, not AVX2 or FMA: a fused multiply-add rounds once where the loop rounds twice, and the
+// output would differ. GCC and Clang build it (the attribute and the builtin are theirs); other
+// compilers, MSVC among them, and other CPUs have the plain kernel only.
+#if defined(__x86_64__) && defined(__GNUC__)
+[[gnu::target("avx")]] double turnGroupsAvx(float* __restrict re, float* __restrict im, const float* __restrict rotRe,
+                                            const float* __restrict rotIm, const float* __restrict outRe,
+                                            const float* __restrict outIm, size_t count, float in) {
+    return turnGroups(re, im, rotRe, rotIm, outRe, outIm, count, in);
+}
+// Whether this CPU has AVX, asked once as the plugin loads. The compiler's own start-up, which
+// finds it out, may run after this one: hence the init.
+const bool kHasAvx = [] {
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("avx") != 0;
+}();
+#endif
+
+// turnGroups() by the kernel for this CPU.
+double turnModes(float* __restrict re, float* __restrict im, const float* __restrict rotRe,
+                 const float* __restrict rotIm, const float* __restrict outRe, const float* __restrict outIm,
+                 size_t count, float in) {
+#if defined(__x86_64__) && defined(__GNUC__)
+    if (kHasAvx) return turnGroupsAvx(re, im, rotRe, rotIm, outRe, outIm, count, in);
+#endif
+    return turnGroups(re, im, rotRe, rotIm, outRe, outIm, count, in);
 }
 
 }  // namespace
@@ -211,12 +251,9 @@ double Tank::process(double amps) {
         double x = 0.0;
         for (int i = 0, k = inPos; i < n; ++i, k = k == 0 ? n - 1 : k - 1) x += taps[(size_t)i] * inRing[(size_t)k];
         const Modes& t = tables[(size_t)current];
-        float sum[kLanes] = {};
-        turnModes(re.data(), im.data(), t.rotRe.data(), t.rotIm.data(), t.outRe.data(), t.outIm.data(),
-                  t.rotRe.size(), (float)x + 1e-18f,  // never quite at rest: no denormals
-                  sum);
-        double y = 0.0;
-        for (const float s : sum) y += s;
+        const double y = turnModes(re.data(), im.data(), t.rotRe.data(), t.rotIm.data(), t.outRe.data(),
+                                   t.outIm.data(), t.rotRe.size(),
+                                   (float)x + 1e-18f);  // never quite at rest: no denormals
         outPos = (outPos + 1) % (int)outRing.size();
         outRing[(size_t)outPos] = y;
     }
