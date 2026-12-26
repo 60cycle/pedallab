@@ -5,7 +5,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+
+#include "Pow.h"
 
 namespace pedal {
 
@@ -70,18 +73,45 @@ public:
         release = 1.0 - std::exp(-1.0 / (p.release * sampleRate));
     }
     void settle(double light) { g = target(light); }
-    void step(double light) {
-        const double to = target(light);
-        g += (to - g) * (to > g ? attack : release);
-    }
+    void step(double light) { stepTo(target(light)); }
+    // One sample towards a settled conductance.
+    void stepTo(double to) { g += (to - g) * (to > g ? attack : release); }
     double conductance() const { return g; }
     // The settled conductance in this light.
-    double target(double light) const { return 1.0 / q.darkOhms + std::pow(std::max(light, 0.0), q.gamma) / q.ohms; }
+    double target(double light) const { return targetAt(std::pow(std::max(light, 0.0), q.gamma)); }
+    // The same, from the light to the power gamma().
+    double targetAt(double power) const { return 1.0 / q.darkOhms + power / q.ohms; }
+    double gamma() const { return q.gamma; }
 
 private:
     PhotocellParams q;
     double attack = 1.0, release = 1.0, g = 1e-7;
 };
+
+#if PEDALLAB_EXP4
+inline const bool kFourPowers = detail::hasExp4();
+
+// x to the powers a, b, c and d at once: std::pow()'s numbers.
+__attribute__((target("avx2,fma"))) static inline std::array<double, 4> powersOf(double x, double a, double b, double c, double d) {
+    const __m256d powers = detail::pow4(_mm256_set1_pd(x), _mm256_setr_pd(a, b, c, d));
+    return {powers[0], powers[1], powers[2], powers[3]};
+}
+#endif
+
+// One sample of four photocells in the same light: step() of each, their powers of it at once where the CPU can.
+inline void stepFour(Photocell& a, Photocell& b, Photocell& c, Photocell& d, double light) {
+#if PEDALLAB_EXP4
+    if (kFourPowers) {
+        const auto powers = powersOf(std::max(light, 0.0), a.gamma(), b.gamma(), c.gamma(), d.gamma());
+        a.stepTo(a.targetAt(powers[0]));
+        b.stepTo(b.targetAt(powers[1]));
+        c.stepTo(c.targetAt(powers[2]));
+        d.stepTo(d.targetAt(powers[3]));
+        return;
+    }
+#endif
+    for (Photocell* cell : {&a, &b, &c, &d}) cell->step(light);
+}
 
 // A vactrol's photocell (the VTL5C1: a CdSe cell lit by an LED in one sealed package), driven
 // by the LED's current I. Its conductance g is the carriers the light frees, less those that
