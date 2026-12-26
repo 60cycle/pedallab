@@ -382,7 +382,7 @@ private:
     std::vector<double> dcVoltages;
     int iterations = 0;
     bool fellBack = false;  // process(): see lastFellBack()
-    bool charging = false;  // transistor charges in currents(): not while finding the DC point
+    bool charging = false;  // transistor charges in currents(): where any has them, but not while finding the DC point
     double shunt = 0.0;     // a conductance across every junction port (solveShunted, solveFlip)
     // The voltages the shunt pulls the ports toward: 0 V (solveShunted), or with shuntToFlip
     // flipFrom, solveFlip's last step.
@@ -452,6 +452,7 @@ private:
     static double limitClamp(const PortLimit& l, double target, double old);
     double limitPort(int k, double target, double old) const;
     template <class Target> bool movePorts(Target target);
+    template <class Fn> void eachBlock(Fn fn) const;
     // Size m, or m + the inductors for DC.
     void stampSystem(detail::Mat& M, bool dc) const;
     // The ports' currents at the voltages vj (ij) and their slopes (jac).

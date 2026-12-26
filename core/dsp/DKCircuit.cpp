@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 namespace pedal {
@@ -933,8 +934,9 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     }
     for (int k = 0; k < nv; ++k) v[k] = proj(X.data(), portA(k), portB(k));
     vPrev = v;
-    // The transistors' charges at the operating point, carrying no current.
-    charging = true;
+    // The transistors' charges at the operating point, carrying no current. Where none has any,
+    // charging stays false, and a step leaves them out with one question instead of one each.
+    charging = std::any_of(bjts.begin(), bjts.end(), [](const Bjt& q) { return q.charged; });
     for (auto& q : bjts) q.qbeLast = q.qbcLast = q.qbe2 = q.qbc2 = 0.0;
     currents(v.data(), i(), J);
     for (auto& q : bjts) {
@@ -1038,6 +1040,21 @@ void DKCircuit::startResidual(const double* pp) {
 void DKCircuit::residual(const Mat& FF) {
     addProduct(FF, i(), g.data());
     for (int r = 0; r < nv; ++r) g[r] = -g[r];
+}
+
+// fn(k, size) for each block of ports: its first port and its size. Every size but a pentode's, 1
+// or 2, is passed as a constant that its type holds, so that fn is compiled for each: its loops over
+// the block, counted from 0, are then written out by every compiler, inlined or not. A device has
+// few slopes, and a loop's bookkeeping costs more than going through them.
+template <class Fn>
+inline void DKCircuit::eachBlock(Fn fn) const {
+    for (int k = 0; k < nv;) {
+        const int size = blocks[(size_t)k].size;
+        if (size == 2) fn(k, std::integral_constant<int, 2>{});
+        else if (size == 1) fn(k, std::integral_constant<int, 1>{});
+        else fn(k, size);
+        k += size;
+    }
 }
 
 // The ports whose current moves with their voltage, in order, then the others; returns how many
@@ -1221,10 +1238,11 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
 
 void DKCircuit::finishStep() {
     // first-order update of the currents to the final v
-    for (int r = 0; r < nv; ++r) {
-        const int b0 = blocks[(size_t)r].start, b1 = b0 + blocks[(size_t)r].size;
-        for (int c = b0; c < b1; ++c) i()[r] += J(r, c) * g[c];
-    }
+    double* const amps = i();
+    eachBlock([&](int k, auto size) {
+        for (int r = 0; r < size; ++r)
+            for (int c = 0; c < size; ++c) amps[k + r] += J(k + r, k + c) * g[k + c];
+    });
     if (charging)
         for (size_t n = 0; n < bjts.size(); ++n) {
             const Bjt& q = bjts[n];
@@ -1300,13 +1318,14 @@ void DKCircuit::process(const double* u, double* y) {
             iterations += chord;
             if (fellBack) solveFlip();
         }
-        for (auto& q : bjts) {  // the charges move on to this step
-            if (!q.charged) continue;
-            q.qbe2 = q.qbeLast;
-            q.qbc2 = q.qbcLast;
-            q.qbeLast = q.qbeNow;
-            q.qbcLast = q.qbcNow;
-        }
+        if (charging)
+            for (auto& q : bjts) {  // the charges move on to this step
+                if (!q.charged) continue;
+                q.qbe2 = q.qbeLast;
+                q.qbc2 = q.qbcLast;
+                q.qbeLast = q.qbeNow;
+                q.qbcLast = q.qbcNow;
+            }
     }
     setProduct(S, z.data(), next.data());
     for (int r = 0; r < ny; ++r) y[r] = next[(size_t)(nx + r)];
