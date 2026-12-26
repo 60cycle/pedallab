@@ -488,18 +488,20 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
         if (t.g2 < 0) {
             t.on = !(vp <= 0.0);
             if (!t.on) continue;
+            t.e1 = vp;
             t.root = std::sqrt(q.Kvb + vp * vp);
             t.arg = q.Kp * (t.invMu + vg / t.root);
         } else {
             const double vs = vj[r + 2];
             t.on = !(vs <= 0.0) && !(vp <= 0.0);
+            t.e1 = vs;
             if (t.on) t.arg = q.Kp * (t.invMu + vg / vs);
         }
     }
     // A grid kGridOff Vt below its cathode: its current is -Is to the last bit, and it takes no exp.
     for (const Tube& t : tubes) t.w = t.w < kGridOff ? 0.0 : wrightOmega(t.gridLog + t.w);
     for (const Tube& t : tubes)
-        if (t.on) t.e = safeExp(t.arg > 0.0 ? -t.arg : t.arg);
+        if (t.on) t.e = safeExp(-std::abs(t.arg));
     for (const Tube& t : tubes) {  // the softplus ln(1 + e^arg) and its slope 1 / (1 + e^-arg), without overflow
         if (!t.on) continue;
         const double ln = std::log1p(t.e);
@@ -510,7 +512,7 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
             t.slope = t.e / (1.0 + t.e);
             t.soft = ln;
         }
-        t.e1 = vj[firstTube + t.port + (t.g2 < 0 ? 1 : 2)] * t.soft / t.q.Kp;
+        t.e1 = t.e1 * t.soft / t.q.Kp;  // from the voltage that the first stage left there
     }
     for (const Tube& t : tubes)
         if (t.on) t.power = std::pow(t.e1, t.q.Ex - 1.0);

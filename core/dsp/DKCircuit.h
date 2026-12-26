@@ -283,9 +283,10 @@ private:
     // the grid's, the plate's and (a pentode's) the screen's, each against the cathode.
     // gridLog, invMu: ln(Is Rgi / Vt) and 1 / Mu, worked out once. The rest is currents()'
     // scratch, from one of its stages to the next: w the grid's Wright omega (before that, its
-    // voltage in Vt), arg the softplus' argument, e its exp, soft and slope the softplus and its
-    // slope, root sqrt(Kvb + vpk^2) (a triode's), e1 Koren's E1, power E1^(Ex - 1); on: the
-    // plate conducts.
+    // voltage in Vt), arg the softplus' argument, e the exp of -|arg|, soft and slope the softplus
+    // and its slope, root sqrt(Kvb + vpk^2) (a triode's), e1 Koren's E1 (before that, the voltage
+    // in front of its ln: a triode's vpk, a pentode's vg2k), power E1^(Ex - 1); on: the plate
+    // conducts.
     struct Tube {
         int p, g, k, g2;
         PentodeParams q;
