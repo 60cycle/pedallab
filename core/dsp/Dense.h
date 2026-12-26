@@ -293,105 +293,12 @@ inline void solveAgain(const double* const* row, double* b, int n) {
     backSubstitute(row, b, n);
 }
 
-// solveAgain()'s forward substitution four rows at a time, for x86-64. b: g's elements in the rows' order
-// (`order`: g's element for each row), each less what the elements of b before it carry.
-// A row's products are taken off in the same order as there. What it saves is a wait: a row ends with
-// the element found just before it, and read back from b, that one first has to come out of the store
-// it has only just gone into, which takes a CPU about as long as the product and the subtraction. So
-// the last four elements found stay in registers (x0 to x3), and only older ones are read from b.
-// Each is stored as soon as it is found, before the next one's factors are read: stored together at
-// the end, GCC makes one wide store of the four, and that waits for the last of them.
-// row, order and b have whole fours of elements; the rows after the n-th may be any, they only go along.
-// Not on Apple Silicon, where these sums have bits that only solveAgain()'s loop gives (DKCircuit.cpp's
-// kAnyLoop).
-inline void forwardFours(const double* const* row, const int* order, const double* g, double* b, int n) {
-    double x0 = 0.0, x1 = 0.0, x2 = 0.0, x3 = 0.0;
-    for (int r = 0; r < n; r += 4) {
-        const double *a0 = row[r], *a1 = row[r + 1], *a2 = row[r + 2], *a3 = row[r + 3];
-        double s0 = g[order[r]], s1 = g[order[r + 1]], s2 = g[order[r + 2]], s3 = g[order[r + 3]];
-        const auto take = [&](int c, double x) {  // off the four rows, their products with b[c] = x
-            s0 -= a0[c] * x;
-            s1 -= a1[c] * x;
-            s2 -= a2[c] * x;
-            s3 -= a3[c] * x;
-        };
-        for (int c = 0; c < r - 4; ++c) {
-            take(c, b[c]);
-            PEDALLAB_KEEP_SCALAR;
-        }
-        if (r > 0) {
-            take(r - 4, x0);
-            take(r - 3, x1);
-            take(r - 2, x2);
-            take(r - 1, x3);
-        }
-        b[r] = x0 = s0;
-        s1 -= a1[r] * x0;
-        b[r + 1] = x1 = s1;
-        s2 -= a2[r] * x0;
-        s2 -= a2[r + 1] * x1;
-        b[r + 2] = x2 = s2;
-        s3 -= a3[r] * x0;
-        s3 -= a3[r + 1] * x1;
-        s3 -= a3[r + 2] * x2;
-        b[r + 3] = x3 = s3;
-    }
-}
-
-// Lists the columns of row's elements from `first` up to `end` that are not zero, in order, then -1. Returns
-// where the next list goes. Every column is written, and the next one over it where its element is zero: a
-// test of each would be a branch that the CPU cannot foresee.
-inline int* listNonzeros(const double* row, int first, int end, int* list) {
-    for (int c = first; c < end; ++c) {
-        *list = c;
-        list += isZero(row[c]) ? 0 : 1;
-    }
-    *list = -1;
-    return list + 1;
-}
-
-// backSubstitute() without the products whose factor is 0, for x86-64 like forwardFours(). It is the longest
-// chain of a chord step, each product one more subtraction to wait for, and up to half of them have a factor
-// of exactly 0. c: the lists (listNonzeros()) of the others, each row's after its diagonal, from the last row
-// up; moved on to what follows them. pivot: the diagonal.
-// Such a product takes a zero off: that changes no number, only the sign of a zero, which is of no account (as
-// in a step by columns, below). With an infinite element it would be NaN; the chord steps end there either way.
-// The last two elements found stay in registers (x1, x2), where backSubstitute() keeps one: read back from b,
-// where it has only just been stored, an element comes later still. A row waits for the last one or, where
-// that needed no others itself (in the Phase 90 every other does not), for the one before it.
-inline void backSubstituteListed(const double* const* row, const Divisor* pivot, const int*& c, double* b, int n) {
-    double x1 = 0.0, x2 = 0.0;
-    for (int k = n - 1; k >= 0; --k, ++c) {
-        const double* rk = row[k];
-        double acc = b[k];
-        if (*c == k + 1) {
-            acc -= rk[k + 1] * x1;
-            ++c;
-        }
-        if (*c == k + 2) {
-            acc -= rk[k + 2] * x2;
-            ++c;
-        }
-        for (; *c >= 0; ++c) acc -= rk[*c] * b[*c];
-        x2 = x1;
-        b[k] = x1 = over(acc, pivot[k]);
-    }
-}
-
 // acc plus the dot product of a and b over n elements, added in order.
 inline double dotAdd(double acc, const double* a, const double* b, int n) {
     for (int k = 0; k < n; ++k) {
         acc += a[k] * b[k];
         PEDALLAB_KEEP_SCALAR;
     }
-    return acc;
-}
-
-// dotAdd() without a's elements that are 0, for x86-64. c: the list (listNonzeros()) of the others; moved on
-// to what follows it.
-inline double dotAddListed(double acc, const double* a, const double* b, const int*& c) {
-    for (; *c >= 0; ++c) acc += a[*c] * b[*c];
-    ++c;
     return acc;
 }
 
@@ -823,6 +730,206 @@ PEDALLAB_FOR_AVX Stepped smallStepAvx(const Mat& FF, const Mat& J, const FewPort
                                       const double* pp, double* v, double* g) {
     return stepByColumns<lanes>(FF, J, ports, i, pp, v, g);
 }
+
+// A chord step (DKCircuit::chordSolve()): the step from a residual by the factors that eliminate() has left of
+// an earlier step's matrix, which is kept.
+//
+// It makes the sums of solveAgain() and dotAdd(), each in the same order, so the step is the same to the bit. But
+// all steps with a kept matrix read its elements in the same order, and up to half of them are exactly 0. So
+// ChordFactors::take() lays out the others in that order, once, and a step goes straight through them. A product
+// that is left out would have taken a zero off: that changes no number, only the sign of a zero, which is of no
+// account (as in a step by columns, below). With an infinite element it would be NaN; the chord steps end there
+// either way.
+//
+// For x86-64, in a build that does not fuse a product into the sum that takes it: there a sum has the same bits
+// however its loop is written. Not on Apple Silicon: Clang fuses the products there with their additions, but
+// not all: it takes eight at a time, each rounded on its own, and fuses those left over. No other loop gives
+// those bits, and a chord step there is solveAgain() and dotAdd() themselves.
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(__FP_FAST_FMA)
+inline constexpr bool kChordFactors = true;
+#else
+inline constexpr bool kChordFactors = false;
+#endif
+
+struct ChordFactors {
+    struct Element { double factor = 0.0; std::ptrdiff_t at = 0; };  // of the unknown at x[at]
+    // An unknown of the back substitution, from the last one up: its row's factors of the unknown found just
+    // before it and of the one before that, where it has any, how many `others` it has, and where it goes in x.
+    struct Unknown {
+        double byLast = 0.0, byEarlier = 0.0;
+        Divisor pivot;
+        bool takesLast = false, takesEarlier = false;
+        int others = 0, at = 0;
+    };
+    struct LeftOut { int port = 0, others = 0; };  // a port without a pivot, and how many `others` it has
+
+    int live = 0, left = 0;        // how many ports have a pivot, and how many were left out of the elimination
+    std::vector<int> order;        // for each pivot, the port whose row it is; in whole fours
+    std::vector<double> below;     // the multipliers below the diagonal: four rows together, column by column
+    std::vector<Unknown> unknowns;
+    std::vector<Element> others;   // the unknowns', one after the other, then the left-out ports'
+    std::vector<LeftOut> leftOut;
+    // Where the left-out ports have many elements: their rows as columns, a column for each port from `first` on,
+    // for their sums to go side by side. The unknowns are then in x by their pivots, else by their ports.
+    bool together = false;
+    int first = 0;
+    Mat beside;
+    std::vector<int> ports;        // the unknowns' ports
+    std::vector<double> found;     // what a step finds on its way
+
+    // Room for n ports. It allocates; take() does not.
+    void size(int n) {
+        const size_t whole = (size_t)Mat::padded(n);
+        order.assign(whole, 0);
+        below.assign(whole * (whole + 4), 0.0);
+        unknowns.assign(whole, {});
+        others.assign(whole * whole, {});
+        leftOut.assign(whole, {});
+        beside.assign(n, n);
+        ports.assign(whole, 0);
+        found.assign(whole, 0.0);
+    }
+
+    // The factors of `work`, which has a row for each of n ports: `count` pivots, in the rows of the ports that
+    // `pivots` lists. columns: the ports of its unknowns, then those left out.
+    void take(const Mat& work, const int* pivots, const int* columns, int count, int n) {
+        live = count;
+        left = n - live;
+        std::copy_n(pivots, live, order.begin());
+        std::copy_n(columns, live, ports.begin());
+        const auto pivotRow = [&](int k) { return work.row(pivots[k]); };
+        double* l = below.data();
+        for (int r = 0; r < live; r += 4)  // past the last row: any port, multipliers of 0
+            for (int c = 0; c < r + 3; ++c, l += 4)
+                for (int k = 0; k < 4; ++k) l[k] = r + k < live && c < r + k ? pivotRow(r + k)[c] : 0.0;
+
+        // Each element is written, and the next one over it where it is zero: a test of each would be a branch
+        // that the CPU cannot foresee.
+        Element* e = others.data();
+        const auto list = [&](const double* row, int from, bool byPort) {
+            const Element* const start = e;
+            for (int c = from; c < live; ++c) {
+                *e = {row[c], byPort ? columns[c] : c};
+                e += isZero(row[c]) ? 0 : 1;
+            }
+            return (int)(e - start);
+        };
+        int elements = 0;
+        for (int d = live; d < n; ++d) {
+            const double* row = work.row(columns[d]);
+            elements += live - (int)std::count(row, row + live, 0.0);
+        }
+        together = elements > 2 * live;  // side by side they take a pass for each unknown, the work of two elements
+        for (int k = live - 1; k >= 0; --k) {
+            const double* row = pivotRow(k);
+            Unknown& u = unknowns[(size_t)(live - 1 - k)];
+            u.byLast = k + 1 < live ? row[k + 1] : 0.0;
+            u.byEarlier = k + 2 < live ? row[k + 2] : 0.0;
+            u.takesLast = !isZero(u.byLast);
+            u.takesEarlier = !isZero(u.byEarlier);
+            u.pivot = divisor(row[k]);
+            u.others = list(row, k + 3, !together);
+            u.at = together ? k : columns[k];
+        }
+        if (together) {
+            // the first of its group, for g to have whole groups from it on; findLive() lists from the last down
+            first = columns[n - 1] / Mat::kGroup * Mat::kGroup;
+            beside.reshape(live, n - first);
+            for (int r = first; r < Mat::padded(n); ++r)
+                for (int a = 0; a < live; ++a) beside(a, r - first) = r < n ? work(r, a) : 0.0;
+        } else {
+            for (int d = live; d < n; ++d)
+                leftOut[(size_t)(d - live)] = {columns[d], list(work.row(columns[d]), 0, true)};
+        }
+    }
+};
+
+// Four numbers side by side: for GCC and Clang a vector of the CPU's, or two. takeOff(): from each of s one of
+// the four at l, times x.
+#if defined(__GNUC__)
+using Four = double __attribute__((vector_size(32)));
+PEDALLAB_INLINE void takeOff(Four& s, const double* l, double x) {
+    using Loose = double __attribute__((vector_size(32), aligned(8), may_alias));
+    s -= *(const Loose*)l * x;
+}
+#else
+struct Four {
+    double lane[4];
+    double operator[](int k) const { return lane[k]; }
+};
+inline void takeOff(Four& s, const double* l, double x) {
+    for (int k = 0; k < 4; ++k) s.lane[k] -= l[k] * x;
+}
+#endif
+
+// The step from the residual in g, left in g: the forward and the back substitution, then the left-out ports,
+// whose rows say -their step + the unknowns' = their residual.
+//
+// Read back from memory, a number that has only just been stored comes out late: it takes a CPU about as long
+// as a product and a subtraction. So the forward substitution goes four rows at a time and has the last four
+// found in registers, the back substitution the last two: a row waits for the last one or, where that needed
+// no others itself (in the Phase 90 every other does not), for the one before it. Each of the four is stored
+// as soon as it is found, before the next one's factors are read: stored together at the end, GCC makes one
+// wide store of the four, and that waits for the last of them.
+// most: as sumRows().
+template <int most>
+PEDALLAB_INLINE void chordStepBy(ChordFactors& m, double* g) {
+    double* const y = m.found.data();
+    const double* l = m.below.data();
+    double x0 = 0.0, x1 = 0.0, x2 = 0.0, x3 = 0.0;
+    for (int r = 0; r < m.live; r += 4) {
+        const int* port = m.order.data() + r;
+        Four s = {g[port[0]], g[port[1]], g[port[2]], g[port[3]]};
+        for (int c = 0; c < r - 4; ++c, l += 4) takeOff(s, l, y[c]);
+        if (r > 0) {
+            takeOff(s, l, x0);
+            takeOff(s, l + 4, x1);
+            takeOff(s, l + 8, x2);
+            takeOff(s, l + 12, x3);
+            l += 16;
+        }
+        y[r] = x0 = s[0];
+        x1 = s[1] - l[1] * x0;
+        y[r + 1] = x1;
+        x2 = s[2] - l[2] * x0;
+        x2 -= l[6] * x1;
+        y[r + 2] = x2;
+        x3 = s[3] - l[3] * x0;
+        x3 -= l[7] * x1;
+        x3 -= l[11] * x2;
+        y[r + 3] = x3;
+        l += 12;
+    }
+
+    double* const x = m.together ? y : g;
+    const ChordFactors::Element* e = m.others.data();
+    double last = 0.0, earlier = 0.0;
+    const ChordFactors::Unknown* u = m.unknowns.data();
+    for (int k = m.live - 1; k >= 0; --k, ++u) {
+        double acc = y[k];
+        if (u->takesLast) acc -= u->byLast * last;
+        if (u->takesEarlier) acc -= u->byEarlier * earlier;
+        for (const auto* end = e + u->others; e != end; ++e) acc -= e->factor * x[e->at];
+        earlier = last;
+        x[u->at] = last = over(acc, u->pivot);
+    }
+
+    if (m.together) {
+        sumRows<TakeFrom, most>(m.beside, y, g + m.first);
+        for (int a = 0; a < m.live; ++a) g[m.ports[(size_t)a]] = y[a];
+    } else {
+        for (int d = 0; d < m.left; ++d) {
+            const auto [port, others] = m.leftOut[(size_t)d];
+            double acc = -g[port];
+            for (const auto* end = e + others; e != end; ++e) acc += e->factor * g[e->at];
+            g[port] = acc;
+        }
+    }
+}
+
+// chordStepBy(), a function to call, and its twin.
+inline void chordStep(ChordFactors& m, double* g) { chordStepBy<16>(m, g); }
+PEDALLAB_FOR_AVX void chordStepAvx(ChordFactors& m, double* g) { chordStepBy<32>(m, g); }
 
 // A Newton step of a circuit with tubes, by columns: DKCircuit::stepByCurrents(), where the currents of up
 // to kFewMoving ports move. Its matrix is I - J F over those ports. As in stepByColumns(), a port is a lane

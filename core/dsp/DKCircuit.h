@@ -373,16 +373,10 @@ private:
     detail::Mat keptWork;
     std::vector<int> keptLivePorts, keptOrder;
     int keptLive = -1;
-    // What its chord steps go by on x86-64, made ready for the first of them (readyKept()).
-    // keptColumns: its elements that are not zero, in lists (listNonzeros()): for each pivot row, from
-    // the last up, those after the diagonal, then for each left-out port's row all of them. keptOthers:
-    // where these are many (keptTogether), the left-out ports' rows as columns, a column for each port
-    // from firstOther on, for chordSolve() to work out their steps side by side.
-    std::vector<int> keptColumns;
-    std::vector<detail::Divisor> keptPivots;  // its diagonal, which every one of those steps divides by
-    detail::Mat keptOthers;
-    int firstOther = 0;
-    bool keptReady = false, keptTogether = false;
+    // Its factors as the chord steps read them, where these have a kernel of their own (kChordFactors); laid
+    // out for the first of them (keptReady).
+    detail::ChordFactors chordFactors;
+    bool keptReady = false;
     bool chordAtOnce = false;  // chordSolve() converged in its first step, at the last sample
     std::vector<double> vStart;  // process(): the predicted v, to start Newton from
     int factorizations = 0;  // see lastFactorizations()
@@ -425,7 +419,7 @@ private:
     // (fourTriodes()), and the others, or all of them, one by one. Set by prepare() (sortTubes()).
     std::vector<Triodes> triodes;
     std::vector<Tube> singleTubes;
-    std::vector<double> step;  // in whole fours (forwardFours()), as stepRows and keptOrder
+    std::vector<double> step;
     // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
     // with tubes. Any other keeps the step it has, and the chord method with it. reach: the
     // largest element of F, the most a port's current does to a voltage (ohms); updateMatrices()
@@ -538,7 +532,6 @@ private:
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
     bool chordSolve(const double* pp, int maxIterations);
-    void readyKept();
     // A step of either: what it has to take off, the ports it solves for, its matrix, the other
     // ports' steps, and taking it.
     void residual(const double* pp, const detail::Mat& FF);
