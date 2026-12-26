@@ -377,7 +377,8 @@ private:
     double reach = 0.0;
     std::vector<double> potDG, potStep;  // per variable resistor: 1/R - 1/base; scratch
     std::vector<double> outScale;  // per output: 2 gx for a state, else 1
-    std::vector<double> next;  // process(): S z
+    // process(): S z. It then changes places with z, its states the next sample's: as long as z.
+    std::vector<double> next;
     std::vector<double> dcVoltages;
     int iterations = 0;
     bool fellBack = false;  // process(): see lastFellBack()

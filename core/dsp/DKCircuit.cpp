@@ -751,8 +751,9 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     flipFrom.assign(nv, 0.0);
     jumps.assign(2, nv);
     numJumps = lastJump = 0;
-    z.assign(ins, 0.0);
-    next.assign((size_t)S.width(), 0.0);
+    // z and next change places after every sample (process()): each is as long as the longer.
+    z.assign((size_t)std::max(ins, S.width()), 0.0);
+    next.assign(z.size(), 0.0);
 
     buildBase();
     updateMatrices();
@@ -1313,7 +1314,10 @@ void DKCircuit::process(const double* u, double* y) {
         auto& l = reactives[(size_t)k];
         l.vLast = (next[(size_t)k] - x()[k]) / (2.0 * l.gx);
     }
-    std::copy_n(next.begin(), nx, x());
+    // The next states are in place for the next sample without a copy: z and next change places.
+    // After the states, z then has outputs and old currents, and none of them is read: a sample
+    // writes its sources first, and the solve every current before it uses one.
+    std::swap(z, next);
 }
 
 }  // namespace pedal
