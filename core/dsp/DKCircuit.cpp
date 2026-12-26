@@ -127,54 +127,7 @@ inline void product(const Mat& M, const double* b, Vectors... to) {
 const bool kExp4 = detail::hasExp4(), kTanh4 = detail::hasTanh4();
 // From how many OTAs on workOutOtas() takes them four at a time: the library is quicker with one.
 constexpr size_t kFewestOtas = 2;
-
-// workOutJunctions() four at a time. Four that are all biased far off, as those listed last often are,
-// take no exponential. Every sum is in exp4(): in a function built for fused multiply-adds GCC would
-// fuse one here with the product it takes.
-template <class Part>
-__attribute__((target("avx2,fma"))) void workOutFours(int n, const int* port, const double* nvt, const double* is,
-                                                      const double* v, double* e, double* slope) {
-    const __m256d least = _mm256_set1_pd(-80.0), most = _mm256_set1_pd(80.0);
-    for (int k = 0; k < n; k += 4) {
-        const __m256d nvt4 = _mm256_loadu_pd(nvt + k);
-        __m256d e4;
-        if (Part::values) {
-            // the voltages one by one, as they were stored just now: a load of several at once would wait
-            // until they are all in the cache
-            const __m256d volts = _mm256_setr_pd(v[port[k]], v[port[k + 1]], v[port[k + 2]], v[port[k + 3]]);
-            const __m256d x = _mm256_div_pd(volts, nvt4);
-            const __m256d off = _mm256_cmp_pd(x, least, _CMP_LT_OQ);
-            if (_mm256_movemask_pd(off) == 0b1111) {
-                _mm256_storeu_pd(e + k, _mm256_setzero_pd());
-                _mm256_storeu_pd(slope + k, _mm256_setzero_pd());
-                continue;
-            }
-            // min and max give their second operand where either is not a number, so x stays one that is not
-            const __m256d held = _mm256_max_pd(least, _mm256_min_pd(most, x));
-            e4 = _mm256_andnot_pd(off, detail::exp4(held));
-            _mm256_storeu_pd(e + k, e4);
-        } else {
-            e4 = _mm256_loadu_pd(e + k);
-        }
-        if (Part::slopes) _mm256_storeu_pd(slope + k, _mm256_div_pd(_mm256_mul_pd(_mm256_loadu_pd(is + k), e4), nvt4));
-    }
-}
 #endif
-
-// Of n junctions, each at the voltage of its port: the exponential e = safeExp(v / nvt), for the
-// currents, and the slope is e / nvt, for the slopes; for the slopes alone, of the exponentials last
-// worked out. The lists are in whole fours (DKCircuit::listJunctions()).
-template <class Part>
-void workOutJunctions(int n, const int* port, const double* nvt, const double* is, const double* v,
-                      double* e, double* slope) {
-#if PEDALLAB_EXP4
-    if (kExp4 && n > 0) return workOutFours<Part>(n, port, nvt, is, v, e, slope);
-#endif
-    for (int k = 0; k < n; ++k) {
-        if (Part::values) e[k] = safeExp(v[port[k]] / nvt[k]);
-        if (Part::slopes) slope[k] = is[k] * e[k] / nvt[k];
-    }
-}
 
 // A chord step by the kept matrix's factors (Dense.h).
 const auto chordStep = kAvx ? detail::chordStepAvx : detail::chordStep;
@@ -340,7 +293,7 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, co
     // worked out with the currents; the slopes alone start from the ones kept
     Num vbe = q.vbe, vbc{}, early = q.early, iF = q.iF, iR = q.iR;
     if (values) {
-        // the voltages one by one, as they were stored just now (workOutFours())
+        // the voltages one by one, as they were stored just now (workOutFourJunctions())
         const auto volts = [&](int port) { return ofEach<Num>([&](int l) { return vj[q.port + 2 * l + port]; }); };
         vbe = s * volts(0);
         vbc = s * volts(1);
@@ -436,9 +389,8 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, co
 template <class Part>
 void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
     constexpr bool values = Part::values, slopes = Part::slopes, keep = values && !slopes;
-    double* const ej = junctionExp.data();
-    double* const gj = junctionSlope.data();
-    workOutJunctions<Part>(numJunctions, junctionPort.data(), junctionVt.data(), junctionIs.data(), vj, ej, gj);
+    const double *const ej = junctionExp.data(), *const gj = junctionSlope.data();
+    workOutJunctions<Part>(vj);
     if (!otas.empty()) workOutOtas<Part>(vj);
     int on = 0, off = firstOff;  // the next junction of those that conduct, and of those mostly off
     if constexpr (kLanes<Two> == 2)  // else all of them are in oddBjts (layOutBjts())
@@ -564,6 +516,66 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
     }
 }
 
+// Of every junction, at the voltage of its port in vj: the exponential e = safeExp(v / (N Vt)), for the currents,
+// and Is e / (N Vt), for the slopes; for the slopes alone, of the exponentials last worked out.
+template <class Part>
+void DKCircuit::workOutJunctions(const double* vj) const {
+#if PEDALLAB_EXP4
+    if (kExp4) return workOutFourJunctions<Part>(vj);
+#endif
+    for (int k = 0; k < numJunctions; ++k) {
+        const Junctions& four = junctions[(size_t)(k / 4)];
+        const double nvt = four.nvt.by[k % 4];
+        double& e = junctionExp[(size_t)k];
+        if (Part::values) e = safeExp(vj[four.port[k % 4]] / nvt);
+        if (Part::slopes) junctionSlope[(size_t)k] = four.Is[k % 4] * e / nvt;
+    }
+}
+
+#if PEDALLAB_EXP4
+// workOutJunctions() four at a time. Four that are all biased far off, as those listed last often are,
+// take no exponential. Every sum is in exp4(): in a function built for fused multiply-adds GCC would
+// fuse one here with the product it takes.
+template <class Part>
+__attribute__((target("avx2,fma"))) void DKCircuit::workOutFourJunctions(const double* vj) const {
+    const __m256d least = _mm256_set1_pd(-80.0), most = _mm256_set1_pd(80.0);
+    double *e = junctionExp.data(), *slope = junctionSlope.data();
+    for (const Junctions& four : junctions) {
+        const __m256d nvt = _mm256_load_pd(four.nvt.by);
+        __m256d e4;
+        if (Part::values) {
+            // the voltages one by one, as they were stored just now: a load of several at once would wait
+            // until they are all in the cache
+            const auto& [a, b, c, d] = four.port;
+            const __m256d volts = _mm256_setr_pd(vj[a], vj[b], vj[c], vj[d]);
+            // A tiny quotient's last bits do not matter: its exponential is 1.
+            __m256d x = four.known ? detail::quotient(volts, four.nvt) : _mm256_div_pd(volts, nvt);
+            __m256d off = _mm256_setzero_pd();
+            if (_mm256_movemask_pd(_mm256_cmp_pd(x, least, _CMP_GE_OQ)) != 0b1111) {  // far off, or not a number
+                x = _mm256_div_pd(volts, nvt);
+                off = _mm256_cmp_pd(x, least, _CMP_LT_OQ);
+            }
+            if (_mm256_movemask_pd(off) == 0b1111) {
+                e4 = _mm256_setzero_pd();
+            } else {
+                // min and max give their second operand where either is not a number, so x stays one that is not
+                const __m256d held = _mm256_max_pd(least, _mm256_min_pd(most, x));
+                e4 = _mm256_andnot_pd(off, detail::exp4(held));
+            }
+            _mm256_storeu_pd(e, e4);
+        } else {
+            e4 = _mm256_loadu_pd(e);
+        }
+        if (Part::slopes) {  // of a current that is 0 or far from tiny: e^-80 Is at least
+            const __m256d amps = _mm256_mul_pd(_mm256_load_pd(four.Is), e4);
+            _mm256_storeu_pd(slope, four.known ? detail::quotient(amps, four.nvt) : _mm256_div_pd(amps, nvt));
+        }
+        e += 4;
+        slope += 4;
+    }
+}
+#endif
+
 // The OTAs' terms at the voltages vj: v / 2Vt of their inputs and its tanh, for the currents, and its cosh, for
 // the slopes; for the slopes alone, at the voltages of the currents last worked out.
 template <class Part>
@@ -574,7 +586,7 @@ void DKCircuit::workOutOtas(const double* vj) const {
     for (const Ota& o : otas) {
         auto& [x, t, ch] = o.terms;
         if (Part::values) {
-            x = vj[o.inputs] / (2.0 * o.p.Vt);
+            x = over(vj[o.inputs], o.twoVt);
             t = std::tanh(x);
         }
         if (Part::slopes) ch = std::cosh(std::min(std::abs(x), kMostCosh));
@@ -992,7 +1004,10 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     endClampPort = firstDiodePort();
     firstTube = firstTubePort();
     layOutBjts();
-    for (Ota& o : otas) o.inputs = firstOtaPort() + o.port + (o.abc >= 0 ? 1 : 0);
+    for (Ota& o : otas) {
+        o.inputs = firstOtaPort() + o.port + (o.abc >= 0 ? 1 : 0);
+        o.twoVt = divisor(2.0 * o.p.Vt);
+    }
     listJunctions();
     step.assign(stepRows.size(), 0.0);
     byCurrents = !tubes.empty();
@@ -1056,15 +1071,12 @@ void DKCircuit::layOutBjts() {
 // The junctions that conduct, then those that are mostly off, each in the order in which
 // deviceCurrents() goes through the devices, and a pair of transistors through its lanes.
 void DKCircuit::listJunctions() {
-    junctionPort.clear();
-    junctionVt.clear();
-    junctionIs.clear();
-    const auto add = [this](int port, double sign, double nvt, double is) {
-        junctionPort.push_back(port);
-        junctionVt.push_back(sign * nvt);
-        junctionIs.push_back(sign * is);
+    struct Junction { int port; double nvt, Is; };
+    std::vector<Junction> list;
+    const auto add = [&](int port, double sign, double nvt, double is) {
+        list.push_back({port, sign * nvt, sign * is});
     };
-    const auto again = [&] { add(junctionPort.back(), 1.0, junctionVt.back(), junctionIs.back()); };
+    const auto again = [&] { list.push_back(Junction(list.back())); };
     eachBjts([&]<class Num>(const BjtLanes<Num>& q) {
         const Bjt* const h = &bjts[(size_t)(q.port / 2)];
         for (int l = 0; l < kLanes<Num>; ++l) add(q.port + 2 * l, h[l].sign, h[l].p.Vt, h[l].p.Is);
@@ -1079,10 +1091,10 @@ void DKCircuit::listJunctions() {
     }
     for (const Ota& o : otas)
         if (o.abc >= 0) add(firstOtaPort() + o.port, 1.0, o.p.N * o.p.Vt, o.p.Is);
-    // A pair takes its two with one load, which has to be out of one of the fours that workOutFours()
+    // A pair takes its two with one load, which has to be out of one of the fours that workOutFourJunctions()
     // stores: from an even place on, as all of the pairs' above are.
-    if (!bjtPairs.empty() && junctionPort.size() % 2 != 0) again();
-    firstOff = (int)junctionPort.size();
+    if (!bjtPairs.empty() && list.size() % 2 != 0) again();
+    firstOff = (int)list.size();
     eachBjts([&]<class Num>(const BjtLanes<Num>& q) {
         const Bjt* const h = &bjts[(size_t)(q.port / 2)];
         for (int l = 0; l < kLanes<Num>; ++l) add(q.port + 2 * l + 1, h[l].sign, h[l].p.Vt, h[l].p.Is);
@@ -1094,9 +1106,17 @@ void DKCircuit::listJunctions() {
         for (int port : {k, k + 1}) add(port, j.sign, j.p.N * j.p.Vt, j.p.Is);
         k += 2;
     }
-    numJunctions = (int)junctionPort.size();
-    while (junctionPort.size() % 4 != 0) again();
-    junctionExp.assign(junctionPort.size(), 0.0);
+    numJunctions = (int)list.size();
+    while (list.size() % 4 != 0) again();
+    junctions.assign(list.size() / 4, {});
+    for (size_t n = 0; n < list.size(); ++n) {
+        Junctions& four = junctions[n / 4];
+        four.port[n % 4] = list[n].port;
+        four.nvt.set((int)(n % 4), divisor(list[n].nvt));
+        four.Is[n % 4] = list[n].Is;
+    }
+    for (Junctions& four : junctions) four.known = four.nvt.known();
+    junctionExp.assign(list.size(), 0.0);
     junctionSlope = junctionExp;
 }
 

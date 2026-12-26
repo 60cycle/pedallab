@@ -283,6 +283,7 @@ private:
         OtaParams p;
         int port = 0, inputs = 0;
         double bias = 0, vcrit = 0;
+        detail::Divisor twoVt{};
         struct Terms { double x, t, ch; };  // the inputs' v / 2Vt, its tanh and its cosh (workOutOtas())
         mutable Terms terms{};
     };
@@ -405,16 +406,21 @@ private:
     int firstJfetPort = 0, firstTube = 0;
     // The junctions of the transistors, the JFETs, the diodes and the OTAs' pins, listed for
     // deviceCurrents() to work out the exponential e^(v / N Vt) and the slope Is e^(v / N Vt) / (N Vt) of
-    // them all before it goes through the devices. Of each: the port whose voltage v is; its N Vt and
-    // its Is, both less than 0 where it conducts at negative voltages (a PNP's, a pair's second
-    // diode); its exponential and its slope, at the last voltages asked for.
+    // them all before it goes through the devices (workOutJunctions()). Of each: the port whose voltage v
+    // is; its N Vt and its Is, both less than 0 where it conducts at negative voltages (a PNP's, a pair's
+    // second diode); its exponential and its slope, at the last voltages asked for.
     // First those that conduct in a circuit at work, then, from firstOff on, those that are mostly
     // biased off (a transistor's collector, a JFET's gate). The two of a kind that a pair of
     // transistors has are next to each other. numJunctions in all, then the last one again to make up
     // whole fours. Set by prepare() (listJunctions()).
+    struct Junctions {  // four of them; known: the N Vt may be divided by in two parts (Divisor.h)
+        int port[4];
+        bool known;
+        detail::FourDivisors nvt;
+        alignas(32) double Is[4];
+    };
+    std::vector<Junctions> junctions;
     int numJunctions = 0, firstOff = 0;
-    std::vector<int> junctionPort;
-    std::vector<double> junctionVt, junctionIs;
     mutable std::vector<double> junctionExp, junctionSlope;
     // The tubes again, as tubeCurrents() goes through them: the triodes by four where the CPU can
     // (fourTriodes()), and the others, or all of them, one by one. Set by prepare() (sortTubes()).
@@ -521,7 +527,11 @@ private:
     template <class Fn> void eachBjts(Fn fn);  // fn(BjtLanes) of all the transistors
     template <class Num> BjtLanes<Num> bjtLanes(int first) const;
     void layOutBjts();
-    // The OTAs' terms for it, before it goes through the devices; four OTAs at once where the CPU can.
+    // The junctions' exponentials and slopes for it, before it goes through the devices; four at once
+    // where the CPU can.
+    template <class Part> void workOutJunctions(const double* vj) const;
+    template <class Part> void workOutFourJunctions(const double* vj) const;
+    // The OTAs' terms likewise.
     template <class Part> void workOutOtas(const double* vj) const;
     template <class Part> void workOutFourOtas(const double* vj) const;
     void listJunctions();
