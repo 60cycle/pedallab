@@ -156,10 +156,31 @@ inline bool smallSolve(Mat& a, Mat& b) {
     return true;
 }
 
+// Code for a size. A solve of a few unknowns is loops of a few passes each, and their counters,
+// tests and branches are more than their arithmetic. A kernel marked PEDALLAB_SIZED is inlined into
+// every call of it, so that a call with a size the compiler knows is code for that size alone: the
+// same operations on the same numbers in the same order, with little of the loops' bookkeeping
+// left. GCC and Clang inline it as told; another compiler does as it sees fit.
+#if defined(__GNUC__)
+#define PEDALLAB_SIZED __attribute__((always_inline)) inline
+#else
+#define PEDALLAB_SIZED inline
+#endif
+// In front of such a kernel's loop over the unknowns, for GCC: where it knows their number, up to
+// 8, the loop becomes its passes one after the other. Left alone GCC finds that too much code: it
+// keeps the loop and tests in every pass how far the loops inside go. It leaves a loop of a size
+// it does not know as it is. Not for Clang, which would take that one eight passes at a time.
+#if defined(__GNUC__) && !defined(__clang__)
+#define PEDALLAB_UNROLL _Pragma("GCC unroll 8")
+#else
+#define PEDALLAB_UNROLL
+#endif
+
 // The end of a solve: b's elements from the last up, each less what those after it carry, over its
 // row's diagonal. (`last`, the element just found, stays in a register: each waits for the one before.)
-inline void backSubstitute(const double* const* row, double* b, int n) {
+PEDALLAB_SIZED void backSubstitute(const double* const* row, double* b, int n) {
     double last = 0.0;
+    PEDALLAB_UNROLL
     for (int k = n - 1; k >= 0; --k) {
         const double* rk = row[k];
         double acc = b[k];
@@ -175,7 +196,9 @@ inline void backSubstitute(const double* const* row, double* b, int n) {
 // the diagonal on what was left. pivot: the row each step took, of those left; in, the last solve's,
 // whose pivots are nearly always this one's too. Checking them first is quicker than searching: the
 // CPU goes on with the division while it checks, where it has to wait for a search.
-inline bool eliminate(double** row, int* pivot, double* b, int n) {
+// This is its code, for any n: eliminate() is the one to call.
+PEDALLAB_SIZED bool eliminateOf(double** row, int* pivot, double* b, int n) {
+    PEDALLAB_UNROLL
     for (int k = 0; k < n; ++k) {
         int best = pivot[k] < n ? pivot[k] : k;
         double most = std::abs(row[best][k]);
@@ -210,6 +233,26 @@ inline bool eliminate(double** row, int* pivot, double* b, int n) {
     }
     backSubstitute(row, b, n);
     return true;
+}
+
+// eliminateOf(), a system of up to 8 unknowns by the code for its size (PEDALLAB_SIZED). That is what
+// a Newton step of a circuit of few ports, or of one with tubes, solves in every iteration.
+// No size from 10 on may have code of its own: on Apple Silicon the back substitution's sums would
+// come out in other bits. Clang's loop for them takes eight products at a time, each rounded on its
+// own, and fuses only the ones left over with their subtraction, as the code for a size does every
+// one. A system of up to 9 unknowns has no sum of eight.
+inline bool eliminate(double** row, int* pivot, double* b, int n) {
+    switch (n) {
+    case 1: return eliminateOf(row, pivot, b, 1);
+    case 2: return eliminateOf(row, pivot, b, 2);
+    case 3: return eliminateOf(row, pivot, b, 3);
+    case 4: return eliminateOf(row, pivot, b, 4);
+    case 5: return eliminateOf(row, pivot, b, 5);
+    case 6: return eliminateOf(row, pivot, b, 6);
+    case 7: return eliminateOf(row, pivot, b, 7);
+    case 8: return eliminateOf(row, pivot, b, 8);
+    default: return eliminateOf(row, pivot, b, n);
+    }
 }
 
 // Solves a x = b for another b, in place, with the rows eliminate() left; b in their order.
@@ -333,6 +376,8 @@ inline void subtractFromRows(const Mat& M, const int* rows, int n, const double*
 
 #undef PEDALLAB_FOR_AVX
 #undef PEDALLAB_INLINE
+#undef PEDALLAB_SIZED
+#undef PEDALLAB_UNROLL
 #undef PEDALLAB_KEEP_SCALAR
 
 }  // namespace pedal::detail
