@@ -9,8 +9,8 @@
 namespace pedal {
 
 using detail::Mat, detail::sumPass, detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows,
-    detail::dotAdd, detail::smallDot, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose,
-    detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
+    detail::dotAdd, detail::smallDot, detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero,
+    detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
 
 namespace {
 
@@ -728,7 +728,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     LW = LdG;
     outScale.assign((size_t)outs, 1.0);
     newtonWork.assign(nv, nv);
-    livePorts.assign(nv, 0);
+    livePorts.assign(nv + 1, 0);  // stepByCurrents() takes them two at a time: one more for an odd number
     stepRows.assign(nv, nullptr);
     pivots.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) pivots[(size_t)k] = k;
@@ -1182,13 +1182,14 @@ bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
         if (anyAbove(J.row(a) + c0, size, still)) moving[n++] = a;
     }
     double* const di = step.data();
+    const int even = n + (n & 1);  // eliminate() takes the elements two at a time: with an odd one out, one more
+    moving[n] = 0;                 // that one is any port's: it only goes along
     for (int r = 0; r < n; ++r) {
         const auto [c0, size] = blocks[(size_t)moving[r]];
         const double* slopes = J.row(moving[r]) + c0;
         double* row = newtonWork.row(r);
-        for (int b = 0; b < n; ++b) row[b] = -smallDot(slopes, FF.row(moving[b]) + c0, size);
+        minusDots(FF, moving, even, c0, size, slopes, row);
         row[r] += 1.0;
-        if (n & 1) row[n] = 0.0;  // eliminate() takes the elements two at a time: the odd one out
         stepRows[(size_t)r] = row;
         di[r] = -smallDot(slopes, g.data() + c0, size);
     }

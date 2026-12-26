@@ -289,6 +289,33 @@ inline double smallDot(const double* a, const double* b, int n) {
     }
 }
 
+// minusDots()'s sums over the elements k... of the rows, from m on. a's elements are loaded before
+// the loop, each by itself, and stay in registers: read in the loop, GCC loads two in one piece, and
+// they are slopes that have just been stored one at a time (PEDALLAB_KEEP_SCALAR says why that is
+// slow).
+template <int... k>
+inline void minusPairs(std::integer_sequence<int, k...>, const double* m, int stride, const int* rows, int n,
+                       const double* a, double* out) {
+    const double f[] = {a[k]...};
+    for (int r = 0; r < n; r += 2) {
+        const double* m0 = m + (size_t)rows[r] * (size_t)stride;
+        const double* m1 = m + (size_t)rows[r + 1] * (size_t)stride;
+        const double x0 = -(... + (f[k] * m0[k])), x1 = -(... + (f[k] * m1[k]));
+        out[r] = x0;
+        out[r + 1] = x1;
+    }
+}
+
+// out = for each of the n rows of M that `rows` lists, minus the smallDot() of a's size elements, one
+// to three, and the row's from column c on. Two rows at a time: n is even.
+inline void minusDots(const Mat& M, const int* rows, int n, int c, int size, const double* a, double* out) {
+    switch (size) {
+    case 1: return minusPairs(std::make_integer_sequence<int, 1>{}, M.row(0) + c, M.width(), rows, n, a, out);
+    case 2: return minusPairs(std::make_integer_sequence<int, 2>{}, M.row(0) + c, M.width(), rows, n, a, out);
+    default: return minusPairs(std::make_integer_sequence<int, 3>{}, M.row(0) + c, M.width(), rows, n, a, out);
+    }
+}
+
 // Whether one of a's n elements is above `limit` in size; a few: up to three written out, like
 // smallDot()'s sums.
 inline bool anyAbove(const double* a, int n, double limit) {
