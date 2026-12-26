@@ -14,6 +14,8 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/Dense.h           the solver's dense matrix, and the solves and products it runs on it
   dsp/Exp.h             e^x of four numbers at once, with the bits of glibc's exp (Exp.LICENSE.txt: Arm's)
   dsp/Pow.h, Log1p.h    x^y and ln(1 + x) likewise (Arm's too, and Sun's: Log1p.LICENSE.txt)
+  dsp/Tanh.h            tanh x and cosh x likewise (Sun's too)
+  dsp/Divisor.h         x / d in half the time, to the bit, where d is known beforehand
   dsp/Lanes.h           numbers side by side, for equations that two devices of a kind go through at once
   dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal),
                         and an engine's config (EngineConfig) and input stage
@@ -704,11 +706,21 @@ so its output is the same to the bit. So they do in a circuit with tubes, of any
 takes Newton's step another way (see SpringLab).
 
 The solver keeps its matrices by input: a row for each state, source and port current, with what
-it does to every output. A product then adds up whole rows, eight sums side by side, and passes
-over a current that is exactly 0 (`addRows` in `core/dsp/Dense.h`); an elimination tries the last
+it does to every output. A product then adds up whole rows, 32 sums side by side where the CPU has
+AVX and 16 elsewhere (`sumRows` in `core/dsp/Dense.h`); an elimination tries the last
 one's pivots before it searches for its own (`eliminate`). That took 8 to 22 % off every model's
 instructions, with the output the same to the bit: every sum is still added in the same order,
 which is to be kept when changing them.
+
+A chord step takes the kept matrix from `ChordFactors` (`core/dsp/Dense.h`), which has its elements
+in the order that the step reads them, without those that are 0. On Apple Silicon and in builds
+that fuse products into sums it goes through the matrix itself (`kChordFactors`): another loop would
+round differently there.
+
+Most divisions that a step waits for are by a number known beforehand: a kept pivot, a junction's
+N Vt, a transistor's current gain. On Linux and Intel Macs, where the CPU has fused multiply-adds,
+`over` and `quotient` (`core/dsp/Divisor.h`) give the division's own bits for a product and a fused
+multiply-add. Its header says why that is exact.
 
 A circuit of up to 8 ports and no tubes (the wahs, the Fuzz Faces, the Octavia, the Squeezer)
 solves nearly every Newton step by columns, each port a lane of the CPU's vectors
@@ -730,8 +742,8 @@ instructions of the circuits that run the chord method (the Phase 90, whose junc
 all JFET gates, 2 %) and 4 to 20 % off the wahs', the fuzzes' and the Squeezer's; the Phase 45 and
 the Tremulator, with hardly a junction that conducts, take 3 % more.
 
-A transistor's own equations are mostly sums and products, but six of its operations are divisions by
-its constants, and the CPU has one divider, which takes two numbers side by side in the time of one. So
+A transistor's own equations are mostly sums and products, but they divide by its constants too,
+and the CPU has one divider, which takes two numbers side by side in the time of one. So
 two transistors go through the equations together (`bjtCurrents`). They are written once, for a number
 that is a `double` or two of them (`core/dsp/Lanes.h`); `prepare` lays the constants and the charges
 out by twos (`layOutBjts`). An odd transistor goes by itself, and on Windows, whose compiler has no
@@ -889,7 +901,8 @@ fifth off both models' time, for the same instructions. A grid far below its cat
 carries -Is to the last bit and takes no exp, and Wright's omega takes its series where the next
 term is lost in rounding.
 
-On Linux, where the CPU has AVX2 and fused multiply-adds, the triodes are taken by four
+On Linux, where the CPU has AVX2 and fused multiply-adds and glibc's `log1p` is the one that
+`Log1p.h` follows (an older glibc's is not: `hasLog1p4`), the triodes are taken by four
 (`fourTriodes`), between two of the others' stages: each is a lane of the CPU's vectors, in the
 library's functions too. `exp4`, `log1p4` and `pow4` are glibc's `exp`, `log1p` and `pow` done for
 four numbers side by side (`core/dsp/Exp.h`, `Log1p.h`, `Pow.h`). Where fewer than four are left,

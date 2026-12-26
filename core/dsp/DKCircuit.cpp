@@ -639,7 +639,7 @@ __attribute__((target("avx2,fma"))) static Four safeExp4(Four x) {
 // same operations on the same numbers in the same order, so the same results to the bit. A change to one of
 // the two is a change to both. Where a tube goes one of two ways, the lanes go both and each keeps its own.
 //
-// Any CPU that gets here has fused multiply-adds (hasExp4()), but the function is compiled without them: GCC
+// Any CPU that gets here has fused multiply-adds (hasLog1p4()), but the function is compiled without them: GCC
 // would fuse products with the sums that take them, which rounds otherwise. The library's functions need
 // them, and are calls from here.
 __attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, const double* vj, double* ij, Mat& jac) {
