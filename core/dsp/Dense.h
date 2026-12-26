@@ -7,6 +7,21 @@
 #include <utility>
 #include <vector>
 
+// In the body of a short sum over what a solve has just found, for GCC: the loop stays an element
+// at a time. GCC would make a vector loop of it, which is no quicker through the sum (it multiplies
+// two elements at once, but the additions still wait for each other) and loads b two elements in
+// one piece, which the solve stored as two: a CPU passes a load the data of one store still on its
+// way, not of two, and holds the load until both are in the cache. An empty assembly statement
+// keeps a loop from GCC's vectorizer in every version (its pragma for that came with GCC 14; the
+// Linux release is built with 11) and adds no instruction.
+// Not for Clang: for Apple Silicon it makes vector loops of these sums too, and they round each
+// product before adding it where its scalar loop fuses the two: without them, other bits.
+#if defined(__GNUC__) && !defined(__clang__)
+#define PEDALLAB_KEEP_SCALAR __asm__ volatile("")
+#else
+#define PEDALLAB_KEEP_SCALAR ((void)0)
+#endif
+
 namespace pedal::detail {
 
 // Row-major matrix, its rows padded to whole groups of kGroup elements, so that a loop over a row can
@@ -175,7 +190,10 @@ inline void solveAgain(const double* const* row, double* b, int n) {
     for (int r = 1; r < n; ++r) {
         const double* rr = row[r];
         double acc = b[r];
-        for (int c = 0; c < r; ++c) acc -= rr[c] * b[c];
+        for (int c = 0; c < r; ++c) {
+            acc -= rr[c] * b[c];
+            PEDALLAB_KEEP_SCALAR;
+        }
         b[r] = acc;
     }
     backSubstitute(row, b, n);
@@ -183,7 +201,10 @@ inline void solveAgain(const double* const* row, double* b, int n) {
 
 // acc plus the dot product of a and b over n elements, added in order.
 inline double dotAdd(double acc, const double* a, const double* b, int n) {
-    for (int k = 0; k < n; ++k) acc += a[k] * b[k];
+    for (int k = 0; k < n; ++k) {
+        acc += a[k] * b[k];
+        PEDALLAB_KEEP_SCALAR;
+    }
     return acc;
 }
 
@@ -231,5 +252,7 @@ inline void addRows(const Mat& M, const double* b, double* out) {
     if (c < M.width())
         addColumns(std::make_integer_sequence<int, Mat::kGroup>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
 }
+
+#undef PEDALLAB_KEEP_SCALAR
 
 }  // namespace pedal::detail
