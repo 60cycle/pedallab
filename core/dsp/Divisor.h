@@ -34,11 +34,17 @@ struct Divisor {
     double high = 0.0, low = 0.0;  // 1 / by in two parts; both 0 where over() is to divide
 };
 
-// Four of them, a lane of the CPU's vectors each.
-struct FourDivisors {
-    alignas(32) double by[4], high[4], low[4];
-    void set(int lane, const Divisor& d) { by[lane] = d.by, high[lane] = d.high, low[lane] = d.low; }
-    bool known() const { return std::abs(high[0] * high[1] * high[2] * high[3]) > 0.0; }  // each is in two parts
+// n of them, a lane of the CPU's vectors each.
+template <int n>
+struct Divisors {
+    alignas(8 * n) double by[n] = {}, high[n] = {}, low[n] = {};
+    bool known = false;  // each is in two parts
+
+    void set(int lane, const Divisor& d) {
+        by[lane] = d.by, high[lane] = d.high, low[lane] = d.low;
+        known = true;
+        for (int l = 0; l < n; ++l) known = known && std::abs(high[l]) > 0.0;
+    }
 };
 
 #if PEDALLAB_KNOWN_DIVISORS
@@ -64,15 +70,15 @@ inline double over(double x, const Divisor& d) {
 }
 
 // Four of them side by side without over()'s look at the quotients, for a caller to whom it does not matter if a
-// tiny one has other last bits, or if that of an infinite x is not a number. d: four that known() accepts.
-__attribute__((target("avx2"), always_inline)) inline __m256d quotient(__m256d x, const FourDivisors& d) {
+// tiny one has other last bits, or if that of an infinite x is not a number. d: known.
+__attribute__((target("avx2"), always_inline)) inline __m256d quotient(__m256d x, const Divisors<4>& d) {
     __m256d q = x * _mm256_load_pd(d.low);
     __asm__("vfmadd231pd %2, %1, %0" : "+x"(q) : "x"(x), "m"(d.high));
     return q;
 }
 
 // Four of them side by side. Where one has to be divided for, all four are.
-__attribute__((target("avx2"), always_inline)) inline __m256d over(__m256d x, const FourDivisors& d) {
+__attribute__((target("avx2"), always_inline)) inline __m256d over(__m256d x, const Divisors<4>& d) {
     const __m256d q = quotient(x, d);
     const __m256d size = _mm256_andnot_pd(_mm256_set1_pd(-0.0), q);
     const __m256d sound = _mm256_cmp_pd(size, _mm256_set1_pd(0x1p-900), _CMP_GE_OQ);

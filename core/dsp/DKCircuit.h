@@ -242,7 +242,8 @@ private:
         // One of them has Ise, Isc, or any of Tf, Tr, Cje and Cjc. Where the other has none, its zeros
         // make zeros of what it gets.
         bool leaks, leaksBack, charged;
-        Num sign, Is, Bf, Br, Vaf, Ise, Isc, Tf, Tr, Cje, Cjc;
+        Num sign, Is, Vaf, Ise, Isc, Tf, Tr, Cje, Cjc;
+        detail::Divisors<detail::kLanes<Num>> Bf, Br;
         mutable Num vbe, early, iF, iR;
         Num qbeLast, qbcLast, qbe2, qbc2;  // q[n-1], q[n-2]
         mutable Num qbeNow, qbcNow, dqbeBe, dqbeBc, dqbcBc;
@@ -310,7 +311,7 @@ private:
     struct Triodes {
         int port[4];
         alignas(32) double Is[4], gridLog[4], invMu[4], Kvb[4];
-        detail::FourDivisors Rgi, Vt, Kp, Ex, Kg1;
+        detail::Divisors<4> Rgi, Vt, Kp, Ex, Kg1;
     };
     struct TubePort { int tube; int electrode; };  // 0 the grid, 1 the plate, 2 the screen
 
@@ -413,10 +414,9 @@ private:
     // biased off (a transistor's collector, a JFET's gate). The two of a kind that a pair of
     // transistors has are next to each other. numJunctions in all, then the last one again to make up
     // whole fours. Set by prepare() (listJunctions()).
-    struct Junctions {  // four of them; known: the N Vt may be divided by in two parts (Divisor.h)
+    struct Junctions {  // four of them
         int port[4];
-        bool known;
-        detail::FourDivisors nvt;
+        detail::Divisors<4> nvt;
         alignas(32) double Is[4];
     };
     std::vector<Junctions> junctions;

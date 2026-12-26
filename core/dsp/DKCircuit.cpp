@@ -31,7 +31,7 @@ using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeF
     detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain,
     detail::divisor, detail::over, detail::kFewPorts, detail::kLiveSlope, detail::kConverged, detail::Stepped,
     detail::smallStep, detail::smallStepAvx, detail::movingStep, detail::movingStepAvx, detail::Two,
-    detail::kLanes, detail::ofEach, detail::load, detail::lane;
+    detail::kLanes, detail::ofEach, detail::load, detail::lane, detail::quotient;
 
 namespace {
 
@@ -271,7 +271,7 @@ void DKCircuit::setInductor(int id, double henries) {
 // rule then rings at the sample rate (SPICE avoids that with smaller steps).
 //
 // The equations are written for one transistor (Num a double) or for two side by side (a Two, Lanes.h).
-// Six of a transistor's operations are divisions by its constants, and the CPU has one divider: two
+// A transistor's equations divide by its constants, and where that takes the CPU's one divider, two
 // transistors go through it in the time of one. Part: see deviceCurrents().
 template <class Part, class Num>
 inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, const double* vj, double* ij,
@@ -310,12 +310,12 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, co
         q.iF = iF;
         q.iR = iR;
     }
-    const Num ic = (iF - iR) * early - iR / q.Br;
-    Num ib = iF / q.Bf + q.Ise * (el - 1.0) + iR / q.Br;
+    const Num ic = (iF - iR) * early - quotient(iR, q.Br);
+    Num ib = quotient(iF, q.Bf) + q.Ise * (el - 1.0) + quotient(iR, q.Br);
     const Num dic_be = gF * early;
-    const Num dic_bc = -gR * early - (iF - iR) / q.Vaf - gR / q.Br;
-    const Num dib_be = gF / q.Bf + gL;
-    Num dib_bc = gR / q.Br;
+    const Num dic_bc = -gR * early - (iF - iR) / q.Vaf - quotient(gR, q.Br);
+    const Num dib_be = quotient(gF, q.Bf) + gL;
+    Num dib_bc = quotient(gR, q.Br);
     if (q.leaksBack) {
         ib += q.Isc * (ec - 1.0);
         dib_bc += gC;
@@ -552,7 +552,7 @@ __attribute__((target("avx2,fma"))) void DKCircuit::workOutFourJunctions(const d
             const auto& [a, b, c, d] = four.port;
             const __m256d volts = _mm256_setr_pd(vj[a], vj[b], vj[c], vj[d]);
             // A tiny quotient's last bits do not matter: its exponential is 1.
-            __m256d x = four.known ? detail::quotient(volts, four.nvt) : _mm256_div_pd(volts, nvt);
+            __m256d x = four.nvt.known ? detail::quotient(volts, four.nvt) : _mm256_div_pd(volts, nvt);
             __m256d off = _mm256_setzero_pd();
             if (_mm256_movemask_pd(_mm256_cmp_pd(x, least, _CMP_GE_OQ)) != 0b1111) {  // far off, or not a number
                 x = _mm256_div_pd(volts, nvt);
@@ -571,7 +571,7 @@ __attribute__((target("avx2,fma"))) void DKCircuit::workOutFourJunctions(const d
         }
         if (Part::slopes) {  // of a current that is 0 or far from tiny: e^-80 Is at least
             const __m256d amps = _mm256_mul_pd(_mm256_load_pd(four.Is), e4);
-            _mm256_storeu_pd(slope, four.known ? detail::quotient(amps, four.nvt) : _mm256_div_pd(amps, nvt));
+            _mm256_storeu_pd(slope, four.nvt.known ? detail::quotient(amps, four.nvt) : _mm256_div_pd(amps, nvt));
         }
         e += 4;
         slope += 4;
@@ -1043,8 +1043,6 @@ DKCircuit::BjtLanes<Num> DKCircuit::bjtLanes(int first) const {
     q.port = 2 * first;
     q.sign = ofEach<Num>([h](int l) { return h[l].sign; });
     q.Is = card(&NpnParams::Is);
-    q.Bf = card(&NpnParams::Bf);
-    q.Br = card(&NpnParams::Br);
     q.Vaf = card(&NpnParams::Vaf);
     q.Ise = card(&NpnParams::Ise);
     q.Isc = card(&NpnParams::Isc);
@@ -1054,6 +1052,8 @@ DKCircuit::BjtLanes<Num> DKCircuit::bjtLanes(int first) const {
     q.Cjc = card(&NpnParams::Cjc);
     for (int l = 0; l < kLanes<Num>; ++l) {
         const NpnParams& p = h[l].p;
+        q.Bf.set(l, divisor(p.Bf));
+        q.Br.set(l, divisor(p.Br));
         q.leaks |= !isZero(p.Ise);
         q.leaksBack |= p.Isc > 0.0;
         q.charged |= p.Tf > 0.0 || p.Tr > 0.0 || p.Cje > 0.0 || p.Cjc > 0.0;
@@ -1119,7 +1119,6 @@ void DKCircuit::listJunctions() {
         four.nvt.set((int)(n % 4), divisor(list[n].nvt));
         four.Is[n % 4] = list[n].Is;
     }
-    for (Junctions& four : junctions) four.known = four.nvt.known();
     junctionExp.assign(list.size(), 0.0);
     junctionSlope = junctionExp;
 }

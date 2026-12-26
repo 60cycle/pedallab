@@ -5,6 +5,8 @@
 
 #include <cstring>
 
+#include "Divisor.h"
+
 namespace pedal::detail {
 
 // Two numbers. What is done to a Two is done to both at once, each with the bits it has by itself, and the
@@ -41,6 +43,21 @@ template <class Num>
 inline double lane(const Num& x, int l) {
     if constexpr (kLanes<Num> == 1) return x;
     else return x[l];
+}
+
+// x / d, for quotients that are 0 or far from tiny: a zero may have the other sign, and that of an infinite x may
+// not be a number.
+template <class Num>
+inline Num quotient(Num x, const Divisors<kLanes<Num>>& d) {
+#if PEDALLAB_KNOWN_DIVISORS
+    if (d.known) [[likely]] {
+        Num q = x * load<Num>(d.low);
+        if constexpr (kLanes<Num> == 1) q = fused(x, d.high[0], q);
+        else __asm__("vfmadd231pd %2, %1, %0" : "+x"(q) : "x"(x), "xm"(load<Num>(d.high)));
+        return q;
+    }
+#endif
+    return x / load<Num>(d.by);
 }
 
 }  // namespace pedal::detail
