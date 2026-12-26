@@ -323,7 +323,7 @@ private:
     double fs = 48000.0;
 
     // All these are kept by input, a row for each (a state, a source, a port's current) with what it
-    // does to every output, so that a product adds up whole rows (addRows()): transposed, against
+    // does to every output, so that a product adds up whole rows (sumRows()): transposed, against
     // the formulas.
     // Projected inverse of the system with the variable resistors at their base values (K0), and
     // the low-rank factors that move them to their values now: K = K0 - L dG W Pr. Pr has what each

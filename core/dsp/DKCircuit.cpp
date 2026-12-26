@@ -8,7 +8,7 @@
 
 namespace pedal {
 
-using detail::Mat, detail::addPass, detail::addWideRows, detail::addWideRowsAvx, detail::subtractFromRows,
+using detail::Mat, detail::sumPass, detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows,
     detail::dotAdd, detail::smallDot, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose,
     detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
 
@@ -90,14 +90,22 @@ inline double proj(const double* s, int a, int b) {
 // What a wide matrix's products are handed to (Dense.h), and from how many columns on it is one:
 // from eight the twin, on a CPU with AVX (asked here once), else from twelve the kernel.
 const bool kAvx = detail::hasAvx();
-const auto addWide = kAvx ? addWideRowsAvx : addWideRows;
+const auto addWide = kAvx ? sumWideRowsAvx<true> : sumWideRows<true>;
+const auto setWide = kAvx ? sumWideRowsAvx<false> : sumWideRows<false>;
 const int kWide = kAvx ? 8 : 12;
 
-// out += b M (addRows()). A narrower matrix is a single pass, which runs here: the call would cost
+// out += b M (sumRows()). A narrower matrix is a single pass, which runs here: the call would cost
 // about what a wider pass saves.
 inline void addProduct(const Mat& M, const double* b, double* out) {
     if (M.width() >= kWide) addWide(M, b, out);
-    else addPass<8>(M, 0, b, out);
+    else sumPass<true, 8>(M, 0, b, out);
+}
+
+// out = b M, the same way. The sums start in registers: nothing is cleared first, and no sum starts
+// by loading what was only just stored.
+inline void setProduct(const Mat& M, const double* b, double* out) {
+    if (M.width() >= kWide) setWide(M, b, out);
+    else sumPass<false, 8>(M, 0, b, out);
 }
 
 }  // namespace
@@ -833,8 +841,7 @@ void DKCircuit::updateMatrices() {
             for (int r = 0; r < outs; ++r) LdG(k, r) = L(k, r) * -potDG[k];
         for (int c = 0; c < nr; ++c) {
             for (int k = 0; k < nr; ++k) potStep[k] = isZero(potDG[k]) ? 0.0 : W(k, c);
-            std::fill_n(LW.row(c), LW.width(), 0.0);
-            addProduct(LdG, potStep.data(), LW.row(c));
+            setProduct(LdG, potStep.data(), LW.row(c));
         }
         for (int c = 0; c < ins; ++c) addProduct(LW, Pr.row(c), K.row(c));
     }
@@ -1265,8 +1272,7 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
 
 void DKCircuit::process(const double* u, double* y) {
     for (int j = 0; j < nu; ++j) z[(size_t)(nx + j)] = u[j];
-    std::fill(p.begin(), p.end(), 0.0);
-    addProduct(P, z.data(), p.data());
+    setProduct(P, z.data(), p.data());
     if (nv) {
         // predicted: each port as far on again as it moved over the last sample
         movePorts([this](int k, double now) {
@@ -1300,8 +1306,7 @@ void DKCircuit::process(const double* u, double* y) {
             q.qbcLast = q.qbcNow;
         }
     }
-    std::fill(next.begin(), next.end(), 0.0);
-    addProduct(S, z.data(), next.data());
+    setProduct(S, z.data(), next.data());
     for (int r = 0; r < ny; ++r) y[r] = next[(size_t)(nx + r)];
     // a variable inductor's voltage now (x' = 2 gx v + x), for setInductor()
     for (int k : variableInductors) {

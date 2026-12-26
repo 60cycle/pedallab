@@ -312,12 +312,13 @@ inline double maxAbs(const Mat& M) {
     return most;
 }
 
-// addRows()'s sums for the columns c... from m on: a sum each, which the compiler keeps in registers
-// (an array of them, in loops, it keeps in memory).
-template <int... c>
-PEDALLAB_INLINE void addColumns(std::integer_sequence<int, c...>, const double* m, int stride, int rows,
+// sumRows()'s sums for the columns c... from m on: a sum each, which the compiler keeps in registers
+// (an array of them, in loops, it keeps in memory). They start from what out has (`onto`), or from
+// +0.0: what out would have, cleared, with nothing to clear and nothing to load.
+template <bool onto, int... c>
+PEDALLAB_INLINE void sumColumns(std::integer_sequence<int, c...>, const double* m, int stride, int rows,
                                 const double* b, double* out) {
-    double sum[] = {out[c]...};
+    double sum[] = {(onto ? out[c] : 0.0)...};
     for (int k = 0; k < rows; ++k, m += stride) {
         const double f = b[k];
         if (isZero(f)) continue;
@@ -329,34 +330,37 @@ PEDALLAB_INLINE void addColumns(std::integer_sequence<int, c...>, const double* 
 // One pass over the rows for all the columns M has from c on, n at most. A row is whole groups (Mat),
 // so they are n, a group fewer or fewer still, and each number has a pass of its own: a pass has as
 // many sums as it was compiled for.
-template <int n>
-PEDALLAB_INLINE void addPass(const Mat& M, int c, const double* b, double* out) {
+template <bool onto, int n>
+PEDALLAB_INLINE void sumPass(const Mat& M, int c, const double* b, double* out) {
     if (M.width() - c == n)
-        addColumns(std::make_integer_sequence<int, n>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
-    else if constexpr (n > Mat::kGroup) addPass<n - Mat::kGroup>(M, c, b, out);
+        sumColumns<onto>(std::make_integer_sequence<int, n>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
+    else if constexpr (n > Mat::kGroup) sumPass<onto, n - Mat::kGroup>(M, c, b, out);
 }
 
-// out += b M: to each of M's columns its rows' elements times theirs of b, added in the rows' order.
-// The sums go side by side, `most` columns to a pass, and those left over in one more. A sum's
-// additions wait for each other but not for another sum's: the more columns a pass takes, the more
-// of them are under way at once, where pass after pass each leaves most of the CPU's adders idle.
-// `most`: as many as the CPU has registers for, with some to spare; more would go through memory. A
-// row whose b is exactly 0 (the current of a clamp between its rails) adds nothing and is passed
-// over. out: M.width() elements.
-template <int most>
-PEDALLAB_INLINE void addRows(const Mat& M, const double* b, double* out) {
+// To each of M's columns its rows' elements times theirs of b, added in the rows' order: onto what
+// out has (out += b M), or onto +0.0 (out = b M: what out cleared and then added to would have, to
+// the bit). The sums go side by side, `most` columns to a pass, and those left over in one more. A
+// sum's additions wait for each other but not for another sum's: the more columns a pass takes, the
+// more of them are under way at once, where pass after pass each leaves most of the CPU's adders
+// idle. `most`: as many as the CPU has registers for, with some to spare; more would go through
+// memory. A row whose b is exactly 0 (the current of a clamp between its rails) adds nothing and is
+// passed over. out: M.width() elements.
+template <bool onto, int most>
+PEDALLAB_INLINE void sumRows(const Mat& M, const double* b, double* out) {
     int c = 0;
     for (; c + most <= M.width(); c += most)
-        addColumns(std::make_integer_sequence<int, most>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
-    addPass<most - Mat::kGroup>(M, c, b, out);
+        sumColumns<onto>(std::make_integer_sequence<int, most>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
+    sumPass<onto, most - Mat::kGroup>(M, c, b, out);
 }
 
-// addRows() for a matrix of many columns, a function to call, and its twin: a pass's sums are in
+// sumRows() for a matrix of many columns, a function to call, and its twin: a pass's sums are in
 // eight registers, of two each or of four.
-inline void addWideRows(const Mat& M, const double* b, double* out) { addRows<16>(M, b, out); }
-PEDALLAB_FOR_AVX void addWideRowsAvx(const Mat& M, const double* b, double* out) { addRows<32>(M, b, out); }
+template <bool onto>
+void sumWideRows(const Mat& M, const double* b, double* out) { sumRows<onto, 16>(M, b, out); }
+template <bool onto>
+PEDALLAB_FOR_AVX void sumWideRowsAvx(const Mat& M, const double* b, double* out) { sumRows<onto, 32>(M, b, out); }
 
-// subtractFromRows()'s sums for the columns c... from m on, in registers like addColumns()'s: each
+// subtractFromRows()'s sums for the columns c... from m on, in registers like sumColumns()'s: each
 // starts from minus what out has.
 template <int... c>
 inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* m, int stride, const int* rows, int n,
@@ -378,7 +382,7 @@ inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* 
 
 // out = b M - out over the n rows of M that `rows` lists: to minus what each column has, its listed
 // rows' elements times theirs of b, added in the list's order. Every one of them, a zero b's too:
-// passed over, as addRows() does, it could leave a zero of the other sign. The sums go side by side,
+// passed over, as sumRows() does, it could leave a zero of the other sign. The sums go side by side,
 // eight at a time, and stay in registers from the first row to the last: kept in out, each addition
 // would wait for the last one's store to come back. out: M.width() elements.
 inline void subtractFromRows(const Mat& M, const int* rows, int n, const double* b, double* out) {
