@@ -707,6 +707,13 @@ one's pivots before it searches for its own (`eliminate`). That took 8 to 22 % o
 instructions, with the output the same to the bit: every sum is still added in the same order,
 which is to be kept when changing them.
 
+A circuit of up to 8 ports and no tubes (the wahs, the Fuzz Faces, the Octavia, the Squeezer)
+solves nearly every Newton step by columns, each port a lane of the CPU's vectors
+(`stepByColumns`): the same operations as by rows (`stepMatrix`, `eliminate`, `spreadStep`) in the
+same order, on two ports at a time or, with AVX, four. It takes the pivots of the last step solved
+by rows, and where they are not this step's any more, 0 to 4 steps in 100, the step is solved by
+rows. So a change to one of the two is a change to both.
+
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
 the split between the two circuits would lose: its LFO circuit carries a copy of them, their
 capacitors to the bias line, where they sit at the LFO's rates (their other side is the

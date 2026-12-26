@@ -344,6 +344,7 @@ private:
     std::vector<int> livePorts;      // newtonSolve(): the ports in the elimination, then the others
     std::vector<double*> stepRows;   // their rows of the step's matrix, for the solve at hand
     std::vector<int> pivots;         // where eliminate() found its pivots, the last time
+    detail::StepOrder stepOrder;     // both, in a small circuit: for its steps by columns (smallStep())
     // The last matrix newtonSolve() eliminated for the circuit's own step (newtonWork, livePorts),
     // kept for chordSolve(), and the ports its pivot rows are; keptLive: its live ports, -1 none yet.
     detail::Mat keptWork;
@@ -352,8 +353,7 @@ private:
     bool chordAtOnce = false;  // chordSolve() converged in its first step, at the last sample
     std::vector<double> vStart;  // process(): the predicted v, to start Newton from
     int factorizations = 0;  // see lastFactorizations()
-    struct PortBlock { int start, size; };
-    std::vector<PortBlock> blocks;  // per port, blockStart() and blockSize(), set by prepare()
+    std::vector<detail::PortBlock> blocks;  // per port, blockStart() and blockSize(), set by prepare()
     // How limitPort() limits a port's step: a junction's (with its sign: +1, or -1 reversed), an
     // antiparallel pair's, a clamp's (towards whichever rail it heads: the one on its side of mid,
     // halfway between them), within a window (vt: its half width), a tube's plate's (no further

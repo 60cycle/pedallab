@@ -11,7 +11,8 @@ namespace pedal {
 
 using detail::Mat, detail::sumPass, detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows,
     detail::dotAdd, detail::smallDot, detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero,
-    detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
+    detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain,
+    detail::kFewPorts, detail::kLiveSlope, detail::smallStep, detail::smallStepAvx;
 
 namespace {
 
@@ -108,6 +109,10 @@ inline void setProduct(const Mat& M, const double* b, double* out) {
     if (M.width() >= kWide) setWide(M, b, out);
     else sumPass<false, 8>(M, 0, b, out);
 }
+
+// A small circuit's Newton step by columns (Dense.h), of up to four ports and of up to eight.
+const auto stepOf4 = kAvx ? smallStepAvx<4> : smallStep<4>;
+const auto stepOf8 = kAvx ? smallStepAvx<8> : smallStep<8>;
 
 }  // namespace
 
@@ -733,6 +738,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     stepRows.assign(nv, nullptr);
     pivots.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) pivots[(size_t)k] = k;
+    stepOrder = {};
     keptWork = newtonWork;
     keptLivePorts = keptOrder = livePorts;
     keptLive = -1;
@@ -1061,13 +1067,13 @@ inline void DKCircuit::eachBlock(Fn fn) const {
 // do. A block with a negligible slope (an op-amp clamp between its rails, a junction biased off)
 // has the column -1 on its own row: its step follows from the others', so the elimination is over
 // the rest. The residual has every current: the solution is the same, only the steps to it differ,
-// by the slopes left out (below 1e-18 S, against ports of at most megohms).
-// Inline, like takeStep(): every one of Newton's steps begins with it.
+// by the slopes left out (below kLiveSlope, against ports of at most megohms).
+// Inline, like takeStep(): every step by rows begins with it.
 inline int DKCircuit::findLive() {
     int na = 0, others = nv;
     eachBlock([&](int k, auto size) {
         bool live = false;
-        for (int r = 0; r < size && !live; ++r) live = anyAbove(J.row(k + r) + k, size, 1e-18);
+        for (int r = 0; r < size && !live; ++r) live = anyAbove(J.row(k + r) + k, size, kLiveSlope);
         for (int r = 0; r < size; ++r) livePorts[(size_t)(live ? na++ : --others)] = k + r;
     });
     return na;
@@ -1164,8 +1170,11 @@ inline bool DKCircuit::takeStep(double& largest) {
 }
 
 // Newton's step from the residual in g, left in g: solved for the live ports' voltages. False where
-// its matrix is singular.
+// its matrix is singular. In a small circuit nearly every step is solved by columns; by rows, then,
+// only where the live ports or the pivots are others than at the last one by rows.
 bool DKCircuit::stepByVoltages(const Mat& FF) {
+    const bool few = nv <= kFewPorts;
+    if (few && (nv <= 4 ? stepOf4 : stepOf8)(FF, J, blocks.data(), nv, stepOrder, g.data())) return true;
     const int na = findLive();
     stepMatrix(FF, na);
     for (int a = 0; a < na; ++a) {
@@ -1175,6 +1184,7 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
     }
     if (!eliminate(stepRows.data(), pivots.data(), step.data(), na)) return false;
     spreadStep(newtonWork, livePorts, na);
+    if (few) stepOrder.keep(livePorts.data(), pivots.data(), na);
     // the circuit's own step: keep its factors for chordSolve()
     if (nv >= kChordPorts && &FF == &F && shunt == 0.0) {
         std::swap(newtonWork, keptWork);
