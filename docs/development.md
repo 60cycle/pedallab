@@ -14,6 +14,7 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/Dense.h           the solver's dense matrix, and the solves and products it runs on it
   dsp/Exp.h             e^x of four numbers at once, with the bits of glibc's exp (Exp.LICENSE.txt: Arm's)
   dsp/Pow.h, Log1p.h    x^y and ln(1 + x) likewise (Arm's too, and Sun's: Log1p.LICENSE.txt)
+  dsp/Lanes.h           numbers side by side, for equations that two devices of a kind go through at once
   dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal),
                         and an engine's config (EngineConfig) and input stage
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
@@ -727,6 +728,14 @@ off take no exponential. The output is the same to the bit. That took 15 to 22 %
 instructions of the circuits that run the chord method (the Phase 90, whose junctions are nearly
 all JFET gates, 2 %) and 4 to 20 % off the wahs', the fuzzes' and the Squeezer's; the Phase 45 and
 the Tremulator, with hardly a junction that conducts, take 3 % more.
+
+A transistor's own equations are mostly sums and products, but six of its operations are divisions by
+its constants, and the CPU has one divider, which takes two numbers side by side in the time of one. So
+two transistors go through the equations together (`bjtCurrents`). They are written once, for a number
+that is a `double` or two of them (`core/dsp/Lanes.h`); `prepare` lays the constants and the charges
+out by twos (`layOutBjts`). An odd transistor goes by itself, and on Windows, whose compiler has no
+such numbers, each one does. The output is the same to the bit. That took 3 to 11 % off the
+instructions of the circuits with two transistors or more.
 
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
 the split between the two circuits would lose: its LFO circuit carries a copy of them, their

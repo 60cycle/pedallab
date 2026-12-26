@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "Dense.h"
+#include "Lanes.h"
 
 namespace pedal {
 
@@ -227,23 +228,29 @@ private:
     // gx: trapezoidal conductance now; gxBase: the one stamped by buildBase (a variable inductor's
     // difference is its resistor `delta`); vLast: its voltage at the last step.
     struct Reactive { int a, b; double value; bool inductor; double gx = 0, gxBase = 0, vLast = 0; int delta = -1; };
-    // A device's Terms: what its currents and their slopes both take, worked out with the currents
-    // (its ports' voltages, a transistor's iF and iR), beside the exponentials of its junctions
-    // (junctionExp). `terms`: those of the currents last worked out alone (deviceCurrents()), kept
-    // for their slopes.
-    // sign: +1 NPN, -1 PNP. The charges (Tf, Tr) at the last two steps; the Now values and
-    // their slopes are currents()' scratch, for the step being solved.
+    // sign: +1 NPN, -1 PNP.
     struct Bjt {
         int c, b, e;
         NpnParams p;
         double sign = 1.0, vcrit = 0;
-        bool charged = false;  // Tf, Tr, Cje or Cjc set
-        bool leaks = false;    // Ise set
-        double qbeLast = 0, qbcLast = 0, qbe2 = 0, qbc2 = 0;  // q[n-1], q[n-2]
-        mutable double qbeNow = 0, qbcNow = 0, dqbeBe = 0, dqbeBc = 0, dqbcBc = 0;
-        struct Terms { double vbe, vbc, iF, iR; };
-        mutable Terms terms{};
     };
+    // What bjtCurrents() takes of one transistor (Num a double), or of two side by side, a lane each
+    // (Num a detail::Two): their cards; their Terms (below); their charges (Tf, Tr) at the last two
+    // steps. The Now values and their slopes are currents()' scratch, for the step being solved.
+    template <class Num> struct BjtLanes {
+        int port;  // the first one's first; the others follow it
+        // One of them has Ise, Isc, or any of Tf, Tr, Cje and Cjc. Where the other has none, its zeros
+        // make zeros of what it gets.
+        bool leaks, leaksBack, charged;
+        Num sign, Is, Bf, Br, Vaf, Ise, Isc, Tf, Tr, Cje, Cjc;
+        mutable Num vbe, early, iF, iR;
+        Num qbeLast, qbcLast, qbe2, qbc2;  // q[n-1], q[n-2]
+        mutable Num qbeNow, qbcNow, dqbeBe, dqbeBc, dqbcBc;
+    };
+    // A device's Terms: what its currents and their slopes both take, worked out with the currents
+    // (its ports' voltages; a transistor's vbe, 1 - vbc/Vaf, iF and iR), beside the exponentials of
+    // its junctions (junctionExp). `terms`: those of the currents last worked out alone
+    // (deviceCurrents()), kept for their slopes.
     // sign: +1 N-channel, -1 P-channel.
     struct Jfet {
         int d, g, s;
@@ -312,6 +319,10 @@ private:
     std::vector<Vcvs> vcvss;
     std::vector<Transformer> transformers;
     std::vector<Bjt> bjts;
+    // The transistors again, as bjtCurrents() takes them: two at a time, then an odd one. Set by
+    // prepare() (layOutBjts()).
+    std::vector<BjtLanes<detail::Two>> bjtPairs;
+    std::vector<BjtLanes<double>> oddBjts;
     std::vector<Jfet> jfets;
     std::vector<Clamp> clamps;
     std::vector<Diode> diodes;
@@ -390,16 +401,18 @@ private:
     // The clamps' ports, which have no such step: whether their limit changes a voltage is a matter
     // of where it is (PortLimit::from). movePorts() has a loop of their own for them.
     int firstClampPort = 0, endClampPort = 0;
-    // The tubes' first port, firstTubePort(), which currents() needs in every step. Set by prepare().
-    int firstTube = 0;
+    // The first port of the JFETs, nBjtPorts(), and of the tubes, firstTubePort(), which currents()
+    // needs in every step. Set by prepare().
+    int firstJfetPort = 0, firstTube = 0;
     // The junctions of the transistors, the JFETs, the diodes and the OTAs' pins, listed for
     // deviceCurrents() to work out the exponential e^(v / N Vt) and the slope Is e^(v / N Vt) / (N Vt) of
     // them all before it goes through the devices. Of each: the port whose voltage v is; its N Vt and
     // its Is, both less than 0 where it conducts at negative voltages (a PNP's, a pair's second
     // diode); its exponential and its slope, at the last voltages asked for.
     // First those that conduct in a circuit at work, then, from firstOff on, those that are mostly
-    // biased off (a transistor's collector, a JFET's gate). numJunctions in all, then the last one
-    // again to make up whole fours. Set by prepare() (listJunctions()).
+    // biased off (a transistor's collector, a JFET's gate). The two of a kind that a pair of
+    // transistors has are next to each other. numJunctions in all, then the last one again to make up
+    // whole fours. Set by prepare() (listJunctions()).
     int numJunctions = 0, firstOff = 0;
     std::vector<int> junctionPort;
     std::vector<double> junctionVt, junctionIs;
@@ -503,6 +516,12 @@ private:
     // the currents last worked out alone, from the terms and the exponentials kept, and take no
     // voltages.
     template <class Part> void deviceCurrents(const double* vj, double* ij, detail::Mat& jac) const;
+    // Its transistors, one or two. on, off: their first junctions in the list, moved on past their last.
+    template <class Part, class Num>
+    void bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, const double* vj, double* ij, detail::Mat& jac) const;
+    template <class Fn> void eachBjts(Fn fn);  // fn(BjtLanes) of all the transistors
+    template <class Num> BjtLanes<Num> bjtLanes(int first) const;
+    void layOutBjts();
     void listJunctions();
     // The tubes', both parts, and those of four triodes at once.
     void tubeCurrents(const double* vj, double* ij, detail::Mat& jac) const;
