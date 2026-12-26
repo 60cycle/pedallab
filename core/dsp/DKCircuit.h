@@ -359,7 +359,7 @@ private:
     detail::Mat P, F, S;
     std::vector<double> z, p, v, g, vPrev;
     double* x() { return z.data(); }
-    double* i() { return z.data() + nx + nu; }
+    double* i() { return z.data() + (nx + nu); }
     detail::Mat J;  // the ports' current Jacobian: block diagonal, only the blocks are written
     // Scratch for updateMatrices() and process(), sized by prepare(): they run on the audio
     // thread (Wah::setControls, Wah::process) and must not allocate.
