@@ -338,53 +338,75 @@ inline double maxAbs(const Mat& M) {
     return most;
 }
 
+// The kinds of product sumRows() works out: what the sum of column c starts from, and where it ends.
+// out = b M. From +0.0: what out would have, cleared, with nothing to clear and nothing to load.
+struct SetTo {
+    double* out;
+    PEDALLAB_INLINE double start(int) const { return 0.0; }
+    PEDALLAB_INLINE void end(int c, double sum) const { out[c] = sum; }
+};
+// out += b M.
+struct AddTo {
+    double* out;
+    PEDALLAB_INLINE double start(int c) const { return out[c]; }
+    PEDALLAB_INLINE void end(int c, double sum) const { out[c] = sum; }
+};
+// out = -((p - v) + b M): what v is over p + b M. The difference, the product and the sign in one
+// pass: one after the other, each would load from out what the last had only just stored there.
+struct Residual {
+    const double *p, *v;
+    double* out;
+    PEDALLAB_INLINE double start(int c) const { return p[c] - v[c]; }
+    PEDALLAB_INLINE void end(int c, double sum) const { out[c] = -sum; }
+};
+
 // sumRows()'s sums for the columns c... from m on: a sum each, which the compiler keeps in registers
-// (an array of them, in loops, it keeps in memory). They start from what out has (`onto`), or from
-// +0.0: what out would have, cleared, with nothing to clear and nothing to load.
-template <bool onto, int... c>
+// (an array of them, in loops, it keeps in memory).
+template <class Kind, int... c>
 PEDALLAB_INLINE void sumColumns(std::integer_sequence<int, c...>, const double* m, int stride, int rows,
-                                const double* b, double* out) {
-    double sum[] = {(onto ? out[c] : 0.0)...};
+                                const double* b, const Kind& to) {
+    double sum[] = {to.start(c)...};
     for (int k = 0; k < rows; ++k, m += stride) {
         const double f = b[k];
         if (isZero(f)) continue;
         ((sum[c] += f * m[c]), ...);
     }
-    ((out[c] = sum[c]), ...);
+    (to.end(c, sum[c]), ...);
 }
 
 // One pass over the rows for all the columns M has from c on, n at most. A row is whole groups (Mat),
 // so they are n, a group fewer or fewer still, and each number has a pass of its own: a pass has as
 // many sums as it was compiled for.
-template <bool onto, int n>
-PEDALLAB_INLINE void sumPass(const Mat& M, int c, const double* b, double* out) {
+template <class Kind, int n, class... Vectors>
+PEDALLAB_INLINE void sumPass(const Mat& M, int c, const double* b, Vectors... to) {
     if (M.width() - c == n)
-        sumColumns<onto>(std::make_integer_sequence<int, n>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
-    else if constexpr (n > Mat::kGroup) sumPass<onto, n - Mat::kGroup>(M, c, b, out);
+        sumColumns(std::make_integer_sequence<int, n>{}, M.row(0) + c, M.width(), M.rows(), b, Kind{(to + c)...});
+    else if constexpr (n > Mat::kGroup) sumPass<Kind, n - Mat::kGroup>(M, c, b, to...);
 }
 
-// To each of M's columns its rows' elements times theirs of b, added in the rows' order: onto what
-// out has (out += b M), or onto +0.0 (out = b M: what out cleared and then added to would have, to
-// the bit). The sums go side by side, `most` columns to a pass, and those left over in one more. A
+// To each of M's columns its rows' elements times theirs of b, added in the rows' order, onto what the
+// kind of product (SetTo, AddTo, Residual) starts from. `to`: that kind's vectors, in its own order.
+// The sums go side by side, `most` columns to a pass, and those left over in one more. A
 // sum's additions wait for each other but not for another sum's: the more columns a pass takes, the
 // more of them are under way at once, where pass after pass each leaves most of the CPU's adders
 // idle. `most`: as many as the CPU has registers for, with some to spare; more would go through
 // memory. A row whose b is exactly 0 (the current of a clamp between its rails) adds nothing and is
-// passed over. out: M.width() elements.
-template <bool onto, int most>
-PEDALLAB_INLINE void sumRows(const Mat& M, const double* b, double* out) {
+// passed over. `to`: M.width() elements each.
+template <class Kind, int most, class... Vectors>
+PEDALLAB_INLINE void sumRows(const Mat& M, const double* b, Vectors... to) {
     int c = 0;
     for (; c + most <= M.width(); c += most)
-        sumColumns<onto>(std::make_integer_sequence<int, most>{}, M.row(0) + c, M.width(), M.rows(), b, out + c);
-    sumPass<onto, most - Mat::kGroup>(M, c, b, out);
+        sumColumns(std::make_integer_sequence<int, most>{}, M.row(0) + c, M.width(), M.rows(), b, Kind{(to + c)...});
+    sumPass<Kind, most - Mat::kGroup>(M, c, b, to...);
 }
 
 // sumRows() for a matrix of many columns, a function to call, and its twin: a pass's sums are in
-// eight registers, of two each or of four.
-template <bool onto>
-void sumWideRows(const Mat& M, const double* b, double* out) { sumRows<onto, 16>(M, b, out); }
-template <bool onto>
-PEDALLAB_FOR_AVX void sumWideRowsAvx(const Mat& M, const double* b, double* out) { sumRows<onto, 32>(M, b, out); }
+// eight registers, of two each or of four. The vectors come one by one, so in registers: a Kind of
+// three would go through memory.
+template <class Kind, class... Vectors>
+void sumWideRows(const Mat& M, const double* b, Vectors... to) { sumRows<Kind, 16>(M, b, to...); }
+template <class Kind, class... Vectors>
+PEDALLAB_FOR_AVX void sumWideRowsAvx(const Mat& M, const double* b, Vectors... to) { sumRows<Kind, 32>(M, b, to...); }
 
 // subtractFromRows()'s sums for the columns c..., counted from `from`, in registers like
 // sumColumns()'s: each starts from minus what out has.

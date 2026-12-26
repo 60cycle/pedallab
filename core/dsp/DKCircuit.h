@@ -475,10 +475,9 @@ private:
     void solveDc(const std::vector<double>& dcSources);
     bool newtonSolve(const double* pp, const detail::Mat& FF, int maxIterations);
     bool chordSolve(const double* pp, int maxIterations);
-    // A step of either: what it has to take off (started before the currents are worked out, the
-    // rest after), the ports it solves for, its matrix, the other ports' steps, and taking it.
-    void startResidual(const double* pp);
-    void residual(const detail::Mat& FF);
+    // A step of either: what it has to take off, the ports it solves for, its matrix, the other
+    // ports' steps, and taking it.
+    void residual(const double* pp, const detail::Mat& FF);
     int findLive();
     void stepMatrix(const detail::Mat& FF, int na);
     void spreadStep(const detail::Mat& work, const std::vector<int>& ports, int na);

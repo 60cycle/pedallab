@@ -9,10 +9,11 @@
 
 namespace pedal {
 
-using detail::Mat, detail::sumPass, detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows,
-    detail::dotAdd, detail::smallDot, detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero,
-    detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain,
-    detail::kFewPorts, detail::kLiveSlope, detail::smallStep, detail::smallStepAvx;
+using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::sumPass, detail::sumWideRows,
+    detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot, detail::minusDots,
+    detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve,
+    detail::eliminate, detail::solveAgain, detail::kFewPorts, detail::kLiveSlope, detail::smallStep,
+    detail::smallStepAvx;
 
 namespace {
 
@@ -89,25 +90,18 @@ inline double proj(const double* s, int a, int b) {
     return (a ? s[a - 1] : 0.0) - (b ? s[b - 1] : 0.0);
 }
 
-// What a wide matrix's products are handed to (Dense.h), and from how many columns on it is one:
-// from eight the twin, on a CPU with AVX (asked here once), else from twelve the kernel.
+// From how many columns on a matrix is a wide one, whose products are handed to a function (Dense.h):
+// from eight to the twin, on a CPU with AVX (asked here once), else from twelve to the kernel.
 const bool kAvx = detail::hasAvx();
-const auto addWide = kAvx ? sumWideRowsAvx<true> : sumWideRows<true>;
-const auto setWide = kAvx ? sumWideRowsAvx<false> : sumWideRows<false>;
 const int kWide = kAvx ? 8 : 12;
 
-// out += b M (sumRows()). A narrower matrix is a single pass, which runs here: the call would cost
-// about what a wider pass saves.
-inline void addProduct(const Mat& M, const double* b, double* out) {
-    if (M.width() >= kWide) addWide(M, b, out);
-    else sumPass<true, 8>(M, 0, b, out);
-}
-
-// out = b M, the same way. The sums start in registers: nothing is cleared first, and no sum starts
-// by loading what was only just stored.
-inline void setProduct(const Mat& M, const double* b, double* out) {
-    if (M.width() >= kWide) setWide(M, b, out);
-    else sumPass<false, 8>(M, 0, b, out);
+// A product b M of the kind given (SetTo, AddTo, Residual), `to` its vectors: sumRows(). A narrower
+// matrix is a single pass, which runs here: the call would cost about what a wider pass saves.
+template <class Kind, class... Vectors>
+inline void product(const Mat& M, const double* b, Vectors... to) {
+    if (M.width() < kWide) sumPass<Kind, 8>(M, 0, b, to...);
+    else if (kAvx) sumWideRowsAvx<Kind>(M, b, to...);
+    else sumWideRows<Kind>(M, b, to...);
 }
 
 // A small circuit's Newton step by columns (Dense.h), of up to four ports and of up to eight.
@@ -742,10 +736,9 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
         if (r.delta >= 0) resistors[r.delta].value = kOpen;
     }
 
+    // the ports' voltages, each vector of them as long as F's rows, padding included: residual()
     p.assign((size_t)Mat::padded(nv), 0.0);
-    v.assign(nv, 0.0);
-    vPrev.assign(nv, 0.0);
-    g = p;
+    v = vPrev = g = p;
     J.assign(nv, nv);
     P.assign(nx + nu, nv);
     F.assign(nv, nv);
@@ -766,7 +759,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     keptWork = newtonWork;
     keptLivePorts = keptOrder = livePorts;
     keptLive = -1;
-    vStart.assign(nv, 0.0);
+    vStart = p;
     blocks.resize((size_t)nv);
     limits.resize((size_t)nv);
     least.resize((size_t)nv);
@@ -780,7 +773,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     firstTube = firstTubePort();
     step.assign(nv, 0.0);
     byCurrents = !tubes.empty();
-    flipFrom.assign(nv, 0.0);
+    flipFrom = p;
     jumps.assign(2, nv);
     numJumps = lastJump = 0;
     // z and next change places after every sample (process()): each is as long as the longer.
@@ -874,9 +867,9 @@ void DKCircuit::updateMatrices() {
             for (int r = 0; r < outs; ++r) LdG(k, r) = L(k, r) * -potDG[k];
         for (int c = 0; c < nr; ++c) {
             for (int k = 0; k < nr; ++k) potStep[k] = isZero(potDG[k]) ? 0.0 : W(k, c);
-            setProduct(LdG, potStep.data(), LW.row(c));
+            product<SetTo>(LdG, potStep.data(), LW.row(c));
         }
-        for (int c = 0; c < ins; ++c) addProduct(LW, Pr.row(c), K.row(c));
+        for (int c = 0; c < ins; ++c) product<AddTo>(LW, Pr.row(c), K.row(c));
     }
 
     // From voltages to what the state-space form takes: the next state is 2 gx times a reactive's
@@ -908,7 +901,7 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     stampSystem(G, true);
     const int md = G.rows();
     if (!luDecompose(G, pv)) throw std::runtime_error("singular DC matrix");
-    std::vector<double> X0(md, 0.0), col(md), p0(nv);
+    std::vector<double> X0(md, 0.0), col(md), p0(p.size());
     Mat XF, Fdc;
     XF.assign(md, nv);
     Fdc.assign(nv, nv);
@@ -936,7 +929,7 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     // voltages, so at a low supply its output sits on one, and a latch (the Tremulator's
     // comparator) can find no way between them.
     std::fill(v.begin(), v.end(), 0.0);
-    std::vector<double> ps(nv);
+    std::vector<double> ps(p.size());
     const int steps = 20;
     bool stepped = true;
     for (int s = 1; s <= steps && stepped; ++s) {
@@ -1059,18 +1052,12 @@ bool DKCircuit::solveFlip() {
     return ok;
 }
 
-// The residual's start, g = pp - v: before the currents are worked out, not after. It is stored
-// two numbers at a time, and the product's twin reads g four at a time, which has to wait until
-// they are in the cache. The currents give them the time.
-void DKCircuit::startResidual(const double* pp) {
-    for (int r = 0; r < nv; ++r) g[r] = pp[r] - v[r];
-}
-
-// In g, started as pp - v, what v is over pp + FF i, for the step to take off; i: the ports'
-// currents at v.
-void DKCircuit::residual(const Mat& FF) {
-    addProduct(FF, i(), g.data());
-    for (int r = 0; r < nv; ++r) g[r] = -g[r];
+// g = what v is over pp + FF i, for the step to take off; i: the ports' currents at v. pp and v are read
+// padding included. v is read two or four numbers in one piece, where movePorts() stored them one at a
+// time: that has to wait until they are in the cache. The currents, worked out in between, give them
+// the time. Inline, like takeStep().
+inline void DKCircuit::residual(const double* pp, const Mat& FF) {
+    product<Residual>(FF, i(), pp, v.data(), g.data());
 }
 
 // fn(k, size) for each block of ports: its first port and its size. Every size but a pentode's, 1
@@ -1261,9 +1248,8 @@ bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) 
     // stepByCurrents(): a current moves where a slope of its is above this (S): kMoving over FF's reach
     const double still = byCurrents ? kMoving / (&FF == &F ? reach : maxAbs(FF)) : 0.0;
     for (iterations = 1; iterations <= maxIterations; ++iterations) {
-        startResidual(pp);
         currents(v.data(), i(), J);
-        residual(FF);
+        residual(pp, FF);
         ++factorizations;
         if (!(byCurrents ? stepByCurrents(FF, still) : stepByVoltages(FF))) return false;
         double largest;
@@ -1311,10 +1297,9 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
     double last = 1e300, largest;
     for (int it = 1; it <= maxIterations; ++it) {
         ++iterations;
-        startResidual(pp);
         if (alone) deviceCurrents<Values>(v.data(), i(), J);
         else currents(v.data(), i(), J);
-        residual(F);
+        residual(pp, F);
         for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];
         solveAgain(stepRows.data(), step.data(), na);
         spreadStep(keptWork, keptLivePorts, na);
@@ -1332,7 +1317,7 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
 
 void DKCircuit::process(const double* u, double* y) {
     for (int j = 0; j < nu; ++j) z[(size_t)(nx + j)] = u[j];
-    setProduct(P, z.data(), p.data());
+    product<SetTo>(P, z.data(), p.data());
     if (nv) {
         // predicted: each port as far on again as it moved over the last sample
         movePorts([this](int k, double now) {
@@ -1367,7 +1352,7 @@ void DKCircuit::process(const double* u, double* y) {
                 q.qbcLast = q.qbcNow;
             }
     }
-    setProduct(S, z.data(), next.data());
+    product<SetTo>(S, z.data(), next.data());
     for (int r = 0; r < ny; ++r) y[r] = next[(size_t)(nx + r)];
     // a variable inductor's voltage now (x' = 2 gx v + x), for setInductor()
     for (int k : variableInductors) {
