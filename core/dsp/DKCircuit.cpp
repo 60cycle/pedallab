@@ -1,6 +1,7 @@
 #include "DKCircuit.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -15,7 +16,8 @@ using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeF
     detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
     detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve,
     detail::smallSolve, detail::eliminate, detail::solveAgain, detail::backSubstitute, detail::forwardFours,
-    detail::kFewPorts, detail::kLiveSlope, detail::kConverged, detail::Stepped, detail::smallStep, detail::smallStepAvx;
+    detail::kFewPorts, detail::kLiveSlope, detail::kConverged, detail::Stepped, detail::smallStep, detail::smallStepAvx,
+    detail::kFewMoving, detail::movingStep, detail::movingStepAvx;
 
 namespace {
 
@@ -173,6 +175,13 @@ void workOutJunctions(int n, const int* port, const double* nvt, const double* i
 // A small circuit's Newton step by columns (Dense.h), of up to four ports and of up to eight.
 const auto stepOf4 = kAvx ? smallStepAvx<4> : smallStep<4>;
 const auto stepOf8 = kAvx ? smallStepAvx<8> : smallStep<8>;
+
+// A step by columns of a circuit with tubes (Dense.h), for each number of moving ports from 1 on.
+template <int... n>
+auto stepsOfMoving(std::integer_sequence<int, n...>) {
+    return std::array{kAvx ? movingStepAvx<n + 1> : movingStep<n + 1>...};
+}
+const auto stepOfMoving = stepsOfMoving(std::make_integer_sequence<int, kFewMoving>{});
 
 }  // namespace
 
@@ -1001,6 +1010,7 @@ void DKCircuit::updateMatrices() {
         for (int q = 0; q < nv; ++q) port[q] = k[nx + ny + q] * s;
     }
     if (byCurrents) reach = maxAbs(F);
+    movingOrder.count = 0;  // it was for F as it was
 }
 
 void DKCircuit::solveDc(const std::vector<double>& dcSources) {
@@ -1333,7 +1343,12 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
 // dv = FF di - g, so (I - J FF) di = -J g. That is over the ports whose current moves (a slope
 // above `still` in their row of J: kMoving), fewer than the live ports in a circuit with tubes
 // (byCurrents): a grid's does only while it conducts. Then dv from them.
+// Nearly every step of a sample is solved by columns; by rows, then, only where the moving ports or the
+// pivots are others than at the last one by rows, or F is.
 bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
+    const bool own = &FF == &F;  // the circuit's own step: movingOrder is for F
+    const int kept = own ? movingOrder.count : 0;
+    if (kept > 0 && stepOfMoving[(size_t)kept - 1](movingOrder, F, J, still, g.data())) return true;
     int* const moving = livePorts.data();
     const double** const effect = effects.data();
     int n = 0;
@@ -1357,6 +1372,7 @@ bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
     }
     if (!eliminate(stepRows.data(), pivots.data(), di, n)) return false;
     subtractFromRows(effect, n, FF.width(), di, g.data());  // dv = FF di - g, left in g (as wide as FF's rows)
+    if (own) movingOrder.keep(FF, J, blocks.data(), moving, pivots.data(), n);
     return true;
 }
 
