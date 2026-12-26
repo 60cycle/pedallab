@@ -370,6 +370,8 @@ private:
     // The clamps' ports, which have no such step: whether their limit changes a voltage is a matter
     // of where it is (PortLimit::from). movePorts() has a loop of their own for them.
     int firstClampPort = 0, endClampPort = 0;
+    // The tubes' first port, firstTubePort(), which currents() needs in every step. Set by prepare().
+    int firstTube = 0;
     std::vector<double> step;
     // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
     // with tubes. Any other keeps the step it has, and the chord method with it. reach: the

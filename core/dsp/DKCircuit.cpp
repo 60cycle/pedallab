@@ -474,15 +474,15 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
 }
 
 void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
-    deviceCurrents<Both>(vj, ij, jac);
+    // A circuit of tubes alone, its first port a tube's, has no other device to go through.
+    if (firstTube > 0) deviceCurrents<Both>(vj, ij, jac);
     // The tubes, a stage at a time. A tube's currents take a chain of library calls, each waiting
     // for the last (the grid's exp; the plate's exp, log1p and pow), but for none of another
     // tube's. Stage by stage the CPU has every tube's call under way at once; tube by tube it has
     // one, and waits. Each tube's operations are the same and in the same order either way.
-    const int tube0 = firstTubePort();
     for (const Tube& t : tubes) {  // what the calls take
         const PentodeParams& q = t.q;
-        const int r = tube0 + t.port;
+        const int r = firstTube + t.port;
         const double vg = vj[r], vp = vj[r + 1];
         t.w = (vg + q.Is * q.Rgi) / q.Vt;
         if (t.g2 < 0) {
@@ -510,13 +510,13 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
             t.slope = t.e / (1.0 + t.e);
             t.soft = ln;
         }
-        t.e1 = vj[tube0 + t.port + (t.g2 < 0 ? 1 : 2)] * t.soft / t.q.Kp;
+        t.e1 = vj[firstTube + t.port + (t.g2 < 0 ? 1 : 2)] * t.soft / t.q.Kp;
     }
     for (const Tube& t : tubes)
         if (t.on) t.power = std::pow(t.e1, t.q.Ex - 1.0);
     for (const Tube& t : tubes) {  // the currents and their slopes, each written once
         const PentodeParams& q = t.q;
-        const int r = tube0 + t.port;
+        const int r = firstTube + t.port;
         const double vg = vj[r], vp = vj[r + 1];
         jac(r, r) = t.w / ((1.0 + t.w) * q.Rgi);
         ij[r] = t.w * q.Vt / q.Rgi - q.Is;
@@ -774,6 +774,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     }
     firstClampPort = nTwoPorts();
     endClampPort = firstDiodePort();
+    firstTube = firstTubePort();
     step.assign(nv, 0.0);
     byCurrents = !tubes.empty();
     flipFrom.assign(nv, 0.0);
