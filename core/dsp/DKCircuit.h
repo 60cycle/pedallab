@@ -27,6 +27,7 @@
 // conductance is a hidden variable resistor across it (setInductor()).
 #pragma once
 
+#include <limits>
 #include <vector>
 
 #include "Dense.h"
@@ -346,7 +347,7 @@ private:
     std::vector<double*> stepRows;   // their rows of the step's matrix, for the solve at hand
     std::vector<const double*> effects;  // and of its F, what their currents do to every voltage (stepByCurrents())
     std::vector<int> pivots;         // where eliminate() found its pivots, the last time
-    detail::StepOrder stepOrder;     // both, in a small circuit: for its steps by columns (smallStep())
+    detail::FewPorts fewPorts;       // a small circuit's ports, for its steps by columns (smallStep())
     // The last matrix newtonSolve() eliminated for the circuit's own step (newtonWork, livePorts),
     // kept for chordSolve(), and the ports its pivot rows are; keptLive: its live ports, -1 none yet.
     // keptOthers: its left-out ports' rows as columns, a column for each port from firstOther on, for
@@ -364,7 +365,8 @@ private:
     // (vt: its half width), a tube's plate's (no further down than a tenth), or not at all.
     struct PortLimit {
         enum Kind : unsigned char { kNone, kJunction, kPair, kClamp, kWindow, kPlate } kind = kNone;
-        double sign = 1.0, vt = 0.0, vcrit = 0.0, high = 0.0, low = 0.0, mid = 0.0, from = 0.0;
+        double sign = 1.0, vt = 0.0, vcrit = 0.0, high = 0.0, low = 0.0, mid = 0.0;
+        double from = std::numeric_limits<double>::infinity();  // only a clamp's is within reach
     };
     std::vector<PortLimit> limits;  // per port, limitOf(), set by prepare()
     // Per port, the least step its limit can change (leastStep()): nearly every step is smaller,

@@ -15,12 +15,10 @@ using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeF
     detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
     detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve,
     detail::smallSolve, detail::eliminate, detail::solveAgain, detail::backSubstitute, detail::forwardFours,
-    detail::kFewPorts, detail::kLiveSlope, detail::smallStep, detail::smallStepAvx;
+    detail::kFewPorts, detail::kLiveSlope, detail::kConverged, detail::Stepped, detail::smallStep, detail::smallStepAvx;
 
 namespace {
 
-// Newton has converged when no port's step is above this (V) and none was limited.
-constexpr double kConverged = 1e-6;
 // A step limitPort() changed by more than this (V) was limited; by less, only rounded, on its way
 // through a clamp's voltage and back.
 constexpr double kLimited = 1e-12;
@@ -819,7 +817,8 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     effects.assign(nv + 1, nullptr);  // stepByCurrents() takes them two at a time: one more for an odd number
     pivots.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) pivots[(size_t)k] = k;
-    stepOrder = {};
+    fewPorts = {};
+    fewPorts.nv = nv;
     keptWork = keptOthers = newtonWork;
     keptLivePorts = livePorts;
     keptOrder.assign(stepRows.size(), 0);
@@ -832,6 +831,12 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
         blocks[(size_t)k] = {blockStart(k), blockSize(k)};
         limits[(size_t)k] = limitOf(k);
         least[(size_t)k] = leastStep(limits[(size_t)k]);
+        if (k < kFewPorts) {
+            fewPorts.blocks[k] = blocks[(size_t)k];
+            fewPorts.least[k] = least[(size_t)k];
+            fewPorts.from[k] = limits[(size_t)k].from;
+            fewPorts.high[k] = limits[(size_t)k].high;
+        }
     }
     firstClampPort = nTwoPorts();
     endClampPort = firstDiodePort();
@@ -1251,7 +1256,7 @@ void DKCircuit::spreadStep(const Mat& work, const std::vector<int>& ports, int n
 // Nearly every step is under its port's least (leastStep()) and taken as it is, for a subtraction
 // and a comparison whatever the port's kind. The clamps, a range of the ports, have a loop of their
 // own: nearly every one is between its rails, where its voltage is taken as it is too, for two
-// comparisons (PortLimit::from).
+// comparisons (PortLimit::from). solveColumns() (Dense.h) asks the same of a small circuit's steps.
 // Declared inline, like takeStep(): it is every step's way to the next one's currents, and left to
 // decide by its size GCC makes it a call there, which a sample feels (about 4 % of its time).
 template <class Target>
@@ -1305,7 +1310,7 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
     }
     if (!eliminate(stepRows.data(), pivots.data(), step.data(), na)) return false;
     spreadStep(newtonWork, livePorts, na);
-    if (nv <= kFewPorts) stepOrder.keep(livePorts.data(), pivots.data(), na);
+    if (nv <= kFewPorts) fewPorts.order.keep(livePorts.data(), pivots.data(), na, nv);
     // the circuit's own step: keep its factors for chordSolve()
     if (nv >= kChordPorts && &FF == &F && shunt == 0.0) {
         std::swap(newtonWork, keptWork);
@@ -1360,19 +1365,22 @@ bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
 bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) {
     // stepByCurrents(): a current moves where a slope of its is above this (S): kMoving over FF's reach
     const double still = byCurrents ? kMoving / (&FF == &F ? reach : maxAbs(FF)) : 0.0;
-    // In a small circuit nearly every step is solved by columns, its residual with it; by rows, then,
-    // only where the live ports or the pivots are others than at the last one by rows.
+    // In a small circuit nearly every step is taken by columns, from its residual to the voltages it
+    // leads to; by rows, then, only where the live ports or the pivots are others than at the last one
+    // by rows.
     const bool few = nv <= kFewPorts && !byCurrents;
     const auto byColumns = nv <= 4 ? stepOf4 : stepOf8;
     for (iterations = 1; iterations <= maxIterations; ++iterations) {
         currents(v.data(), i(), J);
         ++factorizations;
-        if (!(few && byColumns(FF, J, blocks.data(), nv, stepOrder, i(), pp, v.data(), g.data()))) {
+        const Stepped done = few ? byColumns(FF, J, fewPorts, i(), pp, v.data(), g.data()) : Stepped::none;
+        if (done == Stepped::moved) continue;
+        if (done == Stepped::none) {
             residual(pp, FF);
             if (!(byCurrents ? stepByCurrents(FF, still) : stepByVoltages(FF))) return false;
         }
         double largest;
-        if (takeStep(largest)) {
+        if (done == Stepped::last || takeStep(largest)) {
             finishStep();
             return true;
         }
