@@ -9,11 +9,11 @@
 
 namespace pedal {
 
-using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::sumPass, detail::sumWideRows,
-    detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot, detail::minusDots,
-    detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve, detail::smallSolve,
-    detail::eliminate, detail::solveAgain, detail::kFewPorts, detail::kLiveSlope, detail::smallStep,
-    detail::smallStepAvx;
+using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeFrom, detail::sumPass,
+    detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
+    detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::luDecompose, detail::luSolve,
+    detail::smallSolve, detail::eliminate, detail::solveAgain, detail::kFewPorts, detail::kLiveSlope,
+    detail::smallStep, detail::smallStepAvx;
 
 namespace {
 
@@ -103,6 +103,21 @@ inline void product(const Mat& M, const double* b, Vectors... to) {
     else if (kAvx) sumWideRowsAvx<Kind>(M, b, to...);
     else sumWideRows<Kind>(M, b, to...);
 }
+
+// Whether a chord step may take the sums of solveAgain() and dotAdd() (Dense.h) side by side, in loops
+// of its own: on x86-64, where the build has no fused multiply-adds and a sum has the same bits however
+// its loop is written. Not on Apple Silicon: Clang fuses the products there with their additions, but not
+// all: it takes eight at a time, each rounded on its own, and fuses those left over. No other loop gives
+// those bits.
+#if defined(__x86_64__) || defined(_M_X64)
+constexpr bool kAnyLoop = true;
+#else
+constexpr bool kAnyLoop = false;
+#endif
+
+// Whether it takes the steps of the ports left out side by side (keptOthers): from two of them on, one is
+// less work by itself.
+constexpr bool sideBySide(int others) { return kAnyLoop && others > 1; }
 
 // A small circuit's Newton step by columns (Dense.h), of up to four ports and of up to eight.
 const auto stepOf4 = kAvx ? smallStepAvx<4> : smallStep<4>;
@@ -756,7 +771,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     pivots.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) pivots[(size_t)k] = k;
     stepOrder = {};
-    keptWork = newtonWork;
+    keptWork = keptOthers = newtonWork;
     keptLivePorts = keptOrder = livePorts;
     keptLive = -1;
     vStart = p;
@@ -1207,6 +1222,13 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
         keptLive = na;
         std::copy_n(keptLivePorts.begin(), na, keptOrder.begin());
         for (int k = 0; k < na; ++k) std::swap(keptOrder[(size_t)k], keptOrder[(size_t)pivots[(size_t)k]]);
+        if (sideBySide(nv - na)) {
+            // the first of its group, for g to have whole groups from it on; findLive() lists from the last down
+            firstOther = keptLivePorts[(size_t)nv - 1] / Mat::kGroup * Mat::kGroup;
+            keptOthers.reshape(na, nv - firstOther);
+            for (int r = firstOther; r < nv; ++r)
+                for (int a = 0; a < na; ++a) keptOthers(a, r - firstOther) = keptWork(r, a);
+        }
     }
     return true;
 }
@@ -1294,6 +1316,7 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
     // quarter more instructions than together, and save nothing where the first step is the last.
     const bool alone = !chordAtOnce;
     chordAtOnce = false;
+    const bool together = sideBySide(nv - na);
     double last = 1e300, largest;
     for (int it = 1; it <= maxIterations; ++it) {
         ++iterations;
@@ -1302,7 +1325,12 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
         residual(pp, F);
         for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];
         solveAgain(stepRows.data(), step.data(), na);
-        spreadStep(keptWork, keptLivePorts, na);
+        if (together) {  // spreadStep(), its sums side by side; a live port's among them is written over
+            product<TakeFrom>(keptOthers, step.data(), g.data() + firstOther);
+            for (int a = 0; a < na; ++a) g[keptLivePorts[(size_t)a]] = step[(size_t)a];
+        } else {
+            spreadStep(keptWork, keptLivePorts, na);
+        }
         if (takeStep(largest)) {
             if (alone) deviceCurrents<Slopes>(nullptr, nullptr, J);
             chordAtOnce = it == 1;

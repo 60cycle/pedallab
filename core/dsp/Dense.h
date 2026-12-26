@@ -37,6 +37,12 @@ public:
         w = padded(cols);
         d.assign((size_t)rows * (size_t)w, 0.0);
     }
+    // Another shape, in the memory assign() made for a larger one. Its elements are for the caller to set.
+    void reshape(int rows, int cols) {
+        r = rows;
+        c = cols;
+        w = padded(cols);
+    }
     int rows() const { return r; }
     int cols() const { return c; }
     int width() const { return w; }  // a row's elements, padding included
@@ -360,6 +366,13 @@ struct Residual {
     PEDALLAB_INLINE void end(int c, double sum) const { out[c] = -sum; }
 };
 
+// out = b M - out.
+struct TakeFrom {
+    double* out;
+    PEDALLAB_INLINE double start(int c) const { return -out[c]; }
+    PEDALLAB_INLINE void end(int c, double sum) const { out[c] = sum; }
+};
+
 // sumRows()'s sums for the columns c... from m on: a sum each, which the compiler keeps in registers
 // (an array of them, in loops, it keeps in memory).
 template <class Kind, int... c>
@@ -385,7 +398,7 @@ PEDALLAB_INLINE void sumPass(const Mat& M, int c, const double* b, Vectors... to
 }
 
 // To each of M's columns its rows' elements times theirs of b, added in the rows' order, onto what the
-// kind of product (SetTo, AddTo, Residual) starts from. `to`: that kind's vectors, in its own order.
+// kind of product (SetTo, AddTo, ...) starts from. `to`: that kind's vectors, in its own order.
 // The sums go side by side, `most` columns to a pass, and those left over in one more. A
 // sum's additions wait for each other but not for another sum's: the more columns a pass takes, the
 // more of them are under way at once, where pass after pass each leaves most of the CPU's adders

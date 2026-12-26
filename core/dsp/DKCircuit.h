@@ -350,9 +350,11 @@ private:
     detail::StepOrder stepOrder;     // both, in a small circuit: for its steps by columns (smallStep())
     // The last matrix newtonSolve() eliminated for the circuit's own step (newtonWork, livePorts),
     // kept for chordSolve(), and the ports its pivot rows are; keptLive: its live ports, -1 none yet.
-    detail::Mat keptWork;
+    // keptOthers: its left-out ports' rows as columns, a column for each port from firstOther on, for
+    // chordSolve() to work out their steps side by side.
+    detail::Mat keptWork, keptOthers;
     std::vector<int> keptLivePorts, keptOrder;
-    int keptLive = -1;
+    int keptLive = -1, firstOther = 0;
     bool chordAtOnce = false;  // chordSolve() converged in its first step, at the last sample
     std::vector<double> vStart;  // process(): the predicted v, to start Newton from
     int factorizations = 0;  // see lastFactorizations()
