@@ -560,47 +560,45 @@ __attribute__((target("avx2,fma"))) static Four safeExp4(Four x) {
     return x < -80.0 ? 0.0 : e;
 }
 
-// The currents of four triodes and their slopes, with their library calls side by side: what tubeCurrents()
-// works out for one, by the same operations on the same numbers in the same order, so the same results to
-// the bit. A change to one of the two is a change to both.
+// The currents of four triodes and their slopes, a tube a lane: what tubeCurrents() works out for one, by the
+// same operations on the same numbers in the same order, so the same results to the bit. A change to one of
+// the two is a change to both. Where a tube goes one of two ways, the lanes go both and each keeps its own.
 //
 // Any CPU that gets here has fused multiply-adds (hasExp4()), but the function is compiled without them: GCC
 // would fuse products with the sums that take them, which rounds otherwise. The library's functions need
 // them, and are calls from here.
 __attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, const double* vj, double* ij, Mat& jac) {
-    double vg[4], vp[4], root[4], arg[4], slope[4], soft[4], e1[4];
-    for (int k = 0; k < 4; ++k) {
-        vg[k] = vj[t.port[k]];
-        vp[k] = vj[t.port[k] + 1];
-        root[k] = std::sqrt(t.Kvb[k] + vp[k] * vp[k]);
-        arg[k] = t.Kp[k] * (t.invMu[k] + vg[k] / root[k]);
-    }
-    const Four x = {-std::abs(arg[0]), -std::abs(arg[1]), -std::abs(arg[2]), -std::abs(arg[3])};
-    const Four e = safeExp4(x), ln = detail::log1p4(e);
-    for (int k = 0; k < 4; ++k) {
-        slope[k] = (arg[k] > 0.0 ? 1.0 : e[k]) / (1.0 + e[k]);
-        soft[k] = arg[k] > 0.0 ? arg[k] + ln[k] : ln[k];
-        // a tube that is off goes along with 1 V, which pow4() has no trouble with
-        e1[k] = (vp[k] <= 0.0 ? 1.0 : vp[k]) * soft[k] / t.Kp[k];
-    }
-    const Four base = {e1[0], e1[1], e1[2], e1[3]};
-    const Four exponent = {t.Ex[0] - 1.0, t.Ex[1] - 1.0, t.Ex[2] - 1.0, t.Ex[3] - 1.0};
-    const Four power = detail::pow4(base, exponent);
+    const auto& [a, b, c, d] = t.port;
+    const Four vg = {vj[a], vj[b], vj[c], vj[d]}, vp = {vj[a + 1], vj[b + 1], vj[c + 1], vj[d + 1]};
+    const Four Is = _mm256_load_pd(t.Is), Rgi = _mm256_load_pd(t.Rgi), Vt = _mm256_load_pd(t.Vt);
+    const Four gridLog = _mm256_load_pd(t.gridLog), invMu = _mm256_load_pd(t.invMu), Kp = _mm256_load_pd(t.Kp);
+    const Four Kvb = _mm256_load_pd(t.Kvb), Ex = _mm256_load_pd(t.Ex), Kg1 = _mm256_load_pd(t.Kg1);
+
+    // The grids. Few conduct at a time: wrightOmega() stays a call for each that does.
+    const Four volts = (vg + Is * Rgi) / Vt, x = gridLog + volts;
+    const auto omega = [&](int k) { return volts[k] < kGridOff ? 0.0 : wrightOmega(x[k]); };
+    const Four w = {omega(0), omega(1), omega(2), omega(3)};
+    const Four grid = w * Vt / Rgi - Is, gridByGrid = w / ((1.0 + w) * Rgi);
+
+    // The plates. One that is off goes along with 1 V, which pow4() has no trouble with, and is 0 in the end.
+    const auto off = vp <= 0.0;
+    const Four root = _mm256_sqrt_pd(Kvb + vp * vp), arg = Kp * (invMu + vg / root);
+    const auto up = arg > 0.0;
+    const Four e = safeExp4(up ? -arg : arg), ln = detail::log1p4(e);
+    const Four slope = (up ? 1.0 : e) / (1.0 + e), soft = up ? arg + ln : ln;
+    const Four e1 = (off ? 1.0 : vp) * soft / Kp, power = detail::pow4(e1, Ex - 1.0);
+    const Four dIp = 2.0 * Ex * power / Kg1;
+    const Four plate = off ? 0.0 : dIp * e1 / Ex;
+    const Four plateByGrid = off ? 0.0 : dIp * vp * slope / root;
+    const Four plateByPlate = off ? 0.0 : dIp * (soft / Kp - slope * vg * vp * vp / (root * root * root));
+
     for (int k = 0; k < 4; ++k) {
         const int r = t.port[k];
-        const double volts = (vg[k] + t.Is[k] * t.Rgi[k]) / t.Vt[k];
-        const double w = volts < kGridOff ? 0.0 : wrightOmega(t.gridLog[k] + volts);
-        jac(r, r) = w / ((1.0 + w) * t.Rgi[k]);
-        ij[r] = w * t.Vt[k] / t.Rgi[k] - t.Is[k];
-        if (vp[k] <= 0.0) {
-            ij[r + 1] = jac(r + 1, r) = jac(r + 1, r + 1) = 0.0;
-            continue;
-        }
-        const double dIp = 2.0 * t.Ex[k] * power[k] / t.Kg1[k];
-        ij[r + 1] = dIp * e1[k] / t.Ex[k];
-        jac(r + 1, r) = dIp * vp[k] * slope[k] / root[k];
-        jac(r + 1, r + 1) =
-            dIp * (soft[k] / t.Kp[k] - slope[k] * vg[k] * vp[k] * vp[k] / (root[k] * root[k] * root[k]));
+        ij[r] = grid[k];
+        ij[r + 1] = plate[k];
+        jac(r, r) = gridByGrid[k];
+        jac(r + 1, r) = plateByGrid[k];
+        jac(r + 1, r + 1) = plateByPlate[k];
     }
 }
 
