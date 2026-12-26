@@ -172,7 +172,11 @@ void DKCircuit::addDiodePair(int a, int b, const DiodeParams& p) {
     diodes.push_back({a, b, p, vcrit(p.N * p.Vt, p.Is), true});
 }
 
-void DKCircuit::addClamp(int node, const ClampParams& p) { clamps.push_back({node, p, vcrit(p.Vt, p.Is)}); }
+// Between its rails, 40 Vt from both (about 1 V), a clamp carries under Is e^-40 (1e-31 A from the
+// op-amps' 1e-14): none, and the Newton step leaves it out.
+void DKCircuit::addClamp(int node, const ClampParams& p) {
+    clamps.push_back({node, p, vcrit(p.Vt, p.Is), p.vLow + 40.0 * p.Vt, p.vHigh - 40.0 * p.Vt});
+}
 
 int DKCircuit::addOta(int inPos, int inNeg, int out, int abc, const OtaParams& p) {
     const int id = (int)otas.size();
@@ -387,16 +391,14 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
             jac(r1, r1) = q.Is * egd / nvt - didGd;
         }
     }
-    for (size_t n = 0; n < clamps.size(); ++n) {
-        const Clamp& c = clamps[n];
+    for (int n = 0, count = (int)clamps.size(); n < count; ++n) {
+        const Clamp& c = clamps[(size_t)n];
         const ClampParams& q = c.p;
-        const int r = nTwoPorts() + (int)n;
+        const int r = nTwoPorts() + n;
         Clamp::Terms terms = c.terms;
         auto& [idle, eh, el] = terms;
         if (values) {
-            // Between its rails, 40 Vt from both (about 1 V), a clamp carries under Is e^-40
-            // (1e-31 A from the op-amps' 1e-14): none, and the Newton step leaves it out.
-            idle = vj[r] < q.vHigh - 40.0 * q.Vt && vj[r] > q.vLow + 40.0 * q.Vt;
+            idle = vj[r] < c.idleTo && vj[r] > c.idleFrom;
             if (!idle) {
                 eh = safeExp((vj[r] - q.vHigh) / q.Vt);
                 el = safeExp((q.vLow - vj[r]) / q.Vt);

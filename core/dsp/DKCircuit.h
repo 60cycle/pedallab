@@ -256,7 +256,8 @@ private:
         int node;
         ClampParams p;
         double vcrit = 0;
-        struct Terms { bool idle; double eh, el; };  // idle: between its rails, where it carries nothing
+        double idleFrom = 0, idleTo = 0;             // between these voltages it carries nothing
+        struct Terms { bool idle; double eh, el; };  // idle: it is between them
         mutable Terms terms{};
     };
     struct Diode {
