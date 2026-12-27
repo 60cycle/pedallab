@@ -9,6 +9,6 @@ How much of one CPU core each model takes while you play. Lower is lighter.
   twice the figure.
 - **Quality**, in the gear ⚙: *Normal* runs the circuit at 88-96 kHz, *High* at 176-192 kHz for
   about twice the CPU. Every lab starts at Normal.
-- **Measured** on an AMD Ryzen 7 7700X 8-Core Processor (Linux), 2026-12-27, at commit bdfc31fd:
+- **Measured** on an AMD Ryzen 7 7700X 8-Core Processor (Linux), 2026-12-27, at commit 04da2ed3:
   every model plays the same plucked riff, softly then hard, with its knobs moving. A slower
   computer needs more.
