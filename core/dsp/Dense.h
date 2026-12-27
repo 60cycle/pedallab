@@ -87,14 +87,15 @@ inline bool isZero(double x) { return x == 0.0; }
 
 // Twins. An x86-64 build runs on any CPU of that kind, so its vector code takes two doubles at a
 // time (SSE2), where a CPU with AVX takes four. A kernel below with enough of them to take has a
-// twin: a function compiled for a CPU with AVX (PEDALLAB_FOR_AVX), the kernel's own code inlined
+// twin: a function compiled for a CPU with AVX and AVX2 (PEDALLAB_FOR_AVX; AVX2 spreads a number
+// that is in a register over a vector in one instruction), the kernel's own code inlined
 // into it (PEDALLAB_INLINE: called, it would run as the build made it). The same operations on the
 // same numbers in the same order, so the same results to the bit: AVX brings no fused
 // multiply-add. GCC and Clang make such a function, the calling file's own (static), so that a
 // plugin calls it directly, as it does that file's other functions. With another compiler, or
 // for another kind of CPU, a twin is its kernel once more and hasAvx() is false.
 #if defined(__GNUC__) && defined(__x86_64__)
-#define PEDALLAB_FOR_AVX __attribute__((target("avx"))) static inline
+#define PEDALLAB_FOR_AVX __attribute__((target("avx2"))) static inline
 #define PEDALLAB_INLINE __attribute__((always_inline)) inline
 #else
 #define PEDALLAB_FOR_AVX inline
@@ -106,7 +107,7 @@ inline bool isZero(double x) { return x == 0.0; }
 inline bool hasAvx() {
 #if defined(__GNUC__) && defined(__x86_64__)
     __builtin_cpu_init();
-    return __builtin_cpu_supports("avx") != 0;
+    return __builtin_cpu_supports("avx2") != 0;
 #else
     return false;
 #endif
@@ -476,6 +477,17 @@ void sumWideRows(const Mat& M, const double* b, Vectors... to) { sumRows<Kind, 1
 template <class Kind, class... Vectors>
 PEDALLAB_FOR_AVX void sumWideRowsAvx(const Mat& M, const double* b, Vectors... to) { sumRows<Kind, 32>(M, b, to...); }
 
+// x, one lane of a vector just worked out, for a loop over lanes that takes it in each. GCC spreads such a lane
+// over a vector by the instruction that swaps halves (vperm2f128, 3 cycles) after another one, and the solve waits
+// for it. The empty assembly statement asks for the lane in a register of its own: getting it there and spreading
+// it from there are instructions of one cycle.
+PEDALLAB_SIZED double alone(double x) {
+#if defined(__GNUC__) && !defined(__clang__) && defined(__x86_64__)
+    __asm__("" : "+x"(x));
+#endif
+    return x;
+}
+
 // subtractFromRows()'s sums for the columns c..., counted from `from`, in registers like
 // sumColumns()'s: each starts from minus what out has.
 template <int... c>
@@ -484,7 +496,7 @@ inline void subtractFromColumns(std::integer_sequence<int, c...>, const double* 
     double sum[] = {-out[c]...};
     PEDALLAB_FUSED
     for (int k = 0; k < n; ++k) {
-        const double f = b[k];
+        const double f = alone(b[k]);  // else GCC may take some of the columns one or two at a time
         const double* rk = row[k] + from;
         ((sum[c] += f * rk[c]), ...);
     }
@@ -950,10 +962,10 @@ struct Columns {
         for (int c = 0; c < n; ++c) {
             PEDALLAB_UNROLL
             for (int k = 0; k < c; ++k) {
-                const double y = u[k][c] = a[c][k];
+                const double y = u[k][c] = alone(a[c][k]);
                 eachLane<kLanes>(k + 1, [&](int r) { a[c][r] = a[c][r] - f[k][r] * y; });
             }
-            const double pivot = u[c][c] = a[c][c];
+            const double pivot = u[c][c] = alone(a[c][c]);
             if (c + 1 == n) break;
             eachLane<kLanes>(c + 1, [&](int r) {
                 f[c][r] = a[c][r] / pivot;

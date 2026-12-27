@@ -707,7 +707,7 @@ takes Newton's step another way (see SpringLab).
 
 The solver keeps its matrices by input: a row for each state, source and port current, with what
 it does to every output. A product then adds up whole rows, 32 sums side by side where the CPU has
-AVX and 16 elsewhere (`sumRows` in `core/dsp/Dense.h`); an elimination tries the last
+AVX2 and 16 elsewhere (`sumRows` in `core/dsp/Dense.h`); an elimination tries the last
 one's pivots before it searches for its own (`eliminate`). That took 8 to 22 % off every model's
 instructions, with the output the same to the bit: every sum is still added in the same order,
 which is to be kept when changing them.
@@ -725,7 +725,7 @@ multiply-add. Its header says why that is exact.
 A circuit of up to 8 ports and no tubes (the wahs, the Fuzz Faces, the Octavia, the Squeezer)
 solves nearly every Newton step by columns, each port a lane of the CPU's vectors
 (`stepByColumns`): the same operations as by rows (`residual`, `stepMatrix`, `eliminate`,
-`spreadStep`, `takeStep`) in the same order, on two ports at a time or, with AVX, four. It takes the
+`spreadStep`, `takeStep`) in the same order, on two ports at a time or, with AVX2, four. It takes the
 live ports and the pivots of the last step (`StepOrder`), the lanes in the pivots' order. Where they
 are not this step's any more, 0 to 4 steps in 100, it tries those of a few steps before
 (`StepOrders`), and where none of them is this step's either, the step is solved by rows.
