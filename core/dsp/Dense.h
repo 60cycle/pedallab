@@ -879,7 +879,6 @@ struct Columns {
             }
             const double pivot = u[c][c] = a[c][c];
             if (c + 1 == n) break;
-            by[c] = untested(pivot);
             eachLane<kLanes>(c + 1, [&](int r) {
                 f[c][r] = a[c][r] / pivot;
                 over[r] = std::abs(f[c][r]) <= o.most[c][r] ? over[r] : 1.0;  // a NaN too: a pivot of 0
@@ -895,6 +894,10 @@ struct Columns {
             eachLane<kLanes>(c + 1, [&](int r) { b[r] = b[r] - f[c][r] * y; });
         }
         x[n - 1] = b[n - 1] / u[n - 1][n - 1];
+        // The pivots' own divisions, for back(): here there is time for them. Each beside its pivot's column, they
+        // would take the CPU's one divider from the columns' divisions, which wait for each other.
+        PEDALLAB_UNROLL
+        for (int k = n - 2; k >= 0; --k) by[k] = untested(u[k][k]);
     }
 
     // Whether the pivots are this step's too, asked once and here: the CPU does not wait for the answer, but
