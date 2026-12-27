@@ -391,6 +391,10 @@ private:
     // out for the first of them (keptReady).
     detail::ChordFactors chordFactors;
     bool keptReady = false;
+    // Its inverse, over all the ports: a row for each element of the residual, with what it does to every
+    // port's step (invertKept()). keptUses: the samples it has been used for, counted up to kInvertAt.
+    detail::Mat keptInverse, inverseWork;
+    int keptUses = 0;
     bool chordAtOnce = false;  // chordSolve() converged in its first step, at the last sample
     std::vector<double> vStart;  // process(): the predicted v, to start Newton from
     int factorizations = 0;  // see lastFactorizations()
@@ -579,6 +583,7 @@ private:
     bool takeStepByOne(double& largest);
     // Steps g taken to v, converged: currents to first order, the charges.
     void finishStep();
+    void invertKept();
     void keepCharges();  // the transistors', for the next step
     bool solveShunted(const double* pp, const detail::Mat& FF, int maxIterations);
     bool solveFlip();

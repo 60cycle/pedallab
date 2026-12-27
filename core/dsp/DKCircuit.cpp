@@ -47,6 +47,9 @@ constexpr double kLimited = 1e-12;
 constexpr int kChordPorts = 10;
 constexpr double kChordRatio = 0.3;
 constexpr int kChordIterations = 8;
+// chordSolve() takes a kept matrix's inverse from this sample on that it is used for. Working it out costs
+// several steps, and many a matrix is replaced after one sample or two.
+constexpr int kInvertAt = 3;
 // stepByCurrents() solves for a port's current where it moves with the voltages: where one of its
 // slopes, times the most a current does to a voltage (the largest element of the step's F, in
 // ohms: megohms in a sample's, a teraohm at DC for a node only capacitors hold), is above this.
@@ -1083,6 +1086,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     fewPorts = {};
     fewPorts.nv = nv;
     keptWork = newtonWork;
+    keptInverse = inverseWork = newtonWork;
     keptLivePorts = livePorts;
     keptOrder.assign(stepRows.size(), 0);
     chordFactors.size(nv);
@@ -1726,6 +1730,7 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
     // the circuit's own step: keep its factors for chordSolve()
     if (nv >= kChordPorts && &FF == &F && shunt == 0.0) {
         std::swap(newtonWork, keptWork);
+        keptUses = 0;
         std::swap(livePorts, keptLivePorts);
         keptLive = na;
         std::copy_n(keptLivePorts.begin(), na, keptOrder.begin());
@@ -1843,15 +1848,50 @@ void DKCircuit::finishStep() {
         });
 }
 
+// keptInverse, from the kept matrix's factors: the steps that a residual of 1 at each pivot's port alone gives,
+// all of them side by side, as chordStep() finds one.
+void DKCircuit::invertKept() {
+    const int na = keptLive;
+    Mat& X = inverseWork;  // a row for each port, in keptLivePorts' order, a column for each pivot
+    X.reshape(nv, na);
+    for (int r = 0; r < nv; ++r) std::fill_n(X.row(r), X.width(), 0.0);
+    const auto takeOff = [&X](int row, double factor, int from) {
+        double* const x = X.row(row);
+        const double* const y = X.row(from);
+        for (int j = 0; j < X.width(); ++j) x[j] -= factor * y[j];
+    };
+    const auto pivotRow = [this](int a) { return keptWork.row(keptOrder[(size_t)a]); };
+    for (int a = 0; a < na; ++a) {
+        X(a, a) = 1.0;
+        for (int c = 0; c < a; ++c) takeOff(a, pivotRow(a)[c], c);
+    }
+    for (int a = na - 1; a >= 0; --a) {
+        for (int c = a + 1; c < na; ++c) takeOff(a, pivotRow(a)[c], c);
+        for (int j = 0; j < X.width(); ++j) X.row(a)[j] /= pivotRow(a)[a];
+    }
+    for (int d = na; d < nv; ++d)  // the ports left out of the elimination, as spreadStep()
+        for (int c = 0; c < na; ++c) takeOff(d, -keptWork.row(keptLivePorts[(size_t)d])[c], c);
+
+    for (int r = 0; r < nv; ++r) std::fill_n(keptInverse.row(r), keptInverse.width(), 0.0);
+    for (int r = 0; r < nv; ++r) {
+        const int port = keptLivePorts[(size_t)r];
+        for (int a = 0; a < na; ++a) keptInverse(keptOrder[(size_t)a], port) = X(r, a);
+        if (r >= na) keptInverse(port, port) = -1.0;
+    }
+}
+
 // Solves v = p + F i(v) for v as newtonSolve() does, but every step with the matrix of the last
-// step newtonSolve() factored (keptWork), a chord method: a step costs a back substitution
-// instead of building and factoring the matrix, but converges only linearly. False where a step
+// step newtonSolve() factored (keptWork), a chord method: a step costs a back substitution, or from
+// the matrix's third sample on (kInvertAt) a product with its inverse, which waits for no element before
+// the next, instead of building and factoring the matrix, but converges only linearly. False where a step
 // is more than kChordRatio of the last (the matrix is too far from this sample's), or after
 // maxIterations; v is then wherever it got to. A step takes the currents alone, as the matrix is
 // kept: their slopes are worked out once, after the step that converges, for finishStep(). That
 // leaves no port out: a circuit that keeps a matrix has no tubes, and nothing shunts a port here.
 bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
     const int na = keptLive;
+    if (keptUses < kInvertAt && ++keptUses == kInvertAt) invertKept();
+    const bool inverted = keptUses == kInvertAt;
     if (!kChordFactors) {
         for (int a = 0; a < na; ++a) stepRows[(size_t)a] = keptWork.row(keptOrder[(size_t)a]);
     } else if (!keptReady) {
@@ -1871,7 +1911,10 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
         if (alone) deviceCurrents<Values>(v.data(), i(), J);
         else currents(v.data(), i(), J);
         residual(pp, F);
-        if (kChordFactors) {
+        if (inverted) {
+            product<SetTo>(keptInverse, g.data(), step.data());
+            std::swap(g, step);
+        } else if (kChordFactors) {
             chordStep(chordFactors, g.data());
         } else {
             for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];

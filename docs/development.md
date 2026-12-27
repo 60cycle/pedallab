@@ -717,6 +717,12 @@ in the order that the step reads them, without those that are 0. On Apple Silico
 that fuse products into sums it goes through the matrix itself (`kChordFactors`): another loop would
 round differently there.
 
+From the third sample on that a kept matrix is used for, a chord step takes the matrix's inverse
+(`invertKept`): one product with the residual, where the substitutions find each element from the one
+before. It rounds differently, and the chord steps stop at 1 uV, not at the solution. So the output moves,
+by -120 dB at most against the substitutions' (the Small Stone; the Uni-Vibe -128 dB, the other circuits
+below -230 dB).
+
 Most divisions that a step waits for are by a number known beforehand: a kept pivot, a junction's
 N Vt, a transistor's current gain and Early voltage. On Linux and Intel Macs, where the CPU has fused multiply-adds,
 `over` and `quotient` (`core/dsp/Divisor.h`) give the division's own bits for a product and a fused
