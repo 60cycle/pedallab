@@ -421,10 +421,17 @@ struct Residual {
     PEDALLAB_INLINE void end(int c, double sum) const { out[c] = -sum; }
 };
 
-// out = b M - out.
+// out = x row + b M - out, for a number x that has only just been found and is still in a register: Every hands
+// it to each column.
+struct Every {
+    double x;
+    PEDALLAB_INLINE Every operator+(int) const { return *this; }
+};
 struct TakeFrom {
+    Every every;
+    const double* row;
     double* out;
-    PEDALLAB_INLINE double start(int c) const { return -out[c]; }
+    PEDALLAB_INLINE double start(int c) const { return -out[c] + every.x * row[c]; }
     PEDALLAB_INLINE void end(int c, double sum) const { out[c] = sum; }
 };
 
@@ -600,13 +607,16 @@ struct ChordFactors {
     int live = 0, left = 0;        // how many ports have a pivot, and how many were left out of the elimination
     std::vector<int> order;        // for each pivot, the port whose row it is; in whole fours
     std::vector<double> below;     // the multipliers below the diagonal: four rows together, column by column
+    std::vector<char> takesLast;   // for each of these rows, whether its multiplier of the row before is not 0
     std::vector<Unknown> unknowns;
     std::vector<Element> others;   // the unknowns', one after the other, then the left-out ports'
     std::vector<LeftOut> leftOut;
     // Where the left-out ports have many elements: their rows as columns, a column for each port from `first` on,
-    // for their sums to go side by side. The unknowns are then in x by their pivots, else by their ports.
+    // for their sums to go side by side; the first unknown's elements, the last one found, by themselves
+    // (nearest). The unknowns are then in x by their pivots, else by their ports.
     bool together = false;
     int first = 0;
+    std::vector<double> nearest;
     Mat beside;
     std::vector<int> ports;        // the unknowns' ports
     std::vector<double> found;     // what a step finds on its way
@@ -616,9 +626,11 @@ struct ChordFactors {
         const size_t whole = (size_t)Mat::padded(n);
         order.assign(whole, 0);
         below.assign(whole * (whole + 4), 0.0);
+        takesLast.assign(whole, 0);
         unknowns.assign(whole, {});
         others.assign(whole * whole, {});
         leftOut.assign(whole, {});
+        nearest.assign(whole, 0.0);
         beside.assign(n, n);
         ports.assign(whole, 0);
         found.assign(whole, 0.0);
@@ -636,6 +648,7 @@ struct ChordFactors {
         for (int r = 0; r < live; r += 4)  // past the last row: any port, multipliers of 0
             for (int c = 0; c < r + 3; ++c, l += 4)
                 for (int k = 0; k < 4; ++k) l[k] = r + k < live && c < r + k ? pivotRow(r + k)[c] : 0.0;
+        for (int r = 1; r < live; ++r) takesLast[(size_t)r] = !isZero(pivotRow(r)[r - 1]);
 
         // Each element is written, and the next one over it where it is zero: a test of each would be a branch
         // that the CPU cannot foresee.
@@ -668,9 +681,10 @@ struct ChordFactors {
         if (together) {
             // the first of its group, for g to have whole groups from it on; findLive() lists from the last down
             first = columns[n - 1] / Mat::kGroup * Mat::kGroup;
-            beside.reshape(live, n - first);
+            beside.reshape(live - 1, n - first);
             for (int r = first; r < Mat::padded(n); ++r)
-                for (int a = 0; a < live; ++a) beside(a, r - first) = r < n ? work(r, a) : 0.0;
+                for (int a = 0; a < live; ++a)
+                    (a ? beside.row(a - 1) : nearest.data())[r - first] = r < n ? work(r, a) : 0.0;
         } else {
             for (int d = live; d < n; ++d)
                 leftOut[(size_t)(d - live)] = {columns[d], list(work.row(columns[d]), 0, true)};
@@ -702,9 +716,11 @@ inline void takeOff(Four& s, const double* l, double x) {
 // Read back from memory, a number that has only just been stored comes out late: it takes a CPU about as long
 // as a product and a subtraction. So the forward substitution goes four rows at a time and has the last four
 // found in registers, the back substitution the last two: a row waits for the last one or, where that needed
-// no others itself (in the Phase 90 every other does not), for the one before it. Each of the four is stored
-// as soon as it is found, before the next one's factors are read: stored together at the end, GCC makes one
-// wide store of the four, and that waits for the last of them.
+// no others itself (in the Phase 90 every other does not), for the one before it. The forward substitution's
+// rows wait for the row before them only where they take it (takesLast), and the back substitution has its
+// first number from the register that the forward one left it in. Each of the four is stored as soon as it is
+// found, before the next one's factors are read: stored together at the end, GCC makes one wide store of the
+// four, and that waits for the last of them.
 // most: as sumRows().
 template <int most>
 PEDALLAB_INLINE void chordStepBy(ChordFactors& m, double* g) {
@@ -713,6 +729,7 @@ PEDALLAB_INLINE void chordStepBy(ChordFactors& m, double* g) {
     double x0 = 0.0, x1 = 0.0, x2 = 0.0, x3 = 0.0;
     for (int r = 0; r < m.live; r += 4) {
         const int* port = m.order.data() + r;
+        const char* takesLast = m.takesLast.data() + r;
         Four s = {g[port[0]], g[port[1]], g[port[2]], g[port[3]]};
         for (int c = 0; c < r - 4; ++c, l += 4) takeOff(s, l, y[c]);
         if (r > 0) {
@@ -723,24 +740,27 @@ PEDALLAB_INLINE void chordStepBy(ChordFactors& m, double* g) {
             l += 16;
         }
         y[r] = x0 = s[0];
-        x1 = s[1] - l[1] * x0;
+        x1 = s[1];
+        if (takesLast[1]) x1 -= l[1] * x0;
         y[r + 1] = x1;
         x2 = s[2] - l[2] * x0;
-        x2 -= l[6] * x1;
+        if (takesLast[2]) x2 -= l[6] * x1;
         y[r + 2] = x2;
         x3 = s[3] - l[3] * x0;
         x3 -= l[7] * x1;
-        x3 -= l[11] * x2;
+        if (takesLast[3]) x3 -= l[11] * x2;
         y[r + 3] = x3;
         l += 12;
     }
 
+    const int lane = m.live % 4;
+    double acc = lane == 1 ? x0 : lane == 2 ? x1 : lane == 3 ? x2 : x3;  // the last row's
     double* const x = m.together ? y : g;
     const ChordFactors::Element* e = m.others.data();
     double last = 0.0, earlier = 0.0;
     const ChordFactors::Unknown* u = m.unknowns.data();
     for (int k = m.live - 1; k >= 0; --k, ++u) {
-        double acc = y[k];
+        if (k < m.live - 1) acc = y[k];
         if (u->takesLast) acc -= u->byLast * last;
         if (u->takesEarlier) acc -= u->byEarlier * earlier;
         for (const auto* end = e + u->others; e != end; ++e) acc -= e->factor * x[e->at];
@@ -749,7 +769,7 @@ PEDALLAB_INLINE void chordStepBy(ChordFactors& m, double* g) {
     }
 
     if (m.together) {
-        sumRows<TakeFrom, most>(m.beside, y, g + m.first);
+        sumRows<TakeFrom, most>(m.beside, y + 1, Every{last}, m.nearest.data(), g + m.first);
         for (int a = 0; a < m.live; ++a) g[m.ports[(size_t)a]] = y[a];
     } else {
         for (int d = 0; d < m.left; ++d) {

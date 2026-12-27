@@ -26,7 +26,7 @@
 
 namespace pedal {
 
-using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::TakeFrom, detail::sumPass,
+using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::sumPass,
     detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
     detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::kChordFactors,
     detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain,
