@@ -243,8 +243,8 @@ private:
         // One of them has Ise, Isc, or any of Tf, Tr, Cje and Cjc. Where the other has none, its zeros
         // make zeros of what it gets.
         bool leaks, leaksBack, charged;
-        Num sign, Is, Vaf, Ise, Isc, Tf, Tr, Cje, Cjc;
-        detail::Divisors<detail::kLanes<Num>> Bf, Br;
+        Num sign, Is, Ise, Isc, Tf, Tr, Cje, Cjc;
+        detail::Divisors<detail::kLanes<Num>> Bf, Br, Vaf;
         mutable Num vbe, early, iF, iR;
         struct Charges { Num qbe, qbc; } last, before;  // q[n-1], q[n-2]
         mutable Charges now;

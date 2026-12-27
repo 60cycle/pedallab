@@ -29,6 +29,15 @@
 
 namespace pedal::detail {
 
+#if PEDALLAB_KNOWN_DIVISORS
+inline const bool kFused = [] {
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("fma") != 0;
+}();
+#else
+inline constexpr bool kFused = false;
+#endif
+
 struct Divisor {
     double by = 1.0;
     double high = 0.0, low = 0.0;  // 1 / by in two parts; both 0 where over() is to divide
@@ -38,21 +47,17 @@ struct Divisor {
 template <int n>
 struct Divisors {
     alignas(8 * n) double by[n] = {}, high[n] = {}, low[n] = {};
-    bool known = false;  // each is in two parts
+    // Each is in two parts, or infinite: its parts 0 then give the 0 that a division gives.
+    bool known = false;
 
     void set(int lane, const Divisor& d) {
         by[lane] = d.by, high[lane] = d.high, low[lane] = d.low;
-        known = true;
-        for (int l = 0; l < n; ++l) known = known && std::abs(high[l]) > 0.0;
+        known = kFused;
+        for (int l = 0; l < n; ++l) known = known && (std::abs(high[l]) > 0.0 || std::isinf(by[l]));
     }
 };
 
 #if PEDALLAB_KNOWN_DIVISORS
-
-inline const bool kFused = [] {
-    __builtin_cpu_init();
-    return __builtin_cpu_supports("fma") != 0;
-}();
 
 // a b + c in one rounding. An assembly statement, so that the function it is in need not be one for a CPU
 // with fused multiply-adds: there GCC would fuse any product with the sum that takes it.
@@ -128,8 +133,6 @@ inline double sooner(double x, const Divisor& d, double& off) {
 }
 
 #else
-
-inline constexpr bool kFused = false;
 
 inline double over(double x, const Divisor& d) { return x / d.by; }
 inline Divisor divisor(double d) { return {d}; }

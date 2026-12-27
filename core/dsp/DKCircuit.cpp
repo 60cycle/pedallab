@@ -299,7 +299,7 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, const double* vj, dou
         const auto volts = [&](int port) { return ofEach<Num>([&](int l) { return vj[q.port[l] + port]; }); };
         vbe = s * volts(0);
         vbc = s * volts(1);
-        early = 1.0 - vbc / q.Vaf;
+        early = 1.0 - vbc / load<Num>(q.Vaf.by);  // ready long before the exponentials: quotient() would gain nothing
         iF = q.Is * (ef - 1.0);
         iR = q.Is * (er - 1.0);
     }
@@ -312,7 +312,7 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, const double* vj, dou
     const Num ic = (iF - iR) * early - quotient(iR, q.Br);
     Num ib = quotient(iF, q.Bf) + q.Ise * (el - 1.0) + quotient(iR, q.Br);
     const Num dic_be = gF * early;
-    const Num dic_bc = -gR * early - (iF - iR) / q.Vaf - quotient(gR, q.Br);
+    const Num dic_bc = -gR * early - quotient(iF - iR, q.Vaf) - quotient(gR, q.Br);
     const Num dib_be = quotient(gF, q.Bf) + gL;
     Num dib_bc = quotient(gR, q.Br);
     if (q.leaksBack) {
@@ -335,7 +335,7 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, const double* vj, dou
             q.dqbeBe = q.Tf * gF;
             q.dqbeBe = vbe > 0.0 ? q.dqbeBe * early : q.dqbeBe;
             q.dqbeBe += q.Cje;
-            q.dqbeBc = vbe > 0.0 ? -q.Tf * iF / q.Vaf : Num{};
+            q.dqbeBc = vbe > 0.0 ? -q.Tf * iF / load<Num>(q.Vaf.by) : Num{};
             q.dqbcBc = q.Tr * gR + q.Cjc;
             g00 += k * q.dqbeBe;
             g01 += k * q.dqbeBc;
@@ -1149,7 +1149,6 @@ DKCircuit::BjtLanes<Num> DKCircuit::bjtLanes(int first) const {
     for (int l = 0; l < kLanes<Num>; ++l) q.port[l] = 2 * std::min(first + l, (int)bjts.size() - 1);
     q.sign = ofEach<Num>([&](int l) { return bjtOf(q, l).sign; });
     q.Is = card(&NpnParams::Is);
-    q.Vaf = card(&NpnParams::Vaf);
     q.Ise = card(&NpnParams::Ise);
     q.Isc = card(&NpnParams::Isc);
     q.Tf = card(&NpnParams::Tf);
@@ -1160,6 +1159,7 @@ DKCircuit::BjtLanes<Num> DKCircuit::bjtLanes(int first) const {
         const NpnParams& p = bjtOf(q, l).p;
         q.Bf.set(l, divisor(p.Bf));
         q.Br.set(l, divisor(p.Br));
+        q.Vaf.set(l, divisor(p.Vaf));
         q.leaks |= !isZero(p.Ise);
         q.leaksBack |= p.Isc > 0.0;
         q.charged |= p.Tf > 0.0 || p.Tr > 0.0 || p.Cje > 0.0 || p.Cjc > 0.0;
