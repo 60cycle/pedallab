@@ -445,6 +445,7 @@ PEDALLAB_INLINE void sumColumns(std::integer_sequence<int, c...>, const double* 
     for (int k = 0; k < rows; ++k, m += stride) {
         const double f = b[k];
         ((sum[c] += f * m[c]), ...);
+        PEDALLAB_KEEP_SCALAR;  // a row at a time: else GCC may take several and turn them into columns
     }
     (to.end(c, sum[c]), ...);
 }
@@ -487,12 +488,16 @@ PEDALLAB_FOR_AVX void sumWideRowsAvx(const Mat& M, const double* b, Vectors... t
 // x, one lane of a vector just worked out, for a loop over lanes that takes it in each. GCC spreads such a lane
 // over a vector by the instruction that swaps halves (vperm2f128, 3 cycles) after another one, and the solve waits
 // for it. The empty assembly statement asks for the lane in a register of its own: getting it there and spreading
-// it from there are instructions of one cycle.
+// it from there are instructions of one cycle. The statement gives a vector, of which x is the first: GCC 11 does
+// not make vectors of sums whose factor comes from such a statement itself.
 PEDALLAB_SIZED double alone(double x) {
 #if defined(__GNUC__) && !defined(__clang__) && defined(__x86_64__)
-    __asm__("" : "+x"(x));
-#endif
+    __m128d first;
+    __asm__("" : "=x"(first) : "0"(x));
+    return first[0];
+#else
     return x;
+#endif
 }
 
 // subtractFromRows()'s sums for the columns c..., counted from `from`, in registers like
