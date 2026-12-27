@@ -90,6 +90,12 @@ SPICE proves the solver, not the model; the wahs only got right once fitted to m
       about 3x its gain (his test conditions are unknown).
 - [ ] Bias drift: played hard, the coupling caps shift the bias (the sputter, the gated decay);
       check it against a real germanium Face.
+- [ ] Two of the best-known fuzzes are missing: Buzz 62 ([Maestro Fuzz-Tone]) and Scoop 68
+      ([Univox Super-Fuzz]). The engine has every part. The MODEL knob's six positions are all
+      taken, so the pedal needs a new render, with eight.
+
+[Maestro Fuzz-Tone]: https://grwhitehead.github.io/us3213181
+[Univox Super-Fuzz]: https://vero-p2p.blogspot.com/2020/07/univox-super-fuzz-vero-layout.html
 
 ## PhaseLab
 
@@ -116,8 +122,8 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
       for its shadow (`Expression.SHADOW_MM`). About 20 mm would roughly halve it; check that
       the shadow is not cut off at the toe-down and heel-down frames, then render release
       again (about 50 minutes).
-- Left out: Boss TR-2 (its VCA chip is a black box), brownface harmonic tremolo (tubes),
-  Mu-Tron Bi-Phase (too many controls). Later, maybe: Maestro PS-1 (six JFET stages).
+- Left out: Boss TR-2 (its VCA chip is a black box), Mu-Tron Bi-Phase (too many controls).
+  Later, maybe: Maestro PS-1 (six JFET stages).
 
 ## CompLab
 
@@ -164,9 +170,71 @@ Built once in `core/plugin`, so every lab gets it.
 
 ## Next labs
 
+Seven more labs make a board of twelve. They are in building order, with the best-known pedals of
+each kind that the engine can do: nothing digital, no black-box chips, no more knobs than the panel
+holds. A model is named for its sound and its year. A link is the schematic found; the pedals
+without one still need it. The pictures are drafts. First, the download's size (above): every lab
+adds to it.
+
+<p>
+  <img src="docs/images/next-labs/echolab.svg" width="24%" alt="EchoLab: a silver echo pedal">
+  <img src="docs/images/next-labs/choruslab.svg" width="24%" alt="ChorusLab: a light blue chorus pedal">
+  <img src="docs/images/next-labs/flangelab.svg" width="24%" alt="FlangeLab: a magenta flanger pedal">
+  <img src="docs/images/next-labs/autowahlab.svg" width="24%" alt="AutoWahLab: a mint green auto-wah pedal">
+  <img src="docs/images/next-labs/tremlab.svg" width="24%" alt="TremLab: a cream tremolo pedal">
+  <img src="docs/images/next-labs/octavelab.svg" width="24%" alt="OctaveLab: a blue octave pedal">
+  <img src="docs/images/next-labs/drivelab.svg" width="24%" alt="DriveLab: a dark green overdrive pedal">
+</p>
+
+- [ ] **EchoLab**, analog echo: Dark 81 ([Boss DM-2]), Warble 78 ([Electro-Harmonix Deluxe Memory
+      Man]) and, later, Tape 70 ([Maestro Echoplex EP-3]). New in the engine: the bucket-brigade
+      chip and its compander, and for Tape 70 a physical model of the tape, as SpringLab has of
+      its springs. Check the name in the trademark registers before its first release: a new name
+      later breaks LV2 projects.
+- [ ] **ChorusLab**, chorus and vibrato: Warm 79 ([Boss CE-2]), Deep 79 ([Electro-Harmonix Small
+      Clone]), Lush 76 (Boss CE-1) and Vibrato 82 (Boss VB-2). Nothing new in the engine after
+      EchoLab. The TC Electronic Stereo Chorus of 1976 belongs here too, once its schematic is
+      found.
+- [ ] **FlangeLab**, flanger: Jet 76 ([MXR Flanger]), Metallic 80 ([Boss BF-2]), Liquid 76
+      ([Electro-Harmonix Electric Mistress]) and Wide 77 ([A/DA Flanger]). Nothing new in the
+      engine after EchoLab. The MXR, Mistress and A/DA schematics are for a newer delay chip, and
+      the Mistress is a later version: the original values need a second source.
+- [ ] **AutoWahLab**, a wah that the picking plays: Funk 72 ([Mu-Tron III]), Quack 76
+      ([Electro-Harmonix Doctor Q]) and Squelch 82 ([DOD FX25]). Nothing new in the engine.
+- [ ] **TremLab**, the three tremolos of Fender's amps: Optical 63 (blackface), Harmonic 60
+      (brownface) and Bias 64 (the Princeton Reverb, whose schematic SpringLab's Black 64 already
+      uses). New in the engine: a neon lamp for Optical 63, and a 6V6 output stage for Bias 64.
+      The Tremulator stays in PhaseLab, where saved projects look for it.
+- [ ] **OctaveLab**, octaves down and up: Sub 82 (Boss OC-2), Rumble 74 ([MXR Blue Box]) and Up 73
+      ([Dan Armstrong Green Ringer]). New in the engine: flip-flops, which halve the pitch.
+- [ ] **DriveLab**, overdrive and distortion: Mids 79 ([Ibanez TS808]), Blues 91 ([Marshall
+      Bluesbreaker]), Clear 94 ([Klon Centaur]), Crunch 74 ([MXR Distortion+]), Bite 78
+      ([Boss DS-1]) and Growl 79 ([ProCo RAT]). New in the engine: an op-amp with a slew limit,
+      for Growl 79. Last, because captures already do these well.
 - [ ] With the next new device type, give DKCircuit a port table: one table in
       `prepare()` instead of the `firstXPort` chains, so a new device touches fewer places.
 - [ ] Pedals in a chain in one simulation (wah into Fuzz Face).
+
+[Boss DM-2]: https://aionfx.com/project/amethyst-analog-delay/
+[Electro-Harmonix Deluxe Memory Man]: https://www.madbeanpedals.com/projects/_folders/Delay/pdf/Skoolie24.pdf
+[Maestro Echoplex EP-3]: https://music-electronics-forum.com/filedata/fetch?id=870659
+[Boss CE-2]: https://aionfx.com/project/azure-analog-chorus/
+[Electro-Harmonix Small Clone]: https://aionfx.com/project/lithium-analog-chorus/
+[MXR Flanger]: https://www.madbeanpedals.com/projects/_folders/FilterMod/pdf/Collosalus24.pdf
+[Boss BF-2]: https://aionfx.com/project/aerolith-analog-flanger/
+[Electro-Harmonix Electric Mistress]: https://www.madbeanpedals.com/projects/_folders/FilterMod/pdf/CurrentLover24.pdf
+[A/DA Flanger]: https://moosapotamus.net/wp-content/uploads/2024/01/ADA-MN3007-rev5-Jan2010-Documentation-rev20120225.pdf
+[Mu-Tron III]: https://aionfx.com/project/lumitron-resonant-filter/
+[Electro-Harmonix Doctor Q]: https://www.muzique.com/schem/doctor-q.gif
+[DOD FX25]: https://www.madbeanpedals.com/projects/_folders/FilterMod/pdf/Flunkee.pdf
+[MXR Blue Box]: https://pedalparts.co.uk/docs/BlueFool.pdf
+[Dan Armstrong Green Ringer]: https://generalguitargadgets.com/effects-projects/octave/dan-armstrong-green-ringer/
+[Ibanez TS808]: https://www.electrosmash.com/posts/tube-screamer-analysis/
+[Marshall Bluesbreaker]: https://github.com/dsharlet/LiveSPICE/blob/master/Tests/Examples/Marshall%20Blues%20Breaker.schx
+[Klon Centaur]: https://www.electrosmash.com/posts/klon-centaur-analysis/
+[MXR Distortion+]: https://www.electrosmash.com/posts/mxr-distortion-plus-analysis/
+[Boss DS-1]: https://www.electrosmash.com/posts/boss-ds1-distortion-analysis/
+[ProCo RAT]: https://github.com/dsharlet/LiveSPICE/blob/master/Tests/Examples/Pro%20Co%20Rat.schx
 
 ## Tools
 
