@@ -296,14 +296,14 @@ private:
     // next: w the grid's Wright omega (before that, its voltage in Vt), arg the softplus' argument,
     // e the exp of -|arg|, soft and slope the softplus and its slope, root sqrt(Kvb + vpk^2) (a
     // triode's), e1 Koren's E1 (before that, the voltage in front of its ln: a triode's vpk, a
-    // pentode's vg2k), power E1^(Ex - 1); on: the plate conducts.
+    // pentode's vg2k), power E1^(Ex - 1), knee a pentode's atan(vpk / Kvb); on: the plate conducts.
     struct Tube {
         int p, g, k, g2;
         PentodeParams q;
         int port = 0;
         double gridLog = 0, invMu = 0;
         detail::Divisor Vt, Rgi, Kp, Kg1, Ex;
-        mutable double w = 0, arg = 0, e = 0, soft = 0, slope = 0, root = 0, e1 = 0, power = 0;
+        mutable double w = 0, arg = 0, e = 0, soft = 0, slope = 0, root = 0, e1 = 0, power = 0, knee = 0;
         mutable bool on = false;
     };
     // Four triodes for fourTriodes(), a lane of the CPU's vectors each: their first ports among all the
@@ -423,7 +423,8 @@ private:
     int numJunctions = 0, firstOff = 0;
     mutable std::vector<double> junctionExp, junctionSlope;
     // The tubes again, as tubeCurrents() goes through them: the triodes by four where the CPU can
-    // (fourTriodes()), and the others, or all of them, one by one. Set by prepare() (sortTubes()).
+    // (fourTriodes(), which takes one of the others along), and the others, or all of them, one by
+    // one. Set by prepare() (sortTubes()).
     std::vector<Triodes> triodes;
     std::vector<Tube> singleTubes;
     std::vector<double> step;
@@ -537,7 +538,9 @@ private:
     void listJunctions();
     // The tubes', both parts, and those of four triodes at once.
     void tubeCurrents(const double* vj, double* ij, detail::Mat& jac) const;
-    static void fourTriodes(const Triodes& t, const double* vj, double* ij, detail::Mat& jac);
+    static void soften(const Tube& t, double ln);
+    template <bool company>
+    static void fourTriodes(const Triodes& t, const Tube* one, const double* vj, double* ij, detail::Mat& jac);
     void sortTubes();
     void addBjt(int c, int b, int e, const NpnParams& p, double sign);
     void addJfet(int d, int g, int s, const JfetParams& p, double sign);

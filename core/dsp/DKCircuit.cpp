@@ -5,6 +5,7 @@
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <type_traits>
 #include <utility>
@@ -624,6 +625,19 @@ __attribute__((target("avx2,fma"))) void DKCircuit::workOutFourOtas(const double
 }
 #endif
 
+// A tube's softplus ln(1 + e^arg) and its slope 1 / (1 + e^-arg), without overflow, and Koren's E1.
+// ln: the ln(1 + e^-|arg|).
+inline void DKCircuit::soften(const Tube& t, double ln) {
+    if (t.arg > 0.0) {
+        t.slope = 1.0 / (1.0 + t.e);
+        t.soft = t.arg + ln;
+    } else {
+        t.slope = t.e / (1.0 + t.e);
+        t.soft = ln;
+    }
+    t.e1 = t.e1 * t.soft / t.q.Kp;  // from the voltage that the first stage left there
+}
+
 #if PEDALLAB_FOUR_TRIODES
 
 // A number of each of four tubes. GCC and Clang have the arithmetic, the comparisons and ?: for it.
@@ -642,12 +656,21 @@ __attribute__((target("avx2,fma"))) static Four safeExp4(Four x) {
 // Any CPU that gets here has fused multiply-adds (hasLog1p4()), but the function is compiled without them: GCC
 // would fuse products with the sums that take them, which rounds otherwise. The library's functions need
 // them, and are calls from here.
-__attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, const double* vj, double* ij, Mat& jac) {
+//
+// one (where there is `company`): a tube that tubeCurrents() takes by itself, a pentode beside the triodes.
+// Its three calls go between the triodes' own, the same number in all four lanes: each then runs while the
+// triodes' does. Before or after them, it would keep the CPU's window from what comes next.
+template <bool company>
+__attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, const Tube* one, const double* vj,
+                                                            double* ij, Mat& jac) {
     const auto& [a, b, c, d] = t.port;
     const Four vg = {vj[a], vj[b], vj[c], vj[d]}, vp = {vj[a + 1], vj[b + 1], vj[c + 1], vj[d + 1]};
     const Four Is = _mm256_load_pd(t.Is), Rgi = _mm256_load_pd(t.Rgi.by), Vt = _mm256_load_pd(t.Vt.by);
     const Four gridLog = _mm256_load_pd(t.gridLog), invMu = _mm256_load_pd(t.invMu), Kp = _mm256_load_pd(t.Kp.by);
     const Four Kvb = _mm256_load_pd(t.Kvb), Ex = _mm256_load_pd(t.Ex.by);
+
+    // First what takes longest: the plates' softplus' argument.
+    const Four root = _mm256_sqrt_pd(Kvb + vp * vp), arg = Kp * (invMu + vg / root);
 
     // The grids. Few conduct at a time: wrightOmega() stays a call for each that does.
     const Four volts = over(vg + Is * Rgi, t.Vt), x = gridLog + volts;
@@ -659,11 +682,14 @@ __attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, co
 
     // The plates. One that is off goes along with 1 V, which pow4() has no trouble with, and is 0 in the end.
     const auto off = vp <= 0.0;
-    const Four root = _mm256_sqrt_pd(Kvb + vp * vp), arg = Kp * (invMu + vg / root);
     const auto up = arg > 0.0;
-    const Four e = safeExp4(up ? -arg : arg), ln = detail::log1p4(e);
+    const Four e = safeExp4(up ? -arg : arg);
+    if constexpr (company) one->e = safeExp4(_mm256_set1_pd(-std::abs(one->arg)))[0];
+    const Four ln = detail::log1p4(e);
+    if constexpr (company) soften(*one, detail::log1p4(_mm256_set1_pd(one->e))[0]);
     const Four slope = (up ? 1.0 : e) / (1.0 + e), soft = up ? arg + ln : ln;
     const Four e1 = over((off ? 1.0 : vp) * soft, t.Kp), power = detail::pow4(e1, Ex - 1.0);
+    if constexpr (company) one->power = detail::pow4(_mm256_set1_pd(one->e1), _mm256_set1_pd(one->q.Ex - 1.0))[0];
     const Four dIp = over(2.0 * Ex * power, t.Kg1);
     const Four plate = off ? 0.0 : over(dIp * e1, t.Ex);
     const Four plateByGrid = off ? 0.0 : dIp * vp * slope / root;
@@ -701,30 +727,26 @@ void DKCircuit::tubeCurrents(const double* vj, double* ij, Mat& jac) const {
             const double vs = vj[r + 2];
             t.on = !(vs <= 0.0) && !(vp <= 0.0);
             t.e1 = vs;
-            if (t.on) t.arg = q.Kp * (t.invMu + vg / vs);
+            if (!t.on) continue;
+            t.arg = q.Kp * (t.invMu + vg / vs);
+            t.knee = std::atan(vp / q.Kvb);  // it takes the voltage alone: later, the step would wait for it
         }
     }
     // A grid kGridOff Vt below its cathode: its current is -Is to the last bit, and it takes no exp.
     for (const Tube& t : singleTubes) t.w = t.w < kGridOff ? 0.0 : wrightOmega(t.gridLog + t.w);
-    for (const Tube& t : singleTubes)
-        if (t.on) t.e = safeExp(-std::abs(t.arg));
-    for (const Tube& t : singleTubes) {  // the softplus ln(1 + e^arg) and its slope 1 / (1 + e^-arg), without overflow
-        if (!t.on) continue;
-        const double ln = std::log1p(t.e);
-        if (t.arg > 0.0) {
-            t.slope = 1.0 / (1.0 + t.e);
-            t.soft = t.arg + ln;
-        } else {
-            t.slope = t.e / (1.0 + t.e);
-            t.soft = ln;
-        }
-        t.e1 = t.e1 * t.soft / t.q.Kp;  // from the voltage that the first stage left there
-    }
+    std::span<const Tube> alone = singleTubes;
 #if PEDALLAB_FOUR_TRIODES
-    // The triodes by four, between two of the others' stages: the calls of both are then under way at once.
-    for (const Triodes& t : triodes) fourTriodes(t, vj, ij, jac);
+    for (const Triodes& t : triodes) {  // each four takes one of the others along
+        if (alone.empty() || !alone.front().on) fourTriodes<false>(t, nullptr, vj, ij, jac);
+        else fourTriodes<true>(t, &alone.front(), vj, ij, jac);
+        if (!alone.empty()) alone = alone.subspan(1);
+    }
 #endif
-    for (const Tube& t : singleTubes)
+    for (const Tube& t : alone)
+        if (t.on) t.e = safeExp(-std::abs(t.arg));
+    for (const Tube& t : alone)
+        if (t.on) soften(t, std::log1p(t.e));
+    for (const Tube& t : alone)
         if (t.on) t.power = std::pow(t.e1, t.q.Ex - 1.0);
     for (const Tube& t : singleTubes) {  // the currents and their slopes, each written once
         const PentodeParams& q = t.q;
@@ -757,11 +779,11 @@ void DKCircuit::tubeCurrents(const double* vj, double* ij, Mat& jac) const {
             continue;
         }
         const double dF = 2.0 * q.Ex * t.power / q.Kg1, f = dF * t.e1 / q.Ex;
-        const double x = vp / q.Kvb, knee = std::atan(x);
-        ij[r + 1] = f * knee;
-        jac(r + 1, r) = knee * dF * t.slope;
+        const double x = vp / q.Kvb;
+        ij[r + 1] = f * t.knee;
+        jac(r + 1, r) = t.knee * dF * t.slope;
         jac(r + 1, r + 1) = f / (q.Kvb * (1.0 + x * x));
-        jac(r + 1, r + 2) = knee * dF * (t.soft / q.Kp - t.slope * vg / vs);
+        jac(r + 1, r + 2) = t.knee * dF * (t.soft / q.Kp - t.slope * vg / vs);
     }
 }
 
