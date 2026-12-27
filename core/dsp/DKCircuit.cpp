@@ -370,6 +370,82 @@ PEDALLAB_FOUR_BJTS(Both)
 #undef PEDALLAB_FOUR_BJTS
 #endif
 
+// A JFET's channel (q: its card, JfetParams, or those of four, JfetFour) in normal mode: f(vgst, v = vds >= 0) and its
+// slopes in vgst (gm) and vds (gds). One JFET goes one way, four side by side go them all, and each keeps its own.
+template <class Num, class Card>
+inline void jfetChannel(const Card& q, const Num& vgst, const Num& v, Num& f, Num& gm, Num& gds) {
+    const auto off = vgst <= 0.0;
+    if constexpr (kLanes<Num> == 1) {
+        if (off) {
+            f = gm = gds = 0.0;
+            return;
+        }
+    }
+    const Num lam = 1.0 + q.Lambda * v;
+    const Num c = v * (2.0 * vgst - v);
+    const auto below = v < vgst;  // below saturation
+    f = below ? q.Beta * c * lam : q.Beta * vgst * vgst * lam;
+    gm = below ? 2.0 * q.Beta * v * lam : 2.0 * q.Beta * vgst * lam;
+    gds = below ? 2.0 * q.Beta * (vgst - v) * lam + q.Beta * q.Lambda * c : q.Beta * q.Lambda * vgst * vgst;
+    if constexpr (kLanes<Num> > 1) {
+        f = off ? Num{} : f;
+        gm = off ? Num{} : gm;
+        gds = off ? Num{} : gds;
+    }
+}
+
+#if PEDALLAB_QUAD
+template __attribute__((target("avx2"))) void jfetChannel(const DKCircuit::JfetFour&, const detail::Quad&,
+                                                          const detail::Quad&, detail::Quad&, detail::Quad&,
+                                                          detail::Quad&);
+
+// p[0], p[2], p[4] and p[6]: of four JFETs' numbers, two of each JFET, the first ones.
+static inline detail::Quad ofFourJfets(const double* p) { return detail::Quad{p[0], p[2], p[4], p[6]}; }
+
+// Four JFETs side by side: what deviceCurrents() does with one.
+template <class Part>
+__attribute__((target("avx2"))) void DKCircuit::fourJfets(const JfetFour& q, const double* vj, double* ij, Mat& jac) const {
+    using detail::Quad;
+    constexpr bool values = Part::values, slopes = Part::slopes, keep = values && !slopes;
+    const double *const e = junctionExp.data() + q.gates, *const g = junctionSlope.data() + q.gates;
+    Quad vgs = q.vgs, vgd = q.vgd;
+    if (values) {
+        vgs = q.sign * ofFourJfets(vj + q.port);
+        vgd = q.sign * ofFourJfets(vj + q.port + 1);
+    }
+    if (keep) {
+        q.vgs = vgs;
+        q.vgd = vgd;
+    }
+    const Quad vds = vgs - vgd;
+    const auto normal = vds >= 0.0;  // else drain and source are swapped
+    const Quad vgst = (normal ? vgs : vgd) - q.Vto, v = normal ? vds : -vds;
+    Quad f, gm, gds;
+    jfetChannel(q, vgst, v, f, gm, gds);
+    const Quad both = gm + gds;
+    const Quad id = normal ? f : -f, didGs = normal ? both : gds, didGd = normal ? -gds : -both;
+    if (values) {
+        const Quad is = q.sign * (q.Is * (ofFourJfets(e) - 1.0) + id);
+        const Quad ix = q.sign * (q.Is * (ofFourJfets(e + 1) - 1.0) - id);
+        for (int l = 0; l < 4; ++l) {
+            ij[q.port + 2 * l] = is[l];
+            ij[q.port + 2 * l + 1] = ix[l];
+        }
+    }
+    if (slopes) {
+        const Quad g00 = ofFourJfets(g) + didGs, g10 = -didGs, g11 = ofFourJfets(g + 1) - didGd;
+        for (int l = 0; l < 4; ++l) {
+            const int r0 = q.port + 2 * l, r1 = r0 + 1;
+            double *const row0 = jac.row(r0), *const row1 = jac.row(r1);
+            row0[r0] = g00[l];
+            row0[r1] = didGd[l];
+            row1[r0] = g10[l];
+            row1[r1] = g11[l];
+        }
+    }
+}
+#endif
+
 // The other devices.
 // JFET ports (vgs, vgd): g->s carries the gate-source junction's current plus the channel's
 // (drain to source), g->d the gate-drain junction's minus the channel's. A P-channel JFET is
@@ -412,7 +488,18 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
         for (const auto& q : bjtPairs) bjtCurrents<Part>(q, vj, ij, jac);
     for (const auto& q : oddBjts) bjtCurrents<Part>(q, vj, ij, jac);
     int on = nextOn, off = nextOff;  // the next junction of those that conduct, and of those mostly off
-    for (size_t n = 0; n < jfets.size(); ++n) {
+    size_t n = 0;  // the next JFET
+#if PEDALLAB_QUAD
+    // Four at a time only for the chord method: the small circuits, which Newton's solves, have two at most,
+    // and would pay for the question.
+    if constexpr (!(values && slopes))
+        for (const JfetFour& q : jfetFours) {
+            fourJfets<Part>(q, vj, ij, jac);
+            n += 4;
+            off += 8;
+        }
+#endif
+    for (; n < jfets.size(); ++n) {
         const Jfet& j = jfets[n];
         const JfetParams& q = j.p;
         const double s = j.sign;
@@ -425,32 +512,14 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
             vgd = s * vj[r1];
         }
         const double vds = vgs - vgd;
-        // The channel in normal mode: f(vgst, vds >= 0) and its slopes in vgst (gm) and vds (gds).
-        auto channel = [&q](double vgst, double v, double& f, double& gm, double& gds) {
-            if (vgst <= 0.0) {
-                f = gm = gds = 0.0;
-                return;
-            }
-            const double lam = 1.0 + q.Lambda * v;
-            if (v < vgst) {
-                const double c = v * (2.0 * vgst - v);
-                f = q.Beta * c * lam;
-                gm = 2.0 * q.Beta * v * lam;
-                gds = 2.0 * q.Beta * (vgst - v) * lam + q.Beta * q.Lambda * c;
-            } else {
-                f = q.Beta * vgst * vgst * lam;
-                gm = 2.0 * q.Beta * vgst * lam;
-                gds = q.Beta * q.Lambda * vgst * vgst;
-            }
-        };
         double f, gm, gds, id, didGs, didGd;
         if (vds >= 0.0) {  // id = f(vgs - Vto, vds)
-            channel(vgs - q.Vto, vds, f, gm, gds);
+            jfetChannel(q, vgs - q.Vto, vds, f, gm, gds);
             id = f;
             didGs = gm + gds;
             didGd = -gds;
         } else {  // drain and source swapped: id = -f(vgd - Vto, -vds)
-            channel(vgd - q.Vto, -vds, f, gm, gds);
+            jfetChannel(q, vgd - q.Vto, -vds, f, gm, gds);
             id = -f;
             didGs = gds;
             didGd = -(gm + gds);
@@ -1046,6 +1115,7 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
         o.twoVt = divisor(2.0 * o.p.Vt);
     }
     listJunctions();
+    layOutJfets();
     step.assign(stepRows.size(), 0.0);
     byCurrents = !tubes.empty();
     sortTubes();
@@ -1167,6 +1237,24 @@ void DKCircuit::listJunctions() {
     }
     junctionExp.assign(list.size(), 0.0);
     junctionSlope = junctionExp;
+}
+
+// The JFETs that go four at a time, where the CPU and the compiler can: all but the last one, two or three.
+void DKCircuit::layOutJfets() {
+    jfetFours.clear();
+    if (kLanes<detail::Quad> != 4 || !detail::hasExp4()) return;
+    for (int n = 0; n + 4 <= (int)jfets.size(); n += 4) {
+        const auto each = [&](auto of) { return ofEach<detail::Quad>([&](int l) { return of(jfets[(size_t)(n + l)]); }); };
+        JfetFour q{};
+        q.port = firstJfetPort + 2 * n;
+        q.gates = nextOff + 2 * n;
+        q.sign = each([](const Jfet& j) { return j.sign; });
+        q.Vto = each([](const Jfet& j) { return j.p.Vto; });
+        q.Beta = each([](const Jfet& j) { return j.p.Beta; });
+        q.Lambda = each([](const Jfet& j) { return j.p.Lambda; });
+        q.Is = each([](const Jfet& j) { return j.p.Is; });
+        jfetFours.push_back(q);
+    }
 }
 
 // Which tubes tubeCurrents() takes by four, and which one by one.

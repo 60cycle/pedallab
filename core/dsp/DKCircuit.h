@@ -262,6 +262,13 @@ private:
         struct Terms { double vgs, vgd; };
         mutable Terms terms{};
     };
+    // What fourJfets() takes of four JFETs side by side. Aligned here: GCC gives a Quad 16 bytes outside the
+    // functions for a CPU with AVX, and those load it as one on 32.
+    struct alignas(sizeof(detail::Quad)) JfetFour {
+        int port, gates;  // the first of the first one's ports and junctions (in the list): the others' follow
+        detail::Quad sign, Vto, Beta, Lambda, Is;
+        mutable detail::Quad vgs, vgd;  // their Terms
+    };
     struct Vcvs { int op, on, cp, cn; double gain; };
     struct Transformer { int p, pn, s, sn; double turns; };
     struct Clamp {
@@ -332,6 +339,7 @@ private:
     std::vector<BjtLanes<detail::Two>> bjtPairs;
     std::vector<BjtLanes<double>> oddBjts;
     std::vector<Jfet> jfets;
+    std::vector<JfetFour> jfetFours;  // of these, those that go four at a time (layOutJfets())
     std::vector<Clamp> clamps;
     std::vector<Diode> diodes;
     std::vector<Conductance> conductances;
@@ -534,6 +542,9 @@ private:
     // The transistor in lane l.
     template <class Num> const Bjt& bjtOf(const BjtLanes<Num>& q, int l) const { return bjts[(size_t)(q.port[l] / 2)]; }
     void layOutBjts();
+    // Four of its JFETs.
+    template <class Part> void fourJfets(const JfetFour& q, const double* vj, double* ij, detail::Mat& jac) const;
+    void layOutJfets();
     // The junctions' exponentials and slopes for it, before it goes through the devices; four at once
     // where the CPU can.
     template <class Part> void workOutJunctions(const double* vj) const;
