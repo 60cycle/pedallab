@@ -779,9 +779,9 @@ PEDALLAB_INLINE void chordStepBy(ChordFactors& m, double* g) {
     } else {
         for (int d = 0; d < m.left; ++d) {
             const auto [port, others] = m.leftOut[(size_t)d];
-            double acc = -g[port];
-            for (const auto* end = e + others; e != end; ++e) acc += e->factor * g[e->at];
-            g[port] = acc;
+            double sum = -g[port];
+            for (const auto* end = e + others; e != end; ++e) sum += e->factor * g[e->at];
+            g[port] = sum;
         }
     }
 }

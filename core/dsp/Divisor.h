@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 #if defined(__GNUC__) && defined(__x86_64__)
@@ -46,7 +47,7 @@ struct Divisor {
 // n of them, a lane of the CPU's vectors each.
 template <int n>
 struct Divisors {
-    alignas(8 * n) double by[n] = {}, high[n] = {}, low[n] = {};
+    alignas(8 * n) double by[(std::size_t)n] = {}, high[(std::size_t)n] = {}, low[(std::size_t)n] = {};
     // Each is in two parts, or infinite: its parts 0 then give the 0 that a division gives.
     bool known = false;
 
@@ -97,6 +98,8 @@ __attribute__((target("avx2"), always_inline)) inline __m256d over(__m256d x, co
     return x / _mm256_load_pd(d.by);
 }
 
+__extension__ typedef unsigned __int128 Wide;
+
 // d to divide by. One in sixty does not pass and stays a division.
 inline Divisor divisor(double d) {
     const double size = std::abs(d);
@@ -109,9 +112,9 @@ inline Divisor divisor(double d) {
         std::uint64_t v = (3 * Y) ^ 2;  // 1 / Y modulo 2^64: right in its last 5 bits, then in 10, 20, 40, 80
         for (int n = 0; n < 4; ++n) v *= 2 - Y * v;
         const std::uint64_t t = (0 - v) & (4 * one - 1);  // Y t + 1 is a multiple of 2^54
-        std::uint64_t X = (std::uint64_t)(((unsigned __int128)Y * t + 1) >> 54);
+        std::uint64_t X = (std::uint64_t)(((Wide)Y * t + 1) >> 54);
         X = std::max(X, Y - X);
-        if (X >= one && over((double)X, known) != (double)X / d) return {d};
+        if (X >= one && std::abs(over((double)X, known) - (double)X / d) > 0.0) return {d};
     }
     return known;
 }
