@@ -111,7 +111,7 @@ range, the Tremulator's LED and light cell, and the LFOs' timing. The panel show
 voltages they give and saves the values with your project.
 
 **How much CPU does it use?**
-The Tremulator and the Phase 45 little; the Uni-Vibe and the Small Stone the most, about ten
+The Tremulator and the Phase 45 little; the Uni-Vibe and the Small Stone the most, about four
 times as much. A mono guitar on a stereo track runs one channel. Every model's figure:
 [CPU use](../../bench/README.md).
 

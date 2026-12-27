@@ -542,13 +542,13 @@ equally among the audio path's OTAs (`DKCircuit::setOtaBias`), again at no matri
 Nothing flows back, as gates draw no current, light is the cells' only link and the bias pins'
 copy draws what the real ones would, so the two are solved apart: the LFO's few nodes cost
 little beside the audio path. Both run at the circuit's
-rate, the LFO first. A lower rate for the LFO would save little (3.5 % of a core of the
-Uni-Vibe's 25 %), and the Phase 90's op-amp settles its fast feedback (C8) within a few samples
+rate, the LFO first. A lower rate for the LFO would save little (it was a seventh of the
+Uni-Vibe's CPU when that was looked at), and the Phase 90's op-amp settles its fast feedback (C8) within a few samples
 at the audio rate, where a lower rate would leave it ringing at Nyquist.
 
 The audio path may itself be a chain of circuits, run in order (`AudioPath::split`): the Newton
 solve grows with the cube of the nonlinear ports, and the Uni-Vibe's ten transistors in one
-circuit cost 56 % of a core. A split ends a circuit at a node and starts the next with a source
+circuit cost half as much again as in two. A split ends a circuit at a node and starts the next with a source
 holding that node's voltage; the earlier circuit gets a copy of what the rest would draw there.
 Where to split matters. The Uni-Vibe's stage inputs are Darlington bases, whose current is
 mostly the first transistor's leakage (exponential in its voltage), and the LDRs and small
@@ -563,7 +563,7 @@ engine is within 0.1 dB and 0.1 % RMS of the whole circuit, at two thirds of its
 
 The Small Stone's audio path is one circuit: COLOR feeds the last stage back to the preamp's
 input with a loop gain near 1, where a sample's delay in the loop moves the peaks between the
-notches. With each CA3094's Darlington as two transistors it cost 67 % of a core. In a stage
+notches. With each CA3094's Darlington as two transistors it cost twice as much. In a stage
 the Darlington's collectors are at the supply, so only its base-emitter law matters: one
 transistor fitted to the pair (the engine's equations for two 2N3904s and the chip's 47k)
 matches its voltage within 0.3 mV and its base current within 0.5 nA over the stages'
@@ -679,9 +679,9 @@ miss the Phase 90's operating point near pinch-off: compare.py rejects a run tha
 its pseudo-transient start, which can stop at another point.
 
 CPU at 96 kHz, per channel (a mono source on a stereo track runs one engine): the Phase 90
-about 11 % of one core, over 15 nonlinear ports (four JFETs, the mixer transistor and the five
-op-amps' output clamps); the Phase 45 about 4 %; the Uni-Vibe about 25 %, in two circuits (3.5
-of it the LFO); the Small Stone about 23 %, in one (4 of it the LFO); the Tremulator about 3 %. The
+about 3.5 % of one core, over 15 nonlinear ports (four JFETs, the mixer transistor and the five
+op-amps' output clamps); the Phase 45 about 2 %; the Uni-Vibe about 8 %, in two
+circuits; the Small Stone about 6 %, in one; the Tremulator about 1.7 %. The
 solver leaves a port out of a Newton step's elimination while its current does not move with
 its voltage (`DKCircuit::newtonSolve`): an op-amp's clamp between its rails, a junction biased
 off. Its step then follows from the others', and the residual still has every current, so
@@ -874,9 +874,10 @@ A tube's ports take their own step limit in Newton (`PortLimit::kPlate`); every 
 tubes gives the same output to the bit as before them.
 
 CPU at 96 kHz, per channel, on the 2 LONG pan (`reverb::kDefaultPan`: where TANK starts, and what
-the benchmark plays): Surf 61 about 16 % of one core, over 11 nonlinear ports (four triodes and
-the 6K6, a pentode); Black 64 about 11 %, over 8 (four triodes). The pan is a tenth of that, more
-or less by its springs: 1,200 instructions a sample for the 2 SHORT, 4,800 for the 3 LONG.
+the benchmark plays): Surf 61 about 8.4 % of one core, over 11 nonlinear ports (four triodes and
+the 6K6, a pentode); Black 64 about 5.8 %, over 8 (four triodes). The pan is a seventh to a
+fifth of their instructions, more or less by its springs: about 900 a sample for the 2 SHORT, 1,800 for
+the 2 LONG, 2,400 for the 3 LONG.
 
 A tube's currents cost more than a transistor's: an exp for the grid, and an exp, a logarithm
 and a power for the plate. They are most of an iteration, so the chord method's extra iterations

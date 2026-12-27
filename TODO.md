@@ -37,9 +37,6 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
       from the bundle's `Contents/Resources` instead would be in each bundle once. CI's first
       universal build with libjxl (fa3fe64) makes a 183 MB `.pkg`. The speed pedal's shadow
       (PhaseLab, below) is still 9 of PhaseLab's 12 MB of art.
-- [ ] **The CPU chart's times.** `bench/README.md` and `cpu.svg` were recorded at e86e1ab on a
-      busy machine (the wahs read 5 % where they took 3 %): record a run again on an idle one
-      before the release, as users read them.
 - [ ] **FuzzLab's aliasing.** The clipping runs at 4x (88.2..192 kHz, Quality); listen for
       aliasing at Normal against High.
 
@@ -132,8 +129,6 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 
 ## SpringLab
 
-- [ ] Record its CPU counts (`tools/bench.py --record`), on a quiet machine: Surf 61 is at about
-      16 % of a core at 96 kHz, Black 64 at 11 % (the Uni-Vibe: 25 %).
 - [ ] Measure a long pan (an Accutronics type 4): the 2 LONG and 3 LONG are the maker's delays
       with one measured spring's treble. And how much a pan returns: set from one test point of
       Fender's reissue (6 mV for 50 mV in).
