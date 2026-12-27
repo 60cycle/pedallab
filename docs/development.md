@@ -718,9 +718,10 @@ that fuse products into sums it goes through the matrix itself (`kChordFactors`)
 round differently there.
 
 Most divisions that a step waits for are by a number known beforehand: a kept pivot, a junction's
-N Vt, a transistor's current gain. On Linux and Intel Macs, where the CPU has fused multiply-adds,
+N Vt, a transistor's current gain and Early voltage. On Linux and Intel Macs, where the CPU has fused multiply-adds,
 `over` and `quotient` (`core/dsp/Divisor.h`) give the division's own bits for a product and a fused
-multiply-add. Its header says why that is exact.
+multiply-add. Its header says why that is exact. A step divides by the pivots it has only
+just found in the same way, with the CPU's own division beside it as a check (`sooner`).
 
 A circuit of up to 8 ports and no tubes (the wahs, the Fuzz Faces, the Octavia, the Squeezer)
 solves nearly every Newton step by columns, each port a lane of the CPU's vectors
@@ -750,7 +751,8 @@ that is a `double` or two of them (`core/dsp/Lanes.h`); `prepare` lays the const
 out by twos (`layOutBjts`). An odd transistor goes by itself, and on Windows, whose compiler has no
 such numbers, each one does. In a build with GCC, on a CPU with AVX2, four go together, three too if
 all of them leak or none does (the third is then there twice). The output is the same to the bit. That took 3 to 11 % off the
-instructions of the circuits with two transistors or more.
+instructions of the circuits with two transistors or more. The Phase 90's four JFETs go together in the
+same builds, in its chord steps only (`fourJfets`).
 
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
 the split between the two circuits would lose: its LFO circuit carries a copy of them, their
