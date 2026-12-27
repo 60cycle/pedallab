@@ -38,9 +38,12 @@ put Brotli-LICENSE.txt "$jxl/third_party/brotli/LICENSE"
 if [ "$(uname)" = "Darwin" ]; then
 	put AudioUnitSDK-LICENSE.txt "$mods/juce_audio_plugin_client/AU/AudioUnitSDK/LICENSE.txt"
 fi
-# Linux builds have the LV2 plugin, which is built on the LV2 headers
+# Linux builds have the LV2 plugin, which is built on the LV2 headers, and Arm's exp (core/dsp/Exp.h)
+# and pow (Pow.h) and Sun's log1p (Log1p.h) and tanh and cosh (Tanh.h)
 if [ "$(uname)" = "Linux" ]; then
 	put LV2-COPYING.txt "$mods/juce_audio_processors_headless/format_types/LV2_SDK/lv2/COPYING"
+	put Arm-Optimized-Routines-LICENSE.txt "$root/core/dsp/Exp.LICENSE.txt"
+	put Sun-log1p-LICENSE.txt "$root/core/dsp/Log1p.LICENSE.txt"
 fi
 
 echo "licences collected in $out"

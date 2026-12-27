@@ -12,6 +12,11 @@ the models themselves is in [models.md](models.md); building from source is in t
 core/                   shared by every plugin, no framework dependencies (library pedalcore)
   dsp/DKCircuit.*       generic solver: netlist in, samples out
   dsp/Dense.h           the solver's dense matrix, and the solves and products it runs on it
+  dsp/Exp.h             e^x of four numbers at once, with the bits of glibc's exp (Exp.LICENSE.txt: Arm's)
+  dsp/Pow.h, Log1p.h    x^y and ln(1 + x) likewise (Arm's too, and Sun's: Log1p.LICENSE.txt)
+  dsp/Tanh.h            tanh x and cosh x likewise (Sun's too)
+  dsp/Divisor.h         x / d in half the time, to the bit, where d is known beforehand
+  dsp/Lanes.h           numbers side by side, for equations that several devices of a kind go through at once
   dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal),
                         and an engine's config (EngineConfig) and input stage
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
@@ -537,13 +542,13 @@ equally among the audio path's OTAs (`DKCircuit::setOtaBias`), again at no matri
 Nothing flows back, as gates draw no current, light is the cells' only link and the bias pins'
 copy draws what the real ones would, so the two are solved apart: the LFO's few nodes cost
 little beside the audio path. Both run at the circuit's
-rate, the LFO first. A lower rate for the LFO would save little (3.5 % of a core of the
-Uni-Vibe's 25 %), and the Phase 90's op-amp settles its fast feedback (C8) within a few samples
+rate, the LFO first. A lower rate for the LFO would save little (it was a seventh of the
+Uni-Vibe's CPU when that was looked at), and the Phase 90's op-amp settles its fast feedback (C8) within a few samples
 at the audio rate, where a lower rate would leave it ringing at Nyquist.
 
 The audio path may itself be a chain of circuits, run in order (`AudioPath::split`): the Newton
 solve grows with the cube of the nonlinear ports, and the Uni-Vibe's ten transistors in one
-circuit cost 56 % of a core. A split ends a circuit at a node and starts the next with a source
+circuit cost half as much again as in two. A split ends a circuit at a node and starts the next with a source
 holding that node's voltage; the earlier circuit gets a copy of what the rest would draw there.
 Where to split matters. The Uni-Vibe's stage inputs are Darlington bases, whose current is
 mostly the first transistor's leakage (exponential in its voltage), and the LDRs and small
@@ -558,7 +563,7 @@ engine is within 0.1 dB and 0.1 % RMS of the whole circuit, at two thirds of its
 
 The Small Stone's audio path is one circuit: COLOR feeds the last stage back to the preamp's
 input with a loop gain near 1, where a sample's delay in the loop moves the peaks between the
-notches. With each CA3094's Darlington as two transistors it cost 67 % of a core. In a stage
+notches. With each CA3094's Darlington as two transistors it cost twice as much. In a stage
 the Darlington's collectors are at the supply, so only its base-emitter law matters: one
 transistor fitted to the pair (the engine's equations for two 2N3904s and the chip's 47k)
 matches its voltage within 0.3 mV and its base current within 0.5 nA over the stages'
@@ -674,9 +679,9 @@ miss the Phase 90's operating point near pinch-off: compare.py rejects a run tha
 its pseudo-transient start, which can stop at another point.
 
 CPU at 96 kHz, per channel (a mono source on a stereo track runs one engine): the Phase 90
-about 11 % of one core, over 15 nonlinear ports (four JFETs, the mixer transistor and the five
-op-amps' output clamps); the Phase 45 about 4 %; the Uni-Vibe about 25 %, in two circuits (3.5
-of it the LFO); the Small Stone about 23 %, in one (4 of it the LFO); the Tremulator about 3 %. The
+about 3.5 % of one core, over 15 nonlinear ports (four JFETs, the mixer transistor and the five
+op-amps' output clamps); the Phase 45 about 2 %; the Uni-Vibe about 8 %, in two
+circuits; the Small Stone about 6 %, in one; the Tremulator about 1.7 %. The
 solver leaves a port out of a Newton step's elimination while its current does not move with
 its voltage (`DKCircuit::newtonSolve`): an op-amp's clamp between its rails, a junction biased
 off. Its step then follows from the others', and the residual still has every current, so
@@ -701,11 +706,59 @@ so its output is the same to the bit. So they do in a circuit with tubes, of any
 takes Newton's step another way (see SpringLab).
 
 The solver keeps its matrices by input: a row for each state, source and port current, with what
-it does to every output. A product then adds up whole rows, eight sums side by side, and passes
-over a current that is exactly 0 (`addRows` in `core/dsp/Dense.h`); an elimination tries the last
+it does to every output. A product then adds up whole rows, 32 sums side by side where the CPU has
+AVX2 and 16 elsewhere (`sumRows` in `core/dsp/Dense.h`); an elimination tries the last
 one's pivots before it searches for its own (`eliminate`). That took 8 to 22 % off every model's
 instructions, with the output the same to the bit: every sum is still added in the same order,
 which is to be kept when changing them.
+
+A chord step takes the kept matrix from `ChordFactors` (`core/dsp/Dense.h`), which has its elements
+in the order that the step reads them, without those that are 0. On Apple Silicon and in builds
+that fuse products into sums it goes through the matrix itself (`kChordFactors`): another loop would
+round differently there.
+
+From the third sample on that a kept matrix is used for, a chord step takes the matrix's inverse
+(`invertKept`): one product with the residual, where the substitutions find each element from the one
+before. It rounds differently, and the chord steps stop at 1 uV, not at the solution. So the output moves,
+by -120 dB at most against the substitutions' (the Small Stone; the Uni-Vibe -128 dB, the other circuits
+below -230 dB).
+
+Most divisions that a step waits for are by a number known beforehand: a kept pivot, a junction's
+N Vt, a transistor's current gain and Early voltage. On Linux and Intel Macs, where the CPU has fused multiply-adds,
+`over` and `quotient` (`core/dsp/Divisor.h`) give the division's own bits for a product and a fused
+multiply-add. Its header says why that is exact. A step divides by the pivots it has only
+just found in the same way, with the CPU's own division beside it as a check (`sooner`).
+
+A circuit of up to 8 ports and no tubes (the wahs, the Fuzz Faces, the Octavia, the Squeezer)
+solves nearly every Newton step by columns, each port a lane of the CPU's vectors
+(`stepByColumns`): the same operations as by rows (`residual`, `stepMatrix`, `eliminate`,
+`spreadStep`, `takeStep`) in the same order, on two ports at a time or, with AVX2, four. It takes the
+live ports and the pivots of the last step (`StepOrder`), the lanes in the pivots' order. Where they
+are not this step's any more, 0 to 4 steps in 100, it tries those of a few steps before
+(`StepOrders`), and where none of them is this step's either, the step is solved by rows.
+So a change to one of the two is a change to both. A step that a port's limit may change it finds,
+but leaves to `takeStep`.
+
+The devices' currents take an exponential for every junction, and their slopes a division of it.
+`DKCircuit::deviceCurrents` works both out for all junctions before it goes through the devices,
+from a list (`listJunctions`): on Linux, where the CPU has AVX2 and fused multiply-adds, four at a
+time, with glibc's own `exp` done for four numbers side by side (`core/dsp/Exp.h`), elsewhere one
+after the other with `std::exp`. The list ends with the junctions that are mostly biased off (the
+transistors' collectors, the JFETs' gates), so that they share their fours, and four that are all
+off take no exponential. The output is the same to the bit. That took 15 to 22 % off the
+instructions of the circuits that run the chord method (the Phase 90, whose junctions are nearly
+all JFET gates, 2 %) and 4 to 20 % off the wahs', the fuzzes' and the Squeezer's; the Phase 45 and
+the Tremulator, with hardly a junction that conducts, take 3 % more.
+
+A transistor's own equations are mostly sums and products, but they divide by its constants too,
+and the CPU has one divider, which takes two numbers side by side in the time of one. So
+two transistors go through the equations together (`bjtCurrents`). They are written once, for a number
+that is a `double` or two of them (`core/dsp/Lanes.h`); `prepare` lays the constants and the charges
+out by twos (`layOutBjts`). An odd transistor goes by itself, and on Windows, whose compiler has no
+such numbers, each one does. In a build with GCC, on a CPU with AVX2, four go together, three too if
+all of them leak or none does (the third is then there twice). The output is the same to the bit. That took 3 to 11 % off the
+instructions of the circuits with two transistors or more. The Phase 90's four JFETs go together in the
+same builds, in its chord steps only (`fourJfets`).
 
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which
 the split between the two circuits would lose: its LFO circuit carries a copy of them, their
@@ -821,9 +874,10 @@ A tube's ports take their own step limit in Newton (`PortLimit::kPlate`); every 
 tubes gives the same output to the bit as before them.
 
 CPU at 96 kHz, per channel, on the 2 LONG pan (`reverb::kDefaultPan`: where TANK starts, and what
-the benchmark plays): Surf 61 about 16 % of one core, over 11 nonlinear ports (four triodes and
-the 6K6, a pentode); Black 64 about 11 %, over 8 (four triodes). The pan is a tenth of that, more
-or less by its springs: 1,200 instructions a sample for the 2 SHORT, 4,800 for the 3 LONG.
+the benchmark plays): Surf 61 about 8.4 % of one core, over 11 nonlinear ports (four triodes and
+the 6K6, a pentode); Black 64 about 5.8 %, over 8 (four triodes). The pan is a seventh to a
+fifth of their instructions, more or less by its springs: about 900 a sample for the 2 SHORT, 1,800 for
+the 2 LONG, 2,400 for the 3 LONG.
 
 A tube's currents cost more than a transistor's: an exp for the grid, and an exp, a logarithm
 and a power for the plate. They are most of an iteration, so the chord method's extra iterations
@@ -844,6 +898,12 @@ alone: against a solve run to 1e-11 V it is now within -221 dB, and was within -
 the springs, whose modes are floats, either model's output moves by their rounding: -110 dB at
 most.
 
+Where 8 of the currents or fewer move, that step too is solved by columns (`stepByMoving` in
+`core/dsp/Dense.h`), as a small circuit's is: each port that moves a lane of the CPU's vectors, the
+same operations in the same order as by rows. The elimination is the same code (`Columns`), only the
+matrix is another. A step with other ports or pivots than the last one solved by rows is solved by
+rows: about 1 in 100. So here too a change to one of the two is a change to both.
+
 `DKCircuit::currents` works the tubes out a stage at a time: every grid, then every plate's exp,
 then its logarithm, then its power. A tube's calls wait for one another but not for another
 tube's, so the CPU has a stage's calls under way together, where tube by tube it has one. Each
@@ -852,9 +912,30 @@ fifth off both models' time, for the same instructions. A grid far below its cat
 carries -Is to the last bit and takes no exp, and Wright's omega takes its series where the next
 term is lost in rounding.
 
-The tank's loop over the modes (`turnModes` in `Tank.cpp`) tells its arrays apart with
+On Linux, where the CPU has AVX2 and fused multiply-adds and glibc's `log1p` is the one that
+`Log1p.h` follows (an older glibc's is not: `hasLog1p4`), the triodes are taken by four
+(`fourTriodes`), between two of the others' stages: each is a lane of the CPU's vectors, in the
+library's functions too. `exp4`, `log1p4` and `pow4` are glibc's `exp`, `log1p` and `pow` done for
+four numbers side by side (`core/dsp/Exp.h`, `Log1p.h`, `Pow.h`). Where fewer than four are left,
+copies of the last one fill up. A pentode keeps calls of its own, and so does a grid that
+conducts. The output is the same to the bit, for 19 % fewer instructions in the 6G15 and 28 % in
+the Princeton's reverb. The triode's equations are in the code twice for it, so a change to one is
+a change to both.
+
+The tank's loop over the modes (`turnGroups` in `Tank.cpp`) tells its arrays apart with
 `__restrict`, so the compiler runs four modes side by side without first checking, group after
 group, that none overlaps another: half the tank's instructions, for the same output.
+
+On an x86-64 CPU with AVX the loop runs as built a second time, for AVX (`turnGroupsAvx`;
+`turnModes` chooses by what the CPU said as the plugin loaded): a group of eight modes is one
+8-float operation where it was two of four, half the loop's instructions again. Each mode's
+operations and their order are the same, so the output is the same to the bit. That is why it is
+built for AVX alone and not for FMA: a fused multiply-add rounds once where the loop rounds
+twice. The attribute and the builtin for it are GCC's and Clang's, so MSVC builds the plain loop
+only, and the Windows plugins run that. The modes' arrays start on a cache line
+(`Tank::Aligned`): of an array 16 bytes off, where the default allocator leaves about half of
+them, every other group of eight lies across two lines, and each read or write of it is two
+accesses for one.
 
 The pan is in the loop, like the Diamond's vactrol: the coils are parts of the netlist, so the
 driver sees the input coil's inductance and the recovery stage the output coil's. After each

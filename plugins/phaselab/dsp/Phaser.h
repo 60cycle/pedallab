@@ -159,6 +159,7 @@ private:
     int numProbes = 0;
     std::array<Cell, kMaxCells> cells{};
     int numCells_ = 0, numControls_ = 0, numLfoOutputs = 0;
+    bool fourPhotocells = false;  // all the cells there are: stepped together
     std::array<Ota, kMaxOtas> otas{};
     int numOtas_ = 0, biasOutput = -1;  // the LFO's output that is the bias resistor's voltage
     double biasAmps_ = 0.0;

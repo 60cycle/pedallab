@@ -121,8 +121,8 @@ Classic 95. It's the sound most people mean when they say "wah".
 No. Drag the pedal on screen, automate it in your DAW, or let AUTO move it.
 
 **How much CPU does it use?**
-Little, for a full circuit simulation. The two Wild Horso models use about twice as much as the
-others, and *High* quality about doubles it. Every model's figure:
+Little, for a full circuit simulation. The two Wild Horso models use about one and a half times as
+much as the others, and *High* quality about doubles it. Every model's figure:
 [CPU use](../../bench/README.md).
 
 **Does it add latency?**

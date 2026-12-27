@@ -1,19 +1,41 @@
 #include "DKCircuit.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
+#include <limits>
+#include <span>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
+
+#include "Exp.h"
+#include "Log1p.h"
+#include "Pow.h"
+#include "Tanh.h"
+
+// Whether fourTriodes() is there: where exp4() and its kind are, but not in a build that is itself for a CPU
+// with fused multiply-adds (-march=native). There GCC fuses products of tubeCurrents() with the sums that
+// take them, and not the same ones in vectors.
+#if PEDALLAB_EXP4 && !defined(__FMA__)
+#define PEDALLAB_FOUR_TRIODES 1
+#else
+#define PEDALLAB_FOUR_TRIODES 0
+#endif
 
 namespace pedal {
 
-using detail::Mat, detail::addRows, detail::dotAdd, detail::smallDot, detail::maxAbs, detail::isZero,
-    detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain;
+using detail::Mat, detail::SetTo, detail::AddTo, detail::Residual, detail::sumPass,
+    detail::sumWideRows, detail::sumWideRowsAvx, detail::subtractFromRows, detail::dotAdd, detail::smallDot,
+    detail::minusDots, detail::anyAbove, detail::maxAbs, detail::isZero, detail::kChordFactors,
+    detail::luDecompose, detail::luSolve, detail::smallSolve, detail::eliminate, detail::solveAgain,
+    detail::divisor, detail::over, detail::kFewPorts, detail::kLiveSlope, detail::kConverged, detail::Stepped,
+    detail::smallStep, detail::smallStepAvx, detail::movingStep, detail::movingStepAvx, detail::Two,
+    detail::StepOrder, detail::kLanes, detail::ofEach, detail::load, detail::lane, detail::quotient;
 
 namespace {
 
-// Newton has converged when no port's step is above this (V) and none was limited.
-constexpr double kConverged = 1e-6;
 // A step limitPort() changed by more than this (V) was limited; by less, only rounded, on its way
 // through a clamp's voltage and back.
 constexpr double kLimited = 1e-12;
@@ -25,12 +47,26 @@ constexpr double kLimited = 1e-12;
 constexpr int kChordPorts = 10;
 constexpr double kChordRatio = 0.3;
 constexpr int kChordIterations = 8;
+// chordSolve() takes a kept matrix's inverse from this sample on that it is used for. Working it out costs
+// several steps, and many a matrix is replaced after one sample or two.
+constexpr int kInvertAt = 3;
 // stepByCurrents() solves for a port's current where it moves with the voltages: where one of its
 // slopes, times the most a current does to a voltage (the largest element of the step's F, in
 // ohms: megohms in a sample's, a teraohm at DC for a node only capacitors hold), is above this.
 // Below it the current is a millionth of the step, and the step that ends a solve is under
 // kConverged: within 1e-12 V.
 constexpr double kMoving = 1e-6;
+
+// What deviceCurrents() works out: the currents (values), their slopes, or both. Types of this
+// file's own rather than an enum in DKCircuit.h: deviceCurrents() of each is then a function of
+// this file's own, which GCC inlines into its one caller. One of an enum's value it leaves a call,
+// through the PLT in a plugin.
+struct Values { static constexpr bool values = true, slopes = false; };
+struct Slopes { static constexpr bool values = false, slopes = true; };
+struct Both { static constexpr bool values = true, slopes = true; };
+
+// An OTA's slope takes the cosh of no more than this: its square is still a number.
+constexpr double kMostCosh = 300.0;
 
 // A tube's grid this many Vt under its cathode carries -Is, whatever more it is: Is e^-38 is under
 // half the last bit of Is.
@@ -77,6 +113,43 @@ inline double proj(const double* s, int a, int b) {
     return (a ? s[a - 1] : 0.0) - (b ? s[b - 1] : 0.0);
 }
 
+// From how many columns on a matrix is a wide one, whose products are handed to a function (Dense.h):
+// from eight to the twin, on a CPU with AVX (asked here once), else from twelve to the kernel.
+const bool kAvx = detail::hasAvx();
+const int kWide = kAvx ? 8 : 12;
+
+// A product b M of the kind given (SetTo, AddTo, Residual), `to` its vectors: sumRows(). A narrower
+// matrix is a single pass, which runs here: the call would cost about what a wider pass saves.
+template <class Kind, class... Vectors>
+inline void product(const Mat& M, const double* b, Vectors... to) {
+    if (M.width() < kWide) sumPass<Kind, 8>(M, 0, b, to...);
+    else if (kAvx) sumWideRowsAvx<Kind>(M, b, to...);
+    else sumWideRows<Kind>(M, b, to...);
+}
+
+#if PEDALLAB_EXP4
+const bool kExp4 = detail::hasExp4(), kTanh4 = detail::hasTanh4();
+// From how many OTAs on workOutOtas() takes them four at a time: the library is quicker with one.
+constexpr size_t kFewestOtas = 2;
+#endif
+
+// A chord step by the kept matrix's factors (Dense.h).
+const auto chordStep = kAvx ? detail::chordStepAvx : detail::chordStep;
+
+// The Newton steps by columns (Dense.h), for each number of ports that take part from 1 on: of a circuit of
+// up to four ports, of one of up to eight, and of one with tubes.
+template <int lanes, int... n>
+auto stepsOfFew(std::integer_sequence<int, n...>) {
+    return std::array{kAvx ? smallStepAvx<n + 1, lanes> : smallStep<n + 1, lanes>...};
+}
+template <int... n>
+auto stepsOfMoving(std::integer_sequence<int, n...>) {
+    return std::array{kAvx ? movingStepAvx<n + 1> : movingStep<n + 1>...};
+}
+const auto stepOf4 = stepsOfFew<4>(std::make_integer_sequence<int, 4>{});
+const auto stepOf8 = stepsOfFew<8>(std::make_integer_sequence<int, kFewPorts>{});
+const auto stepOfMoving = stepsOfMoving(std::make_integer_sequence<int, kFewPorts>{});
+
 }  // namespace
 
 int DKCircuit::addNode() { return ++numNodes; }
@@ -111,9 +184,7 @@ void DKCircuit::addTransformer(int p, int pn, int s, int sn, double turns) {
 }
 
 void DKCircuit::addBjt(int c, int b, int e, const NpnParams& p, double sign) {
-    Bjt q{.c = c, .b = b, .e = e, .p = p, .sign = sign, .vcrit = vcrit(p.Vt, p.Is)};
-    q.charged = p.Tf > 0.0 || p.Tr > 0.0 || p.Cje > 0.0 || p.Cjc > 0.0;
-    bjts.push_back(q);
+    bjts.push_back({.c = c, .b = b, .e = e, .p = p, .sign = sign, .vcrit = vcrit(p.Vt, p.Is)});
 }
 
 void DKCircuit::addNpn(int c, int b, int e, const NpnParams& p) { addBjt(c, b, e, p, 1.0); }
@@ -134,7 +205,11 @@ void DKCircuit::addDiodePair(int a, int b, const DiodeParams& p) {
     diodes.push_back({a, b, p, vcrit(p.N * p.Vt, p.Is), true});
 }
 
-void DKCircuit::addClamp(int node, const ClampParams& p) { clamps.push_back({node, p, vcrit(p.Vt, p.Is)}); }
+// Between its rails, 40 Vt from both (about 1 V), a clamp carries under Is e^-40 (1e-31 A from the
+// op-amps' 1e-14): none, and the Newton step leaves it out.
+void DKCircuit::addClamp(int node, const ClampParams& p) {
+    clamps.push_back({node, p, vcrit(p.Vt, p.Is), p.vLow + 40.0 * p.Vt, p.vHigh - 40.0 * p.Vt});
+}
 
 int DKCircuit::addOta(int inPos, int inNeg, int out, int abc, const OtaParams& p) {
     const int id = (int)otas.size();
@@ -156,7 +231,9 @@ void DKCircuit::addPentode(int plate, int screen, int grid, int cathode, const P
 
 void DKCircuit::addTube(int plate, int screen, int grid, int cathode, const PentodeParams& p) {
     tubes.push_back({.p = plate, .g = grid, .k = cathode, .g2 = screen, .q = p, .port = (int)tubePorts.size(),
-                     .gridLog = std::log(p.Is * p.Rgi / p.Vt), .invMu = 1.0 / p.Mu});
+                     .gridLog = std::log(p.Is * p.Rgi / p.Vt), .invMu = 1.0 / p.Mu,
+                     .Vt = divisor(p.Vt), .Rgi = divisor(p.Rgi), .Kp = divisor(p.Kp), .Kg1 = divisor(p.Kg1),
+                     .Ex = divisor(p.Ex)});
     for (int e = 0; e < (screen < 0 ? 2 : 3); ++e) tubePorts.push_back({(int)tubes.size() - 1, e});
 }
 
@@ -196,6 +273,183 @@ void DKCircuit::setInductor(int id, double henries) {
 // + 0.5 q[n-2]). Second order like the trapezoidal rule of the linear capacitors, but damped: a
 // junction switching off leaves its charge with nothing else to settle it, and the trapezoidal
 // rule then rings at the sample rate (SPICE avoids that with smaller steps).
+//
+// The equations are written for one transistor (Num a double) or for several side by side (a Two or a
+// Quad, Lanes.h). A transistor's equations divide by its constants, and where that takes the CPU's one
+// divider, two transistors go through it in the time of one. Part: see deviceCurrents().
+template <class Part, class Num>
+inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, const double* vj, double* ij, Mat& jac) const {
+    constexpr bool values = Part::values, slopes = Part::slopes, keep = values && !slopes;
+    constexpr int lanes = kLanes<Num>;
+    const Num s = q.sign;
+    // The junctions' exponentials and slopes. A card without base-emitter leakage (Ise 0) has no junction
+    // for it: el and gL are 0, as for one biased far off. Beside a transistor that has one it gets one
+    // too, whose el its Ise makes a zero of. Either way ib and dib_be get a zero added below, which
+    // changes neither by a bit, as neither is ever -0. The same goes for Isc.
+    const auto take = [&](int at, Num& e, Num& slope) {
+        e = load<Num>(junctionExp.data() + at);
+        slope = load<Num>(junctionSlope.data() + at);
+    };
+    Num ef, gF, er, gR, el{}, gL{}, ec{}, gC{};
+    take(q.on, ef, gF);
+    take(q.off, er, gR);
+    if (q.leaks) take(q.on + lanes, el, gL);
+    if (q.leaksBack) take(q.off + lanes, ec, gC);
+    // worked out with the currents; the slopes alone start from the ones kept
+    Num vbe = q.vbe, vbc{}, early = q.early, iF = q.iF, iR = q.iR;
+    if (values) {
+        // the voltages one by one, as they were stored just now (workOutFourJunctions())
+        const auto volts = [&](int port) { return ofEach<Num>([&](int l) { return vj[q.port[l] + port]; }); };
+        vbe = s * volts(0);
+        vbc = s * volts(1);
+        early = 1.0 - vbc / load<Num>(q.Vaf.by);  // ready long before the exponentials: quotient() would gain nothing
+        iF = q.Is * (ef - 1.0);
+        iR = q.Is * (er - 1.0);
+    }
+    if (keep) {
+        q.vbe = vbe;
+        q.early = early;
+        q.iF = iF;
+        q.iR = iR;
+    }
+    const Num ic = (iF - iR) * early - quotient(iR, q.Br);
+    Num ib = quotient(iF, q.Bf) + q.Ise * (el - 1.0) + quotient(iR, q.Br);
+    const Num dic_be = gF * early;
+    const Num dic_bc = -gR * early - quotient(iF - iR, q.Vaf) - quotient(gR, q.Br);
+    const Num dib_be = quotient(gF, q.Bf) + gL;
+    Num dib_bc = quotient(gR, q.Br);
+    if (q.leaksBack) {
+        ib += q.Isc * (ec - 1.0);
+        dib_bc += gC;
+    }
+    Num ie = s * (ic + ib), minusIc = -s * ic;  // the ports' currents
+    Num g00 = dic_be + dib_be, g01 = dic_bc + dib_bc, g10 = -dic_be, g11 = -dic_bc;
+    if (charging && q.charged) {
+        const double k = 1.5 * fs;
+        if (values) {
+            q.now.qbe = q.Tf * iF;
+            q.now.qbe = vbe > 0.0 ? q.now.qbe * early : q.now.qbe;
+            q.now.qbe += q.Cje * vbe;
+            q.now.qbc = q.Tr * iR + q.Cjc * vbc;
+            ie += s * fs * (1.5 * q.now.qbe - 2.0 * q.last.qbe + 0.5 * q.before.qbe);
+            minusIc += s * fs * (1.5 * q.now.qbc - 2.0 * q.last.qbc + 0.5 * q.before.qbc);
+        }
+        if (slopes) {
+            q.dqbeBe = q.Tf * gF;
+            q.dqbeBe = vbe > 0.0 ? q.dqbeBe * early : q.dqbeBe;
+            q.dqbeBe += q.Cje;
+            q.dqbeBc = vbe > 0.0 ? -q.Tf * iF / load<Num>(q.Vaf.by) : Num{};
+            q.dqbcBc = q.Tr * gR + q.Cjc;
+            g00 += k * q.dqbeBe;
+            g01 += k * q.dqbeBc;
+            g11 += k * q.dqbcBc;
+        }
+    }
+    for (int l = 0; l < lanes; ++l) {
+        const int r0 = q.port[l], r1 = r0 + 1;
+        if (values) {
+            ij[r0] = lane(ie, l);
+            ij[r1] = lane(minusIc, l);
+        }
+        if (slopes) {
+            double *const row0 = jac.row(r0), *const row1 = jac.row(r1);
+            row0[r0] = lane(g00, l);
+            row0[r1] = lane(g01, l);
+            row1[r0] = lane(g10, l);
+            row1[r1] = lane(g11, l);
+        }
+    }
+}
+
+#if PEDALLAB_QUAD
+// For four transistors it is a function of its own, for a CPU with AVX2: as part of one for any CPU, GCC would
+// take a Quad in halves.
+#define PEDALLAB_FOUR_BJTS(Part)                                               \
+    template __attribute__((target("avx2"))) void DKCircuit::bjtCurrents<Part>( \
+        const BjtLanes<detail::Quad>&, const double*, double*, Mat&) const;
+PEDALLAB_FOUR_BJTS(Values)
+PEDALLAB_FOUR_BJTS(Slopes)
+PEDALLAB_FOUR_BJTS(Both)
+#undef PEDALLAB_FOUR_BJTS
+#endif
+
+// A JFET's channel (q: its card, JfetParams, or those of four, JfetFour) in normal mode: f(vgst, v = vds >= 0) and its
+// slopes in vgst (gm) and vds (gds). One JFET goes one way, four side by side go them all, and each keeps its own.
+template <class Num, class Card>
+inline void jfetChannel(const Card& q, const Num& vgst, const Num& v, Num& f, Num& gm, Num& gds) {
+    const auto off = vgst <= 0.0;
+    if constexpr (kLanes<Num> == 1) {
+        if (off) {
+            f = gm = gds = 0.0;
+            return;
+        }
+    }
+    const Num lam = 1.0 + q.Lambda * v;
+    const Num c = v * (2.0 * vgst - v);
+    const auto below = v < vgst;  // below saturation
+    f = below ? q.Beta * c * lam : q.Beta * vgst * vgst * lam;
+    gm = below ? 2.0 * q.Beta * v * lam : 2.0 * q.Beta * vgst * lam;
+    gds = below ? 2.0 * q.Beta * (vgst - v) * lam + q.Beta * q.Lambda * c : q.Beta * q.Lambda * vgst * vgst;
+    if constexpr (kLanes<Num> > 1) {
+        f = off ? Num{} : f;
+        gm = off ? Num{} : gm;
+        gds = off ? Num{} : gds;
+    }
+}
+
+#if PEDALLAB_QUAD
+template __attribute__((target("avx2"))) void jfetChannel(const DKCircuit::JfetFour&, const detail::Quad&,
+                                                          const detail::Quad&, detail::Quad&, detail::Quad&,
+                                                          detail::Quad&);
+
+// p[0], p[2], p[4] and p[6]: of four JFETs' numbers, two of each JFET, the first ones.
+static inline detail::Quad ofFourJfets(const double* p) { return detail::Quad{p[0], p[2], p[4], p[6]}; }
+
+// Four JFETs side by side: what deviceCurrents() does with one.
+template <class Part>
+__attribute__((target("avx2"))) void DKCircuit::fourJfets(const JfetFour& q, const double* vj, double* ij, Mat& jac) const {
+    using detail::Quad;
+    constexpr bool values = Part::values, slopes = Part::slopes, keep = values && !slopes;
+    const double *const e = junctionExp.data() + q.gates, *const g = junctionSlope.data() + q.gates;
+    Quad vgs = q.vgs, vgd = q.vgd;
+    if (values) {
+        vgs = q.sign * ofFourJfets(vj + q.port);
+        vgd = q.sign * ofFourJfets(vj + q.port + 1);
+    }
+    if (keep) {
+        q.vgs = vgs;
+        q.vgd = vgd;
+    }
+    const Quad vds = vgs - vgd;
+    const auto normal = vds >= 0.0;  // else drain and source are swapped
+    const Quad vgst = (normal ? vgs : vgd) - q.Vto, v = normal ? vds : -vds;
+    Quad f, gm, gds;
+    jfetChannel(q, vgst, v, f, gm, gds);
+    const Quad both = gm + gds;
+    const Quad id = normal ? f : -f, didGs = normal ? both : gds, didGd = normal ? -gds : -both;
+    if (values) {
+        const Quad is = q.sign * (q.Is * (ofFourJfets(e) - 1.0) + id);
+        const Quad ix = q.sign * (q.Is * (ofFourJfets(e + 1) - 1.0) - id);
+        for (int l = 0; l < 4; ++l) {
+            ij[q.port + 2 * l] = is[l];
+            ij[q.port + 2 * l + 1] = ix[l];
+        }
+    }
+    if (slopes) {
+        const Quad g00 = ofFourJfets(g) + didGs, g10 = -didGs, g11 = ofFourJfets(g + 1) - didGd;
+        for (int l = 0; l < 4; ++l) {
+            const int r0 = q.port + 2 * l, r1 = r0 + 1;
+            double *const row0 = jac.row(r0), *const row1 = jac.row(r1);
+            row0[r0] = g00[l];
+            row0[r1] = didGd[l];
+            row1[r0] = g10[l];
+            row1[r1] = g11[l];
+        }
+    }
+}
+#endif
+
+// The other devices.
 // JFET ports (vgs, vgd): g->s carries the gate-source junction's current plus the channel's
 // (drain to source), g->d the gate-drain junction's minus the channel's. A P-channel JFET is
 // the N-channel's on reversed voltages, like a PNP.
@@ -207,200 +461,388 @@ void DKCircuit::setInductor(int id, double henries) {
 // PentodeParams in DKCircuit.h. The grid is a diode (Is, Vt) in series with Rgi: with w the
 // Wright omega of ln(Is Rgi / Vt) + (v + Is Rgi) / Vt, its current is w Vt / Rgi - Is.
 // jac is block diagonal (2x2 per transistor, 1x1 per clamp and diode, 1x1 or 2x2 per OTA, 2x2
-// per triode, 3x3 per pentode); only those entries are written.
-void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
-    for (size_t n = 0; n < bjts.size(); ++n) {
-        const NpnParams& q = bjts[n].p;
-        const double s = bjts[n].sign;
-        const double vbe = s * vj[2 * n], vbc = s * vj[2 * n + 1];
-        const double ef = safeExp(vbe / q.Vt), er = safeExp(vbc / q.Vt), el = safeExp(vbe / (q.Ne * q.Vt));
-        const double iF = q.Is * (ef - 1.0), iR = q.Is * (er - 1.0);
-        const double gF = q.Is * ef / q.Vt, gR = q.Is * er / q.Vt, gL = q.Ise * el / (q.Ne * q.Vt);
-        const double early = 1.0 - vbc / q.Vaf;
-        const double ic = (iF - iR) * early - iR / q.Br;
-        double ib = iF / q.Bf + q.Ise * (el - 1.0) + iR / q.Br;
-        const double dic_be = gF * early;
-        const double dic_bc = -gR * early - (iF - iR) / q.Vaf - gR / q.Br;
-        const double dib_be = gF / q.Bf + gL;
-        double dib_bc = gR / q.Br;
-        if (q.Isc > 0.0) {
-            const double ec = safeExp(vbc / (q.Nc * q.Vt));
-            ib += q.Isc * (ec - 1.0);
-            dib_bc += q.Isc * ec / (q.Nc * q.Vt);
+// per triode, 3x3 per pentode); only those entries are written. Some of a tube's are 0 whatever
+// its voltages (its grid's current depends on the grid alone, its screen's not on the plate): they
+// are never written, and stay the 0 that prepare() made them.
+//
+// deviceCurrents() works out every device but the tubes, and of each its currents (Part::values),
+// their slopes (Part::slopes) or both: the chord method takes the currents alone in every step,
+// and their slopes only after the step that converges; half of a transistor's divisions are its
+// slopes'. A device's equations are written once, each statement for the part that needs it. The
+// currents alone keep the device's terms, and the slopes alone start from those, so they are the
+// same to the bit as with the currents. The terms are the device's voltages, and a transistor's vbe,
+// 1 - vbc/Vaf, iF and iR: a compiler may fuse a product into the sum that takes it (FMA), and one
+// worked out a second time, for the slopes alone, could round differently.
+//
+// The junctions' exponentials and slopes come before the devices, all of them (workOutJunctions()). In
+// the devices' loops each exponential was a call, which leaves nothing in the vector registers. And
+// with the exponentials there all at once, the slopes' divisions, one by one, would queue for the CPU's
+// one divider. An OTA's tanh and cosh need nothing of the other devices either, and are begun as early
+// (workOutOtas()).
+template <class Part>
+void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
+    constexpr bool values = Part::values, slopes = Part::slopes, keep = values && !slopes;
+    const double *const ej = junctionExp.data(), *const gj = junctionSlope.data();
+    workOutJunctions<Part>(vj);
+    if (!otas.empty()) workOutOtas<Part>(vj);
+    if constexpr (kLanes<detail::Quad> == 4)
+        for (const auto& q : bjtFours) bjtCurrents<Part>(q, vj, ij, jac);
+    if constexpr (kLanes<Two> == 2)  // else all the others are in oddBjts (layOutBjts())
+        for (const auto& q : bjtPairs) bjtCurrents<Part>(q, vj, ij, jac);
+    for (const auto& q : oddBjts) bjtCurrents<Part>(q, vj, ij, jac);
+    int on = nextOn, off = nextOff;  // the next junction of those that conduct, and of those mostly off
+    size_t n = 0;  // the next JFET
+#if PEDALLAB_QUAD
+    // Four at a time only for the chord method: the small circuits, which Newton's solves, have two at most,
+    // and would pay for the question.
+    if constexpr (!(values && slopes))
+        for (const JfetFour& q : jfetFours) {
+            fourJfets<Part>(q, vj, ij, jac);
+            n += 4;
+            off += 8;
         }
-        const int r0 = (int)(2 * n), r1 = r0 + 1;
-        ij[r0] = s * (ic + ib);
-        ij[r1] = -s * ic;
-        jac(r0, r0) = dic_be + dib_be;
-        jac(r0, r1) = dic_bc + dib_bc;
-        jac(r1, r0) = -dic_be;
-        jac(r1, r1) = -dic_bc;
-        const Bjt& h = bjts[n];
-        if (charging && h.charged) {
-            const double k = 1.5 * fs;
-            h.qbeNow = q.Tf * iF;
-            h.dqbeBe = q.Tf * gF;
-            h.dqbeBc = 0.0;
-            if (vbe > 0.0) {
-                h.qbeNow *= early;
-                h.dqbeBe *= early;
-                h.dqbeBc = -q.Tf * iF / q.Vaf;
-            }
-            h.qbeNow += q.Cje * vbe;
-            h.dqbeBe += q.Cje;
-            h.qbcNow = q.Tr * iR + q.Cjc * vbc;
-            h.dqbcBc = q.Tr * gR + q.Cjc;
-            ij[r0] += s * fs * (1.5 * h.qbeNow - 2.0 * h.qbeLast + 0.5 * h.qbe2);
-            ij[r1] += s * fs * (1.5 * h.qbcNow - 2.0 * h.qbcLast + 0.5 * h.qbc2);
-            jac(r0, r0) += k * h.dqbeBe;
-            jac(r0, r1) += k * h.dqbeBc;
-            jac(r1, r1) += k * h.dqbcBc;
+#endif
+    for (; n < jfets.size(); ++n) {
+        const Jfet& j = jfets[n];
+        const JfetParams& q = j.p;
+        const double s = j.sign;
+        const int r0 = firstJfetPort + (int)(2 * n), r1 = r0 + 1;
+        Jfet::Terms terms = j.terms;
+        auto& [vgs, vgd] = terms;
+        const double egs = ej[off], ggs = gj[off++], egd = ej[off], ggd = gj[off++];
+        if (values) {
+            vgs = s * vj[r0];
+            vgd = s * vj[r1];
         }
-    }
-    for (size_t n = 0; n < jfets.size(); ++n) {
-        const JfetParams& q = jfets[n].p;
-        const double s = jfets[n].sign;
-        const int r0 = nBjtPorts() + (int)(2 * n), r1 = r0 + 1;
-        const double vgs = s * vj[r0], vgd = s * vj[r1], vds = vgs - vgd;
-        // The channel in normal mode: f(vgst, vds >= 0) and its slopes in vgst (gm) and vds (gds).
-        auto channel = [&q](double vgst, double v, double& f, double& gm, double& gds) {
-            if (vgst <= 0.0) {
-                f = gm = gds = 0.0;
-                return;
-            }
-            const double lam = 1.0 + q.Lambda * v;
-            if (v < vgst) {
-                const double c = v * (2.0 * vgst - v);
-                f = q.Beta * c * lam;
-                gm = 2.0 * q.Beta * v * lam;
-                gds = 2.0 * q.Beta * (vgst - v) * lam + q.Beta * q.Lambda * c;
-            } else {
-                f = q.Beta * vgst * vgst * lam;
-                gm = 2.0 * q.Beta * vgst * lam;
-                gds = q.Beta * q.Lambda * vgst * vgst;
-            }
-        };
+        const double vds = vgs - vgd;
         double f, gm, gds, id, didGs, didGd;
         if (vds >= 0.0) {  // id = f(vgs - Vto, vds)
-            channel(vgs - q.Vto, vds, f, gm, gds);
+            jfetChannel(q, vgs - q.Vto, vds, f, gm, gds);
             id = f;
             didGs = gm + gds;
             didGd = -gds;
         } else {  // drain and source swapped: id = -f(vgd - Vto, -vds)
-            channel(vgd - q.Vto, -vds, f, gm, gds);
+            jfetChannel(q, vgd - q.Vto, -vds, f, gm, gds);
             id = -f;
             didGs = gds;
             didGd = -(gm + gds);
         }
-        const double nvt = q.N * q.Vt, egs = safeExp(vgs / nvt), egd = safeExp(vgd / nvt);
-        ij[r0] = s * (q.Is * (egs - 1.0) + id);
-        ij[r1] = s * (q.Is * (egd - 1.0) - id);
-        jac(r0, r0) = q.Is * egs / nvt + didGs;
-        jac(r0, r1) = didGd;
-        jac(r1, r0) = -didGs;
-        jac(r1, r1) = q.Is * egd / nvt - didGd;
+        if (values) {
+            ij[r0] = s * (q.Is * (egs - 1.0) + id);
+            ij[r1] = s * (q.Is * (egd - 1.0) - id);
+        }
+        if (keep) j.terms = terms;
+        if (slopes) {
+            jac(r0, r0) = ggs + didGs;
+            jac(r0, r1) = didGd;
+            jac(r1, r0) = -didGs;
+            jac(r1, r1) = ggd - didGd;
+        }
     }
-    for (size_t n = 0; n < clamps.size(); ++n) {
-        const ClampParams& q = clamps[n].p;
-        const int r = nTwoPorts() + (int)n;
-        // Between its rails, 40 Vt from both (about 1 V), a clamp carries under Is e^-40
-        // (1e-31 A from the op-amps' 1e-14): none, and the Newton step leaves it out.
-        if (vj[r] < q.vHigh - 40.0 * q.Vt && vj[r] > q.vLow + 40.0 * q.Vt) {
-            ij[r] = 0.0;
-            jac(r, r) = 0.0;
+    for (int n = 0, count = (int)clamps.size(); n < count; ++n) {
+        const Clamp& c = clamps[(size_t)n];
+        const ClampParams& q = c.p;
+        const int r = firstClampPort + n;
+        Clamp::Terms terms = c.terms;
+        auto& [idle, eh, el] = terms;
+        if (values) {
+            idle = vj[r] < c.idleTo && vj[r] > c.idleFrom;
+            if (!idle) {
+                eh = safeExp((vj[r] - q.vHigh) / q.Vt);
+                el = safeExp((q.vLow - vj[r]) / q.Vt);
+            }
+        }
+        if (keep) c.terms = terms;
+        if (idle) {
+            if (values) ij[r] = 0.0;
+            if (slopes) jac(r, r) = 0.0;
             continue;
         }
-        const double eh = safeExp((vj[r] - q.vHigh) / q.Vt), el = safeExp((q.vLow - vj[r]) / q.Vt);
-        ij[r] = q.Is * (eh - 1.0) - q.Is * (el - 1.0);
-        jac(r, r) = q.Is * (eh + el) / q.Vt;
+        if (values) ij[r] = q.Is * (eh - 1.0) - q.Is * (el - 1.0);
+        if (slopes) jac(r, r) = q.Is * (eh + el) / q.Vt;
     }
     for (size_t n = 0; n < diodes.size(); ++n) {
-        const DiodeParams& q = diodes[n].p;
-        const int r = firstDiodePort() + (int)n;
-        const double nvt = q.N * q.Vt, e = safeExp(vj[r] / nvt);
-        if (diodes[n].pair) {
-            const double en = safeExp(-vj[r] / nvt);
-            ij[r] = q.Is * (e - en);
-            jac(r, r) = q.Is * (e + en) / nvt;
+        const Diode& d = diodes[n];
+        const DiodeParams& q = d.p;
+        const int r = endClampPort + (int)n;  // theirs follow the clamps'
+        const double e = ej[on], ge = gj[on++];
+        if (d.pair) {
+            const double en = ej[on++];
+            if (values) ij[r] = q.Is * (e - en);
+            if (slopes) jac(r, r) = q.Is * (e + en) / (q.N * q.Vt);
         } else {
-            ij[r] = q.Is * (e - 1.0);
-            jac(r, r) = q.Is * e / nvt;
+            if (values) ij[r] = q.Is * (e - 1.0);
+            if (slopes) jac(r, r) = ge;
         }
     }
     for (size_t n = 0; n < conductances.size(); ++n) {
         const int r = firstConductancePort() + (int)n;
         const double dg = conductances[n].g - conductances[n].g0;
-        ij[r] = dg * vj[r];
-        jac(r, r) = dg;
+        if (values) ij[r] = dg * vj[r];
+        if (slopes) jac(r, r) = dg;
     }
     for (const Ota& o : otas) {
         int r = firstOtaPort() + o.port;
+        const auto& [x, t, ch] = o.terms;
         double bias = o.bias, dBias = 0.0;
         if (o.abc >= 0) {  // the bias pin's diode, then the inputs
-            const double nvt = o.p.N * o.p.Vt, e = safeExp(vj[r] / nvt);
-            bias = o.p.Is * (e - 1.0);
-            dBias = o.p.Is * e / nvt;
-            ij[r] = bias;
-            jac(r, r) = dBias;
-            jac(r, r + 1) = 0.0;
+            bias = o.p.Is * (ej[on] - 1.0);
+            dBias = gj[on++];
+            if (values) ij[r] = bias;
+            if (slopes) {
+                jac(r, r) = dBias;
+                jac(r, r + 1) = 0.0;
+            }
             ++r;
         }
-        const double twoVt = 2.0 * o.p.Vt, x = vj[r] / twoVt, t = std::tanh(x), ch = std::cosh(std::min(std::abs(x), 300.0));
-        ij[r] = o.p.gain * bias * t;
-        jac(r, r) = o.p.gain * bias / (ch * ch * twoVt);  // 1 - t^2, without losing it to rounding
-        if (o.abc >= 0) jac(r, r - 1) = o.p.gain * dBias * t;
+        const double twoVt = 2.0 * o.p.Vt;
+        if (values) ij[r] = o.p.gain * bias * t;
+        if (slopes) {
+            jac(r, r) = o.p.gain * bias / (ch * ch * twoVt);  // 1 - t^2, without losing it to rounding
+            if (o.abc >= 0) jac(r, r - 1) = o.p.gain * dBias * t;
+        }
     }
-    // The tubes, a stage at a time. A tube's currents take a chain of library calls, each waiting
-    // for the last (the grid's exp; the plate's exp, log1p and pow), but for none of another
-    // tube's. Stage by stage the CPU has every tube's call under way at once; tube by tube it has
-    // one, and waits. Each tube's operations are the same and in the same order either way.
-    const int tube0 = firstTubePort();
-    for (const Tube& t : tubes) {  // what the calls take
+}
+
+// Of every junction, at the voltage of its port in vj: the exponential e = safeExp(v / (N Vt)), for the currents,
+// and Is e / (N Vt), for the slopes; for the slopes alone, of the exponentials last worked out.
+template <class Part>
+void DKCircuit::workOutJunctions(const double* vj) const {
+#if PEDALLAB_EXP4
+    if (kExp4) return workOutFourJunctions<Part>(vj);
+#endif
+    for (int k = 0; k < numJunctions; ++k) {
+        const Junctions& four = junctions[(size_t)(k / 4)];
+        const double nvt = four.nvt.by[k % 4];
+        double& e = junctionExp[(size_t)k];
+        if (Part::values) e = safeExp(vj[four.port[k % 4]] / nvt);
+        if (Part::slopes) junctionSlope[(size_t)k] = four.Is[k % 4] * e / nvt;
+    }
+}
+
+#if PEDALLAB_EXP4
+// workOutJunctions() four at a time. Four that are all biased far off, as those listed last often are,
+// take no exponential. Every sum is in exp4(): in a function built for fused multiply-adds GCC would
+// fuse one here with the product it takes.
+template <class Part>
+__attribute__((target("avx2,fma"))) void DKCircuit::workOutFourJunctions(const double* vj) const {
+    const __m256d least = _mm256_set1_pd(-80.0), most = _mm256_set1_pd(80.0);
+    double *e = junctionExp.data(), *slope = junctionSlope.data();
+    for (const Junctions& four : junctions) {
+        const __m256d nvt = _mm256_load_pd(four.nvt.by);
+        __m256d e4;
+        if (Part::values) {
+            // the voltages one by one, as they were stored just now: a load of several at once would wait
+            // until they are all in the cache
+            const auto& [a, b, c, d] = four.port;
+            const __m256d volts = _mm256_setr_pd(vj[a], vj[b], vj[c], vj[d]);
+            // A tiny quotient's last bits do not matter: its exponential is 1.
+            __m256d x = detail::quotient(volts, four.nvt);
+            __m256d off = _mm256_setzero_pd();
+            if (_mm256_movemask_pd(_mm256_cmp_pd(x, least, _CMP_GE_OQ)) != 0b1111) {  // far off, or not a number
+                x = _mm256_div_pd(volts, nvt);
+                off = _mm256_cmp_pd(x, least, _CMP_LT_OQ);
+            }
+            if (_mm256_movemask_pd(off) == 0b1111) {
+                e4 = _mm256_setzero_pd();
+            } else {
+                // min and max give their second operand where either is not a number, so x stays one that is not
+                const __m256d held = _mm256_max_pd(least, _mm256_min_pd(most, x));
+                e4 = _mm256_andnot_pd(off, detail::exp4(held));
+            }
+            _mm256_storeu_pd(e, e4);
+        } else {
+            e4 = _mm256_loadu_pd(e);
+        }
+        if (Part::slopes) {  // of a current that is 0 or far from tiny: e^-80 Is at least
+            const __m256d amps = _mm256_mul_pd(_mm256_load_pd(four.Is), e4);
+            _mm256_storeu_pd(slope, detail::quotient(amps, four.nvt));
+        }
+        e += 4;
+        slope += 4;
+    }
+}
+#endif
+
+// The OTAs' terms at the voltages vj: v / 2Vt of their inputs and its tanh, for the currents, and its cosh, for
+// the slopes; for the slopes alone, at the voltages of the currents last worked out.
+template <class Part>
+void DKCircuit::workOutOtas(const double* vj) const {
+#if PEDALLAB_EXP4
+    if (kTanh4 && otas.size() >= kFewestOtas) return workOutFourOtas<Part>(vj);
+#endif
+    for (const Ota& o : otas) {
+        auto& [x, t, ch] = o.terms;
+        if (Part::values) {
+            x = over(vj[o.inputs], o.twoVt);
+            t = std::tanh(x);
+        }
+        if (Part::slopes) ch = std::cosh(std::min(std::abs(x), kMostCosh));
+    }
+}
+
+#if PEDALLAB_EXP4
+// workOutOtas() four at a time, the last one again to make up whole fours.
+template <class Part>
+__attribute__((target("avx2,fma"))) void DKCircuit::workOutFourOtas(const double* vj) const {
+    for (size_t k = 0, last = otas.size() - 1; k <= last; k += 4) {
+        const Ota &a = otas[k], &b = otas[std::min(k + 1, last)], &c = otas[std::min(k + 2, last)], &d = otas[std::min(k + 3, last)];
+        __m256d x = _mm256_setr_pd(a.terms.x, b.terms.x, c.terms.x, d.terms.x);
+        if (Part::values) {
+            const __m256d volts = _mm256_setr_pd(vj[a.inputs], vj[b.inputs], vj[c.inputs], vj[d.inputs]);
+            const __m256d vt = _mm256_setr_pd(a.p.Vt, b.p.Vt, c.p.Vt, d.p.Vt);
+            x = _mm256_div_pd(volts, _mm256_mul_pd(_mm256_set1_pd(2.0), vt));
+            const __m256d t = detail::tanh4(x);
+            int lane = 0;
+            for (const Ota* o : {&a, &b, &c, &d}) {
+                o->terms.x = x[lane];
+                o->terms.t = t[lane++];
+            }
+        }
+        if (Part::slopes) {
+            // min gives its second operand where either is not a number, so x stays one that is not
+            const __m256d ch = detail::cosh4(_mm256_min_pd(_mm256_set1_pd(kMostCosh), detail::abs4(x)));
+            int lane = 0;
+            for (const Ota* o : {&a, &b, &c, &d}) o->terms.ch = ch[lane++];
+        }
+    }
+}
+#endif
+
+// A tube's softplus ln(1 + e^arg) and its slope 1 / (1 + e^-arg), without overflow, and Koren's E1.
+// ln: the ln(1 + e^-|arg|).
+inline void DKCircuit::soften(const Tube& t, double ln) {
+    if (t.arg > 0.0) {
+        t.slope = 1.0 / (1.0 + t.e);
+        t.soft = t.arg + ln;
+    } else {
+        t.slope = t.e / (1.0 + t.e);
+        t.soft = ln;
+    }
+    t.e1 = t.e1 * t.soft / t.q.Kp;  // from the voltage that the first stage left there
+}
+
+#if PEDALLAB_FOUR_TRIODES
+
+// A number of each of four tubes. GCC and Clang have the arithmetic, the comparisons and ?: for it.
+using Four = __m256d;
+
+// safeExp() of four numbers, none of them above 0.
+__attribute__((target("avx2,fma"))) static Four safeExp4(Four x) {
+    const Four e = detail::exp4(x);  // where x is too far down for it, any number: it is not taken
+    return x < -80.0 ? 0.0 : e;
+}
+
+// The currents of four triodes and their slopes, a tube a lane: what tubeCurrents() works out for one, by the
+// same operations on the same numbers in the same order, so the same results to the bit. A change to one of
+// the two is a change to both. Where a tube goes one of two ways, the lanes go both and each keeps its own.
+//
+// Any CPU that gets here has fused multiply-adds (hasLog1p4()), but the function is compiled without them: GCC
+// would fuse products with the sums that take them, which rounds otherwise. The library's functions need
+// them, and are calls from here.
+//
+// one (where there is `company`): a tube that tubeCurrents() takes by itself, a pentode beside the triodes.
+// Its three calls go between the triodes' own, the same number in all four lanes: each then runs while the
+// triodes' does. Before or after them, it would keep the CPU's window from what comes next.
+template <bool company>
+__attribute__((target("avx2"))) void DKCircuit::fourTriodes(const Triodes& t, const Tube* one, const double* vj,
+                                                            double* ij, Mat& jac) {
+    const auto& [a, b, c, d] = t.port;
+    const Four vg = {vj[a], vj[b], vj[c], vj[d]}, vp = {vj[a + 1], vj[b + 1], vj[c + 1], vj[d + 1]};
+    const Four Is = _mm256_load_pd(t.Is), Rgi = _mm256_load_pd(t.Rgi.by), Vt = _mm256_load_pd(t.Vt.by);
+    const Four gridLog = _mm256_load_pd(t.gridLog), invMu = _mm256_load_pd(t.invMu), Kp = _mm256_load_pd(t.Kp.by);
+    const Four Kvb = _mm256_load_pd(t.Kvb), Ex = _mm256_load_pd(t.Ex.by);
+
+    // First what takes longest: the plates' softplus' argument.
+    const Four root = _mm256_sqrt_pd(Kvb + vp * vp), arg = Kp * (invMu + vg / root);
+
+    // The grids. Few conduct at a time: wrightOmega() stays a call for each that does.
+    const Four volts = over(vg + Is * Rgi, t.Vt), x = gridLog + volts;
+    const auto omega = [&](int k) { return volts[k] < kGridOff ? 0.0 : wrightOmega(x[k]); };
+    const Four w = {omega(0), omega(1), omega(2), omega(3)};
+    // Most often w is 0, for which over() would have to divide: such a lane goes along with 1.
+    const auto still = w == 0.0;
+    const Four grid = (still ? 0.0 : over((still ? 1.0 : w) * Vt, t.Rgi)) - Is, gridByGrid = w / ((1.0 + w) * Rgi);
+
+    // The plates. One that is off goes along with 1 V, which pow4() has no trouble with, and is 0 in the end.
+    const auto off = vp <= 0.0;
+    const auto up = arg > 0.0;
+    const Four e = safeExp4(up ? -arg : arg);
+    if constexpr (company) one->e = safeExp4(_mm256_set1_pd(-std::abs(one->arg)))[0];
+    const Four ln = detail::log1p4(e);
+    if constexpr (company) soften(*one, detail::log1p4(_mm256_set1_pd(one->e))[0]);
+    const Four slope = (up ? 1.0 : e) / (1.0 + e), soft = up ? arg + ln : ln;
+    const Four e1 = over((off ? 1.0 : vp) * soft, t.Kp), power = detail::pow4(e1, Ex - 1.0);
+    if constexpr (company) one->power = detail::pow4(_mm256_set1_pd(one->e1), _mm256_set1_pd(one->q.Ex - 1.0))[0];
+    const Four dIp = over(2.0 * Ex * power, t.Kg1);
+    const Four plate = off ? 0.0 : over(dIp * e1, t.Ex);
+    const Four plateByGrid = off ? 0.0 : dIp * vp * slope / root;
+    const Four plateByPlate = off ? 0.0 : dIp * (over(soft, t.Kp) - slope * vg * vp * vp / (root * root * root));
+
+    for (int k = 0; k < 4; ++k) {
+        const int r = t.port[k];
+        ij[r] = grid[k];
+        ij[r + 1] = plate[k];
+        jac(r, r) = gridByGrid[k];
+        jac(r + 1, r) = plateByGrid[k];
+        jac(r + 1, r + 1) = plateByPlate[k];
+    }
+}
+
+#endif
+
+// The tubes, a stage at a time. A tube's currents take a chain of library calls, each waiting
+// for the last (the grid's exp; the plate's exp, log1p and pow), but for none of another
+// tube's. Stage by stage the CPU has every tube's call under way at once; tube by tube it has
+// one, and waits. Each tube's operations are the same and in the same order either way.
+void DKCircuit::tubeCurrents(const double* vj, double* ij, Mat& jac) const {
+    for (const Tube& t : singleTubes) {  // what the calls take
         const PentodeParams& q = t.q;
-        const int r = tube0 + t.port;
+        const int r = firstTube + t.port;
         const double vg = vj[r], vp = vj[r + 1];
         t.w = (vg + q.Is * q.Rgi) / q.Vt;
         if (t.g2 < 0) {
             t.on = !(vp <= 0.0);
             if (!t.on) continue;
+            t.e1 = vp;
             t.root = std::sqrt(q.Kvb + vp * vp);
             t.arg = q.Kp * (t.invMu + vg / t.root);
         } else {
             const double vs = vj[r + 2];
             t.on = !(vs <= 0.0) && !(vp <= 0.0);
-            if (t.on) t.arg = q.Kp * (t.invMu + vg / vs);
+            t.e1 = vs;
+            if (!t.on) continue;
+            t.arg = q.Kp * (t.invMu + vg / vs);
+            t.knee = std::atan(vp / q.Kvb);  // it takes the voltage alone: later, the step would wait for it
         }
     }
     // A grid kGridOff Vt below its cathode: its current is -Is to the last bit, and it takes no exp.
-    for (const Tube& t : tubes) t.w = t.w < kGridOff ? 0.0 : wrightOmega(t.gridLog + t.w);
-    for (const Tube& t : tubes)
-        if (t.on) t.e = safeExp(t.arg > 0.0 ? -t.arg : t.arg);
-    for (const Tube& t : tubes) {  // the softplus ln(1 + e^arg) and its slope 1 / (1 + e^-arg), without overflow
-        if (!t.on) continue;
-        const double ln = std::log1p(t.e);
-        if (t.arg > 0.0) {
-            t.slope = 1.0 / (1.0 + t.e);
-            t.soft = t.arg + ln;
-        } else {
-            t.slope = t.e / (1.0 + t.e);
-            t.soft = ln;
-        }
-        t.e1 = vj[tube0 + t.port + (t.g2 < 0 ? 1 : 2)] * t.soft / t.q.Kp;
+    for (const Tube& t : singleTubes) t.w = t.w < kGridOff ? 0.0 : wrightOmega(t.gridLog + t.w);
+    std::span<const Tube> alone = singleTubes;
+#if PEDALLAB_FOUR_TRIODES
+    for (const Triodes& t : triodes) {  // each four takes one of the others along
+        if (alone.empty() || !alone.front().on) fourTriodes<false>(t, nullptr, vj, ij, jac);
+        else fourTriodes<true>(t, &alone.front(), vj, ij, jac);
+        if (!alone.empty()) alone = alone.subspan(1);
     }
-    for (const Tube& t : tubes)
+#endif
+    for (const Tube& t : alone)
+        if (t.on) t.e = safeExp(-std::abs(t.arg));
+    for (const Tube& t : alone)
+        if (t.on) soften(t, std::log1p(t.e));
+    for (const Tube& t : alone)
         if (t.on) t.power = std::pow(t.e1, t.q.Ex - 1.0);
-    for (const Tube& t : tubes) {  // the currents and their slopes
+    for (const Tube& t : singleTubes) {  // the currents and their slopes, each written once
         const PentodeParams& q = t.q;
-        const int r = tube0 + t.port, size = t.g2 < 0 ? 2 : 3;
-        for (int a = 0; a < size; ++a) {
-            ij[r + a] = 0.0;
-            for (int b = 0; b < size; ++b) jac(r + a, r + b) = 0.0;
-        }
+        const int r = firstTube + t.port;
         const double vg = vj[r], vp = vj[r + 1];
         jac(r, r) = t.w / ((1.0 + t.w) * q.Rgi);
         ij[r] = t.w * q.Vt / q.Rgi - q.Is;
         if (t.g2 < 0) {
-            if (!t.on) continue;
+            if (!t.on) {
+                ij[r + 1] = jac(r + 1, r) = jac(r + 1, r + 1) = 0.0;
+                continue;
+            }
             const double dIp = 2.0 * q.Ex * t.power / q.Kg1;
             ij[r + 1] = dIp * t.e1 / q.Ex;
             jac(r + 1, r) = dIp * vp * t.slope / t.root;
@@ -408,21 +850,31 @@ void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
             continue;
         }
         const double vs = vj[r + 2];
-        if (vs <= 0.0) continue;
-        if (const double sum = vg + vs / q.Mu; sum > 0.0) {
+        if (const double sum = vg + vs / q.Mu; vs > 0.0 && sum > 0.0) {
             const double root = std::sqrt(sum);
             ij[r + 2] = sum * root / q.Kg2;
             jac(r + 2, r) = 1.5 * root / q.Kg2;
             jac(r + 2, r + 2) = 1.5 * root / (q.Kg2 * q.Mu);
+        } else {
+            ij[r + 2] = jac(r + 2, r) = jac(r + 2, r + 2) = 0.0;
         }
-        if (!t.on) continue;
+        if (!t.on) {
+            ij[r + 1] = jac(r + 1, r) = jac(r + 1, r + 1) = jac(r + 1, r + 2) = 0.0;
+            continue;
+        }
         const double dF = 2.0 * q.Ex * t.power / q.Kg1, f = dF * t.e1 / q.Ex;
-        const double x = vp / q.Kvb, knee = std::atan(x);
-        ij[r + 1] = f * knee;
-        jac(r + 1, r) = knee * dF * t.slope;
+        const double x = vp / q.Kvb;
+        ij[r + 1] = f * t.knee;
+        jac(r + 1, r) = t.knee * dF * t.slope;
         jac(r + 1, r + 1) = f / (q.Kvb * (1.0 + x * x));
-        jac(r + 1, r + 2) = knee * dF * (t.soft / q.Kp - t.slope * vg / vs);
+        jac(r + 1, r + 2) = t.knee * dF * (t.soft / q.Kp - t.slope * vg / vs);
     }
+}
+
+void DKCircuit::currents(const double* vj, double* ij, Mat& jac) const {
+    // A circuit of tubes alone, its first port a tube's, has no other device to go through.
+    if (firstTube > 0) deviceCurrents<Both>(vj, ij, jac);
+    if (!tubes.empty()) tubeCurrents(vj, ij, jac);
     if (shunt > 0.0)  // solveShunted(), solveFlip(): every junction and tube port (not a conductance's, nor an OTA's inputs)
         for (int k = 0; k < nv; ++k)
             if (k < firstConductancePort() || otaPin(k) || k >= firstTubePort()) {
@@ -460,24 +912,66 @@ DKCircuit::PortLimit DKCircuit::limitOf(int k) const {
         const Diode& d = diodes[(size_t)(k - firstDiodePort())];
         return {d.pair ? PortLimit::kPair : PortLimit::kJunction, 1.0, d.p.N * d.p.Vt, d.vcrit};
     }
+    // A clamp. Between its rails, where neither diode is near its critical voltage, all its limit does
+    // is take the voltage v to a rail and back (limitClamp()): v - rail, then + rail. That gives v
+    // itself, to the bit, wherever the difference is exact, and movePorts() can leave it out there.
+    // The difference is exact
+    //  - above the middle: a number and one up to twice as large have an exact difference (Sterbenz'
+    //    lemma), and half the upper rail is under the middle, unless the lower rail is under 0 V;
+    //  - below it too, if the lower rail is a multiple of the last place (ulp) of `half`, the largest
+    //    difference there: each difference is then a multiple of that or of v's own last place,
+    //    whichever is finer, and fits a double's 53 bits. 2 V is such a rail, and 1.1 V on a 9 V
+    //    supply; an LM358's 0.65 V is not.
     const Clamp& c = clamps[(size_t)(k - nTwoPorts())];
-    return {PortLimit::kClamp, 1.0, c.p.Vt, c.vcrit, c.p.vHigh, c.p.vLow};
+    const double high = c.p.vHigh, low = c.p.vLow, mid = 0.5 * (high + low), half = mid - low;
+    const bool below = low >= 0.0 && isZero(std::fmod(low, std::nextafter(half, high) - half));
+    const double from = below ? low : std::max(mid, 0.5 * high);
+    return {PortLimit::kClamp, 1.0, c.p.Vt, c.vcrit, high, low, mid, from};
 }
 
-inline double DKCircuit::limitPort(int k, double target, double old) const {
+// A clamp's limit: its diode's, on the voltage to the rail the target is nearer.
+inline double DKCircuit::limitClamp(const PortLimit& l, double target, double old) {
+    if (target > l.mid) return l.high + pnjlim(target - l.high, old - l.high, l.vt, l.vcrit);
+    return l.low - pnjlim(l.low - target, l.low - old, l.vt, l.vcrit);
+}
+
+// Where port k may go on a step from old to target. Not inline: movePorts() needs it only for the
+// few steps large enough to be limited, and its loops are shorter without it.
+double DKCircuit::limitPort(int k, double target, double old) const {
     const PortLimit& l = limits[(size_t)k];
     switch (l.kind) {
     case PortLimit::kJunction: return l.sign * pnjlim(l.sign * target, l.sign * old, l.vt, l.vcrit);
     case PortLimit::kPair:  // the reverse diode below 0 V
         return target < 0.0 ? -pnjlim(-target, -old, l.vt, l.vcrit) : pnjlim(target, old, l.vt, l.vcrit);
-    case PortLimit::kClamp:
-        if (target > 0.5 * (l.high + l.low)) return l.high + pnjlim(target - l.high, old - l.high, l.vt, l.vcrit);
-        return l.low - pnjlim(l.low - target, l.low - old, l.vt, l.vcrit);
+    case PortLimit::kClamp: return limitClamp(l, target, old);
     case PortLimit::kWindow: return std::clamp(target, old - l.vt, old + l.vt);
     case PortLimit::kPlate: return old > 0.5 ? std::max(target, 0.1 * old) : target;
     case PortLimit::kNone: break;
     }
     return target;
+}
+
+// The least step, in size (V), that limitPort() can change with the limit l: where target - old,
+// as the machine subtracts them, is smaller, limitPort() returns the target itself, to the bit.
+//  - A junction's or a pair's: pnjlim() changes no step of 2 Vt or less. A junction's sign, which
+//    its voltages and then the result are multiplied by, is +1 or -1: exact.
+//  - A window's: its half width. The window's ends are old - vt and old + vt, each rounded to the
+//    nearest number, so a target outside is vt or more from old, and still is once that is rounded.
+//  - A plate's: it is stopped only from above 0.5 V, at a tenth of that, which is a step of 0.45 V
+//    at least: 0.4, with room for the rounding.
+//  - No limit: none, however large.
+//  - A clamp's: any. Its voltage is taken to the rail and back, which can round it: whether it does
+//    is a matter of where the step ends, not of its size (PortLimit::from).
+double DKCircuit::leastStep(const PortLimit& l) {
+    switch (l.kind) {
+    case PortLimit::kJunction:
+    case PortLimit::kPair: return 2.0 * l.vt;
+    case PortLimit::kWindow: return l.vt;
+    case PortLimit::kPlate: return 0.4;
+    case PortLimit::kNone: return std::numeric_limits<double>::infinity();
+    case PortLimit::kClamp: break;
+    }
+    return 0.0;
 }
 
 // MNA system matrix [[G, Nu^T], [Nu, 0]], plus one row and column per VCVS and per
@@ -570,10 +1064,9 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
         if (r.delta >= 0) resistors[r.delta].value = kOpen;
     }
 
+    // the ports' voltages, each vector of them as long as F's rows, padding included: residual()
     p.assign((size_t)Mat::padded(nv), 0.0);
-    v.assign(nv, 0.0);
-    vPrev.assign(nv, 0.0);
-    g = p;
+    v = vPrev = before = g = p;
     J.assign(nv, nv);
     P.assign(nx + nu, nv);
     F.assign(nv, nv);
@@ -586,30 +1079,216 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
     outScale.assign((size_t)outs, 1.0);
     newtonWork.assign(nv, nv);
     livePorts.assign(nv, 0);
-    stepRows.assign(nv, nullptr);
+    stepRows.assign((size_t)Mat::padded(nv), nullptr);
+    effects.assign(nv + 1, nullptr);  // stepByCurrents() takes them two at a time: one more for an odd number
     pivots.resize((size_t)nv);
     for (int k = 0; k < nv; ++k) pivots[(size_t)k] = k;
+    fewPorts = {};
+    fewPorts.nv = nv;
     keptWork = newtonWork;
-    keptLivePorts = keptOrder = livePorts;
+    keptInverse = inverseWork = newtonWork;
+    keptLivePorts = livePorts;
+    keptOrder.assign(stepRows.size(), 0);
+    chordFactors.size(nv);
     keptLive = -1;
-    vStart.assign(nv, 0.0);
+    vStart = p;
     blocks.resize((size_t)nv);
     limits.resize((size_t)nv);
+    least.assign(p.size(), std::numeric_limits<double>::infinity());
+    from = high = p;
     for (int k = 0; k < nv; ++k) {
         blocks[(size_t)k] = {blockStart(k), blockSize(k)};
         limits[(size_t)k] = limitOf(k);
+        least[(size_t)k] = leastStep(limits[(size_t)k]);
+        from[(size_t)k] = limits[(size_t)k].from;
+        high[(size_t)k] = limits[(size_t)k].high;
+        if (k < kFewPorts) {
+            fewPorts.least[k] = least[(size_t)k];
+            fewPorts.from[k] = limits[(size_t)k].from;
+            fewPorts.high[k] = limits[(size_t)k].high;
+        }
     }
-    step.assign(nv, 0.0);
+    firstJfetPort = nBjtPorts();
+    firstClampPort = nTwoPorts();
+    endClampPort = firstDiodePort();
+    firstOta = firstOtaPort();
+    firstTube = firstTubePort();
+    layOutBjts();
+    for (Ota& o : otas) {
+        o.inputs = firstOtaPort() + o.port + (o.abc >= 0 ? 1 : 0);
+        o.twoVt = divisor(2.0 * o.p.Vt);
+    }
+    listJunctions();
+    layOutJfets();
+    step.assign(stepRows.size(), 0.0);
     byCurrents = !tubes.empty();
-    flipFrom.assign(nv, 0.0);
+    sortTubes();
+    stepOrders = {};
+    for (StepOrder& o : stepOrders.order) o.byCurrents = byCurrents;
+    flipFrom = p;
     jumps.assign(2, nv);
     numJumps = lastJump = 0;
-    z.assign(ins, 0.0);
-    next.assign((size_t)S.width(), 0.0);
+    // z and next change places after every sample (process()): each is as long as the longer.
+    z.assign((size_t)std::max(ins, S.width()), 0.0);
+    next.assign(z.size(), 0.0);
 
     buildBase();
     updateMatrices();
     solveDc(dcSources);
+}
+
+template <class Fn>
+inline void DKCircuit::eachBjts(Fn fn) {
+    for (auto& q : bjtFours) fn(q);
+    for (auto& q : bjtPairs) fn(q);
+    for (auto& q : oddBjts) fn(q);
+}
+
+// What bjtCurrents() takes of the transistor `first`, and of those after it, as many as a Num has lanes. Past
+// the last transistor that one goes along again, and what it writes, it writes twice.
+template <class Num>
+DKCircuit::BjtLanes<Num> DKCircuit::bjtLanes(int first) const {
+    BjtLanes<Num> q{};
+    const auto card = [&](double NpnParams::* number) { return ofEach<Num>([&](int l) { return bjtOf(q, l).p.*number; }); };
+    for (int l = 0; l < kLanes<Num>; ++l) q.port[l] = 2 * std::min(first + l, (int)bjts.size() - 1);
+    q.sign = ofEach<Num>([&](int l) { return bjtOf(q, l).sign; });
+    q.Is = card(&NpnParams::Is);
+    q.Ise = card(&NpnParams::Ise);
+    q.Isc = card(&NpnParams::Isc);
+    q.Tf = card(&NpnParams::Tf);
+    q.Tr = card(&NpnParams::Tr);
+    q.Cje = card(&NpnParams::Cje);
+    q.Cjc = card(&NpnParams::Cjc);
+    for (int l = 0; l < kLanes<Num>; ++l) {
+        const NpnParams& p = bjtOf(q, l).p;
+        q.Bf.set(l, divisor(p.Bf));
+        q.Br.set(l, divisor(p.Br));
+        q.Vaf.set(l, divisor(p.Vaf));
+        q.leaks |= !isZero(p.Ise);
+        q.leaksBack |= p.Isc > 0.0;
+        q.charged |= p.Tf > 0.0 || p.Tr > 0.0 || p.Cje > 0.0 || p.Cjc > 0.0;
+    }
+    return q;
+}
+
+// The transistors four at a time, where the CPU and the compiler can (Lanes.h), then two at a time, the rest one
+// by one. Three left over make a four too, but not where only some of them leak: with a leak for all, there
+// would be more exponentials to work out.
+void DKCircuit::layOutBjts() {
+    bjtFours.clear();
+    bjtPairs.clear();
+    oddBjts.clear();
+    const int count = (int)bjts.size();
+    const auto leaks = [this](int n) { return !isZero(bjts[(size_t)n].p.Ise); };
+    const auto alike = [&](int n) { return leaks(n) == leaks(n + 1) && leaks(n) == leaks(n + 2); };
+    int n = 0;
+    if (kLanes<detail::Quad> == 4 && detail::hasExp4())
+        for (; n + 4 <= count || (n + 3 == count && alike(n)); n += 4)
+            bjtFours.push_back(bjtLanes<detail::Quad>(n));
+    if (kLanes<Two> == 2)
+        for (; n + 2 <= count; n += 2) bjtPairs.push_back(bjtLanes<Two>(n));
+    for (; n < count; ++n) oddBjts.push_back(bjtLanes<double>(n));
+}
+
+// The junctions that conduct, then those that are mostly off, each in the order in which
+// deviceCurrents() goes through the devices, and transistors side by side through their lanes.
+void DKCircuit::listJunctions() {
+    struct Junction { int port; double nvt, Is; };
+    std::vector<Junction> list;
+    const auto add = [&](int port, double sign, double nvt, double is) {
+        list.push_back({port, sign * nvt, sign * is});
+    };
+    const auto again = [&] { list.push_back(Junction(list.back())); };
+    const auto each = [this]<class Num>(const BjtLanes<Num>& q, auto fn) {  // fn of every lane's port and transistor
+        for (int l = 0; l < kLanes<Num>; ++l) fn(q.port[l], bjtOf(q, l));
+    };
+    eachBjts([&](auto& q) {
+        q.on = (int)list.size();
+        each(q, [&](int port, const Bjt& b) { add(port, b.sign, b.p.Vt, b.p.Is); });
+        if (q.leaks) each(q, [&](int port, const Bjt& b) { add(port, b.sign, b.p.Ne * b.p.Vt, b.p.Ise); });
+    });
+    nextOn = (int)list.size();
+    int k = firstDiodePort();
+    for (const Diode& d : diodes) {
+        add(k, 1.0, d.p.N * d.p.Vt, d.p.Is);
+        if (d.pair) add(k, -1.0, d.p.N * d.p.Vt, d.p.Is);
+        ++k;
+    }
+    for (const Ota& o : otas)
+        if (o.abc >= 0) add(firstOtaPort() + o.port, 1.0, o.p.N * o.p.Vt, o.p.Is);
+    // A pair takes its two with one load, which has to be out of one of the fours that workOutFourJunctions()
+    // stores: from an even place on, as all of the pairs' above are. A four takes one of those whole.
+    while (list.size() % (!bjtFours.empty() ? 4 : !bjtPairs.empty() ? 2 : 1) != 0) again();
+    eachBjts([&](auto& q) {
+        q.off = (int)list.size();
+        each(q, [&](int port, const Bjt& b) { add(port + 1, b.sign, b.p.Vt, b.p.Is); });
+        if (q.leaksBack) each(q, [&](int port, const Bjt& b) { add(port + 1, b.sign, b.p.Nc * b.p.Vt, b.p.Isc); });
+    });
+    nextOff = (int)list.size();
+    k = firstJfetPort;
+    for (const Jfet& j : jfets) {
+        for (int port : {k, k + 1}) add(port, j.sign, j.p.N * j.p.Vt, j.p.Is);
+        k += 2;
+    }
+    numJunctions = (int)list.size();
+    while (list.size() % 4 != 0) again();
+    junctions.assign(list.size() / 4, {});
+    for (size_t n = 0; n < list.size(); ++n) {
+        Junctions& four = junctions[n / 4];
+        four.port[n % 4] = list[n].port;
+        four.nvt.set((int)(n % 4), divisor(list[n].nvt));
+        four.Is[n % 4] = list[n].Is;
+    }
+    junctionExp.assign(list.size(), 0.0);
+    junctionSlope = junctionExp;
+}
+
+// The JFETs that go four at a time, where the CPU and the compiler can: all but the last one, two or three.
+void DKCircuit::layOutJfets() {
+    jfetFours.clear();
+    if (kLanes<detail::Quad> != 4 || !detail::hasExp4()) return;
+    for (int n = 0; n + 4 <= (int)jfets.size(); n += 4) {
+        const auto each = [&](auto of) { return ofEach<detail::Quad>([&](int l) { return of(jfets[(size_t)(n + l)]); }); };
+        JfetFour q{};
+        q.port = firstJfetPort + 2 * n;
+        q.gates = nextOff + 2 * n;
+        q.sign = each([](const Jfet& j) { return j.sign; });
+        q.Vto = each([](const Jfet& j) { return j.p.Vto; });
+        q.Beta = each([](const Jfet& j) { return j.p.Beta; });
+        q.Lambda = each([](const Jfet& j) { return j.p.Lambda; });
+        q.Is = each([](const Jfet& j) { return j.p.Is; });
+        jfetFours.push_back(q);
+    }
+}
+
+// Which tubes tubeCurrents() takes by four, and which one by one.
+void DKCircuit::sortTubes() {
+    static const bool byFour = PEDALLAB_FOUR_TRIODES && detail::hasLog1p4();  // and exp4() and pow4() with it
+    triodes.clear();
+    singleTubes.clear();
+    int lane = 0;  // the next triode's
+    for (const Tube& t : tubes) {
+        if (!byFour || t.g2 >= 0) {
+            singleTubes.push_back(t);
+            continue;
+        }
+        if (lane == 0) triodes.emplace_back();
+        Triodes& four = triodes.back();
+        // the lanes after its own too: they are the next ones', or stay copies of the last
+        for (int k = lane; k < 4; ++k) {
+            four.port[k] = firstTube + t.port;
+            four.Is[k] = t.q.Is;
+            four.gridLog[k] = t.gridLog;
+            four.invMu[k] = t.invMu;
+            four.Kvb[k] = t.q.Kvb;
+            four.Rgi.set(k, t.Rgi);
+            four.Vt.set(k, t.Vt);
+            four.Kp.set(k, t.Kp);
+            four.Ex.set(k, t.Ex);
+            four.Kg1.set(k, t.Kg1);
+        }
+        lane = (lane + 1) % 4;
+    }
 }
 
 // Solves the system, the variable resistors at their values now (their base values from
@@ -694,10 +1373,9 @@ void DKCircuit::updateMatrices() {
             for (int r = 0; r < outs; ++r) LdG(k, r) = L(k, r) * -potDG[k];
         for (int c = 0; c < nr; ++c) {
             for (int k = 0; k < nr; ++k) potStep[k] = isZero(potDG[k]) ? 0.0 : W(k, c);
-            std::fill_n(LW.row(c), LW.width(), 0.0);
-            addRows(LdG, potStep.data(), LW.row(c));
+            product<SetTo>(LdG, potStep.data(), LW.row(c));
         }
-        for (int c = 0; c < ins; ++c) addRows(LW, Pr.row(c), K.row(c));
+        for (int c = 0; c < ins; ++c) product<AddTo>(LW, Pr.row(c), K.row(c));
     }
 
     // From voltages to what the state-space form takes: the next state is 2 gx times a reactive's
@@ -715,6 +1393,7 @@ void DKCircuit::updateMatrices() {
         for (int q = 0; q < nv; ++q) port[q] = k[nx + ny + q] * s;
     }
     if (byCurrents) reach = maxAbs(F);
+    stepOrders.lay(F, blocks.data());
 }
 
 void DKCircuit::solveDc(const std::vector<double>& dcSources) {
@@ -729,7 +1408,7 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     stampSystem(G, true);
     const int md = G.rows();
     if (!luDecompose(G, pv)) throw std::runtime_error("singular DC matrix");
-    std::vector<double> X0(md, 0.0), col(md), p0(nv);
+    std::vector<double> X0(md, 0.0), col(md), p0(p.size());
     Mat XF, Fdc;
     XF.assign(md, nv);
     Fdc.assign(nv, nv);
@@ -757,7 +1436,7 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     // voltages, so at a low supply its output sits on one, and a latch (the Tremulator's
     // comparator) can find no way between them.
     std::fill(v.begin(), v.end(), 0.0);
-    std::vector<double> ps(nv);
+    std::vector<double> ps(p.size());
     const int steps = 20;
     bool stepped = true;
     for (int s = 1; s <= steps && stepped; ++s) {
@@ -786,14 +1465,17 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     }
     for (int k = 0; k < nv; ++k) v[k] = proj(X.data(), portA(k), portB(k));
     vPrev = v;
-    // The transistors' charges at the operating point, carrying no current.
-    charging = true;
-    for (auto& q : bjts) q.qbeLast = q.qbcLast = q.qbe2 = q.qbc2 = 0.0;
+    // The transistors' charges at the operating point, carrying no current. Where none has any,
+    // charging stays false, and a step leaves them out with one question instead of one each.
+    charging = false;
+    eachBjts([this]<class Num>(BjtLanes<Num>& q) {
+        charging |= q.charged;
+        q.last = q.before = typename BjtLanes<Num>::Charges{};
+    });
     currents(v.data(), i(), J);
-    for (auto& q : bjts) {
-        q.qbeLast = q.qbe2 = q.qbeNow;
-        q.qbcLast = q.qbc2 = q.qbcNow;
-    }
+    eachBjts([](auto& q) {
+        q.last = q.before = q.now;
+    });
     currents(v.data(), i(), J);
 }
 
@@ -879,28 +1561,42 @@ bool DKCircuit::solveFlip() {
     return ok;
 }
 
-// The ports' currents and slopes at v, and in g what v is over pp + FF i(v), for the step to take off.
-void DKCircuit::residual(const double* pp, const Mat& FF) {
-    currents(v.data(), i(), J);
-    for (int r = 0; r < nv; ++r) g[r] = pp[r] - v[r];
-    addRows(FF, i(), g.data());
-    for (int r = 0; r < nv; ++r) g[r] = -g[r];
+// g = what v is over pp + FF i, for the step to take off; i: the ports' currents at v. pp and v are read
+// padding included. v is read two or four numbers in one piece, where movePorts() stored them one at a
+// time: that has to wait until they are in the cache. The currents, worked out in between, give them
+// the time. Inline, like takeStep().
+inline void DKCircuit::residual(const double* pp, const Mat& FF) {
+    product<Residual>(FF, i(), pp, v.data(), g.data());
+}
+
+// fn(k, size) for each block of ports from port `from` on: its first port and its size. Every size but a pentode's, 1
+// or 2, is passed as a constant that its type holds, so that fn is compiled for each: its loops over
+// the block, counted from 0, are then written out by every compiler, inlined or not. A device has
+// few slopes, and a loop's bookkeeping costs more than going through them.
+template <class Fn>
+inline void DKCircuit::eachBlock(int from, Fn fn) const {
+    for (int k = from; k < nv;) {
+        const int size = blocks[(size_t)k].size;
+        if (size == 2) fn(k, std::integral_constant<int, 2>{});
+        else if (size == 1) fn(k, std::integral_constant<int, 1>{});
+        else fn(k, size);
+        k += size;
+    }
 }
 
 // The ports whose current moves with their voltage, in order, then the others; returns how many
 // do. A block with a negligible slope (an op-amp clamp between its rails, a junction biased off)
 // has the column -1 on its own row: its step follows from the others', so the elimination is over
 // the rest. The residual has every current: the solution is the same, only the steps to it differ,
-// by the slopes left out (below 1e-18 S, against ports of at most megohms).
-int DKCircuit::findLive() {
+// by the slopes left out (below kLiveSlope, against ports of at most megohms).
+// Inline, like takeStep(): every step by rows begins with it.
+inline int DKCircuit::findLive() {
     int na = 0, others = nv;
-    for (int k = 0; k < nv; k += blocks[(size_t)k].size) {
-        const int end = k + blocks[(size_t)k].size;
+    eachBlock(0, [&](int k, auto size) {
         bool live = false;
-        for (int r = k; r < end && !live; ++r)
-            for (int c = k; c < end; ++c) live |= std::abs(J(r, c)) > 1e-18;
-        for (int r = k; r < end; ++r) livePorts[(size_t)(live ? na++ : --others)] = r;
-    }
+        for (int r = 0; r < size && !live; ++r) live = anyAbove(J.row(k + r) + k, size, kLiveSlope);
+        for (int r = 0; r < size; ++r) livePorts[(size_t)(live ? na++ : --others)] = k + r;
+    });
     return na;
 }
 
@@ -950,21 +1646,71 @@ void DKCircuit::spreadStep(const Mat& work, const std::vector<int>& ports, int n
     for (int a = 0; a < na; ++a) g[ports[(size_t)a]] = step[(size_t)a];
 }
 
-// Moves v by the step in g, each port's limited (limitPort). True where that was the last: none was
-// limited, none above kConverged. `largest`: the largest (V).
-bool DKCircuit::takeStep(double& largest) {
+// Moves every port's voltage on to target(k, its voltage now), limited (limitPort()): by a step of
+// Newton's (takeStep()), or to process()'s prediction. True where a port's was limited.
+// Nearly every step is under its port's least (leastStep()) and taken as it is, for a subtraction
+// and a comparison whatever the port's kind. The clamps, a range of the ports, have a loop of their
+// own: nearly every one is between its rails, where its voltage is taken as it is too, for two
+// comparisons (PortLimit::from). stepByColumns() (Dense.h) asks the same of a small circuit's steps.
+// Declared inline, like takeStep(): it is every step's way to the next one's currents, and left to
+// decide by its size GCC makes it a call there, which a sample feels (about 4 % of its time).
+template <class Target>
+inline bool DKCircuit::movePorts(Target target) {
     bool limited = false;
-    largest = 0.0;
-    for (int k = 0; k < nv; ++k) {
-        const double target = v[k] + g[k];
-        const double lim = limitPort(k, target, v[k]);
-        limited |= std::abs(lim - target) > kLimited;
-        largest = std::max(largest, std::abs(g[k]));
+    const auto limitedTo = [&](int k, double to, double lim) {
+        limited |= std::abs(lim - to) > kLimited;
         v[k] = lim;
+    };
+    const auto unclamped = [&](int k, int end) {  // ports k to end, none of them a clamp's
+        for (; k < end; ++k) {
+            const double old = v[k], to = target(k, old);
+            if (std::abs(to - old) < least[(size_t)k]) v[k] = to;
+            else limitedTo(k, to, limitPort(k, to, old));
+        }
+    };
+    unclamped(0, firstClampPort);
+    for (int k = firstClampPort; k < endClampPort; ++k) {
+        const PortLimit& l = limits[(size_t)k];
+        const double old = v[k], to = target(k, old);
+        if (to > l.from && !(to > l.high)) [[likely]] v[k] = to;
+        else limitedTo(k, to, limitClamp(l, to, old));
     }
-    if (limited || !(largest < kConverged)) return false;
-    finishStep();
-    return true;
+    unclamped(endClampPort, nv);
+    return limited;
+}
+
+// Moves v by the step in g, each port's limited (movePorts()). True where that was the last: none
+// was limited, none above kConverged; finishStep() is then due. `largest`: the largest (V).
+// A circuit of more than kFewPorts ports moves four at a time where the CPU has AVX, and then limits
+// those that need it, a few in a hundred steps.
+// Inline, for the solvers' loops: a small circuit has few enough ports for a call to be felt.
+inline bool DKCircuit::takeStep(double& largest) {
+#if defined(__GNUC__) && defined(__x86_64__)
+    if (kAvx && nv > kFewPorts && nv <= 64) {
+        bool limited = false;
+        for (auto left = detail::moveByFours(nv, g.data(), least.data(), from.data(), high.data(), v.data(),
+                                             before.data(), largest);
+             left != 0; left &= left - 1) {
+            const int k = std::countr_zero(left);
+            const double to = v[k], lim = limitPort(k, to, before[(size_t)k]);
+            limited |= std::abs(lim - to) > kLimited;
+            v[k] = lim;
+        }
+        return !limited && largest < kConverged;
+    }
+#endif
+    return takeStepByOne(largest);
+}
+
+bool DKCircuit::takeStepByOne(double& largest) {
+    // the largest so far. Not `largest` itself: through a reference it is loaded and stored per port
+    double most = 0.0;
+    const bool limited = movePorts([&](int k, double old) {
+        most = std::max(most, std::abs(g[k]));
+        return old + g[k];
+    });
+    largest = most;
+    return !limited && largest < kConverged;
 }
 
 // Newton's step from the residual in g, left in g: solved for the live ports' voltages. False where
@@ -979,13 +1725,17 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
     }
     if (!eliminate(stepRows.data(), pivots.data(), step.data(), na)) return false;
     spreadStep(newtonWork, livePorts, na);
+    if (nv <= kFewPorts && &FF == &F)
+        stepOrders.keep(F, J, blocks.data(), livePorts.data(), pivots.data(), na, kLiveSlope);
     // the circuit's own step: keep its factors for chordSolve()
     if (nv >= kChordPorts && &FF == &F && shunt == 0.0) {
         std::swap(newtonWork, keptWork);
+        keptUses = 0;
         std::swap(livePorts, keptLivePorts);
         keptLive = na;
         std::copy_n(keptLivePorts.begin(), na, keptOrder.begin());
         for (int k = 0; k < na; ++k) std::swap(keptOrder[(size_t)k], keptOrder[(size_t)pivots[(size_t)k]]);
+        keptReady = false;
     }
     return true;
 }
@@ -994,37 +1744,54 @@ bool DKCircuit::stepByVoltages(const Mat& FF) {
 // dv = FF di - g, so (I - J FF) di = -J g. That is over the ports whose current moves (a slope
 // above `still` in their row of J: kMoving), fewer than the live ports in a circuit with tubes
 // (byCurrents): a grid's does only while it conducts. Then dv from them.
+// Nearly every step of a sample is solved by columns; by rows, then, only where the moving ports or the
+// pivots are others than at any of the steps whose order is kept.
 bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
+    const bool own = &FF == &F;  // the circuit's own step: stepOrders is for F
+    if (own) {
+        const auto byColumns = [&](const StepOrder& o) {
+            return stepOfMoving[(size_t)o.count - 1](o, F, J, still, g.data());
+        };
+        if (stepOrders.count > 0 && byColumns(stepOrders.last())) return true;
+        if (stepOrders.another(F, J.row(0), blocks.data(), still, byColumns)) return true;
+    }
     int* const moving = livePorts.data();
+    const double** const effect = effects.data();
     int n = 0;
     for (int a = 0; a < nv; ++a) {
         const auto [c0, size] = blocks[(size_t)a];
-        const double* slopes = J.row(a) + c0;
-        bool moves = false;
-        for (int c = 0; c < size; ++c) moves |= std::abs(slopes[c]) > still;
-        if (moves) moving[n++] = a;
+        if (!anyAbove(J.row(a) + c0, size, still)) continue;
+        moving[n] = a;
+        effect[n++] = FF.row(a);
     }
     double* const di = step.data();
+    const int even = n + (n & 1);  // eliminate() takes the elements two at a time: with an odd one out, one more
+    effect[n] = FF.row(0);         // that one is any port's: it only goes along
     for (int r = 0; r < n; ++r) {
         const auto [c0, size] = blocks[(size_t)moving[r]];
         const double* slopes = J.row(moving[r]) + c0;
         double* row = newtonWork.row(r);
-        for (int b = 0; b < n; ++b) row[b] = -smallDot(slopes, FF.row(moving[b]) + c0, size);
+        minusDots(effect, even, c0, size, slopes, row);
         row[r] += 1.0;
-        if (n & 1) row[n] = 0.0;  // eliminate() takes the elements two at a time: the odd one out
         stepRows[(size_t)r] = row;
         di[r] = -smallDot(slopes, g.data() + c0, size);
     }
     if (!eliminate(stepRows.data(), pivots.data(), di, n)) return false;
-    double* const dv = g.data();
-    const int width = FF.width();  // g's too: whole groups, no rest
-    for (int r = 0; r < width; ++r) dv[r] = -dv[r];
-    for (int b = 0; b < n; ++b) {
-        const double moved = di[b];
-        const double* f = FF.row(moving[b]);
-        for (int r = 0; r < width; ++r) dv[r] += moved * f[r];
-    }
+    subtractFromRows(effect, n, FF.width(), di, g.data());  // dv = FF di - g, left in g (as wide as FF's rows)
+    if (own) stepOrders.keep(F, J, blocks.data(), moving, pivots.data(), n, still);
     return true;
+}
+
+// A small circuit's step by columns, by the order of a step before the last (StepOrders). A function of its
+// own: it is seldom needed, and in newtonSolve()'s loop it would cost every step a few instructions.
+Stepped DKCircuit::stepByAnother(const double* pp) {
+    const auto* byColumns = nv <= 4 ? stepOf4.data() : stepOf8.data();
+    Stepped done = Stepped::none;
+    stepOrders.another(F, J.row(0), blocks.data(), kLiveSlope, [&](const StepOrder& o) {
+        done = byColumns[o.count - 1](o, fewPorts, F, J, i(), pp, v.data(), g.data());
+        return done != Stepped::none;
+    });
+    return done;
 }
 
 // Solves v = pp + FF i(v) for v (starting from the current v); leaves i = i(v). Newton converges
@@ -1032,65 +1799,163 @@ bool DKCircuit::stepByCurrents(const Mat& FF, double still) {
 bool DKCircuit::newtonSolve(const double* pp, const Mat& FF, int maxIterations) {
     // stepByCurrents(): a current moves where a slope of its is above this (S): kMoving over FF's reach
     const double still = byCurrents ? kMoving / (&FF == &F ? reach : maxAbs(FF)) : 0.0;
+    // In a small circuit nearly every step is taken by columns, from its residual to the voltages it
+    // leads to; by rows, then, only where the live ports or the pivots are others than at any of the
+    // steps whose order is kept.
+    const bool few = nv <= kFewPorts && !byCurrents && &FF == &F;  // stepOrders is for F
+    const auto* byColumns = nv <= 4 ? stepOf4.data() : stepOf8.data();
     for (iterations = 1; iterations <= maxIterations; ++iterations) {
-        residual(pp, FF);
+        currents(v.data(), i(), J);
         ++factorizations;
-        if (!(byCurrents ? stepByCurrents(FF, still) : stepByVoltages(FF))) return false;
+        const int count = few ? stepOrders.count : 0;
+        Stepped done = count > 0
+            ? byColumns[count - 1](stepOrders.last(), fewPorts, F, J, i(), pp, v.data(), g.data()) : Stepped::none;
+        if (few && done == Stepped::none) [[unlikely]] done = stepByAnother(pp);
+        if (done == Stepped::moved) continue;
+        if (done == Stepped::none) {
+            residual(pp, FF);
+            if (!(byCurrents ? stepByCurrents(FF, still) : stepByVoltages(FF))) return false;
+        }
         double largest;
-        if (takeStep(largest)) return true;
+        if (done == Stepped::last || takeStep(largest)) {
+            finishStep();
+            return true;
+        }
     }
     currents(v.data(), i(), J);
     return false;
 }
 
 void DKCircuit::finishStep() {
-    // first-order update of the currents to the final v
-    for (int r = 0; r < nv; ++r) {
-        const int b0 = blocks[(size_t)r].start, b1 = b0 + blocks[(size_t)r].size;
-        for (int c = b0; c < b1; ++c) i()[r] += J(r, c) * g[c];
-    }
+    // first-order update of the currents to the final v: first the ports known to be in pairs (transistors,
+    // JFETs) and those on their own, then the OTAs' and the tubes', whose blocks have to be looked up
+    double* const amps = i();
+    detail::addBlocks<2>(J, 0, firstClampPort, g.data(), amps);
+    detail::addBlocks<1>(J, firstClampPort, firstOta, g.data(), amps);
+    eachBlock(firstOta, [&](int k, auto size) {
+        for (int r = 0; r < size; ++r)
+            for (int c = 0; c < size; ++c) amps[k + r] += J(k + r, k + c) * g[k + c];
+    });
     if (charging)
-        for (size_t n = 0; n < bjts.size(); ++n) {
-            const Bjt& q = bjts[n];
-            if (!q.charged) continue;
-            const double dbe = q.sign * g[2 * n], dbc = q.sign * g[2 * n + 1];
-            q.qbeNow += q.dqbeBe * dbe + q.dqbeBc * dbc;
-            q.qbcNow += q.dqbcBc * dbc;
-        }
+        eachBjts([this]<class Num>(const BjtLanes<Num>& q) {
+            if (!q.charged) return;
+            const auto moved = [&](int port) {
+                return ofEach<Num>([&](int l) { return g[(size_t)(q.port[l] + port)]; });
+            };
+            const Num dbe = q.sign * moved(0), dbc = q.sign * moved(1);
+            q.now.qbe += q.dqbeBe * dbe + q.dqbeBc * dbc;
+            q.now.qbc += q.dqbcBc * dbc;
+        });
+}
+
+// keptInverse, from the kept matrix's factors: the steps that a residual of 1 at each pivot's port alone gives,
+// all of them side by side, as chordStep() finds one.
+void DKCircuit::invertKept() {
+    const int na = keptLive;
+    Mat& X = inverseWork;  // a row for each port, in keptLivePorts' order, a column for each pivot
+    X.reshape(nv, na);
+    for (int r = 0; r < nv; ++r) std::fill_n(X.row(r), X.width(), 0.0);
+    const auto takeOff = [&X](int row, double factor, int from) {
+        double* const x = X.row(row);
+        const double* const y = X.row(from);
+        for (int j = 0; j < X.width(); ++j) x[j] -= factor * y[j];
+    };
+    const auto pivotRow = [this](int a) { return keptWork.row(keptOrder[(size_t)a]); };
+    for (int a = 0; a < na; ++a) {
+        X(a, a) = 1.0;
+        for (int c = 0; c < a; ++c) takeOff(a, pivotRow(a)[c], c);
+    }
+    for (int a = na - 1; a >= 0; --a) {
+        for (int c = a + 1; c < na; ++c) takeOff(a, pivotRow(a)[c], c);
+        for (int j = 0; j < X.width(); ++j) X.row(a)[j] /= pivotRow(a)[a];
+    }
+    for (int d = na; d < nv; ++d)  // the ports left out of the elimination, as spreadStep()
+        for (int c = 0; c < na; ++c) takeOff(d, -keptWork.row(keptLivePorts[(size_t)d])[c], c);
+
+    for (int r = 0; r < nv; ++r) std::fill_n(keptInverse.row(r), keptInverse.width(), 0.0);
+    for (int r = 0; r < nv; ++r) {
+        const int port = keptLivePorts[(size_t)r];
+        for (int a = 0; a < na; ++a) keptInverse(keptOrder[(size_t)a], port) = X(r, a);
+        if (r >= na) keptInverse(port, port) = -1.0;
+    }
 }
 
 // Solves v = p + F i(v) for v as newtonSolve() does, but every step with the matrix of the last
-// step newtonSolve() factored (keptWork), a chord method: a step costs a back substitution
-// instead of building and factoring the matrix, but converges only linearly. False where a step
+// step newtonSolve() factored (keptWork), a chord method: a step costs a back substitution, or from
+// the matrix's third sample on (kInvertAt) a product with its inverse, which waits for no element before
+// the next, instead of building and factoring the matrix, but converges only linearly. False where a step
 // is more than kChordRatio of the last (the matrix is too far from this sample's), or after
-// maxIterations; v is then wherever it got to.
+// maxIterations; v is then wherever it got to. A step takes the currents alone, as the matrix is
+// kept: their slopes are worked out once, after the step that converges, for finishStep(). That
+// leaves no port out: a circuit that keeps a matrix has no tubes, and nothing shunts a port here.
 bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
     const int na = keptLive;
-    for (int a = 0; a < na; ++a) stepRows[(size_t)a] = keptWork.row(keptOrder[(size_t)a]);
+    if (keptUses < kInvertAt && ++keptUses == kInvertAt) invertKept();
+    const bool inverted = keptUses == kInvertAt;
+    if (!kChordFactors) {
+        for (int a = 0; a < na; ++a) stepRows[(size_t)a] = keptWork.row(keptOrder[(size_t)a]);
+    } else if (!keptReady) {
+        // not as soon as newtonSolve() keeps the matrix: in the Dyna Comp two of three are replaced before
+        // they are used
+        chordFactors.take(keptWork, keptOrder.data(), keptLivePorts.data(), na, nv);
+        keptReady = true;
+    }
+    // Where the last sample's first step converged, this sample's likely will (a still or quiet
+    // input), and its steps take the slopes with their currents: the two parts apart cost about a
+    // quarter more instructions than together, and save nothing where the first step is the last.
+    const bool alone = !chordAtOnce;
+    chordAtOnce = false;
     double last = 1e300, largest;
     for (int it = 1; it <= maxIterations; ++it) {
         ++iterations;
+        if (alone) deviceCurrents<Values>(v.data(), i(), J);
+        else currents(v.data(), i(), J);
         residual(pp, F);
-        for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];
-        solveAgain(stepRows.data(), step.data(), na);
-        spreadStep(keptWork, keptLivePorts, na);
-        if (takeStep(largest)) return true;
+        if (inverted) {
+            product<SetTo>(keptInverse, g.data(), step.data());
+            std::swap(g, step);
+        } else if (kChordFactors) {
+            chordStep(chordFactors, g.data());
+        } else {
+            for (int a = 0; a < na; ++a) step[(size_t)a] = g[keptOrder[(size_t)a]];
+            solveAgain(stepRows.data(), step.data(), na);
+            spreadStep(keptWork, keptLivePorts, na);
+        }
+        if (takeStep(largest)) {
+            if (alone) deviceCurrents<Slopes>(nullptr, nullptr, J);
+            chordAtOnce = it == 1;
+            finishStep();
+            return true;
+        }
         if (!(largest < kChordRatio * last)) return false;
         last = largest;
     }
     return false;
 }
 
+// The transistors' charges move on to the step just taken. A call, from the few circuits that have any: as part
+// of process(), GCC makes slower code of that one's products.
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+void DKCircuit::keepCharges() {
+    eachBjts([](auto& q) {
+        if (!q.charged) return;
+        q.before = q.last;
+        q.last = q.now;
+    });
+}
+
 void DKCircuit::process(const double* u, double* y) {
     for (int j = 0; j < nu; ++j) z[(size_t)(nx + j)] = u[j];
-    std::fill(p.begin(), p.end(), 0.0);
-    addRows(P, z.data(), p.data());
+    product<SetTo>(P, z.data(), p.data());
     if (nv) {
-        for (int k = 0; k < nv; ++k) {
-            const double now = v[k];
-            v[k] = limitPort(k, 2.0 * now - vPrev[k], now);
+        // predicted: each port as far on again as it moved over the last sample
+        movePorts([this](int k, double now) {
+            const double predicted = 2.0 * now - vPrev[k];
             vPrev[k] = now;
-        }
+            return predicted;
+        });
         // The chord steps first (kChordPorts), then, where they don't converge, Newton from the
         // same prediction.
         factorizations = 0;
@@ -1109,23 +1974,19 @@ void DKCircuit::process(const double* u, double* y) {
             iterations += chord;
             if (fellBack) solveFlip();
         }
-        for (auto& q : bjts) {  // the charges move on to this step
-            if (!q.charged) continue;
-            q.qbe2 = q.qbeLast;
-            q.qbc2 = q.qbcLast;
-            q.qbeLast = q.qbeNow;
-            q.qbcLast = q.qbcNow;
-        }
+        if (charging) keepCharges();
     }
-    std::fill(next.begin(), next.end(), 0.0);
-    addRows(S, z.data(), next.data());
+    product<SetTo>(S, z.data(), next.data());
     for (int r = 0; r < ny; ++r) y[r] = next[(size_t)(nx + r)];
     // a variable inductor's voltage now (x' = 2 gx v + x), for setInductor()
     for (int k : variableInductors) {
         auto& l = reactives[(size_t)k];
         l.vLast = (next[(size_t)k] - x()[k]) / (2.0 * l.gx);
     }
-    std::copy_n(next.begin(), nx, x());
+    // The next states are in place for the next sample without a copy: z and next change places.
+    // After the states, z then has outputs and old currents, and none of them is read: a sample
+    // writes its sources first, and the solve every current before it uses one.
+    std::swap(z, next);
 }
 
 }  // namespace pedal

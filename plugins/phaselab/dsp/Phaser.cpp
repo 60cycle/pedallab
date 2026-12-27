@@ -174,6 +174,7 @@ void Phaser::buildAudioPath(const PartValues& parts, Source source) {
     }
     if (numControls_ != numLfoOutputs) throw std::logic_error("the audio path's controls are not the LFO's outputs");
     if ((numOtas_ > 0) != (biasOutput >= 0)) throw std::logic_error("OTAs without the LFO's bias current, or it without them");
+    fourPhotocells = numCells_ == 4 && std::none_of(cells.begin(), cells.begin() + 4, [](const Cell& c) { return c.vactrol; });
     for (int k = 0; k < numCells_; ++k)
         if (cells[(size_t)k].vactrol ? ledOutput < 0 : sweep.lamp < 0)
             throw std::logic_error("a photocell without its light: a vactrol's needs the LFO's LED, another the lamp");
@@ -411,9 +412,10 @@ double Phaser::process(double vin) {
     if (ledOutput >= 0) ledAmps_ = lfoY[(size_t)ledOutput] / sweep.led.ohms;
     if (numCells_ > 0) {
         const double light = hasLamp() ? lamp.light() : 0.0;
+        if (fourPhotocells) stepFour(cells[0].cell, cells[1].cell, cells[2].cell, cells[3].cell, light);
         for (int k = 0; k < numCells_; ++k) {
             Cell& c = cells[(size_t)k];
-            c.step(light, ledAmps_);
+            if (!fourPhotocells) c.step(light, ledAmps_);
             if (!held) stages[(size_t)c.stage].dk.setConductance(c.id, c.conductance());
         }
     }

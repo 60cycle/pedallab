@@ -115,7 +115,7 @@ resistors they select on test. The panel shows the bias voltages those give, as 
 measures them, and saves the values with your project. Copy puts them on the clipboard.
 
 **How much CPU does it use?**
-The Range 66 little; the Muff 77 and the Octavia the most, about five times as much. *High*
+The Range 66 little; the Muff 77 and the Octavia the most, about four times as much. *High*
 quality about doubles it. Every model's figure: [CPU use](../../bench/README.md).
 
 **Does it add latency?**

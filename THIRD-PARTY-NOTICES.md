@@ -6,7 +6,7 @@ binary is distributed as a whole under the GNU Affero General Public License, ve
 (`LICENSE-AGPL-3.0`).
 
 Every binary download carries a `licenses/` folder with the full licence text of each component.
-`tools/collect-licenses.sh` fills that folder from the JUCE and libjxl checkouts CMake fetched.
+`tools/collect-licenses.sh` fills that folder, from this repository and from the JUCE and libjxl checkouts CMake fetched.
 
 ## Linked into the plugin
 
@@ -25,6 +25,10 @@ Every binary download carries a `licenses/` folder with the full licence text of
 | libjxl (its decoder: the editor's art is JPEG XL) | 0.13.0 | BSD-3-Clause, with a patent grant (`PATENTS`) | https://github.com/libjxl/libjxl |
 | Highway (bundled with libjxl) | as bundled | BSD-3-Clause (or Apache-2.0) | https://github.com/google/highway |
 | Brotli decoder (bundled with libjxl) | as bundled | MIT | https://github.com/google/brotli |
+| Arm Optimized Routines (its `exp`, taken over in `core/dsp/Exp.h`; Linux builds only) | parts of `math/exp.c` and `math/exp_data.c` | MIT, © Arm Limited (`core/dsp/Exp.LICENSE.txt`) | https://github.com/ARM-software/optimized-routines |
+| Arm Optimized Routines (its `pow`, taken over in `core/dsp/Pow.h`; Linux builds only) | parts of `math/pow.c` and `math/pow_log_data.c` | MIT, © Arm Limited (`core/dsp/Exp.LICENSE.txt`) | https://github.com/ARM-software/optimized-routines |
+| Sun's `log1p` as the GNU C Library has it (taken over in `core/dsp/Log1p.h`; Linux builds only) | parts of `s_log1p.c` | freely granted with its notice, © Sun Microsystems (`core/dsp/Log1p.LICENSE.txt`) | https://sourceware.org/glibc/ |
+| Sun's `tanh`, `cosh` and `expm1` as the GNU C Library has them (taken over in `core/dsp/Tanh.h`; Linux builds only) | parts of `s_tanh.c`, `e_cosh.c` and `s_expm1.c` | freely granted with its notice, © Sun Microsystems (`core/dsp/Log1p.LICENSE.txt`) | https://sourceware.org/glibc/ |
 
 This software is based in part on the work of the Independent JPEG Group.
 

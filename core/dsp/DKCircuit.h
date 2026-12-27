@@ -27,9 +27,11 @@
 // conductance is a hidden variable resistor across it (setInductor()).
 #pragma once
 
+#include <limits>
 #include <vector>
 
 #include "Dense.h"
+#include "Lanes.h"
 
 namespace pedal {
 
@@ -48,7 +50,7 @@ struct NpnParams {
     double Bf = 2365.0;     // forward current gain
     double Br = 5.774;      // reverse current gain
     double Vaf = 100.0;     // forward Early voltage (V)
-    double Ise = 166.7e-15; // base-emitter leakage saturation current (A)
+    double Ise = 166.7e-15; // base-emitter leakage saturation current (A); 0: none
     double Ne = 1.579;      // base-emitter leakage emission coefficient
     double Isc = 0.0;       // base-collector leakage saturation current (A); 0: none
     double Nc = 2.0;        // base-collector leakage emission coefficient
@@ -226,40 +228,99 @@ private:
     // gx: trapezoidal conductance now; gxBase: the one stamped by buildBase (a variable inductor's
     // difference is its resistor `delta`); vLast: its voltage at the last step.
     struct Reactive { int a, b; double value; bool inductor; double gx = 0, gxBase = 0, vLast = 0; int delta = -1; };
-    // sign: +1 NPN, -1 PNP. The charges (Tf, Tr) at the last two steps; the Now values and
-    // their slopes are currents()' scratch, for the step being solved.
+    // sign: +1 NPN, -1 PNP.
     struct Bjt {
         int c, b, e;
         NpnParams p;
         double sign = 1.0, vcrit = 0;
-        bool charged = false;  // Tf, Tr, Cje or Cjc set
-        double qbeLast = 0, qbcLast = 0, qbe2 = 0, qbc2 = 0;  // q[n-1], q[n-2]
-        mutable double qbeNow = 0, qbcNow = 0, dqbeBe = 0, dqbeBc = 0, dqbcBc = 0;
     };
+    // What bjtCurrents() takes of one transistor (Num a double), or of several side by side, a lane each
+    // (Num a detail::Two or Quad): their cards; their Terms (below); their charges (Tf, Tr) at the last two
+    // steps. The charges now and their slopes are currents()' scratch, for the step being solved.
+    template <class Num> struct BjtLanes {
+        int port[detail::kLanes<Num>];  // the first of each
+        int on, off;                    // their first junctions in the list (junctions): b-e, b-c
+        // One of them has Ise, Isc, or any of Tf, Tr, Cje and Cjc. Where the other has none, its zeros
+        // make zeros of what it gets.
+        bool leaks, leaksBack, charged;
+        Num sign, Is, Ise, Isc, Tf, Tr, Cje, Cjc;
+        detail::Divisors<detail::kLanes<Num>> Bf, Br, Vaf;
+        mutable Num vbe, early, iF, iR;
+        struct Charges { Num qbe, qbc; } last, before;  // q[n-1], q[n-2]
+        mutable Charges now;
+        mutable Num dqbeBe, dqbeBc, dqbcBc;
+    };
+    // A device's Terms: what its currents and their slopes both take, worked out with the currents
+    // (its ports' voltages; a transistor's vbe, 1 - vbc/Vaf, iF and iR), beside the exponentials of
+    // its junctions (junctionExp). `terms`: those of the currents last worked out alone
+    // (deviceCurrents()), kept for their slopes; an OTA's are kept whenever they are worked out.
     // sign: +1 N-channel, -1 P-channel.
-    struct Jfet { int d, g, s; JfetParams p; double sign = 1.0, vcrit = 0; };
+    struct Jfet {
+        int d, g, s;
+        JfetParams p;
+        double sign = 1.0, vcrit = 0;
+        struct Terms { double vgs, vgd; };
+        mutable Terms terms{};
+    };
+    // What fourJfets() takes of four JFETs side by side. Aligned here: GCC gives a Quad 16 bytes outside the
+    // functions for a CPU with AVX, and those load it as one on 32.
+    struct alignas(sizeof(detail::Quad)) JfetFour {
+        int port, gates;  // the first of the first one's ports and junctions (in the list): the others' follow
+        detail::Quad sign, Vto, Beta, Lambda, Is;
+        mutable detail::Quad vgs, vgd;  // their Terms
+    };
     struct Vcvs { int op, on, cp, cn; double gain; };
     struct Transformer { int p, pn, s, sn; double turns; };
-    struct Clamp { int node; ClampParams p; double vcrit = 0; };
-    struct Diode { int a, b; DiodeParams p; double vcrit = 0; bool pair = false; };
+    struct Clamp {
+        int node;
+        ClampParams p;
+        double vcrit = 0;
+        double idleFrom = 0, idleTo = 0;             // between these voltages it carries nothing
+        struct Terms { bool idle; double eh, el; };  // idle: it is between them
+        mutable Terms terms{};
+    };
+    struct Diode {
+        int a, b;
+        DiodeParams p;
+        double vcrit = 0;
+        bool pair = false;
+    };
     struct Conductance { int a, b; double g0, g; };  // g0: the fixed resistor's
-    // port: its first port, from firstOtaPort(); bias: Iabc without a pin (setOtaBias).
-    struct Ota { int inP, inN, out, abc; OtaParams p; int port = 0; double bias = 0, vcrit = 0; };
+    // port: its first port, from firstOtaPort(); inputs: its inputs' port, of all of them, set by prepare();
+    // bias: Iabc without a pin (setOtaBias).
+    struct Ota {
+        int inP, inN, out, abc;
+        OtaParams p;
+        int port = 0, inputs = 0;
+        double bias = 0, vcrit = 0;
+        detail::Divisor twoVt{};
+        struct Terms { double x, t, ch; };  // the inputs' v / 2Vt, its tanh and its cosh (workOutOtas())
+        mutable Terms terms{};
+    };
     struct OtaPort { int ota; bool pin; };  // an OTA's port: its bias pin's diode, or its inputs
     // A triode (g2 -1) or a pentode; port: its first port, from firstTubePort(). Its ports are
     // the grid's, the plate's and (a pentode's) the screen's, each against the cathode.
-    // gridLog, invMu: ln(Is Rgi / Vt) and 1 / Mu, worked out once. The rest is currents()'
-    // scratch, from one of its stages to the next: w the grid's Wright omega (before that, its
-    // voltage in Vt), arg the softplus' argument, e its exp, soft and slope the softplus and its
-    // slope, root sqrt(Kvb + vpk^2) (a triode's), e1 Koren's E1, power E1^(Ex - 1); on: the
-    // plate conducts.
+    // gridLog, invMu: ln(Is Rgi / Vt) and 1 / Mu, worked out once; Vt to Ex: the parameters of
+    // those names, as divisors. The rest is tubeCurrents()' scratch, from one of its stages to the
+    // next: w the grid's Wright omega (before that, its voltage in Vt), arg the softplus' argument,
+    // e the exp of -|arg|, soft and slope the softplus and its slope, root sqrt(Kvb + vpk^2) (a
+    // triode's), e1 Koren's E1 (before that, the voltage in front of its ln: a triode's vpk, a
+    // pentode's vg2k), power E1^(Ex - 1), knee a pentode's atan(vpk / Kvb); on: the plate conducts.
     struct Tube {
         int p, g, k, g2;
         PentodeParams q;
         int port = 0;
         double gridLog = 0, invMu = 0;
-        mutable double w = 0, arg = 0, e = 0, soft = 0, slope = 0, root = 0, e1 = 0, power = 0;
+        detail::Divisor Vt, Rgi, Kp, Kg1, Ex;
+        mutable double w = 0, arg = 0, e = 0, soft = 0, slope = 0, root = 0, e1 = 0, power = 0, knee = 0;
         mutable bool on = false;
+    };
+    // Four triodes for fourTriodes(), a lane of the CPU's vectors each: their first ports among all the
+    // circuit's, and what their Tube and its parameters have by the same names.
+    struct Triodes {
+        int port[4];
+        alignas(32) double Is[4], gridLog[4], invMu[4], Kvb[4];
+        detail::Divisors<4> Rgi, Vt, Kp, Ex, Kg1;
     };
     struct TubePort { int tube; int electrode; };  // 0 the grid, 1 the plate, 2 the screen
 
@@ -272,7 +333,13 @@ private:
     std::vector<Vcvs> vcvss;
     std::vector<Transformer> transformers;
     std::vector<Bjt> bjts;
+    // The transistors again, as bjtCurrents() takes them: four at a time, two at a time, then an
+    // odd one. Set by prepare() (layOutBjts()).
+    std::vector<BjtLanes<detail::Quad>> bjtFours;
+    std::vector<BjtLanes<detail::Two>> bjtPairs;
+    std::vector<BjtLanes<double>> oddBjts;
     std::vector<Jfet> jfets;
+    std::vector<JfetFour> jfetFours;  // of these, those that go four at a time (layOutJfets())
     std::vector<Clamp> clamps;
     std::vector<Diode> diodes;
     std::vector<Conductance> conductances;
@@ -291,7 +358,7 @@ private:
     double fs = 48000.0;
 
     // All these are kept by input, a row for each (a state, a source, a port's current) with what it
-    // does to every output, so that a product adds up whole rows (addRows()): transposed, against
+    // does to every output, so that a product adds up whole rows (sumRows()): transposed, against
     // the formulas.
     // Projected inverse of the system with the variable resistors at their base values (K0), and
     // the low-rank factors that move them to their values now: K = K0 - L dG W Pr. Pr has what each
@@ -304,31 +371,78 @@ private:
     detail::Mat P, F, S;
     std::vector<double> z, p, v, g, vPrev;
     double* x() { return z.data(); }
-    double* i() { return z.data() + nx + nu; }
+    double* i() { return z.data() + (nx + nu); }
     detail::Mat J;  // the ports' current Jacobian: block diagonal, only the blocks are written
     // Scratch for updateMatrices() and process(), sized by prepare(): they run on the audio
     // thread (Wah::setControls, Wah::process) and must not allocate.
     detail::Mat potA, LdG, LW, newtonWork;
     std::vector<int> livePorts;      // newtonSolve(): the ports in the elimination, then the others
     std::vector<double*> stepRows;   // their rows of the step's matrix, for the solve at hand
+    std::vector<const double*> effects;  // and of its F, what their currents do to every voltage (stepByCurrents())
     std::vector<int> pivots;         // where eliminate() found its pivots, the last time
+    detail::FewPorts fewPorts;       // a small circuit's ports, for its steps by columns (smallStep())
+    detail::StepOrders stepOrders;   // what the last steps by rows left for those, and a tube circuit's (movingStep())
     // The last matrix newtonSolve() eliminated for the circuit's own step (newtonWork, livePorts),
     // kept for chordSolve(), and the ports its pivot rows are; keptLive: its live ports, -1 none yet.
     detail::Mat keptWork;
     std::vector<int> keptLivePorts, keptOrder;
     int keptLive = -1;
+    // Its factors as the chord steps read them, where these have a kernel of their own (kChordFactors); laid
+    // out for the first of them (keptReady).
+    detail::ChordFactors chordFactors;
+    bool keptReady = false;
+    // Its inverse, over all the ports: a row for each element of the residual, with what it does to every
+    // port's step (invertKept()). keptUses: the samples it has been used for, counted up to kInvertAt.
+    detail::Mat keptInverse, inverseWork;
+    int keptUses = 0;
+    bool chordAtOnce = false;  // chordSolve() converged in its first step, at the last sample
     std::vector<double> vStart;  // process(): the predicted v, to start Newton from
     int factorizations = 0;  // see lastFactorizations()
-    struct PortBlock { int start, size; };
-    std::vector<PortBlock> blocks;  // per port, blockStart() and blockSize(), set by prepare()
+    std::vector<detail::PortBlock> blocks;  // per port, blockStart() and blockSize(), set by prepare()
     // How limitPort() limits a port's step: a junction's (with its sign: +1, or -1 reversed), an
-    // antiparallel pair's, a clamp's (towards whichever rail it heads), within a window (vt: its
-    // half width), a tube's plate's (no further down than a tenth), or not at all.
+    // antiparallel pair's, a clamp's (towards whichever rail it heads: the one on its side of mid,
+    // halfway between them; above `from`, up to the upper rail, it changes nothing), within a window
+    // (vt: its half width), a tube's plate's (no further down than a tenth), or not at all.
     struct PortLimit {
         enum Kind : unsigned char { kNone, kJunction, kPair, kClamp, kWindow, kPlate } kind = kNone;
-        double sign = 1.0, vt = 0.0, vcrit = 0.0, high = 0.0, low = 0.0;
+        double sign = 1.0, vt = 0.0, vcrit = 0.0, high = 0.0, low = 0.0, mid = 0.0;
+        double from = std::numeric_limits<double>::infinity();  // only a clamp's is within reach
     };
     std::vector<PortLimit> limits;  // per port, limitOf(), set by prepare()
+    // Per port, the least step its limit can change (leastStep()): nearly every step is smaller,
+    // and movePorts() takes it as it is. Beside it the limit's from and high, for takeStep() to look
+    // at four ports of any kind at once (moveByFours()). Set by prepare().
+    std::vector<double> least, from, high;
+    std::vector<double> before;  // takeStep(): the voltages that the step moved
+    // The clamps' ports, which have no such step: whether their limit changes a voltage is a matter
+    // of where it is (PortLimit::from). movePorts() has a loop of their own for them.
+    int firstClampPort = 0, endClampPort = 0;
+    // The first port of the JFETs, nBjtPorts(), of the OTAs, firstOtaPort(), and of the tubes,
+    // firstTubePort(), which every sample and every step need. Set by prepare().
+    int firstJfetPort = 0, firstOta = 0, firstTube = 0;
+    // The junctions of the transistors, the JFETs, the diodes and the OTAs' pins, listed for
+    // deviceCurrents() to work out the exponential e^(v / N Vt) and the slope Is e^(v / N Vt) / (N Vt) of
+    // them all before it goes through the devices (workOutJunctions()). Of each: the port whose voltage v
+    // is; its N Vt and its Is, both less than 0 where it conducts at negative voltages (a PNP's, a pair's
+    // second diode); its exponential and its slope, at the last voltages asked for.
+    // First those that conduct in a circuit at work, then those that are mostly biased off (a
+    // transistor's collector, a JFET's gate). In both the transistors' come first, those of a kind that
+    // transistors side by side have next to each other; from nextOn and nextOff on, the others'.
+    // numJunctions in all, then the last one again to make up whole fours. Set by prepare()
+    // (listJunctions()).
+    struct Junctions {  // four of them
+        int port[4];
+        detail::Divisors<4> nvt;
+        alignas(32) double Is[4];
+    };
+    std::vector<Junctions> junctions;
+    int numJunctions = 0, nextOn = 0, nextOff = 0;
+    mutable std::vector<double> junctionExp, junctionSlope;
+    // The tubes again, as tubeCurrents() goes through them: the triodes by four where the CPU can
+    // (fourTriodes(), which takes one of the others along), and the others, or all of them, one by
+    // one. Set by prepare() (sortTubes()).
+    std::vector<Triodes> triodes;
+    std::vector<Tube> singleTubes;
     std::vector<double> step;
     // Newton's step is solved for the currents (stepByCurrents()), not the voltages: in a circuit
     // with tubes. Any other keeps the step it has, and the chord method with it. reach: the
@@ -338,11 +452,12 @@ private:
     double reach = 0.0;
     std::vector<double> potDG, potStep;  // per variable resistor: 1/R - 1/base; scratch
     std::vector<double> outScale;  // per output: 2 gx for a state, else 1
-    std::vector<double> next;  // process(): S z
+    // process(): S z. It then changes places with z, its states the next sample's: as long as z.
+    std::vector<double> next;
     std::vector<double> dcVoltages;
     int iterations = 0;
     bool fellBack = false;  // process(): see lastFellBack()
-    bool charging = false;  // transistor charges in currents(): not while finding the DC point
+    bool charging = false;  // transistor charges in currents(): where any has them, but not while finding the DC point
     double shunt = 0.0;     // a conductance across every junction port (solveShunted, solveFlip)
     // The voltages the shunt pulls the ports toward: 0 V (solveShunted), or with shuntToFlip
     // flipFrom, solveFlip's last step.
@@ -408,10 +523,46 @@ private:
         return k < firstOtaPort() || otaOf(k).abc < 0 ? 1 : 2;
     }
     PortLimit limitOf(int k) const;
+    static double leastStep(const PortLimit& l);
+    static double limitClamp(const PortLimit& l, double target, double old);
     double limitPort(int k, double target, double old) const;
+    template <class Target> bool movePorts(Target target);
+    template <class Fn> void eachBlock(int from, Fn fn) const;
     // Size m, or m + the inductors for DC.
     void stampSystem(detail::Mat& M, bool dc) const;
+    // The ports' currents at the voltages vj (ij) and their slopes (jac). jac has to start out
+    // cleared, as prepare() leaves J: a tube's slopes that are always 0 are not written.
     void currents(const double* vj, double* ij, detail::Mat& jac) const;
+    // Those of every device but the tubes, or one part of them (Part: Values, Slopes or Both, in
+    // DKCircuit.cpp). The currents alone keep each device's terms; the slopes alone are those of
+    // the currents last worked out alone, from the terms and the exponentials kept, and take no
+    // voltages.
+    template <class Part> void deviceCurrents(const double* vj, double* ij, detail::Mat& jac) const;
+    // Its transistors, one, two or four.
+    template <class Part, class Num>
+    void bjtCurrents(const BjtLanes<Num>& q, const double* vj, double* ij, detail::Mat& jac) const;
+    template <class Fn> void eachBjts(Fn fn);  // fn(BjtLanes) of all the transistors
+    template <class Num> BjtLanes<Num> bjtLanes(int first) const;
+    // The transistor in lane l.
+    template <class Num> const Bjt& bjtOf(const BjtLanes<Num>& q, int l) const { return bjts[(size_t)(q.port[l] / 2)]; }
+    void layOutBjts();
+    // Four of its JFETs.
+    template <class Part> void fourJfets(const JfetFour& q, const double* vj, double* ij, detail::Mat& jac) const;
+    void layOutJfets();
+    // The junctions' exponentials and slopes for it, before it goes through the devices; four at once
+    // where the CPU can.
+    template <class Part> void workOutJunctions(const double* vj) const;
+    template <class Part> void workOutFourJunctions(const double* vj) const;
+    // The OTAs' terms likewise.
+    template <class Part> void workOutOtas(const double* vj) const;
+    template <class Part> void workOutFourOtas(const double* vj) const;
+    void listJunctions();
+    // The tubes', both parts, and those of four triodes at once.
+    void tubeCurrents(const double* vj, double* ij, detail::Mat& jac) const;
+    static void soften(const Tube& t, double ln);
+    template <bool company>
+    static void fourTriodes(const Triodes& t, const Tube* one, const double* vj, double* ij, detail::Mat& jac);
+    void sortTubes();
     void addBjt(int c, int b, int e, const NpnParams& p, double sign);
     void addJfet(int d, int g, int s, const JfetParams& p, double sign);
     void addTube(int plate, int screen, int grid, int cathode, const PentodeParams& p);  // screen -1: a triode
@@ -426,10 +577,14 @@ private:
     void stepMatrix(const detail::Mat& FF, int na);
     void spreadStep(const detail::Mat& work, const std::vector<int>& ports, int na);
     bool stepByVoltages(const detail::Mat& FF);
+    detail::Stepped stepByAnother(const double* pp);
     bool stepByCurrents(const detail::Mat& FF, double still);
     bool takeStep(double& largest);
+    bool takeStepByOne(double& largest);
     // Steps g taken to v, converged: currents to first order, the charges.
     void finishStep();
+    void invertKept();
+    void keepCharges();  // the transistors', for the next step
     bool solveShunted(const double* pp, const detail::Mat& FF, int maxIterations);
     bool solveFlip();
 };
