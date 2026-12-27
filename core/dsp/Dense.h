@@ -511,18 +511,19 @@ inline void subtractFromRows(const double* const* row, int n, int width, const d
 // are. least, from, high: what FewPorts has by those names. Every list is in whole fours, zeros after the
 // last port (`least`: infinity).
 // The steps are read one by one, as a solve has just stored them: a load of four at once would wait until
-// they are all in the cache. The empty assembly statement keeps GCC from making one of them.
+// they are all in the cache. The empty assembly statement keeps GCC from making one of each two.
 PEDALLAB_FOR_AVX std::uint64_t moveByFours(int n, const double* g, const double* least, const double* from,
                                            const double* high, double* v, double* was, double& largest) {
-    const auto alone = [](double x) {
-        __asm__("" : "+x"(x));
-        return x;
+    const auto two = [](const double* x) {
+        __m128d first = _mm_load_sd(x);
+        __asm__("" : "+x"(first));
+        return _mm_loadh_pd(first, x + 1);
     };
     const __m256d sign = _mm256_set1_pd(-0.0);
     __m256d most = _mm256_setzero_pd();
     std::uint64_t asTheyAre = 0;
     for (int k = 0; k < n; k += 4) {
-        const __m256d step = _mm256_setr_pd(alone(g[k]), alone(g[k + 1]), alone(g[k + 2]), alone(g[k + 3]));
+        const __m256d step = _mm256_setr_m128d(two(g + k), two(g + k + 2));
         const __m256d old = _mm256_loadu_pd(v + k), to = _mm256_add_pd(old, step);
         const __m256d size = _mm256_andnot_pd(sign, _mm256_sub_pd(to, old));
         const __m256d small = _mm256_cmp_pd(size, _mm256_loadu_pd(least + k), _CMP_LT_OQ);

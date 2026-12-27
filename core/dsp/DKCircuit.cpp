@@ -1584,6 +1584,10 @@ inline bool DKCircuit::takeStep(double& largest) {
         return !limited && largest < kConverged;
     }
 #endif
+    return takeStepByOne(largest);
+}
+
+bool DKCircuit::takeStepByOne(double& largest) {
     // the largest so far. Not `largest` itself: through a reference it is loaded and stored per port
     double most = 0.0;
     const bool limited = movePorts([&](int k, double old) {

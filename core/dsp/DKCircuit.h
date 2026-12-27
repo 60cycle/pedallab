@@ -558,6 +558,7 @@ private:
     bool stepByVoltages(const detail::Mat& FF);
     bool stepByCurrents(const detail::Mat& FF, double still);
     bool takeStep(double& largest);
+    bool takeStepByOne(double& largest);
     // Steps g taken to v, converged: currents to first order, the charges.
     void finishStep();
     bool solveShunted(const double* pp, const detail::Mat& FF, int maxIterations);
