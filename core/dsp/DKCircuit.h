@@ -234,19 +234,21 @@ private:
         NpnParams p;
         double sign = 1.0, vcrit = 0;
     };
-    // What bjtCurrents() takes of one transistor (Num a double), or of two side by side, a lane each
-    // (Num a detail::Two): their cards; their Terms (below); their charges (Tf, Tr) at the last two
-    // steps. The Now values and their slopes are currents()' scratch, for the step being solved.
+    // What bjtCurrents() takes of one transistor (Num a double), or of several side by side, a lane each
+    // (Num a detail::Two or Quad): their cards; their Terms (below); their charges (Tf, Tr) at the last two
+    // steps. The charges now and their slopes are currents()' scratch, for the step being solved.
     template <class Num> struct BjtLanes {
-        int port;  // the first one's first; the others follow it
+        int port[detail::kLanes<Num>];  // the first of each
+        int on, off;                    // their first junctions in the list (junctions): b-e, b-c
         // One of them has Ise, Isc, or any of Tf, Tr, Cje and Cjc. Where the other has none, its zeros
         // make zeros of what it gets.
         bool leaks, leaksBack, charged;
         Num sign, Is, Vaf, Ise, Isc, Tf, Tr, Cje, Cjc;
         detail::Divisors<detail::kLanes<Num>> Bf, Br;
         mutable Num vbe, early, iF, iR;
-        Num qbeLast, qbcLast, qbe2, qbc2;  // q[n-1], q[n-2]
-        mutable Num qbeNow, qbcNow, dqbeBe, dqbeBc, dqbcBc;
+        struct Charges { Num qbe, qbc; } last, before;  // q[n-1], q[n-2]
+        mutable Charges now;
+        mutable Num dqbeBe, dqbeBc, dqbcBc;
     };
     // A device's Terms: what its currents and their slopes both take, worked out with the currents
     // (its ports' voltages; a transistor's vbe, 1 - vbc/Vaf, iF and iR), beside the exponentials of
@@ -324,8 +326,9 @@ private:
     std::vector<Vcvs> vcvss;
     std::vector<Transformer> transformers;
     std::vector<Bjt> bjts;
-    // The transistors again, as bjtCurrents() takes them: two at a time, then an odd one. Set by
-    // prepare() (layOutBjts()).
+    // The transistors again, as bjtCurrents() takes them: four at a time, two at a time, then an
+    // odd one. Set by prepare() (layOutBjts()).
+    std::vector<BjtLanes<detail::Quad>> bjtFours;
     std::vector<BjtLanes<detail::Two>> bjtPairs;
     std::vector<BjtLanes<double>> oddBjts;
     std::vector<Jfet> jfets;
@@ -410,17 +413,18 @@ private:
     // them all before it goes through the devices (workOutJunctions()). Of each: the port whose voltage v
     // is; its N Vt and its Is, both less than 0 where it conducts at negative voltages (a PNP's, a pair's
     // second diode); its exponential and its slope, at the last voltages asked for.
-    // First those that conduct in a circuit at work, then, from firstOff on, those that are mostly
-    // biased off (a transistor's collector, a JFET's gate). The two of a kind that a pair of
-    // transistors has are next to each other. numJunctions in all, then the last one again to make up
-    // whole fours. Set by prepare() (listJunctions()).
+    // First those that conduct in a circuit at work, then those that are mostly biased off (a
+    // transistor's collector, a JFET's gate). In both the transistors' come first, those of a kind that
+    // transistors side by side have next to each other; from nextOn and nextOff on, the others'.
+    // numJunctions in all, then the last one again to make up whole fours. Set by prepare()
+    // (listJunctions()).
     struct Junctions {  // four of them
         int port[4];
         detail::Divisors<4> nvt;
         alignas(32) double Is[4];
     };
     std::vector<Junctions> junctions;
-    int numJunctions = 0, firstOff = 0;
+    int numJunctions = 0, nextOn = 0, nextOff = 0;
     mutable std::vector<double> junctionExp, junctionSlope;
     // The tubes again, as tubeCurrents() goes through them: the triodes by four where the CPU can
     // (fourTriodes(), which takes one of the others along), and the others, or all of them, one by
@@ -522,11 +526,13 @@ private:
     // the currents last worked out alone, from the terms and the exponentials kept, and take no
     // voltages.
     template <class Part> void deviceCurrents(const double* vj, double* ij, detail::Mat& jac) const;
-    // Its transistors, one or two. on, off: their first junctions in the list, moved on past their last.
+    // Its transistors, one, two or four.
     template <class Part, class Num>
-    void bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, const double* vj, double* ij, detail::Mat& jac) const;
+    void bjtCurrents(const BjtLanes<Num>& q, const double* vj, double* ij, detail::Mat& jac) const;
     template <class Fn> void eachBjts(Fn fn);  // fn(BjtLanes) of all the transistors
     template <class Num> BjtLanes<Num> bjtLanes(int first) const;
+    // The transistor in lane l.
+    template <class Num> const Bjt& bjtOf(const BjtLanes<Num>& q, int l) const { return bjts[(size_t)(q.port[l] / 2)]; }
     void layOutBjts();
     // The junctions' exponentials and slopes for it, before it goes through the devices; four at once
     // where the CPU can.
@@ -562,6 +568,7 @@ private:
     bool takeStepByOne(double& largest);
     // Steps g taken to v, converged: currents to first order, the charges.
     void finishStep();
+    void keepCharges();  // the transistors', for the next step
     bool solveShunted(const double* pp, const detail::Mat& FF, int maxIterations);
     bool solveFlip();
 };

@@ -271,12 +271,11 @@ void DKCircuit::setInductor(int id, double henries) {
 // junction switching off leaves its charge with nothing else to settle it, and the trapezoidal
 // rule then rings at the sample rate (SPICE avoids that with smaller steps).
 //
-// The equations are written for one transistor (Num a double) or for two side by side (a Two, Lanes.h).
-// A transistor's equations divide by its constants, and where that takes the CPU's one divider, two
-// transistors go through it in the time of one. Part: see deviceCurrents().
+// The equations are written for one transistor (Num a double) or for several side by side (a Two or a
+// Quad, Lanes.h). A transistor's equations divide by its constants, and where that takes the CPU's one
+// divider, two transistors go through it in the time of one. Part: see deviceCurrents().
 template <class Part, class Num>
-inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, const double* vj, double* ij,
-                                   Mat& jac) const {
+inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, const double* vj, double* ij, Mat& jac) const {
     constexpr bool values = Part::values, slopes = Part::slopes, keep = values && !slopes;
     constexpr int lanes = kLanes<Num>;
     const Num s = q.sign;
@@ -284,21 +283,20 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, co
     // for it: el and gL are 0, as for one biased far off. Beside a transistor that has one it gets one
     // too, whose el its Ise makes a zero of. Either way ib and dib_be get a zero added below, which
     // changes neither by a bit, as neither is ever -0. The same goes for Isc.
-    const auto take = [&](int& at, Num& e, Num& slope) {
+    const auto take = [&](int at, Num& e, Num& slope) {
         e = load<Num>(junctionExp.data() + at);
         slope = load<Num>(junctionSlope.data() + at);
-        at += lanes;
     };
     Num ef, gF, er, gR, el{}, gL{}, ec{}, gC{};
-    take(on, ef, gF);
-    take(off, er, gR);
-    if (q.leaks) take(on, el, gL);
-    if (q.leaksBack) take(off, ec, gC);
+    take(q.on, ef, gF);
+    take(q.off, er, gR);
+    if (q.leaks) take(q.on + lanes, el, gL);
+    if (q.leaksBack) take(q.off + lanes, ec, gC);
     // worked out with the currents; the slopes alone start from the ones kept
     Num vbe = q.vbe, vbc{}, early = q.early, iF = q.iF, iR = q.iR;
     if (values) {
         // the voltages one by one, as they were stored just now (workOutFourJunctions())
-        const auto volts = [&](int port) { return ofEach<Num>([&](int l) { return vj[q.port + 2 * l + port]; }); };
+        const auto volts = [&](int port) { return ofEach<Num>([&](int l) { return vj[q.port[l] + port]; }); };
         vbe = s * volts(0);
         vbc = s * volts(1);
         early = 1.0 - vbc / q.Vaf;
@@ -326,12 +324,12 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, co
     if (charging && q.charged) {
         const double k = 1.5 * fs;
         if (values) {
-            q.qbeNow = q.Tf * iF;
-            q.qbeNow = vbe > 0.0 ? q.qbeNow * early : q.qbeNow;
-            q.qbeNow += q.Cje * vbe;
-            q.qbcNow = q.Tr * iR + q.Cjc * vbc;
-            ie += s * fs * (1.5 * q.qbeNow - 2.0 * q.qbeLast + 0.5 * q.qbe2);
-            minusIc += s * fs * (1.5 * q.qbcNow - 2.0 * q.qbcLast + 0.5 * q.qbc2);
+            q.now.qbe = q.Tf * iF;
+            q.now.qbe = vbe > 0.0 ? q.now.qbe * early : q.now.qbe;
+            q.now.qbe += q.Cje * vbe;
+            q.now.qbc = q.Tr * iR + q.Cjc * vbc;
+            ie += s * fs * (1.5 * q.now.qbe - 2.0 * q.last.qbe + 0.5 * q.before.qbe);
+            minusIc += s * fs * (1.5 * q.now.qbc - 2.0 * q.last.qbc + 0.5 * q.before.qbc);
         }
         if (slopes) {
             q.dqbeBe = q.Tf * gF;
@@ -345,7 +343,7 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, co
         }
     }
     for (int l = 0; l < lanes; ++l) {
-        const int r0 = q.port + 2 * l, r1 = r0 + 1;
+        const int r0 = q.port[l], r1 = r0 + 1;
         if (values) {
             ij[r0] = lane(ie, l);
             ij[r1] = lane(minusIc, l);
@@ -359,6 +357,18 @@ inline void DKCircuit::bjtCurrents(const BjtLanes<Num>& q, int& on, int& off, co
         }
     }
 }
+
+#if PEDALLAB_QUAD
+// For four transistors it is a function of its own, for a CPU with AVX2: as part of one for any CPU, GCC would
+// take a Quad in halves.
+#define PEDALLAB_FOUR_BJTS(Part)                                               \
+    template __attribute__((target("avx2"))) void DKCircuit::bjtCurrents<Part>( \
+        const BjtLanes<detail::Quad>&, const double*, double*, Mat&) const;
+PEDALLAB_FOUR_BJTS(Values)
+PEDALLAB_FOUR_BJTS(Slopes)
+PEDALLAB_FOUR_BJTS(Both)
+#undef PEDALLAB_FOUR_BJTS
+#endif
 
 // The other devices.
 // JFET ports (vgs, vgd): g->s carries the gate-source junction's current plus the channel's
@@ -396,10 +406,12 @@ void DKCircuit::deviceCurrents(const double* vj, double* ij, Mat& jac) const {
     const double *const ej = junctionExp.data(), *const gj = junctionSlope.data();
     workOutJunctions<Part>(vj);
     if (!otas.empty()) workOutOtas<Part>(vj);
-    int on = 0, off = firstOff;  // the next junction of those that conduct, and of those mostly off
-    if constexpr (kLanes<Two> == 2)  // else all of them are in oddBjts (layOutBjts())
-        for (const auto& q : bjtPairs) bjtCurrents<Part>(q, on, off, vj, ij, jac);
-    for (const auto& q : oddBjts) bjtCurrents<Part>(q, on, off, vj, ij, jac);
+    if constexpr (kLanes<detail::Quad> == 4)
+        for (const auto& q : bjtFours) bjtCurrents<Part>(q, vj, ij, jac);
+    if constexpr (kLanes<Two> == 2)  // else all the others are in oddBjts (layOutBjts())
+        for (const auto& q : bjtPairs) bjtCurrents<Part>(q, vj, ij, jac);
+    for (const auto& q : oddBjts) bjtCurrents<Part>(q, vj, ij, jac);
+    int on = nextOn, off = nextOff;  // the next junction of those that conduct, and of those mostly off
     for (size_t n = 0; n < jfets.size(); ++n) {
         const Jfet& j = jfets[n];
         const JfetParams& q = j.p;
@@ -553,7 +565,7 @@ __attribute__((target("avx2,fma"))) void DKCircuit::workOutFourJunctions(const d
             const auto& [a, b, c, d] = four.port;
             const __m256d volts = _mm256_setr_pd(vj[a], vj[b], vj[c], vj[d]);
             // A tiny quotient's last bits do not matter: its exponential is 1.
-            __m256d x = four.nvt.known ? detail::quotient(volts, four.nvt) : _mm256_div_pd(volts, nvt);
+            __m256d x = detail::quotient(volts, four.nvt);
             __m256d off = _mm256_setzero_pd();
             if (_mm256_movemask_pd(_mm256_cmp_pd(x, least, _CMP_GE_OQ)) != 0b1111) {  // far off, or not a number
                 x = _mm256_div_pd(volts, nvt);
@@ -572,7 +584,7 @@ __attribute__((target("avx2,fma"))) void DKCircuit::workOutFourJunctions(const d
         }
         if (Part::slopes) {  // of a current that is 0 or far from tiny: e^-80 Is at least
             const __m256d amps = _mm256_mul_pd(_mm256_load_pd(four.Is), e4);
-            _mm256_storeu_pd(slope, four.nvt.known ? detail::quotient(amps, four.nvt) : _mm256_div_pd(amps, nvt));
+            _mm256_storeu_pd(slope, detail::quotient(amps, four.nvt));
         }
         e += 4;
         slope += 4;
@@ -1053,18 +1065,19 @@ void DKCircuit::prepare(double sampleRate, const std::vector<double>& dcSources)
 
 template <class Fn>
 inline void DKCircuit::eachBjts(Fn fn) {
+    for (auto& q : bjtFours) fn(q);
     for (auto& q : bjtPairs) fn(q);
     for (auto& q : oddBjts) fn(q);
 }
 
-// What bjtCurrents() takes of the transistor `first`, and of the next one where a Num has two lanes.
+// What bjtCurrents() takes of the transistor `first`, and of those after it, as many as a Num has lanes. Past
+// the last transistor that one goes along again, and what it writes, it writes twice.
 template <class Num>
 DKCircuit::BjtLanes<Num> DKCircuit::bjtLanes(int first) const {
-    const Bjt* const h = &bjts[(size_t)first];
-    const auto card = [h](double NpnParams::* number) { return ofEach<Num>([&](int l) { return h[l].p.*number; }); };
     BjtLanes<Num> q{};
-    q.port = 2 * first;
-    q.sign = ofEach<Num>([h](int l) { return h[l].sign; });
+    const auto card = [&](double NpnParams::* number) { return ofEach<Num>([&](int l) { return bjtOf(q, l).p.*number; }); };
+    for (int l = 0; l < kLanes<Num>; ++l) q.port[l] = 2 * std::min(first + l, (int)bjts.size() - 1);
+    q.sign = ofEach<Num>([&](int l) { return bjtOf(q, l).sign; });
     q.Is = card(&NpnParams::Is);
     q.Vaf = card(&NpnParams::Vaf);
     q.Ise = card(&NpnParams::Ise);
@@ -1074,7 +1087,7 @@ DKCircuit::BjtLanes<Num> DKCircuit::bjtLanes(int first) const {
     q.Cje = card(&NpnParams::Cje);
     q.Cjc = card(&NpnParams::Cjc);
     for (int l = 0; l < kLanes<Num>; ++l) {
-        const NpnParams& p = h[l].p;
+        const NpnParams& p = bjtOf(q, l).p;
         q.Bf.set(l, divisor(p.Bf));
         q.Br.set(l, divisor(p.Br));
         q.leaks |= !isZero(p.Ise);
@@ -1084,19 +1097,27 @@ DKCircuit::BjtLanes<Num> DKCircuit::bjtLanes(int first) const {
     return q;
 }
 
-// The transistors two at a time, where the compiler has numbers for that (Lanes.h), the rest one by one.
+// The transistors four at a time, where the CPU and the compiler can (Lanes.h), then two at a time, the rest one
+// by one. Three left over make a four too, but not where only some of them leak: with a leak for all, there
+// would be more exponentials to work out.
 void DKCircuit::layOutBjts() {
+    bjtFours.clear();
     bjtPairs.clear();
     oddBjts.clear();
     const int count = (int)bjts.size();
+    const auto leaks = [this](int n) { return !isZero(bjts[(size_t)n].p.Ise); };
+    const auto alike = [&](int n) { return leaks(n) == leaks(n + 1) && leaks(n) == leaks(n + 2); };
     int n = 0;
+    if (kLanes<detail::Quad> == 4 && detail::hasExp4())
+        for (; n + 4 <= count || (n + 3 == count && alike(n)); n += 4)
+            bjtFours.push_back(bjtLanes<detail::Quad>(n));
     if (kLanes<Two> == 2)
         for (; n + 2 <= count; n += 2) bjtPairs.push_back(bjtLanes<Two>(n));
     for (; n < count; ++n) oddBjts.push_back(bjtLanes<double>(n));
 }
 
 // The junctions that conduct, then those that are mostly off, each in the order in which
-// deviceCurrents() goes through the devices, and a pair of transistors through its lanes.
+// deviceCurrents() goes through the devices, and transistors side by side through their lanes.
 void DKCircuit::listJunctions() {
     struct Junction { int port; double nvt, Is; };
     std::vector<Junction> list;
@@ -1104,12 +1125,15 @@ void DKCircuit::listJunctions() {
         list.push_back({port, sign * nvt, sign * is});
     };
     const auto again = [&] { list.push_back(Junction(list.back())); };
-    eachBjts([&]<class Num>(const BjtLanes<Num>& q) {
-        const Bjt* const h = &bjts[(size_t)(q.port / 2)];
-        for (int l = 0; l < kLanes<Num>; ++l) add(q.port + 2 * l, h[l].sign, h[l].p.Vt, h[l].p.Is);
-        if (!q.leaks) return;
-        for (int l = 0; l < kLanes<Num>; ++l) add(q.port + 2 * l, h[l].sign, h[l].p.Ne * h[l].p.Vt, h[l].p.Ise);
+    const auto each = [this]<class Num>(const BjtLanes<Num>& q, auto fn) {  // fn of every lane's port and transistor
+        for (int l = 0; l < kLanes<Num>; ++l) fn(q.port[l], bjtOf(q, l));
+    };
+    eachBjts([&](auto& q) {
+        q.on = (int)list.size();
+        each(q, [&](int port, const Bjt& b) { add(port, b.sign, b.p.Vt, b.p.Is); });
+        if (q.leaks) each(q, [&](int port, const Bjt& b) { add(port, b.sign, b.p.Ne * b.p.Vt, b.p.Ise); });
     });
+    nextOn = (int)list.size();
     int k = firstDiodePort();
     for (const Diode& d : diodes) {
         add(k, 1.0, d.p.N * d.p.Vt, d.p.Is);
@@ -1119,15 +1143,14 @@ void DKCircuit::listJunctions() {
     for (const Ota& o : otas)
         if (o.abc >= 0) add(firstOtaPort() + o.port, 1.0, o.p.N * o.p.Vt, o.p.Is);
     // A pair takes its two with one load, which has to be out of one of the fours that workOutFourJunctions()
-    // stores: from an even place on, as all of the pairs' above are.
-    if (!bjtPairs.empty() && list.size() % 2 != 0) again();
-    firstOff = (int)list.size();
-    eachBjts([&]<class Num>(const BjtLanes<Num>& q) {
-        const Bjt* const h = &bjts[(size_t)(q.port / 2)];
-        for (int l = 0; l < kLanes<Num>; ++l) add(q.port + 2 * l + 1, h[l].sign, h[l].p.Vt, h[l].p.Is);
-        if (!q.leaksBack) return;
-        for (int l = 0; l < kLanes<Num>; ++l) add(q.port + 2 * l + 1, h[l].sign, h[l].p.Nc * h[l].p.Vt, h[l].p.Isc);
+    // stores: from an even place on, as all of the pairs' above are. A four takes one of those whole.
+    while (list.size() % (!bjtFours.empty() ? 4 : !bjtPairs.empty() ? 2 : 1) != 0) again();
+    eachBjts([&](auto& q) {
+        q.off = (int)list.size();
+        each(q, [&](int port, const Bjt& b) { add(port + 1, b.sign, b.p.Vt, b.p.Is); });
+        if (q.leaksBack) each(q, [&](int port, const Bjt& b) { add(port + 1, b.sign, b.p.Nc * b.p.Vt, b.p.Isc); });
     });
+    nextOff = (int)list.size();
     k = firstJfetPort;
     for (const Jfet& j : jfets) {
         for (int port : {k, k + 1}) add(port, j.sign, j.p.N * j.p.Vt, j.p.Is);
@@ -1355,12 +1378,11 @@ void DKCircuit::solveDc(const std::vector<double>& dcSources) {
     charging = false;
     eachBjts([this]<class Num>(BjtLanes<Num>& q) {
         charging |= q.charged;
-        q.qbeLast = q.qbcLast = q.qbe2 = q.qbc2 = Num{};
+        q.last = q.before = typename BjtLanes<Num>::Charges{};
     });
     currents(v.data(), i(), J);
     eachBjts([](auto& q) {
-        q.qbeLast = q.qbe2 = q.qbeNow;
-        q.qbcLast = q.qbc2 = q.qbcNow;
+        q.last = q.before = q.now;
     });
     currents(v.data(), i(), J);
 }
@@ -1725,11 +1747,11 @@ void DKCircuit::finishStep() {
         eachBjts([this]<class Num>(const BjtLanes<Num>& q) {
             if (!q.charged) return;
             const auto moved = [&](int port) {
-                return ofEach<Num>([&](int l) { return g[(size_t)(q.port + 2 * l + port)]; });
+                return ofEach<Num>([&](int l) { return g[(size_t)(q.port[l] + port)]; });
             };
             const Num dbe = q.sign * moved(0), dbc = q.sign * moved(1);
-            q.qbeNow += q.dqbeBe * dbe + q.dqbeBc * dbc;
-            q.qbcNow += q.dqbcBc * dbc;
+            q.now.qbe += q.dqbeBe * dbe + q.dqbeBc * dbc;
+            q.now.qbc += q.dqbcBc * dbc;
         });
 }
 
@@ -1780,6 +1802,19 @@ bool DKCircuit::chordSolve(const double* pp, int maxIterations) {
     return false;
 }
 
+// The transistors' charges move on to the step just taken. A call, from the few circuits that have any: as part
+// of process(), GCC makes slower code of that one's products.
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+void DKCircuit::keepCharges() {
+    eachBjts([](auto& q) {
+        if (!q.charged) return;
+        q.before = q.last;
+        q.last = q.now;
+    });
+}
+
 void DKCircuit::process(const double* u, double* y) {
     for (int j = 0; j < nu; ++j) z[(size_t)(nx + j)] = u[j];
     product<SetTo>(P, z.data(), p.data());
@@ -1808,14 +1843,7 @@ void DKCircuit::process(const double* u, double* y) {
             iterations += chord;
             if (fellBack) solveFlip();
         }
-        if (charging)
-            eachBjts([](auto& q) {  // the charges move on to this step
-                if (!q.charged) return;
-                q.qbe2 = q.qbeLast;
-                q.qbc2 = q.qbcLast;
-                q.qbeLast = q.qbeNow;
-                q.qbcLast = q.qbcNow;
-            });
+        if (charging) keepCharges();
     }
     product<SetTo>(S, z.data(), next.data());
     for (int r = 0; r < ny; ++r) y[r] = next[(size_t)(nx + r)];

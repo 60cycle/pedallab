@@ -29,6 +29,11 @@ set_target_properties(pedalcore PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(NOT MSVC)
   target_compile_options(pedalcore PRIVATE -Wall -Wextra)
 endif()
+# GCC would warn that a function hands on a Quad (core/dsp/Lanes.h) another way in a build for AVX. All
+# of those are inlined.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(pedalcore PRIVATE -Wno-psabi)
+endif()
 if(PEDALLAB_HAS_NO_SEMANTIC_INTERPOSITION)
   target_compile_options(pedalcore PRIVATE -fno-semantic-interposition)
 endif()

@@ -1,6 +1,6 @@
-// Numbers side by side, for equations that two devices of a kind go through at once
-// (DKCircuit::bjtCurrents()). They are written once, for a Num: a double, for one device, or a Two, for two,
-// a lane each.
+// Numbers side by side, for equations that several devices of a kind go through at once
+// (DKCircuit::bjtCurrents()). They are written once, for a Num: a double, for one device, a Two, for two, or
+// a Quad, for four, a lane each.
 #pragma once
 
 #include <cstring>
@@ -20,14 +20,25 @@ using Two = double __attribute__((vector_size(16)));
 using Two = double;
 #endif
 
+// Four numbers, for a function compiled for a CPU with AVX: only on x86-64 and with GCC, as Clang does not let a
+// function for any CPU hand one on. Elsewhere no device goes by four.
+#if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__) && !defined(__FP_FAST_FMA)
+#define PEDALLAB_QUAD 1
+using Quad = double __attribute__((vector_size(32)));
+#else
+#define PEDALLAB_QUAD 0
+using Quad = double;
+#endif
+
 // How many numbers a Num has.
 template <class Num> inline constexpr int kLanes = sizeof(Num) / sizeof(double);
 
-// The Num of of(0) and, of a Two, of(1).
+// The Num of of(0), of(1) and so on, as many as it has.
 template <class Num, class Of>
 inline Num ofEach(const Of& of) {
     if constexpr (kLanes<Num> == 1) return of(0);
-    else return Num{of(0), of(1)};
+    else if constexpr (kLanes<Num> == 2) return Num{of(0), of(1)};
+    else return Num{of(0), of(1), of(2), of(3)};
 }
 
 // The Num of the numbers at p.

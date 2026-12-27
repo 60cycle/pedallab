@@ -16,7 +16,7 @@ core/                   shared by every plugin, no framework dependencies (libra
   dsp/Pow.h, Log1p.h    x^y and ln(1 + x) likewise (Arm's too, and Sun's: Log1p.LICENSE.txt)
   dsp/Tanh.h            tanh x and cosh x likewise (Sun's too)
   dsp/Divisor.h         x / d in half the time, to the bit, where d is known beforehand
-  dsp/Lanes.h           numbers side by side, for equations that two devices of a kind go through at once
+  dsp/Lanes.h           numbers side by side, for equations that several devices of a kind go through at once
   dsp/Source.*          the guitar (pickup, volume pot, cable) and DI compensation (same for every pedal),
                         and an engine's config (EngineConfig) and input stage
   dsp/Pot.h             potentiometers in a netlist, and knob tapers
@@ -748,7 +748,8 @@ and the CPU has one divider, which takes two numbers side by side in the time of
 two transistors go through the equations together (`bjtCurrents`). They are written once, for a number
 that is a `double` or two of them (`core/dsp/Lanes.h`); `prepare` lays the constants and the charges
 out by twos (`layOutBjts`). An odd transistor goes by itself, and on Windows, whose compiler has no
-such numbers, each one does. The output is the same to the bit. That took 3 to 11 % off the
+such numbers, each one does. In a build with GCC, on a CPU with AVX2, four go together, three too if
+all of them leak or none does (the third is then there twice). The output is the same to the bit. That took 3 to 11 % off the
 instructions of the circuits with two transistors or more.
 
 The Phase 45's gate networks (R17 and C5, R18 and C6) draw current from the LFO's line, which

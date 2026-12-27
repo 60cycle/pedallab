@@ -69,17 +69,23 @@ inline double over(double x, const Divisor& d) {
     return x / d.by;
 }
 
-// Four of them side by side without over()'s look at the quotients, for a caller to whom it does not matter if a
-// tiny one has other last bits, or if that of an infinite x is not a number. d: known.
-__attribute__((target("avx2"), always_inline)) inline __m256d quotient(__m256d x, const Divisors<4>& d) {
+// Four of them side by side without over()'s look at the quotients. d: known, or they are 0.
+__attribute__((target("avx2"), always_inline)) inline __m256d inTwoParts(__m256d x, const Divisors<4>& d) {
     __m256d q = x * _mm256_load_pd(d.low);
     __asm__("vfmadd231pd %2, %1, %0" : "+x"(q) : "x"(x), "m"(d.high));
     return q;
 }
 
+// Four of them for a caller to whom it does not matter if a tiny one has other last bits, or if that of an
+// infinite x is not a number.
+__attribute__((target("avx2"), always_inline)) inline __m256d quotient(__m256d x, const Divisors<4>& d) {
+    if (d.known) [[likely]] return inTwoParts(x, d);
+    return x / _mm256_load_pd(d.by);
+}
+
 // Four of them side by side. Where one has to be divided for, all four are.
 __attribute__((target("avx2"), always_inline)) inline __m256d over(__m256d x, const Divisors<4>& d) {
-    const __m256d q = quotient(x, d);
+    const __m256d q = inTwoParts(x, d);
     const __m256d size = _mm256_andnot_pd(_mm256_set1_pd(-0.0), q);
     const __m256d sound = _mm256_cmp_pd(size, _mm256_set1_pd(0x1p-900), _CMP_GE_OQ);
     if (_mm256_movemask_pd(sound) == 15) [[likely]] return q;
