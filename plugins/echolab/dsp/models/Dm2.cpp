@@ -35,7 +35,10 @@ namespace {
 constexpr double kVa = 8.75;  // 9 V behind D1, a Schottky diode
 constexpr double kVb = kVa / 2.0;
 constexpr double kVc = 8.68;  // the line's supply, behind R36
-constexpr double kSwingLow = 1.2;  // how near ground the NE571's op-amps get, less a clamp's 0.6 V
+// How near ground the NE571's op-amps get, less a clamp's 0.6 V: 1.2 V and its last bit more. The solver then
+// takes their voltage as it is all the way down to here (DKCircuit::limitOf()), not from halfway up to the
+// other rail, which their 3 V at rest is under.
+constexpr double kSwingLow = 1.2 + 0x1p-52;
 constexpr ClampParams kNe571{.vHigh = kVa - 2.0, .vLow = kSwingLow};
 
 // Part values the Guts panel may change (EchoModel::parts), in this order.
@@ -47,6 +50,21 @@ void addEmitterFollower(DKCircuit& dk, int va, int base, int emitter) {
     dk.addResistor(emitter, gnd, 10e3);
 }
 
+// A fixed voltage out of `va`, the circuit's one supply: a source more would be a row more in the solver's products.
+int fixedAt(DKCircuit& dk, int va, double volts) {
+    const int node = dk.addNode();
+    dk.addVcvs(node, gnd, va, gnd, volts / kVa);
+    return node;
+}
+
+// `node` again, on a source of its own: what EchoPath::carry() makes of a node of an earlier circuit, for
+// one of this circuit.
+int copyOf(DKCircuit& dk, int node) {
+    const int copy = dk.addNode();
+    dk.addVcvs(copy, gnd, node, gnd, 1.0);
+    return copy;
+}
+
 void build(EchoPath& path, const PartValues& parts) {
     const auto node = [&path] { return path.dk().addNode(); };
 
@@ -55,7 +73,7 @@ void build(EchoPath& path, const PartValues& parts) {
     {
         DKCircuit& dk = path.dk();
         const int in = path.guitar();
-        const int va = path.supply(kVa), vb = path.supply(kVb);
+        const int va = path.supply(kVa), vb = fixedAt(dk, va, kVb);
         const int a = node(), base = node(), e = node(), s = node(), t = node(), inv = node();
         dry = node();
         dk.addResistor(in, gnd, 1e6);       // RPD
@@ -74,12 +92,14 @@ void build(EchoPath& path, const PartValues& parts) {
         path.addProbe("Q1 emitter", e);
     }
 
-    // Circuit 1: the line's output, the filters Q3 and Q4, the expander IC2B.
+    // Circuit 1: the line's output, the filters Q3 and Q4, the expander IC2B; INTENSITY, ECHO and the output
+    // amplifier IC1B, which would take as many solver steps in a circuit of their own.
     path.next();
-    int wet = -1;
+    int back = -1;
     {
         DKCircuit& dk = path.dk();
-        const int va = path.supply(kVa), vc = path.supply(kVc), ref = path.supply(kCompanderRef);
+        const int va = path.supply(kVa), vb = fixedAt(dk, va, kVb), vc = fixedAt(dk, va, kVc);
+        const int ref = fixedAt(dk, va, kCompanderRef);
         BbdParams chip = mn3005(kVc);
         chip.gain *= std::pow(10.0, parts[kChipGain] / 20.0);
         const int o1 = path.fromChip(0, chip), o2 = node(), o = node();
@@ -100,50 +120,43 @@ void build(EchoPath& path, const PartValues& parts) {
         dk.addResistor(f4, b4, 10e3);       // R25
         dk.addCapacitor(b4, gnd, 330e-12);  // C23
         addEmitterFollower(dk, va, b4, e4);   // Q4, R26
-        const int pin14 = node(), pin12 = node();
-        wet = node();
+        const int pin14 = node(), pin12 = node(), wet = node();
         dk.addCapacitor(e4, pin14, 10e-6);  // C24
         path.addCompander({.ref = ref, .rectifier = pin14, .cell = pin14, .resistor = wet, .summing = pin12},
                           parts[kRectCaps] * 1e-9);  // C25
         addOpAmp(dk, ref, pin12, wet, kNe571);
         path.addProbe("Q4 emitter", e4);
         path.addProbe("NE571 pin 10", wet);
-    }
 
-    // Circuit 2: INTENSITY, ECHO and the output amplifier IC1B.
-    path.next();
-    int back = -1;
-    {
-        DKCircuit& dk = path.dk();
-        const int vb = path.supply(kVb), ref = path.supply(kCompanderRef);
-        const int w = path.carry(1, wet), d = path.carry(0, dry);
-        const int top = node(), fw = node(), vw = node(), x = node(), inv = node(), o = node(), t = node(), c = node(), out = node();
+        const int w = copyOf(dk, wet), d = path.carry(0, dry);
+        const int top = node(), fw = node(), vw = node(), x = node(), inv = node(), mix = node(), t = node();
+        const int c = node(), out = node();
         back = node();
         dk.addCapacitor(w, top, 1e-6);      // C27
         path.setKnob(kRepeats, addPot(dk, top, fw, gnd, 50e3));  // FEEDBACK
         dk.addCapacitor(fw, back, 100e-9);  // C28
-        dk.addResistor(back, ref, parts[kFeedback]);  // R27, into the compressor's summing node (circuit 3)
+        dk.addResistor(back, ref, parts[kFeedback]);  // R27, into the compressor's summing node (circuit 2)
         path.setKnob(kMix, addPot(dk, top, vw, gnd, 50e3));      // VOLUME
         dk.addResistor(vw, x, 47e3);        // R28
         dk.addCapacitor(x, inv, 1e-6);      // C29
         dk.addResistor(d, inv, 47e3);       // R29
-        dk.addResistor(inv, o, 47e3);       // R31
-        dk.addCapacitor(inv, o, 100e-12);   // C30
+        dk.addResistor(inv, mix, 47e3);     // R31
+        dk.addCapacitor(inv, mix, 100e-12); // C30
         dk.addResistor(inv, t, 10e3);       // R30
-        dk.addCapacitor(t, o, 6.8e-9);      // C31
-        addOpAmp(dk, vb, inv, o, opAmpSwing(kVa));  // IC1B
-        dk.addCapacitor(o, c, 1e-6);        // C32
+        dk.addCapacitor(t, mix, 6.8e-9);    // C31
+        addOpAmp(dk, vb, inv, mix, opAmpSwing(kVa));  // IC1B
+        dk.addCapacitor(mix, c, 1e-6);      // C32
         dk.addResistor(c, out, 470.0);      // R32
         dk.addResistor(out, gnd, 100e3);    // R33
         path.setOutput(out);
     }
 
-    // Circuit 3: the compressor IC2A, the filter Q2, the line's input and its bias.
+    // Circuit 2: the compressor IC2A, the filter Q2, the line's input and its bias.
     path.next();
     {
         DKCircuit& dk = path.dk();
-        const int va = path.supply(kVa), ref = path.supply(kCompanderRef), bias = path.supply(parts[kBias]);
-        const int d = path.carry(0, dry), b = path.carry(2, back);
+        const int va = path.supply(kVa), ref = fixedAt(dk, va, kCompanderRef), bias = fixedAt(dk, va, parts[kBias]);
+        const int d = path.carry(0, dry), b = path.carry(1, back);
         const int pin6 = node(), pin5 = node(), pin7 = node(), pin3 = node(), m = node();
         dk.addCapacitor(d, pin6, 10e-6);    // C6
         dk.addResistor(b, pin5, parts[kFeedback]);  // R27

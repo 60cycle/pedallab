@@ -37,12 +37,38 @@ constexpr ClampParams kNe570{.vHigh = -2.0, .vLow = kB + 1.2};
 // Part values the Guts panel may change (EchoModel::parts), in this order.
 enum { kBias1, kGain1, kBias2, kGain2, kC43, kRectCaps };
 
+// A node at a fixed voltage, by way of `low`, a node at kB, and not of a source of its own: each source is a row more
+// in the solver's products, a node costs nothing.
+int fixedAt(DKCircuit& dk, int low, double volts) {
+    const int n = dk.addNode();
+    dk.addVcvs(n, gnd, low, gnd, volts / kB);
+    return n;
+}
+
+// addOpAmp() (core/dsp/OpAmp.h) for one that hangs below ground, its clamp raised until the lower rail is at 2 V: only
+// between rails above ground does the solver take a clamp's voltage as it is, without asking its limit.
+void addOpAmpBelow(DKCircuit& dk, int low, int inp, int inn, int out, const ClampParams& swing) {
+    const int a = dk.addNode(), b = dk.addNode(), o = dk.addNode(), lift = fixedAt(dk, low, 2.0 - swing.vLow);
+    dk.addVcvs(a, lift, inp, inn, 10e3);
+    dk.addResistor(a, b, 10e3);
+    dk.addClamp(b, {.vHigh = swing.vHigh - swing.vLow + 2.0, .vLow = 2.0});
+    dk.addVcvs(o, gnd, b, lift, 1.0);
+    dk.addResistor(o, out, 50);
+}
+
+// A copy of a node's voltage, which does not feel what hangs on it, as EchoPath::carry gives another circuit.
+int copyOf(DKCircuit& dk, int node) {
+    const int copy = dk.addNode();
+    dk.addVcvs(copy, gnd, node, gnd, 1.0);
+    return copy;
+}
+
 // U3A, U4A and the like: a follower with gain 1 + rf / rg, whose network's foot is a capacitor.
 struct Gain {
     double rf, rg, farads;
 };
 // Two poles, R - R - C with the first joint's capacitor from the output (Sallen and Key).
-int addLowPass(DKCircuit& dk, int in, int joint, double r1, double r2, const Gain& gain) {
+int addLowPass(DKCircuit& dk, int low, int in, int joint, double r1, double r2, const Gain& gain) {
     const int p = dk.addNode(), n = dk.addNode(), foot = dk.addNode(), out = dk.addNode();
     dk.addResistor(in, joint, r1);
     dk.addCapacitor(joint, out, 2.7e-9);
@@ -54,19 +80,27 @@ int addLowPass(DKCircuit& dk, int in, int joint, double r1, double r2, const Gai
         dk.addCapacitor(foot, gnd, gain.farads);
     else
         dk.addResistor(foot, gnd, 1.0);
-    addOpAmp(dk, p, n, out, kSwing);
+    addOpAmpBelow(dk, low, p, n, out, kSwing);
     return out;
 }
 
+// Two circuits, each with a half of the NE570. A circuit of op-amps alone costs the solver nearly as much as one with
+// a compander's half, whose gain cell is always at work, and beside that an op-amp between its rails costs little. So
+// every op-amp is with one half or the other: with the compressor as many as leave that circuit at four ports, the
+// most that the solver's shortest steps take, and the rest with the expander.
+// Where an op-amp drives the next, that one has a copy of its output: the op-amp does not feel it.
 void build(EchoPath& path, const PartValues& parts) {
     const auto node = [&path] { return path.dk().addNode(); };
 
-    // Circuit 0: U1A, its gain LEVEL.
+    // Circuit 0, up to BLEND.
+    int low = path.supply(kB), ref = fixedAt(path.dk(), low, kB + kCompanderRef);
+    const int c = fixedAt(path.dk(), low, kC);
+
+    // U1A, its gain LEVEL.
     int dry = -1;
     {
         DKCircuit& dk = path.dk();
         const int in = path.guitar();
-        const int c = path.supply(kC);
         const int a = node(), inv = node(), w = node();
         dry = node();
         dk.addResistor(in, gnd, 2.2e6);      // R1
@@ -75,69 +109,70 @@ void build(EchoPath& path, const PartValues& parts) {
         dk.addCapacitor(inv, dry, 27e-12);   // C2
         dk.addResistor(inv, w, 22e3);        // R3
         path.setKnob(kGain, addRheostat(dk, w, dry, 1e6));  // LEVEL
-        addOpAmp(dk, c, inv, dry, kSwing);
+        addOpAmpBelow(dk, low, c, inv, dry, kSwing);
         path.setDry(dry);
     }
 
-    // Circuit 1: from the first chip to the second, U2B.
-    path.next();
+    // From the first chip to the second, U2B.
     {
         DKCircuit& dk = path.dk();
-        const int o1 = path.fromChip(0, mn3005(-kA, kA)), bias = path.supply(parts[kBias2]);
+        const int o1 = path.fromChip(0, mn3005(-kA, kA)), bias = fixedAt(dk, low, parts[kBias2]);
         const int o = node(), a = node(), inv = node(), out = node();
         dk.addResistor(o1, o, 2.4e3);        // R22, R23: one output at a time
         dk.addResistor(o, gnd, 100e3);       // R24
         dk.addCapacitor(o, a, 1e-6);         // C15
         dk.addResistor(a, inv, 100e3);       // R25
         dk.addResistor(inv, out, 39e3 + parts[kGain1] * 1e3);  // R26, GAIN 1
-        addOpAmp(dk, bias, inv, out, kSwing);
+        addOpAmpBelow(dk, low, bias, inv, out, kSwing);
         path.toChip(1, out);
         path.addProbe("MN3005 no. 2, pin 7", out);
     }
 
-    // Circuit 2: the second chip's output, U3A and the first filter, U3B.
-    path.next();
+    // The second chip's output, U3A and the first filter, U3B.
     int filtered = -1;
     {
         DKCircuit& dk = path.dk();
-        const int o1 = path.fromChip(1, mn3005(-kA, kA)), c = path.supply(kC);
-        const int o = node(), a = node(), inv = node(), out = node();
+        const int o1 = path.fromChip(1, mn3005(-kA, kA));
+        const int o = node(), a = node(), inv = node(), u3a = node(), out = node();
         dk.addResistor(o1, o, 2.5e3);        // BAL, 5k in the middle: one output at a time
         dk.addResistor(o, gnd, 100e3);       // R27
         dk.addCapacitor(o, a, 0.22e-6);      // C33
         dk.addResistor(a, inv, 680e3);       // R48
         dk.addResistor(inv, out, 100e3 + parts[kGain2] * 1e3);  // R47, GAIN 2
-        addOpAmp(dk, c, inv, out, kSwing);
-        filtered = addLowPass(dk, out, node(), 16e3, 16e3, {33.2e3, 24.3e3, 4.7e-6});  // R46, R45, C31, C32; R43, R44, C30
+        // U3A without a clamp: it stays within 1.9 V of half the supply, 3 V and more from its rails, whatever goes
+        // into the chip. That gives 3.3 V at most either way of its middle, R48 and R47 pass 0.27 of it at most, and
+        // C33, charged to one end when it goes to the other, doubles it at most.
+        dk.addVcvs(u3a, gnd, c, inv, 10e3);
+        dk.addResistor(u3a, out, 50);
+        // R46, R45, C31, C32; R43, R44, C30
+        filtered = addLowPass(dk, low, out, node(), 16e3, 16e3, {33.2e3, 24.3e3, 4.7e-6});
     }
 
-    // Circuit 3: the second filter, U4A, and the expander.
-    path.next();
+    // The second filter, U4A, and the expander.
     int wet = -1;
     {
         DKCircuit& dk = path.dk();
-        const int low = path.supply(kB), ref = path.supply(kB + kCompanderRef);
-        const int f = path.carry(2, filtered);
+        const int f = copyOf(dk, filtered);
         const int a = node(), pin14 = node(), pin11 = node(), pin12 = node();
         wet = node();
         dk.addResistor(f, a, 470.0);         // R42
         dk.addCapacitor(a, gnd, 47e-9);      // C29
-        const int out = addLowPass(dk, a, node(), 15e3, 16e3, {15e3, 39e3, 4.7e-6});  // R41, R40, C27, C28; R38, R39, C26
+        // R41, R40, C27, C28; R38, R39, C26
+        const int out = addLowPass(dk, low, a, node(), 15e3, 16e3, {15e3, 39e3, 4.7e-6});
         dk.addCapacitor(out, pin14, 4.7e-6); // C25
         path.addCompander({.ref = ref, .low = low, .rectifier = pin14, .cell = pin14, .resistor = pin11, .summing = pin12},
                           parts[kRectCaps] * 1e-6);  // C23
         dk.addResistor(pin11, wet, 7.5e3);   // R34
         dk.addResistor(pin12, low, 11e3);    // R37
-        addOpAmp(dk, ref, pin12, wet, kNe570);
+        addOpAmpBelow(dk, low, ref, pin12, wet, kNe570);
         path.addProbe("NE570 pin 10", wet);
     }
 
-    // Circuit 4: the repeats' treble cut U4B, BLEND, the output.
-    path.next();
+    // The repeats' treble cut U4B, BLEND, the output.
     {
         DKCircuit& dk = path.dk();
-        const int d = path.carry(0, dry), w = path.carry(3, wet);
-        const int p = node(), n = node(), o = node(), t = node(), top = node(), low = node(), wiper = node(), out = node();
+        const int d = copyOf(dk, dry), w = copyOf(dk, wet);
+        const int p = node(), n = node(), o = node(), t = node(), top = node(), end = node(), wiper = node(), out = node();
         dk.addResistor(w, p, 100e3);         // R33
         dk.addCapacitor(p, gnd, 1e-6);       // C21
         dk.addResistor(w, n, 240e3);         // R32
@@ -145,21 +180,23 @@ void build(EchoPath& path, const PartValues& parts) {
         dk.addCapacitor(n, o, 150e-12);      // C19
         dk.addResistor(o, t, 330e3);         // R30
         dk.addCapacitor(t, n, 120e-12);      // C20
-        addOpAmp(dk, p, n, o, kSwing);
+        addOpAmpBelow(dk, low, p, n, o, kSwing);
         dk.addCapacitor(o, top, 22e-6);      // C18
-        dk.addCapacitor(d, low, 47e-6);      // C3
-        dk.addResistor(low, gnd, 47e3);      // R28
-        path.setKnob(kMix, addPot(dk, top, wiper, low, 10e3));  // BLEND
+        dk.addCapacitor(d, end, 47e-6);      // C3
+        dk.addResistor(end, gnd, 47e3);      // R28
+        path.setKnob(kMix, addPot(dk, top, wiper, end, 10e3));  // BLEND
         dk.addResistor(wiper, out, 150.0);   // R29
         path.setOutput(out);
     }
 
-    // Circuit 5: FEEDBACK, and U1B, which adds the repeats to the signal: R4 and C4 its treble lift.
+    // Circuit 1, from there to the first chip: FEEDBACK, and U1B, which adds the repeats to the signal, R4 and C4
+    // its treble lift.
     path.next();
+    low = path.supply(kB), ref = fixedAt(path.dk(), low, kB + kCompanderRef);
     int mixed = -1;
     {
         DKCircuit& dk = path.dk();
-        const int d = path.carry(0, dry), w = path.carry(3, wet);
+        const int d = path.carry(0, dry), w = path.carry(0, wet);
         const int a = node(), top = node(), wiper = node(), b = node(), p = node(), n = node(), foot = node();
         mixed = node();
         dk.addCapacitor(w, a, 0.47e-6);      // C22
@@ -173,15 +210,14 @@ void build(EchoPath& path, const PartValues& parts) {
         dk.addResistor(mixed, n, 200e3);     // R6
         dk.addResistor(n, foot, 200e3);      // R7
         dk.addCapacitor(foot, gnd, 1e-6);    // C17
-        addOpAmp(dk, p, n, mixed, kSwing);
+        addOpAmpBelow(dk, low, p, n, mixed, kSwing);
     }
 
-    // Circuit 6: the compressor, the filter U2A, the first chip's input and its bias.
-    path.next();
+    // The compressor, the filter U2A, the first chip's input and its bias.
     {
         DKCircuit& dk = path.dk();
-        const int low = path.supply(kB), ref = path.supply(kB + kCompanderRef), bias = path.supply(parts[kBias1]);
-        const int m = path.carry(5, mixed);
+        const int bias = fixedAt(dk, low, parts[kBias1]);
+        const int m = copyOf(dk, mixed);
         const int pin6 = node(), pin5 = node(), pin7 = node(), pin3 = node(), mid = node();
         dk.addCapacitor(m, pin6, 0.22e-6);   // C7
         dk.addResistor(pin6, pin5, 68e3);    // R9
@@ -191,10 +227,11 @@ void build(EchoPath& path, const PartValues& parts) {
         dk.addResistor(pin5, mid, 68e3);     // R11
         dk.addCapacitor(mid, gnd, 10e-6);    // C9
         dk.addResistor(mid, pin7, 68e3);     // R8
-        addOpAmp(dk, ref, pin5, pin7, kNe570);
+        addOpAmpBelow(dk, low, ref, pin5, pin7, kNe570);
         const int joint = node(), a = node(), pin = node();
         dk.addResistor(joint, gnd, 51e3);    // R12
-        const int out = addLowPass(dk, pin7, joint, 24e3, 16e3, {33e3, 33e3, 0.0});  // R10, R13, C10, C11; R14, R15
+        // R10, R13, C10, C11; R14, R15
+        const int out = addLowPass(dk, low, pin7, joint, 24e3, 16e3, {33e3, 33e3, 0.0});
         dk.addResistor(out, a, 1e3);         // R16
         dk.addCapacitor(a, gnd, 33e-9);      // C13
         dk.addCapacitor(a, pin, 1e-6);       // C14

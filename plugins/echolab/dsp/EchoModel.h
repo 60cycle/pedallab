@@ -2,8 +2,9 @@
 // them, or a tape), its knobs, its Mode switch and the part values the Guts panel may change.
 //
 // A model is plain data plus the functions that build its circuits and time its line. Its circuit
-// comes in several parts, run in order every sample: they are split at the line and where an
-// op-amp's output drives the next (a big circuit costs more than the sum of its parts). A line's
+// comes in a few parts, run in order every sample: they are split at the line, and where an op-amp's
+// output drives the next if that saves work (each part takes the solver two steps or more a sample,
+// however little is in it; each step costs more with every transistor, clamp and compander). A line's
 // output is known before its input, so what follows the line runs first and what it feeds back is
 // there, in the same sample, for what leads into it. The guitar, the amp and the sample
 // rate are echo::Echo's, the same for every model.

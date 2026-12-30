@@ -31,34 +31,34 @@ public:
     int guitar() override {
         if (e.guitarCircuit >= 0) throw std::logic_error("one guitar");
         e.guitarCircuit = current();
-        return addGuitar(dk(), feed({.kind = Feed::kSignal}), source).jack;
+        return addGuitar(dk(), feed(kSignalLine), source).jack;
     }
-    int supply(double volts) override { return feed({.kind = Feed::kFixed, .volts = volts}); }
+    int supply(double volts) override {
+        const int line = kFixedLines + numFixed++;
+        const int node = feed(line);  // throws before there are too many
+        e.lines[(size_t)line] = volts;
+        return node;
+    }
     void next() override {
         if (e.numCircuits_ >= kMaxCircuits) throw std::logic_error("too many circuits");
         here(e.numCircuits_++) = Circuit{};
     }
     int carry(int from, int node) override {
         if (from < 0 || from >= current()) throw std::logic_error("carry: from an earlier circuit");
-        return feed({.kind = Feed::kLink, .from = from, .output = output(from, node), .node = node});
+        return feed(output(from, node));
     }
     int fromChip(int k, const BbdParams& p) override {
         chip(k).params = p;
         chip(k).placed = true;
         const int n = dk().addNode();
-        dk().addResistor(feed({.kind = Feed::kChip, .from = k}), n, p.outputOhms);
+        dk().addResistor(feed(kChipLines + k), n, p.outputOhms);
         return n;
     }
-    void toChip(int k, int node) override {
-        Chip& c = chip(k);
-        c.circuit = current();
-        c.output = output(current(), node);
-        c.node = node;
-    }
+    void toChip(int k, int node) override { chip(k).in = output(current(), node); }
     int fromTape(int k, const TapeParams& p) override {
         chip(k).tapeParams = p;
         chip(k).placed = true;
-        return feed({.kind = Feed::kChip, .from = k});
+        return feed(kChipLines + k);
     }
     void toTape(int k, int node, double ohms) override {
         toChip(k, node);
@@ -67,41 +67,47 @@ public:
     void addCompander(const CompanderPins& pins, double farads) override {
         if (here().rectifier >= 0) throw std::logic_error("one compander half to a circuit");
         here().compander.add(dk(), pins, farads);
-        here().rectifier = checked(dk().addOutput(pins.rectifier, pins.ref));
+        here().rectifier = addOutput(current(), pins.rectifier, pins.ref);
     }
     void setKnob(int role, const Pot& pot) override {
         if (!e.model_->hasKnob(role)) throw std::logic_error("a pot for a knob the model doesn't have");
         e.pots[(size_t)role] = {current(), pot};
     }
     void setOutput(int node) override {
-        e.outCircuit = current();
-        e.outNode = node;
         dk().addResistor(node, gnd, kAmpLoad);
-        e.outIndex = output(current(), node);
+        e.outLine = output(current(), node);
     }
     void setDry(int node) override {
         if (current() != e.guitarCircuit) throw std::logic_error("setDry: in the guitar's circuit");
-        e.dryNode = node;
-        e.dryIndex = output(current(), node);
+        e.dryLine = output(current(), node);
     }
     void addProbe(const char* name, int node) override {
         if (e.numProbes >= kMaxProbes) throw std::logic_error("too many probes");
         e.probes[(size_t)e.numProbes++] = {name, node, current()};
     }
 
-    int feed(const Feed& f) {
+private:
+    // A source in this circuit that holds what is on `line`: its node.
+    int feed(int line) {
         const int node = dk().addNode(), k = dk().addVoltageSource(node, gnd);
         if (k >= kMaxInputs) throw std::logic_error("too many sources in one circuit");
-        here().feeds[(size_t)k] = f;
+        here().inputs[(size_t)k] = line;
         here().numInputs = k + 1;
         return node;
     }
-    int output(int circuit, int node) { return checked(e.circuits[(size_t)circuit].dk.addOutput(node, gnd)); }
-
-private:
-    static int checked(int output) {
-        if (output >= kMaxOutputs) throw std::logic_error("too many outputs from one circuit");
-        return output;
+    // The line of a circuit's node, the same one for all who ask for it.
+    int output(int circuit, int node) {
+        const Circuit& c = here(circuit);
+        const auto end = c.nodes.begin() + c.numOutputs, it = std::find(c.nodes.begin(), end, node);
+        return it != end ? outputLines(circuit) + (int)(it - c.nodes.begin()) : addOutput(circuit, node, gnd);
+    }
+    int addOutput(int circuit, int node, int ref) {
+        Circuit& c = here(circuit);
+        const int k = c.dk.addOutput(node, ref);
+        if (k >= kMaxOutputs) throw std::logic_error("too many outputs from one circuit");
+        c.nodes[(size_t)k] = ref == gnd ? node : -1;
+        c.numOutputs = k + 1;
+        return outputLines(circuit) + k;
     }
     Chip& chip(int k) {
         if (k < 0 || k >= kMaxChips) throw std::logic_error("no such chip");
@@ -114,6 +120,7 @@ private:
 
     Echo& e;
     Source source;
+    int numFixed = 0;  // the fixed voltages' lines
 };
 
 void Echo::prepare(const EchoModel& model, double sampleRate, const EchoConfig& cfg) {
@@ -159,29 +166,30 @@ void Echo::prepare(const EchoModel& model, double sampleRate, const EchoConfig& 
         const Probe& p = probes[(size_t)k];
         bias_[(size_t)k] = {p.name, circuit(p.stage).dcNodeVoltages()[(size_t)p.node]};
     }
-    dryRest = circuits[(size_t)guitarCircuit].y[(size_t)dryIndex] = circuit(guitarCircuit).dcNodeVoltages()[(size_t)dryNode];
+    dryRest = lines[(size_t)dryLine];
     input.prepare(fs, cfg.source, cfg.diCompensation);
 }
 
 void Echo::build(const PartValues& values, Source source) {
     numCircuits_ = numChips_ = numProbes = 0;
-    outCircuit = guitarCircuit = dryNode = -1;
+    outLine = guitarCircuit = dryLine = -1;
+    lines = {};
     pots = {};
     probes = {};
     for (Chip& c : chips) c = {};
     Builder path(*this, source);
     model_->build(path, values);
-    if (outCircuit < 0 || dryNode < 0) throw std::logic_error("no output, or no dry signal");
+    if (outLine < 0 || dryLine < 0) throw std::logic_error("no output, or no dry signal");
     for (int k = 0; k < numChips_; ++k) {
         const Chip& c = chips[(size_t)k];
-        if (!c.placed || c.output < 0) throw std::logic_error("a chip without its output or input");
+        if (!c.placed || c.in < 0) throw std::logic_error("a chip without its output or input");
         if ((c.headOhms > 0.0) != (model_->slide != nullptr)) throw std::logic_error("a tape has a slide, a chip a clock");
     }
 }
 
-// The circuits' operating points in order, each one's carried nodes at the earlier ones'. A chip's
-// output rests at what its input's rest makes it, which a later circuit sets: again, once those
-// are known (nothing but the chips leads back, and only capacitors lead on from them).
+// The circuits' operating points in order, each one's carried nodes at the earlier ones', and all the
+// lines at them. A chip's output rests at what its input's rest makes it, which a later circuit sets:
+// again, once those are known (nothing but the chips leads back, and only capacitors lead on from them).
 void Echo::settle(double sampleRate) {
     for (int k = 0; k < numChips_; ++k) {
         Chip& c = chips[(size_t)k];
@@ -191,34 +199,27 @@ void Echo::settle(double sampleRate) {
             continue;
         }
         c.line.prepare(c.params, sampleRate, c.params.centre);
-        c.rest = c.line.transfer(c.params.centre);
+        c.rest = lines[(size_t)(kChipLines + k)] = c.line.transfer(c.params.centre);
     }
     for (int round = 0; round < 4; ++round) {
         for (int i = 0; i < numCircuits_; ++i) {
             Circuit& c = circuits[(size_t)i];
-            std::vector<double> dc((size_t)c.numInputs, 0.0);
-            for (int n = 0; n < c.numInputs; ++n) {
-                const Feed& f = c.feeds[(size_t)n];
-                switch (f.kind) {
-                case Feed::kSignal: break;
-                case Feed::kFixed: dc[(size_t)n] = f.volts; break;
-                case Feed::kLink: dc[(size_t)n] = circuit(f.from).dcNodeVoltages()[(size_t)f.node]; break;
-                case Feed::kChip: dc[(size_t)n] = chips[(size_t)f.from].rest; break;
-                }
-                c.u[(size_t)n] = dc[(size_t)n];
-            }
+            std::vector<double> dc;
+            for (int n = 0; n < c.numInputs; ++n) dc.push_back(lines[(size_t)c.inputs[(size_t)n]]);
             if (c.rectifier >= 0) c.compander.prepare(c.dk, sampleRate);
             c.dk.prepare(sampleRate, dc);
+            for (int n = 0; n < c.numOutputs; ++n)
+                if (const int node = c.nodes[(size_t)n]; node >= 0)
+                    lines[(size_t)(outputLines(i) + n)] = c.dk.dcNodeVoltages()[(size_t)node];
         }
         bool settled = true;
         for (int k = 0; k < numChips_; ++k) {
             Chip& c = chips[(size_t)k];
-            chipIns[(size_t)k] = circuit(c.circuit).dcNodeVoltages()[(size_t)c.node];
             if (c.headOhms > 0.0) continue;  // the tape gives nothing at rest
-            const double rest = c.line.transfer(chipIns[(size_t)k]);
+            const double rest = c.line.transfer(chipIn(k));
             settled &= std::abs(rest - c.rest) < 1e-9;
-            c.rest = rest;
-            c.line.prepare(c.params, sampleRate, chipIns[(size_t)k]);
+            c.rest = lines[(size_t)(kChipLines + k)] = rest;
+            c.line.prepare(c.params, sampleRate, chipIn(k));
         }
         if (settled) break;
     }
@@ -307,29 +308,23 @@ double Echo::process(double vin) {
     --lfoCount;
     hz += hzStep;
 
+    lines[kSignalLine] = vin;
+    for (int k = 0; k < numChips_; ++k) lines[(size_t)(kChipLines + k)] = chipVolts(k);
     for (int i = 0; i < numCircuits_; ++i) {
         Circuit& c = circuits[(size_t)i];
-        for (int n = 0; n < c.numInputs; ++n) {
-            const Feed& f = c.feeds[(size_t)n];
-            if (f.kind == Feed::kLink)
-                c.u[(size_t)n] = circuits[(size_t)f.from].y[(size_t)f.output];
-            else if (f.kind == Feed::kChip)
-                c.u[(size_t)n] = chipVolts(f.from);
-            else if (f.kind == Feed::kSignal)
-                c.u[(size_t)n] = vin;
-        }
-        c.dk.process(c.u.data(), c.y.data());
-        if (c.rectifier >= 0) c.compander.step(c.dk, c.y[(size_t)c.rectifier]);
+        double u[kMaxInputs];
+        for (size_t n = 0; n < (size_t)c.numInputs; ++n) u[n] = lines[(size_t)c.inputs[n]];
+        c.dk.process(u, &lines[(size_t)outputLines(i)]);
+        if (c.rectifier >= 0) c.compander.step(c.dk, lines[(size_t)c.rectifier]);
     }
     for (int k = 0; k < numChips_; ++k) {
         Chip& c = chips[(size_t)k];
-        chipIns[(size_t)k] = circuits[(size_t)c.circuit].y[(size_t)c.output];
         if (c.headOhms > 0.0)
-            c.tape.process(chipIns[(size_t)k] / c.headOhms);
+            c.tape.process(chipIn(k) / c.headOhms);
         else
-            c.line.process(chipIns[(size_t)k], hz);
+            c.line.process(chipIn(k), hz);
     }
-    return circuits[(size_t)outCircuit].y[(size_t)outIndex];
+    return lines[(size_t)outLine];
 }
 
 }  // namespace echo

@@ -40,12 +40,13 @@ public:
     // from now on, whatever goes into them. nullopt: the line's own again.
     void holdChips(std::optional<std::array<double, kMaxChips>> volts) { held = volts; }
     int numChips() const { return numChips_; }
-    double chipIn(int k) const { return chipIns[(size_t)k]; }  // its input pin's voltage at the last sample
+    // Its input pin's voltage at the last sample (0 for a chip there isn't).
+    double chipIn(int k) const { return k < numChips_ ? lines[(size_t)chips[(size_t)k].in] : 0.0; }
     double chipRest(int k) const { return chips[(size_t)k].rest; }  // its output's with no signal
 
     // The signal on its way into the line, without what comes back from it, at the last sample
     // (V, about its rest): what the first repeat will be.
-    double dryVolts() const { return circuits[(size_t)guitarCircuit].y[(size_t)dryIndex] - dryRest; }
+    double dryVolts() const { return lines[(size_t)dryLine] - dryRest; }
     // With the clock as it is now, or the slide.
     double delaySeconds() const { return model_->slide != nullptr ? chips[0].tape.delaySeconds() : seconds(hz); }
     // The delay the TIME pot gives: the clock at the middle of the LFO's swing.
@@ -68,21 +69,20 @@ public:
 private:
     class Builder;  // the EchoPath a model builds
     static constexpr int kMaxInputs = 8, kMaxOutputs = 6;
-    // What a circuit's input source holds: the signal, a fixed voltage, a node of an earlier
-    // circuit (circuit `from`'s output `output`, node `node` there), a chip's output.
-    struct Feed {
-        enum Kind : unsigned char { kSignal, kFixed, kLink, kChip } kind = kFixed;
-        int from = 0, output = 0, node = 0;
-        double volts = 0.0;
-    };
+    // Every voltage a circuit's input source can hold, in one row (`lines`): the signal, the chips'
+    // outputs, the circuits' outputs, the fixed voltages. An input is the number of its line: a sample
+    // does not ask which kind it is, and the number holds in a copy of the engine.
+    static constexpr int kSignalLine = 0, kChipLines = 1, kOutputLines = kChipLines + kMaxChips;
+    static constexpr int kFixedLines = kOutputLines + kMaxCircuits * kMaxOutputs;
+    static constexpr int kMaxLines = kFixedLines + kMaxCircuits * kMaxInputs;
+    static int outputLines(int c) { return kOutputLines + c * kMaxOutputs; }  // the first of circuit c's
     struct Circuit {
         DKCircuit dk;
-        int numInputs = 0;
-        std::array<Feed, kMaxInputs> feeds{};
-        std::array<double, kMaxInputs> u{};
-        std::array<double, kMaxOutputs> y{};
+        int numInputs = 0, numOutputs = 0;
+        std::array<int, kMaxInputs> inputs{};  // the line of each
+        std::array<int, kMaxOutputs> nodes{};  // the node of each; -1: the rectifier's, which is not to ground
         Compander compander;
-        int rectifier = -1;  // the output that is its rectifier's voltage; -1: no compander here
+        int rectifier = -1;  // the line of its rectifier's voltage; -1: no compander here
     };
     struct Chip {  // or the tape
         BbdParams params;
@@ -90,7 +90,7 @@ private:
         TapeParams tapeParams;
         Tape tape;
         double headOhms = 0.0;  // of the record head's sense resistance; 0: a chip
-        int circuit = 0, output = -1, node = -1;  // its input pin
+        int in = -1;  // its input pin's line
         double rest = 0.0;
         bool placed = false;  // its output is in a circuit
     };
@@ -117,9 +117,9 @@ private:
     const EchoModel* model_ = nullptr;
     PartValues parts{};
     std::array<Circuit, kMaxCircuits> circuits;
-    int numCircuits_ = 0, outCircuit = -1, outNode = -1, outIndex = 0;
+    int numCircuits_ = 0, outLine = -1;
+    std::array<double, kMaxLines> lines{};
     std::array<Chip, kMaxChips> chips;
-    std::array<double, kMaxChips> chipIns{};
     int numChips_ = 0;
     std::optional<std::array<double, kMaxChips>> held;
     std::array<KnobPot, kMaxKnobs> pots{};
@@ -136,7 +136,7 @@ private:
     double fs = 96000.0, hz = 10e3, hzStep = 0.0;
 
     InputStage input;
-    int guitarCircuit = -1, dryIndex = 0, dryNode = -1;
+    int guitarCircuit = -1, dryLine = -1;
     double dryRest = 0.0;
     std::array<Probe, kMaxProbes> probes{};
     int numProbes = 0;

@@ -1038,9 +1038,11 @@ plugins/echolab/
                         -> out/<id>/validation.txt
 ```
 
-A model is several small netlists instead of one big one: a pedal like this has a dozen op-amps, and
+A model is two or three netlists instead of one big one: a pedal like this has a dozen op-amps, and
 an op-amp's output holds its voltage whatever hangs on it, so the circuit can be cut there
-(`EchoPath::next`, `carry`). The chip cuts it too: its input pin draws nothing and its output is a
+(`EchoPath::next`, `carry`). Not at every one: a netlist of op-amps alone costs the solver nearly as
+much as one with a compander half or transistors, so the op-amps are solved along with those, what they
+drive on a copy of their output (`copyOf`). The chip cuts it too: its input pin draws nothing and its output is a
 voltage. A sample runs the netlists in order. What a chip gives out in a sample was decided when the
 sample went in, thousands of clock periods ago, so the circuits after the chip can run before the one
 that leads into it: the feedback around the pedal needs no delay of its own and no iteration.
