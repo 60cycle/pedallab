@@ -1,7 +1,7 @@
 # How the models were made
 
 The research behind each of WahLab's wah models, and FuzzLab's fuzzes, PhaseLab's phasers and
-CompLab's compressors at the end: where each circuit comes from, what was changed to match real pedals, and what is still an estimate. The [README](../plugins/wahlab/README.md#how-the-models-were-made)
+CompLab's compressors, SpringLab's reverbs and EchoLab's echoes at the end: where each circuit comes from, what was changed to match real pedals, and what is still an estimate. The [README](../plugins/wahlab/README.md#how-the-models-were-made)
 has the short version; [development.md](development.md) has the tools these numbers come from.
 
 Product names are trademarks of their respective owners, who are not associated or
@@ -786,3 +786,121 @@ The pan is not a circuit; this is what it is built from.
 - Validation (`plugins/springlab/reference/out/princeton/validation.txt`): 12 cases: within
   0.25 % RMS of SPICE, except far into clipping (2.6 %) and at 5 kHz (0.9 % in the pan's current).
 - Not yet checked against a recording of a real amp.
+
+## EchoLab: the bucket-brigade chip and its compander
+
+The DM-2 and the Memory Man delay the sound with Matsushita's MN3005: 4096 capacitors in a row, half of them holding
+samples, handed on at every tick of a clock. The delay is 2048 clock periods. The circuits round it
+are models like every other lab's; this is what the chip is built from.
+
+- Its data sheet gives curves, and `core/dsp/Bbd.h` follows them at 15 V (`echotool chip`):
+  distortion at 1 kHz 0.16, 0.35 and 0.65 % at 0.45, 1 and 1.6 V RMS (the sheet: 0.18, 0.31, 0.65),
+  1.7 % at 1.85 V (2.5); at a 10 kHz clock -1.1 dB at 2.1 kHz and -2.1 at 3 kHz (-1.2, -2.2); at
+  40 kHz -1.7 dB at 10 kHz (-1.9). On a lower supply its range shrinks as the sheet's curves do: 2.7 V
+  either way at 15 V, 1.1 V on the DM-2's 8.7 V.
+- It dulls the treble twice: by holding each sample for a whole period, and by the charge every
+  transfer leaves behind, 3.4 % of a sample in each neighbour here, fitted to those responses.
+- Its gain: the sheet says 0 dB, give or take 4. That spread matters more than any other number in
+  these pedals: see the DM-2.
+- The compander (NE570, NE571) is onsemi's data sheet: the rectifier's 10k, the gain cell's and the
+  input's 20k, the 1.8 V reference, a gain of one at 0.775 V. Its averaging capacitor sets the
+  attack and the release, 2.2 ms in the DM-2 and 10 ms in the Memory Man.
+- Not in it: the chip's hiss and its clock's feedthrough (the pedals' balance trimmers are taken as
+  set), leakage at the slowest clocks, the gain cell's own 0.3 % distortion.
+
+## EchoLab: Boss DM-2
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `dm2` | Dark 81 | Boss DM-2 (1981) | The schematic in [Aion FX's documentation of its Amethyst](https://aionfx.com/project/amethyst-analog-delay/), a DM-2 with nothing changed in the audio path; onsemi's and Matsushita's data sheets | MN3005, MN3101, NE571, 4558, four transistors |
+
+- Circuit: a buffer; an op-amp that lifts the treble; the compressor; a steep filter at about 3 kHz;
+  the chip; two more filters; the expander. INTENSITY sends the repeats back into the compressor's
+  summing node, ECHO into the last op-amp, which adds the dry sound and takes the lift back out. So
+  ECHO never touches the dry sound.
+- INTENSITY is linear as in the pedal. Aion's build has a log pot there.
+- The clock: no data sheet of the MN3101 that gives a formula was found. The model is a CMOS
+  oscillator's, 4.4 R C a period plus 2.1 us in the chip, which gives the pedal's 20 ms at one end; the
+  CLOCK trimmer at 477k gives 300 ms at the other, at the 6.8 kHz Aion says to set.
+- TIME turns the other way from the pedal's REPEAT RATE: up is longer, as on the other models.
+- The chip's gain is 2 dB above the data sheet's typical, an estimate. At the typical one the first
+  repeat is 4 dB under the note and the pedal takes off only from 9; Aion says it does at 12 o'clock,
+  for which the chip would need the sheet's whole 4 dB. With 2 dB the first repeat is as loud as the
+  note (ECHO up) and it takes off at about 7, first at 1.2 kHz, where the filters peak. A Guts row for that reason.
+- Left out: the electronic bypass (EchoLab's own is clean), the supply's ripple.
+- Guts: the chip's bias and gain, the CLOCK trimmer, R27 (the feedback), the compander's capacitors.
+- Validation (`plugins/echolab/reference/out/dm2/validation.txt`): everything but the chip, 12 cases
+  from 10 mV to clipping: the output within 0.2 % RMS of SPICE, 1.1 % at 2.5 kHz.
+- Not yet checked against a recording of a real pedal.
+
+## EchoLab: Electro-Harmonix Deluxe Memory Man
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `memoryman` | Warble 78 | Electro-Harmonix Deluxe Memory Man EH-7850 (1978) | New Sensor's [factory drawing](https://music-electronics-forum.com/filedata/fetch?id=985053) of the reissue on the same chips (9 July 1995, Howard Davis, who designed the original); his [calibration sheet of 1978](https://sites.google.com/site/davidmorrinoldsite/home/trouble/troubleeffects/electro-harmonix-memory-man/eh-7850-calibration); madbean's traces, [Skoolie](https://www.madbeanpedals.com/projects/_folders/Delay/pdf/Skoolie24.pdf) and Total Recall | two MN3005s, CD4047, NE570, ten op-amps |
+
+- Circuit: LEVEL is the gain of the first op-amp, up to 20 dB, which the dry sound goes through too.
+  The second adds the repeats and lifts the treble; the compressor; a filter; the first chip; an
+  op-amp that makes up its loss; the second chip; two more filters; the expander. BLEND is a pot
+  between the dry sound and the repeats.
+- The factory drawing has R25 on the wrong side of R26: the model has it as traced from the board,
+  which is what gives the gain of one the trimmer there is set for.
+- Its trimmers are set by the calibration sheet, whose other figures the model then gives without
+  being fitted to them: at the first chip's input flat to 900 Hz, a peak of 1.28 times at 2.5 kHz
+  (the sheet: 1.33) and back at the start at 3.8 kHz; the LFO at 0.955 Hz for chorus and 4.36 Hz for
+  vibrato (just under 1, about 4). GAIN 2 is set as madbean says, for the repeats to take off
+  at three quarters of FEEDBACK.
+- The clock's period is the calibration sheet's, 9 us with DELAY down and 130 us with it up: 37 to
+  532 ms. Not derived: a varactor network lets the LFO bend the clock, and solved in ngspice as
+  drawn it gives twice that at the long end. Its shape is from there: 5.5 % for each volt of the LFO,
+  which is the sheet's swing of about 10 % at full DEPTH.
+- DC voltages, measured on a build of madbean's Total Recall and the model's: the chips' outputs
+  -10.1 and -9.7 V against -9.7 for both, the NE570's -4.71 and -6.76 V against -4.84 and -6.85.
+- Left out: the overload lamp, the supplies' ripple.
+- Guts: the four trimmers, the clock's C43, the compander's capacitors.
+- Validation (`plugins/echolab/reference/out/memoryman/validation.txt`): everything but the chips
+  and their clock, 13 cases: the output within 0.1 % RMS of SPICE, 1.2 % at 3 kHz and 0.6 % hard into
+  clipping; the LFO's rate within 0.2 %.
+- Not yet checked against a recording of a real pedal.
+
+## EchoLab: Maestro Echoplex EP-3
+
+| id | Menu name | Based on | Source | Parts |
+|---|---|---|---|---|
+| `echoplex` | Tape 70 | Maestro Echoplex EP-3 (1970) | Norlin's [Echoplex Owner-Service Manual](https://archive.org/details/maestro_ECHOPLEX_OWNER-SERVICE_MANUAL) with its supplement; the [drawing for serial no. 12961 to 28591](https://music-electronics-forum.com/filedata/fetch?id=912886); Nortronics' [head specifications](https://bh.hallikainen.org/uploads/harold/Nortronics7079L.pdf) | a tape loop, two heads, a JFET, four transistors |
+
+- Circuit: a JFET amplifies the guitar and lifts its treble. From there it goes to ECHO VOLUME and
+  through RECORD LEVEL, a trimmer, to two transistors, which drive the record head through an LC
+  network. Two more amplify the play head's millivolts by about 60 dB; ECHO SUSTAIN sends part of that
+  back to the recording. ECHO VOLUME is one pot with its wiper on ground, which shorts the echo at
+  one end and the guitar at the other. The JFET stage is the "EP-3 preamp" sold as a pedal.
+- Two corrections to the drawing. The supplement's: 0.022 uF belongs across the JFET's source
+  resistor. And ours: the drawing has 0.002 uF round the whole RECORD LEVEL trimmer. So wired, the
+  trimmer could not bring the echo down to where the manual has it set, by 14 dB, and the echo would
+  have no bass. In the model it goes round the trimmer's 47k alone. An assumption: no traced board was
+  found.
+- GAIN is that trimmer. At 5 it stands as the manual says to set it: at 1 kHz and -20 dB the echo alone
+  is as loud as the guitar alone (the model: within 1 dB).
+- ECHO SUSTAIN is the parts list's 500K audio pot. The model takes off just above 8; the manual has a
+  machine in order hold its echo at 6 to 8.
+- DC voltages, the drawing's (which it gives to 20 %) and the model's: Q1's collector 3 and 3.5 V,
+  Q2's 15 and 13.3, Q5's drain 14.4 and 13.8, Q3's collector 12.2 and 12.2, Q4's 14.3 and 14.3. The
+  transistors have no published SPICE cards: the TIS98s' current gain (165) and the TIS58's pinch-off
+  (-1.55 V) are what those voltages need.
+- The tape and heads: Nortronics gives the current into this record head, the voltage out of this play
+  head, what is left at 10 kHz and how far that is under the tape's limit, at 7.5 ips on 3M 190 tape.
+  The model (`echotool tape`): 3.4 mV for 75 uA (3.4), -3 dB (-3), 12 dB (12). Its losses are
+  Wallace's formulas (1951); its curve is Langevin's, what a biased tape follows. The tape's distance
+  to the head is the one number fitted, so it stands for the recording's own losses too.
+- Its speed, 8 ips, and the 60 to 600 ms are published measurements of a real one ([Arnardottir, Abel
+  and Smith, 2008](https://aes.org/publications/elibrary/elibrary-page/?id=14800); Zoelzer's DAFX).
+- DEPTH is not on the machine: it is how unevenly the transport runs. 5 is the manual's limit, 0.3 %
+  RMS. How that is shared out is an estimate: most at the pressure roller's 3.5 Hz, less at the capstan's 22
+  Hz, [what stands out in one real machine](https://github.com/DingJR/Echoplex), and a slow wander.
+- Left out: the bias oscillator and what leaks of it, the hysteresis that is left with a bias,
+  the erase head (the tape comes round clean), the splice, dropouts, hiss, sound-on-sound.
+- Guts: the JFET's pinch-off, the tape's speed, its distance to the head, its headroom.
+- Validation (`plugins/echolab/reference/out/echoplex/validation.txt`): everything but the tape, 13 cases
+  from 10 mV to 1.5 V: the output within 0.1 % RMS of SPICE, 0.3 % with the repeats at their loudest, 0.6
+  % at 5 kHz.
+- Not yet checked against a recording of a real machine.

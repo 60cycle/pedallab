@@ -146,6 +146,17 @@ All five models are validated against SPICE (docs/models.md); what is open is a 
 - More that fit: Hoffman's ReVibe, the Fisher K-10 Space Expander, the Premier 90, Fender's
   FR-1000, the Grampian 636.
 
+## EchoLab
+
+- [ ] Check the name in the trademark registers before its first release: a new name later breaks LV2
+      projects.
+- [ ] Check each model against recordings of a real pedal: none found yet. Most in doubt: how
+      soon the DM-2 takes off (its chip's gain, an estimate within the data sheet's 4 dB either way),
+      the Memory Man's delay between the two ends of its knob, and how the Echoplex' 0.002 uF by RECORD
+      LEVEL is really wired.
+- [ ] TIME in step with the host's tempo.
+- [ ] The chip's and the tape's hiss, as a Guts row: left out, as noise is in every lab.
+
 ## Every lab
 
 Built once in `core/plugin`, so every lab gets it.
@@ -166,14 +177,13 @@ Built once in `core/plugin`, so every lab gets it.
 
 ## Next labs
 
-Seven more labs make a board of twelve. They are in building order, with the best-known pedals of
+Six more labs make a board of twelve. They are in building order, with the best-known pedals of
 each kind that the engine can do: nothing digital, no black-box chips, no more knobs than the panel
 holds. A model is named for its sound and its year. A link is the schematic found; the pedals
 without one still need it. The pictures are drafts. First, the download's size (above): every lab
 adds to it.
 
 <p>
-  <img src="docs/images/next-labs/echolab.svg" width="24%" alt="EchoLab: a silver echo pedal">
   <img src="docs/images/next-labs/choruslab.svg" width="24%" alt="ChorusLab: a light blue chorus pedal">
   <img src="docs/images/next-labs/flangelab.svg" width="24%" alt="FlangeLab: a magenta flanger pedal">
   <img src="docs/images/next-labs/autowahlab.svg" width="24%" alt="AutoWahLab: a mint green auto-wah pedal">
@@ -182,11 +192,6 @@ adds to it.
   <img src="docs/images/next-labs/drivelab.svg" width="24%" alt="DriveLab: a dark green overdrive pedal">
 </p>
 
-- [ ] **EchoLab**, analog echo: Dark 81 ([Boss DM-2]), Warble 78 ([Electro-Harmonix Deluxe Memory
-      Man]) and, later, Tape 70 ([Maestro Echoplex EP-3]). New in the engine: the bucket-brigade
-      chip and its compander, and for Tape 70 a physical model of the tape, as SpringLab has of
-      its springs. Check the name in the trademark registers before its first release: a new name
-      later breaks LV2 projects.
 - [ ] **ChorusLab**, chorus and vibrato: Warm 79 ([Boss CE-2]), Deep 79 ([Electro-Harmonix Small
       Clone]), Lush 76 (Boss CE-1) and Vibrato 82 (Boss VB-2). Nothing new in the engine after
       EchoLab. The TC Electronic Stereo Chorus of 1976 belongs here too, once its schematic is
@@ -211,9 +216,6 @@ adds to it.
       `prepare()` instead of the `firstXPort` chains, so a new device touches fewer places.
 - [ ] Pedals in a chain in one simulation (wah into Fuzz Face).
 
-[Boss DM-2]: https://aionfx.com/project/amethyst-analog-delay/
-[Electro-Harmonix Deluxe Memory Man]: https://www.madbeanpedals.com/projects/_folders/Delay/pdf/Skoolie24.pdf
-[Maestro Echoplex EP-3]: https://music-electronics-forum.com/filedata/fetch?id=870659
 [Boss CE-2]: https://aionfx.com/project/azure-analog-chorus/
 [Electro-Harmonix Small Clone]: https://aionfx.com/project/lithium-analog-chorus/
 [MXR Flanger]: https://www.madbeanpedals.com/projects/_folders/FilterMod/pdf/Collosalus24.pdf

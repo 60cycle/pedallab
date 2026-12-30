@@ -2,7 +2,7 @@
 
 Everything needed to work on the plugins: the source layout, the editor art, what each
 control does inside the circuit, and how a model is checked and added. WahLab comes first;
-FuzzLab, PhaseLab, CompLab and SpringLab, which work the same way, are at the end. The research behind
+FuzzLab, PhaseLab, CompLab, SpringLab and EchoLab, which work the same way, are at the end. The research behind
 the models themselves is in [models.md](models.md); building from source is in the
 [README](../README.md#build-from-source).
 
@@ -138,6 +138,7 @@ plugins/fuzzlab/        the FuzzLab plugin, laid out like WahLab (see FuzzLab be
 plugins/phaselab/       the PhaseLab plugin, laid out like FuzzLab (see PhaseLab below)
 plugins/complab/        the CompLab plugin, laid out like FuzzLab (see CompLab below)
 plugins/springlab/      the SpringLab plugin, laid out like FuzzLab (see SpringLab below)
+plugins/echolab/        the EchoLab plugin, laid out like FuzzLab (see EchoLab below)
 bench/history.csv       the CPU benchmark's recorded runs: the solver's work (see CPU benchmark);
                         bench.py writes the rest: README.md and cpu.svg (CPU use for GitHub,
                         tracked) and report.html (not tracked)
@@ -192,6 +193,8 @@ blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/complab/assets/pedal/build_pedal.py -- art release
 blender -b -P plugins/springlab/assets/pedal/build_pedal.py -- art preview
 blender -b -P plugins/springlab/assets/pedal/build_pedal.py -- art release
+blender -b -P plugins/echolab/assets/pedal/build_pedal.py -- art preview
+blender -b -P plugins/echolab/assets/pedal/build_pedal.py -- art release
 cmake -S . -B build -DWAHLAB_ART=preview    # build with the preview art; release is the default
 ```
 
@@ -200,7 +203,8 @@ The table gives WahLab’s dimensions. FuzzLab and CompLab use 1920 × 1440 for 
 3840 wide, and the speed pedal's floor (`extra_width`) adds a third on the right.
 
 FuzzLab's CMake option is `-DFUZZLAB_ART=preview`, PhaseLab's `-DPHASELAB_ART=preview`,
-CompLab's `-DCOMPLAB_ART=preview`, SpringLab's `-DSPRINGLAB_ART=preview`.
+CompLab's `-DCOMPLAB_ART=preview`, SpringLab's `-DSPRINGLAB_ART=preview`,
+EchoLab's `-DECHOLAB_ART=preview`.
 FuzzLab's pedal has VOLUME and FUZZ knobs; a model's third knob (the Big Muff's Tone) is a
 slider on the display, like WahLab's Contour. PhaseLab's has SPEED and DEPTH, and a Mode
 switch whose position names the editor prints, as each model names them. The manifest's
@@ -346,8 +350,8 @@ tools/bench.py --record     # ... and add its counts to bench/history.csv: commi
 tools/bench.py --check      # Newton iterations and fallbacks against the history (CI)
 ```
 
-It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, springtool) into
-`build/bench/` (Release, no JUCE) and runs their `bench` command (`core/tools/Bench.h`), pinned
+It builds every lab's tool (wahtool, fuzztool, phasetool, comptool, springtool, echotool)
+into `build/bench/` (Release, no JUCE) and runs their `bench` command (`core/tools/Bench.h`), pinned
 to one core. Every model plays the same 4 s: a plucked riff at 0.3 V, then at 1.5 V for the
 transients, every control sweeping, at the circuit rates of both Quality settings (96 and
 192 kHz), one channel. Per model:
@@ -1002,3 +1006,96 @@ Status (`reference/out/<id>/validation.txt`, 96 kHz, a sine from rest, against S
 |---|---|---|---|
 | Surf 61 | within 1.3 % | within 0.02 % | 5 kHz: 3.1 % in the current |
 | Black 64 | within 0.25 % | within 0.24 % | far into clipping: 2.6 % in the output |
+
+## EchoLab
+
+EchoLab (`plugins/echolab/`) is built like FuzzLab: an echo engine with no framework dependencies
+(library `echodsp`), a file per circuit, SPICE subcircuits for each model, and a JUCE plugin
+around it, on the same shared code. It has no expression pedal. What is new in it: the
+bucket-brigade delay chip and its compander, for the choruses and flangers to come, and a tape
+between two heads, all in `core/dsp/`.
+
+```
+core/dsp/Bbd.h          the bucket-brigade chip: sampling, delay, output staircase, distortion; the
+                        MN3005's numbers
+core/dsp/Compander.h    half an NE570 or NE571: rectifier, averaging, gain cell, as netlist parts
+core/dsp/Tape.h         tape from a record head to a play head: saturation, the losses of short waves,
+                        an uneven speed, heads that move
+plugins/echolab/
+  dsp/EchoModel.h       what an echo model is: its circuits one after the other, knobs by role
+                        (time, repeats, mix, gain, depth), the clock and the LFO or the tape's slide,
+                        part values
+  dsp/Echo.*            runs any model: guitar or line -> circuits and chips or tape -> amp input
+  dsp/models/           a file per circuit (Dm2.cpp, MemoryMan.cpp, Echoplex.cpp), and the list of all
+                        models (Models.cpp)
+  plugin/               JUCE plugin: processor (core's ModelLab), parameters, the editor (its knobs,
+                        the lamps, the display's TIME row), EchoMeter.h (what the lamps show)
+  tools/echotool.cpp    offline engine checks and renders, used by compare.py
+  tools/plugintest.cpp  loads the built VST3 or LV2 like a DAW and checks it (build/tools/echoplugintest)
+  reference/echoes.py   the models that have a SPICE reference (Python side of dsp/models/)
+  reference/spice/      each model as a SPICE subcircuit, and the compander
+  reference/compare.py  engine vs SPICE: the circuit without the chips or the tape, and the LFO
+                        -> out/<id>/validation.txt
+```
+
+A model is several small netlists instead of one big one: a pedal like this has a dozen op-amps, and
+an op-amp's output holds its voltage whatever hangs on it, so the circuit can be cut there
+(`EchoPath::next`, `carry`). The chip cuts it too: its input pin draws nothing and its output is a
+voltage. A sample runs the netlists in order. What a chip gives out in a sample was decided when the
+sample went in, thousands of clock periods ago, so the circuits after the chip can run before the one
+that leads into it: the feedback around the pedal needs no delay of its own and no iteration.
+
+The chip (`BucketBrigade`) runs at its own clock, 7 to 111 kHz here, whose edges fall between the
+simulation's samples. It reads its input there off a cubic through four samples, and each step of
+its output staircase is drawn as the integral of a cubic B-spline, so what the staircase holds
+above half the simulation's rate does not fold back into the audio. The aliases that remain are the
+chip's own. That costs four samples of delay in all, 0.04 ms.
+
+The tape (`Tape`) keeps each sample at the place on it where the record head was at that moment, not in
+a slot per sample. The play head reads what lies round it now, through one short filter along the
+tape: the three losses of short waves (distance to the head, depth of the coating, the gap) and the
+slope that makes a head's voltage, worked out together in closed form. So wow, flutter and a sliding
+head bend the pitch by themselves, and nothing is interpolated twice. For the solver it is a chip: the
+circuit ends at the record head's current and begins again at the play head's voltage, behind the
+winding's own inductance and resistance.
+
+The compander is a multiplier in the netlist, whose gain the engine sets after each sample from the
+rectifier's average: a sample late, against an average of milliseconds. Over the first 5 ms of a note
+out of silence that is the largest difference from SPICE, 1 to 4 % at the chip's input pin.
+
+The Memory Man's LFO is a netlist of its own, stepped every 16th sample at 96 kHz (its triangle
+runs at a few hertz), with the clock drawn straight between two steps.
+
+The lamps are layers of the art, each lamp lit by itself at five brightnesses (`lamp_layer` in
+`build_pedal.py`). The editor keeps only the light each adds to the dark photo, mixes two
+brightnesses for one in between and lays the lamps over each other (`Lamp` in `core/plugin/Art.h`,
+`PedalEditor::addLamp`). What they show is not measured in the line but worked out from what went
+into it (`EchoMeter`): lamp k is as bright as the input was k delays ago, times `EchoModel::fade`
+for every time round, which `echotool repeats` checks against the engine.
+
+SPICE has no bucket brigade and no tape. The check against it is of everything else, with the chips'
+outputs, or the play head's voltage, held at rest or given a sine (`Echo::holdChips`, `echotool tran ...
+chips`). The chip is checked against its data sheet (`echotool chip`), the tape against the heads'
+specifications (`echotool tape`), and the whole pedal against the Memory Man's calibration
+sheet (`echotool response`).
+
+```sh
+build/tools/echotool models                                     # ids and knobs
+build/tools/echotool --model dm2 op                             # DC operating point
+build/tools/echotool chip                                       # the MN3005 against its data sheet
+build/tools/echotool tape                                       # the tape against the heads' specifications
+build/tools/echotool --model dm2 clock                          # the delay over TIME
+build/tools/echotool --model memoryman response 0.3,0,1,0.1,0 0.1   # by frequency, into the chips and back
+build/tools/echotool --model dm2 repeats 1200                   # how fast repeats fade, over REPEATS
+build/tools/echotool render di.wav out.wav single 0.5,0.4,0.5   # a DI recording
+build/tools/echotool loudness                                   # every model's level, and its trim
+uv run --with numpy --with matplotlib plugins/echolab/reference/compare.py [id ...]
+```
+
+Status (`reference/out/<id>/validation.txt`, 96 kHz, a sine from rest, against SPICE's AC RMS):
+
+| Model | Output | Into the chip or the tape | Worst case | LFO rate |
+|---|---|---|---|---|
+| Dark 81 | within 0.2 % | within 1.0 % | 4 kHz: 3.3 % into the chip | |
+| Warble 78 | within 0.1 % | within 1.7 % | 3 kHz: 2.1 % into the chip | within 0.2 % |
+| Tape 70 | within 0.1 % | within 0.2 % | 5 kHz: 1.2 % into the tape | |

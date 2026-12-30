@@ -68,14 +68,19 @@
     <td width="50%" align="center" valign="middle">
       <a href="plugins/springlab/README.md"><img src="docs/images/springlab.jpg" alt="The SpringLab plugin: a brown tolex spring reverb unit with its tubes and its spring tank" width="100%"></a>
     </td>
-    <td width="50%"></td>
+    <td width="50%" align="center" valign="middle">
+      <a href="plugins/echolab/README.md"><img src="docs/images/echolab.jpg" alt="The EchoLab plugin: a wide silver echo pedal with a lamp for each of eight repeats" width="100%"></a>
+    </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <h3><a href="plugins/springlab/README.md">SpringLab</a></h3>
       <p>Two tube spring reverbs, the Fender Reverb Unit and a blackface amp's, on four spring pans.</p>
     </td>
-    <td width="50%"></td>
+    <td width="50%" align="center" valign="top">
+      <h3><a href="plugins/echolab/README.md">EchoLab</a></h3>
+      <p>Three analog echoes: the Boss DM-2, the Deluxe Memory Man with its chorus and vibrato, and the Echoplex EP-3, on tape.</p>
+    </td>
   </tr>
 </table>
 

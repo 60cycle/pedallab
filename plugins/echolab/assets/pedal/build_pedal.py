@@ -8,7 +8,7 @@ import bmesh
 import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "core/assets"))
-from pedal import controls as framework, main
+from pedal import art, controls as framework, main
 from pedal.controls import KNOB_RANGE, knob
 from pedal.geometry import assign, label, lathe, mesh_obj, print_ticks, rounded_box, tread_wordmark
 from pedal.layout import DECK_H, DECK_SLOPE, FEET, Layout, mm
@@ -16,19 +16,22 @@ from pedal.materials import Nodes, brushed_grain, mat_plain
 from pedal.metal_toggle import metal_toggle
 
 TOP = (FEET + DECK_H) / mm      # the case's face, which the framework's controls stand on
-CASE_X = 194.5                  # half the case's width, to the cheeks
+CASE_X = 212                    # half the case's width, to the cheeks
 CHEEK_W, CHEEK_GAP = 11, 0.7    # the gap is the dark line between wood and metal
 ROLL = 10                       # the case's rolled front and back edges; every part stays on the flat
-DEPTH, EDGE = 208, 2            # over the cheeks, and how far the metal stays inside them
+DEPTH, EDGE = 217, 2            # over the cheeks, and how far the metal stays inside them
 SEAM_Y, SEAM = 55, 0.8
 ROW_Y = 94
-WINDOW_Y, WINDOW = 156, (360, 59)
-OPENING = (344, 43)
-LAMPS, LAMP_X, LAMP_PITCH = 8, -147, 30
-LAMP_FADE = 0.55                # each lamp's brightness against the one before it
-DISPLAY = (128, WINDOW_Y, 72, 37)
-SWITCH = (124, 30)
-WORDMARK_X, WORDMARK_SCALE = -98, 1.6
+SCREW_X = CASE_X - 6.5
+WINDOW_Y, WINDOW = 160.5, (394, 68)
+OPENING = (378, 52)
+LAMPS, LAMP_X, LAMP_PITCH = 8, -164, 33
+LAMP_FADE = 0.55                # as built, each lamp's brightness against the one before it
+LAMP_LEVELS = (0.015, 0.045, 0.13, 0.36, 1.0)   # the brightnesses each lamp has in the art
+LAMP_HALO = (48, 37)            # half the size of a lamp's patch: its light on the pane and the frame
+DISPLAY = (145, WINDOW_Y, 72, 46)
+SWITCH = (110, 30)
+WORDMARK_X, WORDMARK_SCALE = -110, 1.6
 TIME_R = 18
 PRINT_HEIGHT = 1.13
 END_SIZE = 3 * mm * PRINT_HEIGHT
@@ -268,6 +271,40 @@ def window(metal, steel, dark):
         lamp(i, steel, dark)
 
 
+def lamp_layer(i):
+    """Lamp i lit by itself, at each of LAMP_LEVELS, for the editor to light with the echoes."""
+    x, y = LAMP_X + i * LAMP_PITCH, WINDOW_Y
+    w, h = LAMP_HALO
+
+    def pose(frame):
+        for j in range(LAMPS):
+            set_lamp(j, LAMP_LEVELS[frame] if j == i else 0)
+
+    rect = art.pixel_rect([((x + sx * w) * mm, (y + sy * h) * mm, TOP * mm) for sx in (-1, 1) for sy in (-1, 1)],
+                          art.feather_px())
+    return f"lamp_echo_{i}", rect, len(LAMP_LEVELS), pose, {"levels": LAMP_LEVELS}
+
+
+def art_layers(layout, controls, pivot, px_per_mm, sweep_frames, layers=art.animated_layers):
+    """The framework's layers and the lamps', which are dark in the background."""
+    animated, controls_rest = layers(layout, controls, pivot, px_per_mm, sweep_frames)
+
+    def rest():
+        controls_rest()
+        for i in range(LAMPS):
+            set_lamp(i, 0)
+
+    return animated + [lamp_layer(i) for i in range(LAMPS)], rest
+
+
+def preview(layers, renders, render=art.render_preview):
+    """The framework poses all layers at once; the lamps' patches overlap, so they take turns."""
+    render([layer for layer in layers if "levels" not in layer[4]], renders)
+    for layer in layers:
+        if "levels" in layer[4]:
+            render([layer], renders)
+
+
 def time_knob(name, x, y, z, paint, half_sweep):
     """The framework's knob, half as large again, with a finer scale."""
     materials = bpy.data.materials
@@ -287,20 +324,21 @@ def layout():
         case(metal)
 
         y = ROW_Y * mm
-        ui.three_way("toggle_source", "SOURCE", -161 * mm, y, ("BUF", "SC", "HB"))
-        ui.two_way("toggle_mode", "MODE", -113 * mm, y)
+        ui.three_way("toggle_source", "SOURCE", -180 * mm, y, ("BUF", "SC", "HB"))
+        ui.cont_knob("knob_input", "DRIVE", -140 * mm, y, "-12", "+24", angle=-45)
+        ui.step_knob("knob_model", "MODEL", -101 * mm, y, 3, 45)
+        # Not straight up at rest: the editor samples the spot above a knob for its N/A tape.
+        ui.cont_knob("knob_gain", "GAIN", -62 * mm, y, "0", "10", angle=-40)
+        ui.custom_knob("knob_time", "TIME", -15 * mm, y, time_knob, KNOB_RANGE)
+        ui.cont_knob("knob_repeats", "REPEATS", 32 * mm, y, "0", "10", angle=-32)
+        ui.cont_knob("knob_mix", "MIX", 71 * mm, y, "0", "10", angle=27)
+        ui.cont_knob("knob_depth", "DEPTH", 110 * mm, y, "0", "10", angle=-54)
+        ui.two_way("toggle_mode", "MODE", 152 * mm, y)
+        ui.cont_knob("knob_output", "LEVEL", 180 * mm, y, "-36", "+24", angle=27)
         for name in ("source", "mode"):    # named under the bat, as CHORUS and VIBRATO are
             bpy.data.objects["label_" + name.upper()].location.x = bpy.data.objects["toggle_" + name].location.x
         for text, dy in (("CHORUS", 14.5), ("VIBRATO", -14)):
-            label(text, -126 * mm, y + dy * mm, TOP * mm, END_SIZE, ui.paint)
-        ui.cont_knob("knob_input", "DRIVE", -82 * mm, y, "-12", "+24", angle=-45)
-        ui.step_knob("knob_model", "MODEL", -43 * mm, y, 3, 45)
-        ui.custom_knob("knob_time", "TIME", 0, y, time_knob, KNOB_RANGE)
-        # Not straight up at rest: the editor samples the spot above a knob for its N/A tape.
-        ui.cont_knob("knob_repeats", "REPEATS", 46 * mm, y, "0", "10", angle=-32)
-        ui.cont_knob("knob_mix", "MIX", 85 * mm, y, "0", "10", angle=27)
-        ui.cont_knob("knob_depth", "DEPTH", 124 * mm, y, "0", "10", angle=-54)
-        ui.cont_knob("knob_output", "LEVEL", 163 * mm, y, "-36", "+24", angle=27)
+            label(text, bpy.data.objects["toggle_mode"].location.x, y + dy * mm, TOP * mm, END_SIZE, ui.paint)
         ui.switch("echo", "ON/OFF", *(v * mm for v in SWITCH))
 
         before = set(bpy.data.objects)
@@ -318,16 +356,17 @@ def layout():
                 assign(part, ink)
 
         window(metal, steel, dark)
-        for i, (x, sy) in enumerate(((-188, 190), (0, 190.5), (188, 190), (-188, 63), (188, 63),
-                                     (-188, 47), (188, 47), (-188, 18), (188, 18))):
+        for i, (x, sy) in enumerate(((-SCREW_X, 199), (0, 199.5), (SCREW_X, 199), (-SCREW_X, 63), (SCREW_X, 63),
+                                     (-SCREW_X, 47), (SCREW_X, 47), (-SCREW_X, 18), (SCREW_X, 18))):
             machine_screw(x, sy, TOP, 2.7, i * 53, steel, dark)
 
     # The plugs seat on the cheeks: the framework puts them 7 mm inside the casting's foot.
     side = CASE_X + CHEEK_W + 8 - DECK_SLOPE / mm
     framework.toggle = metal_toggle
+    art.animated_layers, art.render_preview = art_layers, preview
     return Layout(__file__, controls, top=(-side * mm, side * mm, DECK_SLOPE, DEPTH * mm - DECK_SLOPE),
                   jack_y=108 * mm, display=tuple(v * mm for v in DISPLAY), print_height=PRINT_HEIGHT,
-                  camera_distance=1.667, frame_size=(1920, 1080))
+                  camera_distance=1.74, frame_size=(1920, 1080))
 
 
 if __name__ == "__main__":

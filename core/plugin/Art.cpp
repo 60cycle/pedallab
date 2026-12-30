@@ -1,5 +1,7 @@
 #include "Art.h"
 
+#include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <optional>
 
@@ -147,6 +149,91 @@ Fitted fit(const juce::Image& art, juce::Point<int> position, const juce::Affine
                                     .followedBy(toPixels)
                                     .translated(-area.getPosition().toFloat()));
     return {image, area.getPosition()};
+}
+
+namespace {
+// What `lit`, a layer's frame at `at`, adds to the background, to lay over it: the least covering
+// colour that gives the frame's. What render noise and compression differ by is left out.
+juce::Image lightAdded(const juce::Image& lit, const juce::Image& background, juce::Point<int> at) {
+    constexpr float kNoise = 3.0f;
+    const auto area = lit.getBounds().getIntersection(background.getBounds() - at);
+    if (area.isEmpty()) return {};
+    juce::Image light(juce::Image::ARGB, lit.getWidth(), lit.getHeight(), true);
+    const juce::Image::BitmapData from(lit, juce::Image::BitmapData::readOnly);
+    const juce::Image::BitmapData off(background, juce::Image::BitmapData::readOnly);
+    juce::Image::BitmapData to(light, juce::Image::BitmapData::writeOnly);
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x) {
+            const auto& f = *reinterpret_cast<const juce::PixelARGB*>(from.getPixelPointer(x, y));
+            const auto b = off.getPixelColour(x + at.x, y + at.y);
+            const float under[] = {(float)b.getRed(), (float)b.getGreen(), (float)b.getBlue()};
+            const float over[] = {(float)f.getRed(), (float)f.getGreen(), (float)f.getBlue()};
+            const float edge = (float)f.getAlpha() / 255.0f;  // the frame's, feathered
+            float added[3], most = 0.0f;
+            for (int c = 0; c < 3; ++c) most = juce::jmax(most, added[c] = over[c] - edge * under[c]);
+            if (most <= kNoise) continue;
+            float alpha = 0.0f;
+            for (int c = 0; c < 3; ++c) {
+                added[c] *= (most - kNoise) / most;
+                alpha = juce::jmax(alpha, added[c] / juce::jmax(1.0f, 255.0f - under[c]));
+            }
+            alpha = juce::jmin(1.0f, alpha);
+            const auto channel = [&](int c) {
+                return (juce::uint8)juce::roundToInt(juce::jlimit(0.0f, 255.0f * alpha, added[c] + alpha * under[c]));
+            };
+            reinterpret_cast<juce::PixelARGB*>(to.getPixelPointer(x, y))
+                ->setARGB((juce::uint8)juce::roundToInt(255.0f * alpha), channel(0), channel(1), channel(2));
+        }
+    return light;
+}
+
+// `a` and `b`, of one size, mixed: `share` (0..1) of b. A null `a` is darkness.
+juce::Image mix(const juce::Image& a, const juce::Image& b, float share) {
+    juce::Image out(juce::Image::ARGB, b.getWidth(), b.getHeight(), false);
+    const int s = juce::jlimit(0, 256, juce::roundToInt(256.0f * share));
+    const juce::Image::BitmapData to(out, juce::Image::BitmapData::writeOnly), one(b, juce::Image::BitmapData::readOnly);
+    std::optional<juce::Image::BitmapData> zero;
+    if (a.isValid()) zero.emplace(a, juce::Image::BitmapData::readOnly);
+    for (int y = 0; y < out.getHeight(); ++y) {
+        auto* d = to.getLinePointer(y);
+        const auto *p = zero ? zero->getLinePointer(y) : nullptr, *q = one.getLinePointer(y);
+        for (int i = 0; i < 4 * out.getWidth(); ++i) d[i] = (juce::uint8)(((p != nullptr ? p[i] * (256 - s) : 0) + q[i] * s) >> 8);
+    }
+    return out;
+}
+}  // namespace
+
+Lamp::Lamp(const Layer& lit, const juce::var& manifestLevels) : layer(lit) {
+    for (int k = 0; k < manifestLevels.size(); ++k) levels.push_back((float)manifestLevels[k]);
+    levels.resize((size_t)juce::jmax(1, layer.frames), 1.0f);
+    lights.resize(levels.size());
+}
+
+const Fitted& Lamp::lightOf(int index, const juce::Image& background) {
+    auto& l = lights[(size_t)index];
+    if (l.image.isNull()) l = fit(lightAdded(layer.art(index), background, layer.rect.getPosition()), layer.rect.getPosition(), shownAt);
+    return l;
+}
+
+const Fitted& Lamp::light(float level, const juce::Image& background, const juce::AffineTransform& toPixels) {
+    if (toPixels != shownAt) {
+        shownAt = toPixels;
+        for (auto& l : lights) l = {};
+    }
+    // between the two brightnesses around it, by its logarithm, as the eye has it; under the
+    // lowest, that one fading out
+    const int above = (int)(std::lower_bound(levels.begin(), levels.end(), level) - levels.begin());
+    if (above == (int)levels.size()) return lightOf(above - 1, background);
+    const auto& upper = lightOf(above, background);
+    if (upper.image.isNull()) return upper;
+    const float to = levels[(size_t)above];
+    if (above == 0) {
+        mixed = {mix({}, upper.image, level / to), upper.at};
+    } else {
+        const float from = levels[(size_t)above - 1];
+        mixed = {mix(lightOf(above - 1, background).image, upper.image, std::log(level / from) / std::log(to / from)), upper.at};
+    }
+    return mixed;
 }
 
 // Work in the release art's pixels (48 mm across a knob patch, 44 mm across a toggle).

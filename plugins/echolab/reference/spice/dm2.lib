@@ -1,0 +1,107 @@
+* Boss DM-2 (1981): an analog delay round one MN3005, companded by an NE571.
+*
+* Source: Aion FX, Amethyst Analog Delay (https://aionfx.com/project/amethyst-analog-delay/),
+* the schematic on page 10 of its documentation, "a direct adaptation of the original DM-2 with no
+* modifications" to the audio path. The drawing is Aion's, so it is not stored here. Designators
+* are Aion's. INTENSITY (its FEEDBACK) is linear, as in the pedal.
+*
+* What is modelled: everything but the line itself. SPICE has no bucket brigade: its output is a
+* pin here, o1 (a voltage behind the chip's output resistance), and its input pin 7 another, c1.
+* Left out: the clock, the electronic bypass, the supply's ripple.
+* VA 8.75 V (9 V behind D1), VC 8.68 V (behind R36) and VB = VA/2 are ideal sources. The op-amps are
+* core/spice/opamps.lib's macros, the NE571's nearer to ground.
+.subckt dm2 in out o1 c1 params: Rate=0.5 Intensity=0.35 Echo=0.6 Bias=4.1 Crect=220n
+Va   va   0    8.75
+Vb   vb   0    4.375
+Vc   vc   0    8.68
+Vref ref  0    1.8
+Vbi  bias 0    {Bias}
+* Q1 buffer, IC1A treble lift
+RPD  in   0    1Meg
+R1   in   a1   10k
+C2   a1   b1   47n
+R2   vb   b1   470k
+Q1   va   b1   e1   2N5088
+R3   e1   0    10k
+C3   e1   s1   1u
+C4   s1   t1   6.8n
+R4   t1   n1   10k
+R5   s1   n1   47k
+R6   n1   dry  47k
+C5   n1   dry  100p
+XIC1A vb  n1   dry  va  opamp
+* IC2A compressor: the gain cell in the feedback
+C6   dry  p6   10u
+XC1  p3   p3   p6   p5  ref 0 compander params: Crect={Crect}
+C11  p7   p3   10u
+R8   p5   m1   10k
+C7   m1   0    10u
+R9   m1   p7   10k
+XIC2A ref p5   p7   va  ne571
+* Q2 anti-alias filter, into the line
+R10  p7   f1   10k
+C12  f1   0    6.8n
+R11  f1   f2   10k
+C13  f2   e2   82n
+R12  f2   b2   10k
+C14  b2   0    330p
+Q2   va   b2   e2   2N5088
+R13  e2   0    10k
+C15  e2   c1   1u
+R14  c1   bias 100k
+* the line's outputs: one at a time, CANCEL in the middle; Q3 and Q4 filters
+R19  o1   vc   100k
+R18  o2   vc   100k
+RCa  o1   o    5k
+RCb  o    o2   5k
+R20  o    g1   10k
+C19  g1   0    2.2n
+R21  g1   g2   10k
+C20  g2   e3   33n
+R22  g2   b3   10k
+C21  b3   0    1n
+Q3   va   b3   e3   2N5088
+R23  e3   0    10k
+R24  e3   g4   10k
+C22  g4   e4   39n
+R25  g4   b4   10k
+C23  b4   0    330p
+Q4   va   b4   e4   2N5088
+R26  e4   0    10k
+* IC2B expander: the gain cell ahead of the op-amp
+C24  e4   p14  10u
+XC2  p14  p14  wet  p12 ref 0 compander params: Crect={Crect}
+XIC2B ref p12  wet  va  ne571
+* INTENSITY, back to the compressor's summing node; ECHO; the output amplifier
+C27  wet  top  1u
+RFa  top  fw   {(1-Intensity)*50k + 1}
+RFb  fw   0    {Intensity*50k + 1}
+C28  fw   bk   100n
+R27  bk   p5   22k
+RVa  top  vw   {(1-Echo)*50k + 1}
+RVb  vw   0    {Echo*50k + 1}
+R28  vw   x1   47k
+C29  x1   n2   1u
+R29  dry  n2   47k
+R31  n2   oa   47k
+C30  n2   oa   100p
+R30  n2   t2   10k
+C31  t2   oa   6.8n
+XIC1B vb  n2   oa   va  opamp
+C32  oa   oc   1u
+R32  oc   out  470
+R33  out  0    100k
+.ends dm2
+
+* The NE571's op-amp: 2 V off the supply, 1.2 V off ground, less its clamps' 0.6 V.
+.subckt ne571 inp inn out vcc
+E1   a   0   inp inn 10k
+R1   a   b   10k
+Dhi  b   hi  DCLAMP
+Vhi  vcc hi  2
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   1.2
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends ne571

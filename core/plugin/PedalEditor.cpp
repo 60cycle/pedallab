@@ -282,6 +282,10 @@ void PedalEditor::addSwitch(const char* layerId, const char* paramId, const juce
     controls.push_back(std::move(owned));
 }
 
+void PedalEditor::addLamp(const char* layerId, std::function<float()> level) {
+    lamps.push_back({Lamp(layerOf(layerId), layers[layerId]["levels"]), std::move(level)});
+}
+
 void PedalEditor::controlMoved(const juce::String& label, juce::RangedAudioParameter& param) {
     if (param.paramID == params::id::source)
         showValue(label, params::sourceName(juce::roundToInt(param.convertFrom0to1(param.getValue()))));
@@ -371,7 +375,8 @@ void PedalEditor::paintTitle(juce::Graphics& g, juce::Rectangle<float> row, floa
 
 PedalEditor::DisplayRows PedalEditor::displayRows(bool withMiddle) const {
     DisplayRows rows;
-    auto r = glass().reduced(24.0f);
+    auto r = glass();
+    r.reduce(24.0f, juce::jmin(24.0f, 0.11f * r.getHeight()));  // less above and below on a low glass (EchoLab)
     const float h = r.getHeight();
     rows.top = r.removeFromTop(h * (withMiddle ? 0.3f : 0.32f));
     r.removeFromTop(h * 0.05f);
@@ -458,6 +463,15 @@ void PedalEditor::timerCallback() {
             repaint(toScreen(p->layer.rect));
         }
     }
+    for (auto& l : lamps) {
+        constexpr float kDark = 0.001f, kStep = 0.03f;  // of its brightness: no less is seen
+        float now = juce::jlimit(0.0f, 1.0f, l.level());
+        if (now < kDark) now = 0.0f;
+        if (std::abs(now - l.shown) > kStep * l.shown || (now <= 0.0f && l.shown > 0.0f)) {
+            l.shown = now;
+            repaint(toScreen(l.lamp.rect()));
+        }
+    }
     if (const bool on = lab.isOn(); on != shownOn) {  // here, or by the host
         shownOn = on;
         repaintDisplay();
@@ -529,6 +543,9 @@ void PedalEditor::paintArt(juce::Graphics& g) {
         } else if (p->shown >= 0)
             copy(p->layer.frame(p->shown, shownAt));
     }
+    for (auto& l : lamps)
+        if (l.shown > 0.0f && g.clipRegionIntersects(areaOf(l.lamp.rect())))
+            copy(l.lamp.light(l.shown, backgroundImage, shownAt));
 }
 
 void PedalEditor::showModelMenu(juce::Component* parent) {
