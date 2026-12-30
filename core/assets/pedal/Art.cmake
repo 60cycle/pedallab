@@ -1,4 +1,5 @@
-# Embed a lab's rendered layers, rendering them again first if the Blender sources changed.
+# A lab's rendered layers, rendered again first if the Blender sources changed: their manifest built
+# into the plugin, the pictures put where it looks for them (core/plugin/ArtFolder.h).
 
 # What changed since the lab's art in art_dir was rendered, in out_var: the files it was rendered
 # from whose sha256 differs now (the manifest records them), or why it has to be rendered anyway.
@@ -42,7 +43,7 @@ endfunction()
 function(pedallab_add_art target)
   string(TOLOWER "${target}" lab)
   string(TOUPPER "${target}_ART" option_name)
-  set(${option_name} release CACHE STRING "Editor art to build in: release or preview")
+  set(${option_name} release CACHE STRING "Editor art to build with: release or preview")
   set_property(CACHE ${option_name} PROPERTY STRINGS release preview)
   set(quality "${${option_name}}")
   if(NOT quality MATCHES "^(release|preview)$")
@@ -78,9 +79,23 @@ function(pedallab_add_art target)
     message(STATUS "${target}'s ${quality} art is older than the pedal (${art_changed}); "
                    "without Blender the build takes it as it is")
   endif()
-  file(GLOB art_files CONFIGURE_DEPENDS "${art_dir}/*.jxl" "${art_dir}/manifest.json")
   # with the 60 Cycle logo every lab's About shows, and the lab's logo and the signature its
   # support card shows (SupportAsk.h)
-  juce_add_binary_data(${target}UI SOURCES ${art_files} ${ART_EXTRA} ${PROJECT_SOURCE_DIR}/core/assets/logo-60cycle.svg
+  juce_add_binary_data(${target}UI SOURCES ${art_dir}/manifest.json ${ART_EXTRA} ${PROJECT_SOURCE_DIR}/core/assets/logo-60cycle.svg
     ${PROJECT_SOURCE_DIR}/docs/images/${lab}-logo-light.svg ${PROJECT_SOURCE_DIR}/core/assets/signature.svg)
+  set_target_properties(${target}UI PROPERTIES PEDALLAB_ART_DIR "${art_dir}")
+endfunction()
+
+# Copies a lab's art (after its pedallab_add_art) to art/<Lab> in `folder`, relative to where
+# `binary`'s file is, whenever that is linked: before it is, as JUCE signs a macOS bundle right after.
+function(pedallab_copy_art lab binary folder)
+  get_target_property(art_dir ${lab}UI PEDALLAB_ART_DIR)
+  set(to "$<TARGET_FILE_DIR:${binary}>/${folder}/art/${lab}")
+  add_custom_command(TARGET ${binary} PRE_LINK
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${binary}>"
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${to}"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${art_dir}" "${to}"
+    VERBATIM)
+  file(GLOB art_files CONFIGURE_DEPENDS "${art_dir}/*.jxl" "${art_dir}/manifest.json")
+  set_property(TARGET ${binary} APPEND PROPERTY LINK_DEPENDS ${art_files})
 endfunction()

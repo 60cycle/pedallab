@@ -68,23 +68,20 @@ juce::Image decodeJxl(const char* data, size_t size, juce::Image::PixelFormat pi
     }
 }
 
-// A file of the art, by name, as the plugin's BinaryData holds it.
-const char* resource(const juce::String& file, int& size) {
-    const auto name = file.replaceCharacter('.', '_').replaceCharacter('-', '_');
-    return BinaryData::getNamedResource(name.toRawUTF8(), size);
-}
 }  // namespace
 
-juce::Image loadImage(const juce::String& file, juce::Image::PixelFormat pixels) {
-    int size = 0;
-    const char* data = resource(file, size);
-    return data != nullptr ? decodeJxl(data, (size_t)size, pixels) : juce::Image();
+juce::Image loadImage(const juce::File& file, juce::Image::PixelFormat pixels) {
+    juce::MemoryBlock data;
+    if (!file.loadFileAsData(data)) return {};
+    return decodeJxl(static_cast<const char*>(data.getData()), data.getSize(), pixels);
+}
+
+ArtFolder findArt(const juce::String& lab) {
+    return ::findArt(lab, {BinaryData::manifest_json, (size_t)BinaryData::manifest_jsonSize}, artFolders());
 }
 
 juce::var loadManifest() {
-    int size = 0;
-    if (const char* data = resource("manifest.json", size)) return juce::JSON::parse(juce::String::fromUTF8(data, size));
-    return {};
+    return juce::JSON::parse(juce::String::fromUTF8(BinaryData::manifest_json, BinaryData::manifest_jsonSize));
 }
 
 juce::Rectangle<int> rectOf(const juce::var& layer) {
@@ -99,14 +96,14 @@ int frameFor(float proportion, int frames) {
     return juce::jlimit(0, juce::jmax(0, frames - 1), juce::roundToInt(proportion * (float)(frames - 1)));
 }
 
-Layer::Layer(const juce::String& n, const juce::var& layer, int featherPixels)
-    : rect(rectOf(layer)), frames((int)layer["frames"]), feather(juce::jmax(1, featherPixels)), name(n) {}
+Layer::Layer(const juce::File& art, const juce::String& n, const juce::var& layer, int featherPixels)
+    : rect(rectOf(layer)), frames((int)layer["frames"]), feather(juce::jmax(1, featherPixels)), folder(art), name(n) {}
 
 juce::Image Layer::art(int index) {
     index = juce::jlimit(0, juce::jmax(0, frames - 1), index);
     if (index == decodedIndex) return decoded;
     decodedIndex = index;
-    decoded = loadImage(name + "_" + juce::String(index).paddedLeft('0', 3) + ".jxl", juce::Image::ARGB);
+    decoded = loadImage(folder.getChildFile(artFrameName(name, index)), juce::Image::ARGB);
     if (decoded.isNull()) return decoded;
     // Soft alpha ramp at the edges: any render noise difference to the background fades out.
     juce::Image::BitmapData data(decoded, juce::Image::BitmapData::readWrite);

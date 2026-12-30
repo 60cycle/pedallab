@@ -52,6 +52,30 @@ inline void paintGlassPanel(juce::Graphics& g, juce::Rectangle<float> glass) {
     g.drawRoundedRectangle(glass, 6.0f, 1.0f);
 }
 
+// A card over the pedal, which it dims: the panel's grey with a line edge and a wide shadow.
+inline void paintRaisedCard(juce::Graphics& g, juce::Rectangle<int> card) {
+    g.fillAll(juce::Colours::black.withAlpha(0.5f));
+    juce::Path shape;
+    shape.addRoundedRectangle(card.toFloat(), 8.0f);
+    juce::DropShadow(juce::Colours::black.withAlpha(0.5f), 32, {0, 12}).drawForPath(g, shape);
+    g.setColour(kPanel);
+    g.fillPath(shape);
+    g.setColour(kLine);
+    g.strokePath(shape, juce::PathStrokeType(1.0f));
+}
+
+// Running text in lines of `width`, `spacing` between them opening it up.
+inline juce::TextLayout paragraph(const juce::String& text, const juce::Font& f, juce::Colour c, float width,
+                                  float spacing = 0.0f) {
+    juce::AttributedString s(text);
+    s.setFont(f);
+    s.setColour(c);
+    s.setLineSpacing(spacing);
+    juce::TextLayout t;
+    t.createLayout(s, width);
+    return t;
+}
+
 // EDITED on the glass, a brass pill at the right of `r`, taken from it: something differs from
 // what was loaded (the top bar's preset, the Guts panel's model).
 inline void paintEdited(juce::Graphics& g, juce::Rectangle<float>& r) {

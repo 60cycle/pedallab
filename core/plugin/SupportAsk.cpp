@@ -19,14 +19,8 @@ std::unique_ptr<juce::PropertiesFile> settings() { return makerSettings("Support
 juce::int64 longValue(juce::PropertiesFile& s, const juce::String& key) { return s.getValue(key).getLargeIntValue(); }
 
 // The note, its lines opened up to read as a letter.
-juce::TextLayout layout(const juce::String& text, const juce::Font& f, juce::Colour c, float width) {
-    juce::AttributedString s(text);
-    s.setFont(f);
-    s.setColour(c);
-    s.setLineSpacing(4.0f);
-    juce::TextLayout t;
-    t.createLayout(s, width);
-    return t;
+juce::TextLayout layout(const juce::String& text, float width) {
+    return paragraph(text, font(13.5f, false), kText, width, 4.0f);
 }
 
 // "Don't show this again": a small dim box and its line, quieter than the buttons beside it.
@@ -114,7 +108,7 @@ SupportCard::SupportCard(const juce::String& lab, int sessions)
     title = juce::String(sessions) + " sessions in. I hope it has earned its spot.";
     note = "I rebuild every PedalLab pedal from its real circuit, part by part, and give it away. If " + lab +
            " is worth a coffee to you, that is what keeps the next one coming.";
-    noteHeight = layout(note, font(13.5f, false), kText, (float)(kWidth - 2 * kPad)).getHeight();
+    noteHeight = layout(note, (float)(kWidth - 2 * kPad)).getHeight();
     // the logo, the title, the note, the signature and its line; a rule; the row
     height = kPad + 24 + 16 + 20 + 6 + juce::roundToInt(noteHeight) + 14 + 38 + 4 + 16 + 16 + 1 + 16 + 30 + 16;
 
@@ -142,15 +136,8 @@ void SupportCard::resized() {
 }
 
 void SupportCard::paint(juce::Graphics& g) {
-    g.fillAll(juce::Colours::black.withAlpha(0.5f));
     const auto c = card();
-    juce::Path shape;
-    shape.addRoundedRectangle(c.toFloat(), 8.0f);
-    juce::DropShadow(juce::Colours::black.withAlpha(0.5f), 32, {0, 12}).drawForPath(g, shape);
-    g.setColour(kPanel);
-    g.fillPath(shape);
-    g.setColour(kLine);
-    g.strokePath(shape, juce::PathStrokeType(1.0f));
+    paintRaisedCard(g, c);
 
     const float x = (float)(c.getX() + kPad), w = (float)(kWidth - 2 * kPad);
     float y = (float)(c.getY() + kPad);
@@ -160,7 +147,7 @@ void SupportCard::paint(juce::Graphics& g) {
     g.setFont(font(15.0f, true));
     g.drawText(title, juce::Rectangle<float>(x, y, w, 20.0f), juce::Justification::centredLeft, true);
     y += 20.0f + 6.0f;
-    layout(note, font(13.5f, false), kText, w).draw(g, {x, y, w, noteHeight});
+    layout(note, w).draw(g, {x, y, w, noteHeight});
     y += noteHeight + 14.0f;
     if (signature != nullptr) signature->drawWithin(g, {x, y, 200.0f, 38.0f}, juce::RectanglePlacement::xLeft, 1.0f);
     y += 38.0f + 4.0f;

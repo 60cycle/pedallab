@@ -42,6 +42,8 @@ core/                   shared by every plugin, no framework dependencies (libra
                         switches and treadle, the MODEL knob and menu, the display (its title row,
                         value and meters; every lab's frame but WahLab's), the Guts window
     Art.*, Controls.*, Screen.*  the rendered art, the controls over it, the display
+    ArtFolder.*, ArtNotice.*  where the art is installed (see Editor art), and what the editor
+                        shows when it isn't
     TopBar.*            the bar over every pedal: A/B, copy, blind, the preset window, the gear
     PresetMenu.cpp      the bar's menu: the preset list, save, rename, delete, import, export
     Dialogs.*           the bar's boxes in a callout: the copy question, naming a preset
@@ -96,6 +98,8 @@ core/                   shared by every plugin, no framework dependencies (libra
     matchtest.cpp       matching DRIVE (DriveMatch.h), which no host reaches either: the listener,
                         the pickups' levels, the level kept, DRIVE following SOURCE, on a
                         stand-in lab (build/tools/matchtest)
+    arttest.cpp         finding a lab's art (ArtFolder.h), on made-up folders; with arguments, that
+                        this computer has it installed (build/tools/arttest)
 plugins/wahlab/         the WahLab plugin, everything in it is wah-specific
   CMakeLists.txt        the wah engine (library wahdsp), the plugin and its tools (pedallab_add_lab)
   dsp/                  the wah engine, no framework dependencies
@@ -215,7 +219,7 @@ working on the pedal. Without Blender, as on CI, the build takes the art as it i
 and a lab's editorshot with `--native` (`build/tools/waheditorshot <dir> --native`) shows the
 editor at the art's full resolution.
 
-The plugin embeds the renders as JPEG XL, which `core/assets/pedal/export_art.py` encodes (with
+The plugin shows the renders as JPEG XL, which `core/assets/pedal/export_art.py` encodes (with
 [uv](https://docs.astral.sh/uv/), which a render needs) and libjxl decodes (`Art.cpp`; CMake fetches
 it). The script is no input of the renders: after changing its quality, export the art again
 from the renders the last run left in `out/`, without rendering:
@@ -224,10 +228,33 @@ from the renders the last run left in `out/`, without rendering:
 uv run core/assets/pedal/export_art.py plugins/phaselab/assets/pedal/out/release plugins/phaselab/plugin/art/release
 ```
 
+The pictures are files beside the plugin, not in its binary, so that a download has each lab's once
+however many formats and kinds of processor it holds. The plugin looks for `art/<Lab>` in these
+places, in this order (`ArtFolder.cpp`):
+
+| Where | Who puts it there |
+|---|---|
+| its own bundle: `Contents/Resources/art`, in an LV2 `art` | the build (`PEDALLAB_ART_IN_BUNDLE`): on Windows, which has one format, and in a developer's build, which is copied by hand |
+| macOS: `~/Library/Application Support/60 Cycle/PedalLab/art` | by hand, from the zip |
+| macOS: `/Library/Application Support/60 Cycle/PedalLab/art` | the `.pkg`, with either format of the lab |
+| Linux: `~/.local/share/pedallab/art` | `get.sh`, or by hand from the zip |
+| Linux: `/usr/local/share/pedallab/art`, `/usr/share/pedallab/art` | a distribution's package |
+
+The binary holds the art's `manifest.json`, and takes only pictures that have the very same one:
+others were rendered from another pedal, their controls or their look elsewhere. Nor does it take a
+folder with any picture missing, a copy cut short. So a release that leaves a lab's art as it was
+works with the art already installed. Without art that fits, the plugin plays as ever and the editor shows a notice in the pedal's place (`ArtNotice`), which says
+whether there is none or another version's, and what to do. It looks again each time it opens. A
+lab's editorshot has its art in `build/tools/art`, and draws both notices (`art-missing.png`,
+`art-other-version.png`).
+
+The bundles of a macOS release have no art in them, so signing one covers all it holds; the art is
+plain data, which needs no signature of its own beyond the `.pkg`'s.
+
 In the window every picture is resampled once, to the size it has on screen, and copied from then
 on (`Fitted` in `Art.h`, `PedalEditor::paintArt`). So only a control's first time in a position is
-slow, when its frame is decoded. The frames seen stay in memory until the window changes size or
-closes. For a control that has been all the way round, in the window as it opens on a screen at
+slow, when its frame is read and decoded. The frames seen stay in memory until the window changes
+size or closes. For a control that has been all the way round, in the window as it opens on a screen at
 200 %, that is 11 MB for a knob, 137 MB for WahLab's pedal and 190 MB for PhaseLab's, the most a
 control may keep (`kKeptBytes`); at 100 % it is a quarter of that. What moves by itself on a
 display (the meters, the sweep, the gain reduction) repaints only its row (`repaintRow`). Whatever

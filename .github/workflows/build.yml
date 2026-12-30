@@ -60,12 +60,12 @@ jobs:
           cmake -S . -B build "${opts[@]}" -DCMAKE_BUILD_TYPE=Release -DPEDALLAB_DEV=OFF
 
       # Every plugin in every format the platform has (VST3, on macOS also the Audio Unit, on Linux
-      # also LV2), each plugin's end-to-end test host, and the expression pedal's, the presets' and
-      # DRIVE matching's tests
+      # also LV2), each plugin's end-to-end test host, and the expression pedal's, the presets',
+      # DRIVE matching's and the art's tests
       - name: Build
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: 4  # not --parallel: without a number, make on macOS starts every compile at once
-        run: cmake --build build --config Release --target WahLab_All wahplugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest CompLab_All compplugintest SpringLab_All springplugintest pedaltest presettest matchtest
+        run: cmake --build build --config Release --target WahLab_All wahplugintest FuzzLab_All fuzzplugintest PhaseLab_All phaseplugintest CompLab_All compplugintest SpringLab_All springplugintest pedaltest presettest matchtest arttest
 
       # What no host reaches: Learn, Invert and Reset start from the settings panel
       - name: Test the expression pedal's setup
@@ -91,6 +91,45 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/matchtest.exe; fi
           "$exe"
 
+      # Nor finding the art: a plugin without it opens all the same, and says so in its window
+      - name: Test finding the art
+        shell: bash
+        run: |
+          exe=build/tools/arttest
+          if [ "$RUNNER_OS" = "Windows" ]; then exe=build/tools/Release/arttest.exe; fi
+          "$exe"
+
+      # Every plugin into one folder: one download with all of them. Each lab's art is in it once: on
+      # Windows in its one bundle, elsewhere in art/, which its formats share (core/plugin/ArtFolder.h).
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p out
+          for p in wahlab/WahLab fuzzlab/FuzzLab phaselab/PhaseLab complab/CompLab springlab/SpringLab; do
+            a=build/${p}_artefacts/Release
+            cp -R $a/VST3/${p#*/}.vst3 out/
+            if [ "$RUNNER_OS" = "macOS" ]; then cp -R $a/AU/${p#*/}.component out/; fi
+            if [ "$RUNNER_OS" = "Linux" ]; then cp -R $a/LV2/${p#*/}.lv2 out/; fi
+            if [ "$RUNNER_OS" != "Windows" ]; then mkdir -p out/art; cp -R plugins/${p%/*}/plugin/art/release out/art/${p#*/}; fi
+            n=$(find out -path "*/art/${p#*/}/background.jxl" | wc -l)
+            if [ "$n" -ne 1 ]; then echo "::error::${p#*/}'s art is in the download $n times"; exit 1; fi
+          done
+          # a binary must never travel without its licences and the pointer to its source
+          cp README.md out/
+          tools/collect-licenses.sh out/licenses build
+
+      # As the README says for a zip: the plugins tested next find it there
+      - name: Install the art by hand
+        if: runner.os != 'Windows'
+        run: |
+          shared="$HOME/.local/share/pedallab"
+          if [ "$RUNNER_OS" = "macOS" ]; then shared="$HOME/Library/Application Support/60 Cycle/PedalLab"; fi
+          mkdir -p "$shared"
+          cp -R out/art "$shared/"
+          for l in WahLab FuzzLab PhaseLab CompLab SpringLab; do
+            build/tools/arttest $l plugins/$(echo $l | tr '[:upper:]' '[:lower:]')/plugin/art/release/manifest.json
+          done
+
       - name: Test each VST3 and LV2 like a host
         shell: bash
         run: |
@@ -107,21 +146,6 @@ jobs:
       - name: Check the solver's work
         if: runner.os == 'Linux'
         run: python3 tools/bench.py --check
-
-      # Every plugin into one folder: one download with all of them.
-      - name: Collect
-        shell: bash
-        run: |
-          mkdir -p out
-          for p in wahlab/WahLab fuzzlab/FuzzLab phaselab/PhaseLab complab/CompLab springlab/SpringLab; do
-            a=build/${p}_artefacts/Release
-            cp -R $a/VST3/${p#*/}.vst3 out/
-            if [ "$RUNNER_OS" = "macOS" ]; then cp -R $a/AU/${p#*/}.component out/; fi
-            if [ "$RUNNER_OS" = "Linux" ]; then cp -R $a/LV2/${p#*/}.lv2 out/; fi
-          done
-          # a binary must never travel without its licences and the pointer to its source
-          cp README.md out/
-          tools/collect-licenses.sh out/licenses build
 
       # What the binaries need from the machine they run on
       - name: Check what the binaries need
@@ -208,6 +232,27 @@ jobs:
         run: |
           version=$(sed -n 's/^project(PedalLab VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           tools/installer/macos.sh out "$version" PedalLab-macOS.pkg
+
+      # First only WahLab's Audio Unit, as someone picking it in the installer: WahLab's art comes with
+      # it and no other lab's. Then everything.
+      - name: Test the installer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          rm -rf "$HOME/Library/Application Support/60 Cycle/PedalLab"    # the art put there by hand
+          {
+            echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><array>'
+            for c in wahlab.vst3 {fuzzlab,phaselab,complab,springlab}.{vst3,component}; do
+              echo "<dict><key>choiceIdentifier</key><string>$c</string><key>choiceAttribute</key><string>selected</string><key>attributeSetting</key><integer>0</integer></dict>"
+            done
+            echo '</array></plist>'
+          } > choices.xml
+          manifest() { echo plugins/$(echo $1 | tr '[:upper:]' '[:lower:]')/plugin/art/release/manifest.json; }
+          sudo installer -pkg PedalLab-macOS.pkg -applyChoiceChangesXML choices.xml -target /
+          build/tools/arttest WahLab $(manifest WahLab)
+          art=$(ls "/Library/Application Support/60 Cycle/PedalLab/art")
+          if [ "$art" != "WahLab" ]; then echo "::error::WahLab's Audio Unit alone installed the art of: $art"; exit 1; fi
+          sudo installer -pkg PedalLab-macOS.pkg -target /
+          for l in WahLab FuzzLab PhaseLab CompLab SpringLab; do build/tools/arttest $l $(manifest $l); done
 
       - uses: actions/upload-artifact@v7
         with:

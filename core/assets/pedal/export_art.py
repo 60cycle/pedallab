@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow==13.0.0", "pillow-jxl-plugin==1.3.8", "numpy"]
 # ///
-"""The renders of one quality as the plugin embeds them: each PNG in out/<quality>/ as a JPEG XL
+"""The renders of one quality as the plugin shows them: each PNG in out/<quality>/ as a JPEG XL
 file (plain RGB: the editor feathers patch edges itself), and manifest.json, written last.
 
 art.py runs it after a render. It is no input of the renders, so changing how the art is encoded

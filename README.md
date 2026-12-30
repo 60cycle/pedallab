@@ -110,7 +110,8 @@ curl -fsSL https://raw.githubusercontent.com/60cycle/pedallab/main/tools/install
 ### Linux
 
 **By hand:** download `Linux.zip` from the [latest release](https://github.com/60cycle/pedallab/releases/latest),
-unzip it, and copy the `.vst3` folders to `~/.vst3/` or the `.lv2` folders to `~/.lv2/`.
+unzip it, copy the `.vst3` folders to `~/.vst3/` or the `.lv2` folders to `~/.lv2/`, and copy the
+`art` folder (the pedals' pictures) to `~/.local/share/pedallab/`.
 
 **Or in a terminal:**
 
@@ -125,8 +126,12 @@ curl -fsSL https://raw.githubusercontent.com/60cycle/pedallab/main/tools/install
 | System | Needs | Formats | To uninstall |
 |---|---|---|---|
 | Windows | 10 or 11, 64-bit | VST3 | Remove PedalLab in **Settings → Apps** |
-| macOS | 10.15 or later, Apple Silicon or Intel | VST3, Audio Unit | Delete the pedals from `/Library/Audio/Plug-Ins/VST3/` and `/Library/Audio/Plug-Ins/Components/` |
-| Linux | x86-64, Ubuntu 22.04 or newer | VST3, LV2 | Delete the pedals from `~/.vst3/` and `~/.lv2/` |
+| macOS | 10.15 or later, Apple Silicon or Intel | VST3, Audio Unit | Delete the pedals from `/Library/Audio/Plug-Ins/VST3/` and `/Library/Audio/Plug-Ins/Components/`, and the folder `/Library/Application Support/60 Cycle/PedalLab/` |
+| Linux | x86-64, Ubuntu 22.04 or newer | VST3, LV2 | Delete the pedals from `~/.vst3/` and `~/.lv2/`, and the folder `~/.local/share/pedallab/` |
+
+The macOS zip, for installing without the `.pkg`, has an `art` folder too: it goes in
+`~/Library/Application Support/60 Cycle/PedalLab/`.
+
 </details>
 
 ## How it works
@@ -189,7 +194,9 @@ A build from source is a developer's: **WahLab Dev**, with IDs of its own, so it
 release and a host lists both. Its top bar says DEV and it shares the release's presets; its
 version counts as the release it was made from when it looks for a newer one. A project saved
 with one opens only with that one.
-`-DPEDALLAB_DEV=OFF` builds the release's plugins, as GitHub Actions does.
+`-DPEDALLAB_DEV=OFF` builds the release's plugins, as GitHub Actions does. On macOS and Linux those
+have their pedal's art outside them ([Editor art](docs/development.md#editor-art)); a developer's have
+it inside.
 
 Each plugin's artefacts are in `build/<name>/<Name>_artefacts/Release/` (on macOS also the
 Audio Unit, in `AU/`; on Linux also the LV2, in `LV2/`). `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` builds one binary for Apple
@@ -198,7 +205,7 @@ tools, without JUCE. Plugin-specific options are on each plugin's page.
 
 GitHub Actions (`.github/workflows/build.yml`) builds every platform on each push, runs
 plugintest on the VST3 and the LV2, pedaltest (the expression pedal's setup), presettest (the
-presets and A/B), matchtest (matching DRIVE to the guitar) and auval on the Audio Unit, and keeps a `PedalLab-<platform>.zip`, with its licences, and the Windows and macOS installers
+presets and A/B), matchtest (matching DRIVE to the guitar), arttest (finding the pedal's art) and auval on the Audio Unit, and keeps a `PedalLab-<platform>.zip`, with its licences, and the Windows and macOS installers
 (`tools/installer/`) as the run's artifacts.
 
 ## License

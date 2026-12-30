@@ -11,6 +11,7 @@
 #include <numbers>
 #include <vector>
 
+#include "ArtNotice.h"
 #include "BlindTest.h"
 #include "Dialogs.h"
 #include "DriveMatch.h"
@@ -213,6 +214,20 @@ inline void shootSupport(juce::Component& editor, const juce::File& dir) {
     shoot(editor, dir.getChildFile("support.png"));
     pedal->closeSupport();
     juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+}
+
+// What the editor shows in the pedal's place when its art isn't installed (art-missing.png), or is
+// another version's (art-other-version.png), in the smallest window the lab opens in.
+inline void shootArtNotice(juce::Component& editor, const juce::File& dir) {
+    auto* pedal = dynamic_cast<ui::PedalEditor*>(&editor);
+    if (pedal == nullptr) return;
+    const auto* limits = pedal->getConstrainer();
+    for (const auto& [state, name] : {std::pair{ArtFolder::State::missing, "art-missing.png"},
+                                      std::pair{ArtFolder::State::otherVersion, "art-other-version.png"}}) {
+        ui::ArtNotice notice(pedal->getAudioProcessor()->getName(), state);
+        notice.setSize(limits->getMinimumWidth(), limits->getMinimumHeight() - ui::TopBar::kHeight);
+        shoot(notice, dir.getChildFile(name));
+    }
 }
 
 // The model menu, as the model knob or the display opens it (model-menu.png): the same look as

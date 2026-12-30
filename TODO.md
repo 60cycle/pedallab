@@ -15,6 +15,8 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
         README says), every lab and only some, a second install over the first, the DAW
         finding each plugin; on Windows the uninstall, on macOS the plugins loading with no
         `xattr`
+      - the art outside the plugins on macOS and Linux: Logic and GarageBand showing the pedal
+        (the art is in `/Library/Application Support`), and a DAW from Flathub
       - double-click reset
       - automation
       - the expression pedal's hit areas
@@ -31,12 +33,6 @@ What the release needs, besides the comparisons with real pedals (each lab's sec
 
 ### Worth doing
 
-- [ ] **The download's size.** The art is built into every binary, now as JPEG XL (a third of
-      the JPEG it was): on Linux PhaseLab's VST3 is 29 MB, WahLab's 24 and FuzzLab's 22. The
-      macOS zip has each lab as a universal VST3 and AU, so the art four times over: art loaded
-      from the bundle's `Contents/Resources` instead would be in each bundle once. CI's first
-      universal build with libjxl (fa3fe64) makes a 183 MB `.pkg`. The speed pedal's shadow
-      (PhaseLab, below) is still 9 of PhaseLab's 12 MB of art.
 - [ ] **FuzzLab's aliasing.** The clipping runs at 4x (88.2..192 kHz, Quality); listen for
       aliasing at Normal against High.
 

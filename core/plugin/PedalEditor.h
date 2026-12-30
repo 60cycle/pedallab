@@ -8,7 +8,8 @@
 // for a coffee as its window opens (SupportAsk.h). In a lab with an expression pedal, a new
 // instance's window first asks whether there is one, from the gear (PedalQuestion.h). DRIVE is
 // matched to the player's guitar from the gear or from the display's IN (DriveMatchPanel.h), and
-// follows SOURCE when the player switches it (DriveMatch.h).
+// follows SOURCE when the player switches it (DriveMatch.h). Where the art is not installed, or
+// another version's, a notice takes the pedal's place (ArtNotice.h).
 //
 // The MODEL knob, the display's model menu, the bar, the settings, About and the Guts window are
 // here. A lab's editor adds its controls in its constructor, then calls start().
@@ -23,6 +24,7 @@
 
 #include "About.h"
 #include "Art.h"
+#include "ArtNotice.h"
 #include "BlindTest.h"
 #include "CircuitLab.h"
 #include "Controls.h"
@@ -232,6 +234,8 @@ private:
     int modelIndex() const { return lab.modelIndex(); }  // in modelNames
 
     juce::var layers;  // the art's manifest: where every patch is
+    juce::File artFolder;  // the art's files
+    std::unique_ptr<ArtNotice> artNotice;  // over the pedal's place if there are none that fit
     juce::Image backgroundImage;
     Fitted backgroundShown;  // on screen
     // Where the art's pixels are on the screen, in its own from the editor's top left: what every

@@ -1,10 +1,10 @@
 // Renders the plugin editor to PNG files, one per wah model (AUTO off, so its knobs are taped),
-// AUTO's ENV and LFO (auto-env.png, auto-lfo.png: the knobs each leaves idle taped), the Guts
-// panel for the models with part values (guts-<id>.png), the gear's settings and About
-// (shootSettings), matching DRIVE (shootDriveMatch), the first-open pedal question
-// (shootPedalQuestion), the support card (shootSupport), the model menu (model-menu.png), the top
-// bar's presets, A/B and blind mode (shootPresets) and the tooltips (tip-<n>.png), for checking
-// the layout without a host (EditorShot.h):
+// AUTO's ENV and LFO (auto-env.png, auto-lfo.png: the knobs each leaves idle taped), the Guts panel
+// for the models with part values (guts-<id>.png), the gear's settings and About (shootSettings),
+// matching DRIVE (shootDriveMatch), the first-open pedal question (shootPedalQuestion), the support
+// card (shootSupport), the notices without the art (shootArtNotice), the model menu
+// (model-menu.png), the top bar's presets, A/B and blind mode (shootPresets) and the tooltips
+// (tip-<n>.png), for checking the layout without a host (EditorShot.h):
 //
 //   editorshot <out-dir> [--native]
 #include <cstdio>
@@ -44,6 +44,7 @@ int main(int argc, char** argv) {
     editorshot::shootDriveMatch(*editor, dir);
     editorshot::shootPedalQuestion(*editor, dir);
     editorshot::shootSupport(*editor, dir);
+    editorshot::shootArtNotice(*editor, dir);
     editorshot::shootModelMenu(*editor, dir);
     editorshot::shootPresets(*editor, processor, dir);
     editorshot::shootTips(*editor, dir);
