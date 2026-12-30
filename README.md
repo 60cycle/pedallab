@@ -163,8 +163,8 @@ plugins simulate the *circuit*, so each pedal reacts to your playing the way the
   </tr>
 </table>
 
-A whole circuit takes more CPU than a few filters. On a recent desktop computer that is 1 to 8 % of
-one core, from the wahs to the Uni-Vibe: [CPU use](bench/README.md) shows how much each model needs.
+A whole circuit takes more CPU than a few filters. On a recent desktop computer that is 1 to 9 % of
+one core, from the wahs to the spring reverbs: [CPU use](bench/README.md) shows how much each model needs.
 
 ## For developers
 
@@ -182,7 +182,7 @@ docs/           development notes and model research
 | | |
 |---|---|
 | [docs/development.md](docs/development.md) | Source layout, editor art, validation tools, adding a model |
-| [docs/models.md](docs/models.md) | The research behind every wah model |
+| [docs/models.md](docs/models.md) | The research behind every model |
 | [bench/README.md](bench/README.md) | The CPU use of every model (tools/bench.py) |
 | [TODO.md](TODO.md) | What is next |
 
