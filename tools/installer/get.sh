@@ -5,7 +5,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/60cycle/pedallab/main/tools/installer/get.sh | sh
 #
 # macOS: runs the .pkg (asks for the password). A file from curl is not quarantined, so macOS
-# doesn't block it. Linux: unzips into ~/.vst3 and ~/.lv2, no root.
+# doesn't block it. Linux: unzips into ~/.vst3 and ~/.lv2, and the pedals' art, which both share,
+# into ~/.local/share/pedallab (core/plugin/ArtFolder.h); no root.
 set -eu
 
 fail() { echo "PedalLab: $*" >&2; exit 1; }
@@ -37,15 +38,17 @@ main() {
         sudo installer -pkg "$work/$file" -target /
     else
         unzip -q "$work/$file" -d "$work/out"
-        docs=${XDG_DATA_HOME:-$HOME/.local/share}/pedallab
-        mkdir -p "$HOME/.vst3" "$HOME/.lv2" "$docs"
+        shared=$HOME/.local/share/pedallab    # not XDG_DATA_HOME, which a DAW may not see as this shell does
+        mkdir -p "$HOME/.vst3" "$HOME/.lv2" "$shared"
         for f in "$work"/out/*.vst3 "$work"/out/*.lv2; do
             to=$HOME/.${f##*.}/${f##*/}
             rm -rf "$to"    # so that no file of the old version stays
             cp -R "$f" "$to"
         done
-        rm -rf "$docs/licenses"
-        cp -R "$work/out/licenses" "$work/out/README.md" "$docs/"
+        rm -rf "$shared/licenses" "$shared/art"
+        cp -R "$work/out/licenses" "$work/out/README.md" "$shared/"
+        # up to 0.2.1 the art was in the plugins
+        if [ -d "$work/out/art" ]; then cp -R "$work/out/art" "$shared/"; fi
     fi
     echo "PedalLab $version is installed. Rescan the plugins in your DAW."
 }

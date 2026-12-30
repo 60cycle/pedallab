@@ -90,13 +90,15 @@ if(PEDALLAB_BUILD_PLUGINS)
   FetchContent_MakeAvailable(libjxl)
   set_target_properties(jxl_dec jxl_threads PROPERTIES POSITION_INDEPENDENT_CODE ON)
   # Plugin code every plugin shares (JUCE). Its sources compile into each plugin, against that
-  # plugin's own BinaryData (its art), so only targets with art link it.
+  # plugin's own BinaryData (its art's manifest), so only targets with art link it.
   add_library(pedalplugin INTERFACE)
   target_include_directories(pedalplugin INTERFACE core/plugin)
   target_sources(pedalplugin INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/AbSlots.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/About.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Art.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/ArtFolder.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/ArtNotice.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/BlindTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/CircuitLab.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/core/plugin/Controls.cpp
@@ -176,6 +178,19 @@ if(PEDALLAB_BUILD_PLUGINS)
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
   set_target_properties(matchtest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
 
+  # arttest checks finding a lab's art (ArtFolder.h): a plugin without it opens all the same. With
+  # arguments, that a computer has it installed. Into build/tools/.
+  juce_add_console_app(arttest PRODUCT_NAME arttest)
+  target_sources(arttest PRIVATE
+    core/tools/arttest.cpp
+    core/plugin/ArtFolder.cpp)
+  target_include_directories(arttest PRIVATE core/plugin core/tools)
+  target_compile_definitions(arttest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+  target_link_libraries(arttest
+    PRIVATE juce::juce_core
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  set_target_properties(arttest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tools)
+
   include(core/assets/pedal/Art.cmake)
 
   # The formats every lab is built in: VST3 everywhere, the Audio Unit on macOS (JUCE leaves it
@@ -190,6 +205,15 @@ if(PEDALLAB_BUILD_PLUGINS)
   # built with -DPEDALLAB_DEV=OFF (.github/workflows/build.yml). Only the plugin's identity
   # differs: the lab inside is the same, its presets shared with the release (LabProcessor.h).
   option(PEDALLAB_DEV "Build the plugins as \"<Lab> Dev\", to install beside the release" ON)
+
+  # Whether each bundle holds its lab's art. A release for macOS or Linux ships it once, for all of
+  # the lab's formats, and the installers put it where they share it (core/plugin/ArtFolder.h).
+  # Windows has one format, and a developer's build is copied by hand: there it is in the bundle.
+  if(PEDALLAB_DEV OR WIN32)
+    set(PEDALLAB_ART_IN_BUNDLE ON)
+  else()
+    set(PEDALLAB_ART_IN_BUNDLE OFF)
+  endif()
 
   # The manufacturer code every lab shares ("Sixty Cycle"), with a lab's plugin code how hosts
   # find the plugin in a project: never change it.
@@ -246,6 +270,17 @@ if(PEDALLAB_BUILD_PLUGINS)
       PRIVATE ${LAB_DSP} pedalplugin ${target}UI juce::juce_audio_utils juce::juce_dsp
       PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
+    if(PEDALLAB_ART_IN_BUNDLE)
+      foreach(format VST3 AU)
+        if(TARGET ${target}_${format})
+          pedallab_copy_art(${target} ${target}_${format} ../Resources)
+        endif()
+      endforeach()
+      if(TARGET ${target}_LV2)
+        pedallab_copy_art(${target} ${target}_LV2 .)
+      endif()
+    endif()
+
     juce_add_console_app(${LAB_PLUGINTEST} PRODUCT_NAME "${LAB_PLUGINTEST}")
     target_sources(${LAB_PLUGINTEST} PRIVATE tools/plugintest.cpp)
     target_compile_definitions(${LAB_PLUGINTEST} PRIVATE JUCE_PLUGINHOST_VST3=1 ${no_web} JUCE_MODAL_LOOPS_PERMITTED=1)
@@ -262,6 +297,8 @@ if(PEDALLAB_BUILD_PLUGINS)
     target_link_libraries(${LAB_EDITORSHOT}
       PRIVATE ${LAB_DSP} pedalplugin ${target}UI juce::juce_audio_utils juce::juce_dsp
       PUBLIC juce::juce_recommended_config_flags)
+
+    pedallab_copy_art(${target} ${LAB_EDITORSHOT} .)
 
     foreach(tool ${LAB_PLUGINTEST} ${LAB_EDITORSHOT})
       target_include_directories(${tool} PRIVATE ${PROJECT_SOURCE_DIR}/core/tools)

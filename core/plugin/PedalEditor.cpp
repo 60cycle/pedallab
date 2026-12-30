@@ -80,7 +80,16 @@ PedalEditor::PedalEditor(CircuitLab& p) : AudioProcessorEditor(&p), lab(p), mode
     heightMm = (double)manifest["height_mm"];
     // the layout units span the pedal's frame, not the floor some art adds on the right
     scale = (float)manifest.getProperty("layout_width", artSize.x) / kLayoutWidth;
-    backgroundImage = loadImage("background.jxl");
+    auto art = findArt(lab.getName());
+    artFolder = art.folder;
+    if (art.state == ArtFolder::State::found) backgroundImage = loadImage(artFolder.getChildFile("background.jxl"));
+    if (backgroundImage.isNull()) {
+        // The controls are laid out as ever, from the manifest, under a notice; what the lab prints
+        // on the background goes nowhere.
+        if (art.state == ArtFolder::State::found) art.state = ArtFolder::State::missing;
+        artNotice = std::make_unique<ArtNotice>(lab.getName(), art.state);
+        backgroundImage = juce::Image(juce::Image::RGB, artSize.x, artSize.y, true);
+    }
     displayArt = rectOf(layers["display"]);
     corner = radiusOf(layers["display"]) / scale;
 
@@ -122,6 +131,7 @@ PedalEditor::PedalEditor(CircuitLab& p) : AudioProcessorEditor(&p), lab(p), mode
     bar.onBlind = [this] { blindChanged(); };
     bar.notify = [this](const juce::String& line) { toast.show(line); };
     addAndMakeVisible(bar);
+    if (artNotice != nullptr) addAndMakeVisible(*artNotice);
     veil.onChanged = [this] { blindChanged(); };
     addChildComponent(veil);
     addChildComponent(toast);
@@ -150,7 +160,7 @@ void PedalEditor::start() {
 }
 
 Layer PedalEditor::layerOf(const char* id) const {
-    return Layer(id, layers[id], juce::roundToInt(10.0f * scale));
+    return Layer(artFolder, id, layers[id], juce::roundToInt(10.0f * scale));
 }
 
 PedalEditor::Patch& PedalEditor::addPatch(const char* layerId, std::function<int(int)> frameNow) {
@@ -314,6 +324,7 @@ void PedalEditor::resized() {
     bar.setBounds(0, 0, getWidth(), barHeight());
     auto art = getLocalBounds().withTrimmedTop(barHeight());
     veil.setBounds(art);
+    if (artNotice != nullptr) artNotice->setBounds(art);
     if (supportCard != nullptr) supportCard->setBounds(art);
     toast.setBounds(art.removeFromBottom(60));
     layOut();
@@ -470,6 +481,7 @@ void PedalEditor::timerCallback() {
 }
 
 void PedalEditor::paint(juce::Graphics& g) {
+    if (artNotice != nullptr) return;  // it covers the pedal's place
     const auto art = toScreen(juce::Rectangle<int>(artSize.x, artSize.y)).reduced(1);  // whole pixels of it
     if (!art.contains(g.getClipBounds())) g.fillAll(kBackdrop);
     {
@@ -624,7 +636,7 @@ void PedalEditor::parentHierarchyChanged() {
         });
         return;
     }
-    if (sessions == 0) return;
+    if (sessions == 0 || artNotice != nullptr) return;
     // a moment after the pedal shows, not over it as the window appears
     juce::Timer::callAfterDelay(700, [safe = SafePointer<PedalEditor>(this), sessions] {
         if (safe != nullptr && !safe->blindTest.on) safe->askForSupport(sessions);

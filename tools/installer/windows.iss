@@ -1,6 +1,6 @@
 ; The Windows installer (Inno Setup 6): every lab's VST3, each one a choice, into the folder
-; every host scans, with the licences and an uninstaller. CI builds it from out/ (build.yml,
-; "Installer"), unsigned: SmartScreen asks once (More info, Run anyway).
+; every host scans, with its art in it, the licences and an uninstaller. CI builds it from out/
+; (build.yml, "Installer"), unsigned: SmartScreen asks once (More info, Run anyway).
 ;
 ;   iscc /DVersion=0.1.0 tools\installer\windows.iss    ->  PedalLab-Windows-Setup.exe
 ;

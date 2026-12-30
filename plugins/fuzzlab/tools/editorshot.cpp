@@ -2,11 +2,11 @@
 // (<id>-off.png), the Guts panel per model (guts-<id>.png) and with a value changed
 // (guts-edited.png), the gear's settings and About (shootSettings), matching DRIVE
 // (shootDriveMatch), the first-open pedal question (shootPedalQuestion), the support card
-// (shootSupport), the model menu (model-menu.png), the top bar's presets, A/B and blind mode
-// (shootPresets) and the tooltips (tip-<n>.png). The sources show the guitar knob taped
-// (buffered.png), as a single coil's (single-coil.png) and as a humbucker's (humbucker.png);
-// --sources shoots only those, and both knobs at 0 (single-coil-min.png, humbucker-min.png). Check
-// the layout without a host (EditorShot.h) with
+// (shootSupport), the notices without the art (shootArtNotice), the model menu (model-menu.png),
+// the top bar's presets, A/B and blind mode (shootPresets) and the tooltips (tip-<n>.png). The
+// sources show the guitar knob taped (buffered.png), as a single coil's (single-coil.png) and as a
+// humbucker's (humbucker.png); --sources shoots only those, and both knobs at 0
+// (single-coil-min.png, humbucker-min.png). Check the layout without a host (EditorShot.h) with
 //
 //   fuzzeditorshot <out-dir> [--native] [--sources]
 #include <cstdio>
@@ -65,6 +65,7 @@ int main(int argc, char** argv) {
     editorshot::shootDriveMatch(*editor, dir);
     editorshot::shootPedalQuestion(*editor, dir);
     editorshot::shootSupport(*editor, dir);
+    editorshot::shootArtNotice(*editor, dir);
     editorshot::shootModelMenu(*editor, dir);
     editorshot::shootPresets(*editor, processor, dir);
     editorshot::shootTips(*editor, dir);

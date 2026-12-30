@@ -8,17 +8,6 @@
 
 namespace ui {
 
-namespace {
-juce::TextLayout layout(const juce::String& text, const juce::Font& f, juce::Colour c, float width) {
-    juce::AttributedString s(text);
-    s.setFont(f);
-    s.setColour(c);
-    juce::TextLayout t;
-    t.createLayout(s, width);
-    return t;
-}
-}  // namespace
-
 AboutPanel::Link::Link(const juce::String& name, const juce::String& where, const juce::String& url, bool isLit)
     : juce::Button(name), shown(where), lit(isLit) {
     onClick = [url] { juce::URL(url).launchInDefaultBrowser(); };
@@ -60,7 +49,7 @@ AboutPanel::AboutPanel(const juce::String& labName, const juce::String& what) : 
     }
 
     const float w = (float)(kWidth - 2 * kPad);
-    pitchHeight = layout(pitch, font(14.0f, false), kText, w).getHeight();
+    pitchHeight = paragraph(pitch, font(14.0f, false), kText, w).getHeight();
     // the logo, the lab, its version, what it is, who made it; a rule; the links; a rule; the licence
     const int text = 20 + 28 + 14 + 20 + 2 + 16 + 12 + juce::roundToInt(pitchHeight) + 4 + 18;
     const int height = text + 14 + 1 + 6 + (int)links.size() * kRow + 6 + 1 + 10 + 16 + 14;
@@ -95,7 +84,7 @@ void AboutPanel::paint(juce::Graphics& g) {
     g.drawText("Version " + UpdateCheck::current(), juce::Rectangle<float>(x, y, w, 16.0f),
                juce::Justification::centredLeft);
     y += 16.0f + 12.0f;
-    layout(pitch, font(14.0f, false), kText, w).draw(g, {x, y, w, pitchHeight});
+    paragraph(pitch, font(14.0f, false), kText, w).draw(g, {x, y, w, pitchHeight});
     y += pitchHeight + 4.0f;
     g.setColour(kDim);
     g.setFont(font(13.0f, false));
