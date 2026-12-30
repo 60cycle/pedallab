@@ -1,0 +1,159 @@
+* Electro-Harmonix Deluxe Memory Man (EH-7850, 1978): an analog delay round two MN3005s, companded by
+* an NE570, and the LFO that sweeps its clock. Two subcircuits.
+*
+* Source: New Sensor's own drawing of the reissue, "Deluxe Memory Man EC2000" of 9/7/95
+* (https://music-electronics-forum.com/filedata/fetch?id=985053), checked against madbean's Total
+* Recall and Skoolie (https://madbeanpedals.com), which trace the original. The drawings are theirs, so
+* they are not stored here. Designators are New Sensor's. R25 is where Skoolie has it, ahead
+* of R26: New Sensor's drawing has it on the other side.
+*
+* What is modelled: everything but the lines and their clock. SPICE has no bucket brigade: their
+* outputs are pins here, o1 and o2 (voltages behind the chips' output resistance), and their inputs c1
+* and c2. Left out: the overload lamp, the clock, the supplies' ripple.
+* Everything hangs below ground, as in the pedal: the regulator's -15 V, the op-amps' -14.8 V
+* behind R52, half of -15 V. The op-amps are opamps.lib's macro between those rails.
+.subckt memoryman in out o1 o2 c1 c2 params: Delay=0.6 Feedback=0.1 Blend=0.5 Level=0.1 Depth=0
++ Bias1=-7.9 Gain1=59k Bias2=-7.9 Gain2=90k Crect=1u
+Vb   kb   0    -14.8
+Vc   kc   0    -7.5
+Vref ref  0    -13
+Vb1  bia1 0    {Bias1}
+Vb2  bia2 0    {Bias2}
+* U1A, LEVEL
+R1   in   0    2.2Meg
+C1   in   a1   0.1u
+R2   a1   n1   100k
+C2   n1   dry  27p
+R3   n1   w1   22k
+RL   w1   dry  {Level*1Meg + 1}
+XU1A kc   n1   dry  mmamp
+* U1B adds the repeats
+R4   dry  p2   100k
+C4   dry  p2   1.2n
+R5   b2   p2   100k
+C5   fw   b2   22n
+R6   mix  n2   200k
+R7   n2   q2   200k
+C17  q2   0    1u
+XU1B p2   n2   mix  mmamp
+* U3 (NE570) compressor
+C7   mix  p6   0.22u
+R9   p6   p5   68k
+C8   p7   p3   4.7u
+XCP1 p3   p3   p6   p5  ref kb compander params: Crect={Crect}
+R11  p5   m1   68k
+C9   m1   0    10u
+R8   m1   p7   68k
+XCA1 ref  p5   p7   mmamp params: Low=1.2
+* U2A anti-alias filter, into the first line
+R10  p7   j1   24k
+R12  j1   0    51k
+C10  j1   u2a  2.7n
+R13  j1   k1   16k
+C11  k1   0    2.7n
+R14  u2a  l1   33k
+R15  l1   l1g  33k
+RL1  l1g  0    1
+XU2A k1   l1   u2a  mmamp
+R16  u2a  z1   1k
+C13  z1   0    33n
+C14  z1   c1   1u
+R20  c1   bia1 82k
+* between the lines: U2B
+R22  o1   y1   2.4k
+R24  y1   0    100k
+C15  y1   y2   1u
+R25  y2   n3   100k
+R26  n3   c2   {39k + Gain1}
+XU2B bia2 n3   c2   mmamp
+* U3A, and the filters U3B and U4A
+RBAL o2   y3   2.5k
+R27  y3   0    100k
+C33  y3   y4   0.22u
+R48  y4   n4   680k
+R47  n4   u3a  {100k + Gain2}
+XU3A kc   n4   u3a  mmamp
+R46  u3a  j2   16k
+C31  j2   u3b  2.7n
+R45  j2   k2   16k
+C32  k2   0    2.7n
+R43  u3b  l2   33.2k
+R44  l2   l2g  24.3k
+C30  l2g  0    4.7u
+XU3B k2   l2   u3b  mmamp
+R42  u3b  z2   470
+C29  z2   0    47n
+R41  z2   j3   15k
+C27  j3   u4a  2.7n
+R40  j3   k3   16k
+C28  k3   0    2.7n
+R38  u4a  l3   15k
+R39  l3   l3g  39k
+C26  l3g  0    4.7u
+XU4A k3   l3   u4a  mmamp
+* expander
+C25  u4a  p14  4.7u
+XCP2 p14  p14  p11  p12 ref kb compander params: Crect={Crect}
+R34  p11  wet  7.5k
+R37  p12  kb   11k
+XCA2 ref  p12  wet  mmamp params: Low=1.2
+* FEEDBACK
+C22  wet  v1   0.47u
+R35  v1   v2   1k
+C24  v2   0    47n
+RFa  v2   fw   {(1-Feedback)*10k + 1}
+RFb  fw   0    {Feedback*10k + 1}
+* U4B and BLEND
+R33  wet  p4   100k
+C21  p4   0    1u
+R32  wet  n5   240k
+R31  n5   u4b  180k
+C19  n5   u4b  150p
+R30  u4b  t5   330k
+C20  t5   n5   120p
+XU4B p4   n5   u4b  mmamp
+C18  u4b  bt   22u
+C3   dry  bd   47u
+R28  bd   0    47k
+RBa  bt   bw   {(1-Blend)*10k + 1}
+RBb  bw   bd   {Blend*10k + 1}
+R29  bw   out  150
+.ends memoryman
+
+* An op-amp between ground and -14.8 V: 2 V off either (the NE570's reach 1.2 V off the lower), less
+* its clamps' 0.6 V.
+.subckt mmamp inp inn out params: Low=2
+E1   a   0   inp inn 10k
+R1   a   b   10k
+Dhi  b   hi  DCLAMP
+Vhi  hi  0   -2
+Dlo  lo  b   DCLAMP
+Vlo  lo  0   {-14.8 + Low}
+E2   o   0   b   0   1
+Rout o   out 50
+.model DCLAMP D(Is=1e-14)
+.ends mmamp
+
+* The LFO, its supply 0 to 15 V here. Mode = the switch: 0 chorus (C39), 1 vibrato (C40). kick: a
+* pulse that starts it. Its output is lfo, against y. The comparator has a pole at a gain-bandwidth
+* of 10 kHz, as in the engine.
+.subckt memoryman_lfo lfo y vcc kick params: Depth=1 Mode=0
+R55  vcc  x    15k
+R54  x    y    3.3k
+R53  y    0    13k
+C38  y    vcc  1u
+R56  cmp  pls  910k
+R58  tri  pls  120k
+Bk   mns  x    V = V(kick)
+XU5A pls  mns  cmp  vcc opampbw params: Gbw=10k
+R57  cmp  inv  910k
+C39  inv  s1   2.2u
+RS1  s1   tri  {1 + Mode*1e9}
+C40  inv  s2   0.47u
+RS2  s2   tri  {1 + (1-Mode)*1e9}
+XU5B x    inv  tri  vcc opamp
+RDa  tri  w    {(1-Depth)*100k + 1}
+RDb  w    y    {Depth*100k + 1}
+R59  w    lfo  7.5k
+C41  lfo  y    2.2u
+.ends memoryman_lfo

@@ -68,14 +68,19 @@
     <td width="50%" align="center" valign="middle">
       <a href="plugins/springlab/README.md"><img src="docs/images/springlab.jpg" alt="The SpringLab plugin: a brown tolex spring reverb unit with its tubes and its spring tank" width="100%"></a>
     </td>
-    <td width="50%"></td>
+    <td width="50%" align="center" valign="middle">
+      <a href="plugins/echolab/README.md"><img src="docs/images/echolab.jpg" alt="The EchoLab plugin: a wide silver echo pedal with a lamp for each of eight repeats" width="100%"></a>
+    </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <h3><a href="plugins/springlab/README.md">SpringLab</a></h3>
       <p>Two tube spring reverbs, the Fender Reverb Unit and a blackface amp's, on four spring pans.</p>
     </td>
-    <td width="50%"></td>
+    <td width="50%" align="center" valign="top">
+      <h3><a href="plugins/echolab/README.md">EchoLab</a></h3>
+      <p>Three analog echoes: the Boss DM-2, the Deluxe Memory Man with its chorus and vibrato, and the Echoplex EP-3, on tape.</p>
+    </td>
   </tr>
 </table>
 
@@ -158,8 +163,8 @@ plugins simulate the *circuit*, so each pedal reacts to your playing the way the
   </tr>
 </table>
 
-A whole circuit takes more CPU than a few filters. On a recent desktop computer that is 1 to 8 % of
-one core, from the wahs to the Uni-Vibe: [CPU use](bench/README.md) shows how much each model needs.
+A whole circuit takes more CPU than a few filters. On a recent desktop computer that is 1 to 9 % of
+one core, from the wahs to the spring reverbs: [CPU use](bench/README.md) shows how much each model needs.
 
 ## For developers
 
@@ -177,7 +182,7 @@ docs/           development notes and model research
 | | |
 |---|---|
 | [docs/development.md](docs/development.md) | Source layout, editor art, validation tools, adding a model |
-| [docs/models.md](docs/models.md) | The research behind every wah model |
+| [docs/models.md](docs/models.md) | The research behind every model |
 | [bench/README.md](bench/README.md) | The CPU use of every model (tools/bench.py) |
 | [TODO.md](TODO.md) | What is next |
 

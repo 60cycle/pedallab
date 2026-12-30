@@ -1,0 +1,297 @@
+{
+  "size": [
+    3840,
+    2160
+  ],
+  "layout_width": 3840,
+  "height_mm": 313.2,
+  "quality": "release",
+  "inputs": {
+    "build_pedal.py": "07530b80cdcb8ebe14aee3a7023c6c04049d9185e2797f1d0bf36ea6917e98be",
+    "../../../../core/assets/pedal/__init__.py": "a10e109076bfbf3b572183011b2995df3dc3a0317df5a7c8bc5d14e8a7959872",
+    "../../../../core/assets/pedal/art.py": "ff7ab32650db8ac7d9cf5aaaeaf30b8cf4f992fcb96c8333ef06c7f6173b8cd5",
+    "../../../../core/assets/pedal/controls.py": "0393fa8fec5c4013a75f54a4b2135295d4959be40ffcff74c06d900a1e5bdfc6",
+    "../../../../core/assets/pedal/geometry.py": "1046e12b0e197725efcb13c5e92672430e4a50a45c910d7bb5ed51637db84947",
+    "../../../../core/assets/pedal/layout.py": "8121aeb8ef4a42a4b668d708682ac737e708ba9b5facc853090726697b9c2b3e",
+    "../../../../core/assets/pedal/materials.py": "19a015e9cd0d832141c89b9953e21e8b48f5befb8b714db182189534824e4dff",
+    "../../../../core/assets/pedal/metal_toggle.py": "ba7596699ba271ae7ad6f3d442757b130686f6a435c4a50735b3c7bb94dc8ebe",
+    "../../../../core/assets/pedal/model.py": "0bf347deb149235f831c10bdd4fbde7e6430ee04f1d7693b1ba7ecbcadfa4c9d",
+    "../../../../core/assets/pedal/stage.py": "458c847477598760a26b3692d50cbf02710d9cdae80a964954c3492022867c92",
+    "../../../../core/assets/pedal/tex_base.jpg": "f4330e71c61520f161c9d2c53c0201ca476e24f67d08dcb152212a2ccbf04c4b",
+    "../../../../core/assets/pedal/tex_floor.jpg": "c472fc29d226e2eca5ad82b30a7ab997d12dcf5cb096c9673396914b930d54cf",
+    "../../../../core/assets/pedal/tex_scratch.jpg": "ec795a14185aa376f59b4d113c86a97dc0169af07467a4b7d72d6bc9f1f43d92"
+  },
+  "layers": {
+    "knob_input": {
+      "rect": [
+        788,
+        1013,
+        333,
+        332
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_gain": {
+      "rect": [
+        1326,
+        1013,
+        332,
+        332
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_time": {
+      "rect": [
+        1651,
+        1013,
+        332,
+        332
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_repeats": {
+      "rect": [
+        1975,
+        1013,
+        332,
+        332
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_mix": {
+      "rect": [
+        2244,
+        1013,
+        332,
+        332
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_depth": {
+      "rect": [
+        2513,
+        1013,
+        332,
+        332
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_output": {
+      "rect": [
+        2995,
+        1013,
+        332,
+        332
+      ],
+      "frames": 64,
+      "angle": [
+        -135,
+        135
+      ]
+    },
+    "knob_model": {
+      "rect": [
+        1057,
+        1013,
+        332,
+        332
+      ],
+      "frames": 3,
+      "angle": [
+        -45,
+        45
+      ]
+    },
+    "toggle_source": {
+      "rect": [
+        478,
+        1035,
+        305,
+        281
+      ],
+      "frames": 3,
+      "note": "BUF / SC / HB"
+    },
+    "toggle_mode": {
+      "rect": [
+        2740,
+        1035,
+        305,
+        281
+      ],
+      "frames": 2,
+      "note": "up / down"
+    },
+    "footswitch_echo": {
+      "rect": [
+        2568,
+        1452,
+        221,
+        282
+      ],
+      "frames": 10,
+      "note": "five travel steps, off / on at each step"
+    },
+    "lamp_echo_0": {
+      "rect": [
+        441,
+        450,
+        696,
+        542
+      ],
+      "frames": 5,
+      "levels": [
+        0.015,
+        0.045,
+        0.13,
+        0.36,
+        1.0
+      ]
+    },
+    "lamp_echo_1": {
+      "rect": [
+        669,
+        450,
+        695,
+        542
+      ],
+      "frames": 5,
+      "levels": [
+        0.015,
+        0.045,
+        0.13,
+        0.36,
+        1.0
+      ]
+    },
+    "lamp_echo_2": {
+      "rect": [
+        897,
+        450,
+        695,
+        542
+      ],
+      "frames": 5,
+      "levels": [
+        0.015,
+        0.045,
+        0.13,
+        0.36,
+        1.0
+      ]
+    },
+    "lamp_echo_3": {
+      "rect": [
+        1124,
+        450,
+        695,
+        542
+      ],
+      "frames": 5,
+      "levels": [
+        0.015,
+        0.045,
+        0.13,
+        0.36,
+        1.0
+      ]
+    },
+    "lamp_echo_4": {
+      "rect": [
+        1352,
+        450,
+        695,
+        542
+      ],
+      "frames": 5,
+      "levels": [
+        0.015,
+        0.045,
+        0.13,
+        0.36,
+        1.0
+      ]
+    },
+    "lamp_echo_5": {
+      "rect": [
+        1579,
+        450,
+        695,
+        542
+      ],
+      "frames": 5,
+      "levels": [
+        0.015,
+        0.045,
+        0.13,
+        0.36,
+        1.0
+      ]
+    },
+    "lamp_echo_6": {
+      "rect": [
+        1807,
+        450,
+        695,
+        542
+      ],
+      "frames": 5,
+      "levels": [
+        0.015,
+        0.045,
+        0.13,
+        0.36,
+        1.0
+      ]
+    },
+    "lamp_echo_7": {
+      "rect": [
+        2035,
+        450,
+        695,
+        542
+      ],
+      "frames": 5,
+      "levels": [
+        0.015,
+        0.045,
+        0.13,
+        0.36,
+        1.0
+      ]
+    },
+    "display": {
+      "rect": [
+        2692,
+        583,
+        456,
+        276
+      ],
+      "radius": 17.3
+    }
+  }
+}

@@ -9,6 +9,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <map>
+#include <vector>
 
 #include "ArtFolder.h"
 
@@ -58,6 +59,26 @@ private:
     int decodedIndex = -1;
     std::map<int, Fitted> kept;  // frame()'s, by index, all fitted with keptAt
     juce::AffineTransform keptAt;
+};
+
+// A lamp in the photo that shines at any brightness: a layer of it lit by itself, a frame for each
+// of its `levels` (0..1, rising). Only the light it adds to the background is kept, so lamps whose
+// patches overlap shine over each other.
+class Lamp {
+public:
+    Lamp(const Layer& lit, const juce::var& levels);
+    juce::Rectangle<int> rect() const { return layer.rect; }
+    // Its light at `level` (above 0) on screen, to lay over the photo.
+    const Fitted& light(float level, const juce::Image& background, const juce::AffineTransform& toPixels);
+
+private:
+    const Fitted& lightOf(int index, const juce::Image& background);
+
+    Layer layer;
+    std::vector<float> levels;
+    std::vector<Fitted> lights;  // by level, on screen, as they are first needed
+    juce::AffineTransform shownAt;
+    Fitted mixed;  // light()'s, between two of them
 };
 
 }  // namespace ui

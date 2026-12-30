@@ -1,0 +1,95 @@
+* Maestro Echoplex EP-3 (1970): a tape echo, its recording and playing amplifiers.
+*
+* Source: Norlin Music, "Maestro Echoplex Owner-Service Manual", schematic diagram EP-3, serial no. 12961
+* to 28591 (https://music-electronics-forum.com/filedata/fetch?id=912886), and its supplement
+* (https://archive.org/details/maestro_ECHOPLEX_OWNER-SERVICE_MANUAL): .022 uF across Q5's source resistor. The
+* drawing is Norlin's, so it is not stored here. It names only the transistors: the other
+* designators are ours.
+*
+* What is modelled: everything but the tape. The play head's voltage is a pin here, o1, ahead of
+* its winding, and the record head's current another, c1: the voltage it makes on its 70 ohm. The
+* whole circuit in one piece, where the engine cuts it at Q2's and at Q3's collector.
+* Left out: the bias oscillator, the trap's capacitor (100 kHz), the erase head, sound-on-sound.
+* C5 goes across R9 only, not round the trimmer as drawn (dsp/models/Echoplex.cpp says why).
+* The transistors have no published cards: Bf and the TIS58's Vto from the drawing's voltages.
+* Cje, Cjc: a hundredth of a pF, too small to hear, without which ngspice finds no first step.
+.model TIS98 NPN(Is=10f Bf=165 Br=4 Vaf=100 Cje=.01p Cjc=.01p)
+.model TIS58 NJF(Vto=-1.55 Beta=1.66493m Lambda=4m Is=10f)
+.subckt echoplex in out o1 c1 params: Delay=0.5 Sustain=0.1 Volume=0.5 Record=0.1 Wow=0.3
+Vcc  v    0    22
+* the guitar's stage
+C1   in   a    47n
+R1   a    g    100k
+C2   g    0    100p
+R2   g    0    1Meg
+R3   v    v1   1k
+C3   v1   0    35u
+R4   v1   d    22k
+J5   d    g    s    TIS58
+R5   s    0    3.3k
+C4   s    0    22n
+C6   d    dry  100n
+* RECORD LEVEL, the repeats, Q3
+Rra  dry  w    {500k*(1-Record)+1}
+Rrb  w    0    {500k*Record+1}
+R9   w    sum  47k
+C5   w    sum  2n
+C7   back 0    100p
+C8   back r    1.5n
+R10  r    sum  470k
+C9   sum  b3   100n
+R11  b3   0    47k
+R12  b3   c3   470k
+R13  v1   c3   22k
+Q3   c3   b3   e3   TIS98
+R14  e3   0    1k
+C10  e3   0    100u
+* Q4, the record head
+C11  c3   l1   100n
+R15  l1   b4   22k
+C12  l1   b4   2n
+C13  b4   l3   330n
+R16  l3   0    10k
+R17  v    b4   4.7Meg
+Q4   c4   b4   e4   TIS98
+R18  e4   0    2.2k
+C14  e4   x    3n
+L1   x    0    18m
+R19  x    0    3.3k
+R20  v    c4   10k
+C15  c4   t    1u
+L2   t    h    18m
+L3   h    c1   50m
+R21  c1   0    70
+* the echo head, Q1 and Q2
+L4   o1   p1   800m
+R22  p1   p2   395
+C16  p2   b1   1u
+R23  b1   e2   470k
+R24  v    v2   10k
+C17  v2   0    35u
+R25  v2   k1   22k
+Q1   k1   b1   e1   TIS98
+R26  e1   f    1k
+C18  e1   f    100u
+R27  f    0    100
+Q2   k2   k1   e2   TIS98
+R28  e2   0    3.3k
+C19  e2   0    100u
+R29  v    k2   10k
+C20  k2   q    3n
+R30  q    f    18k
+* ECHO SUSTAIN, ECHO VOLUME, the output
+C21  k2   wet  20n
+R31  wet  0    220k
+Rsa  wet  back {500k*(1-Sustain)+1}
+Rsb  back 0    {500k*Sustain+1}
+R32  wet  top  220k
+R33  top  0    100k
+C22  top  0    470p
+R34  dry  low  100k
+Rva  low  0    {500k*(1-Volume)+1}
+Rvb  0    top  {500k*Volume+1}
+R35  top  out  100k
+R36  low  out  100k
+.ends

@@ -1,0 +1,17 @@
+* Half an NE570 or NE571 compander without its op-amp (core/dsp/Compander.h), from onsemi's data
+* sheet NE570/D: the rectifier (pin 2 or 15, 10k into 1.8 V), whose current, twice the mean of
+* |V| / 10k, charges Crect on pin 1 or 16 through 10k; the gain cell (pin 3 or 14, 20k into 1.8 V),
+* which passes its input current on to the summing node, times the averaged current over 140 uA; 20k
+* from pin 6 or 11 to the summing node (pin 5 or 12), and 30k from there to the chip's lower supply.
+* 0.3 uA is what is left of the average with no signal.
+.subckt compander rect cell res sum ref low params: Crect=1u
+R1   rect ref  10k
+Brec 0    avg  I = 2 * abs(V(rect,ref)) / 10k + 0.3u
+Ravg avg  0    10k
+Cavg avg  0    {Crect}
+R2   cell ref  20k
+Bcel ref  sum  I = V(cell,ref) / 20k * V(avg) / 10k / 140u
+R3   res  sum  20k
+R4   sum  low  30k
+.ic V(avg)=3m
+.ends compander

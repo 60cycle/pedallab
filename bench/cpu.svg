@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1124" viewBox="0 0 780 1124" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
-<rect x="0.5" y="0.5" width="779" height="1123" rx="14" fill="#222224" stroke="#e9e4d8" stroke-opacity="0.14"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="1286" viewBox="0 0 780 1286" font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+<rect x="0.5" y="0.5" width="779" height="1285" rx="14" fill="#222224" stroke="#e9e4d8" stroke-opacity="0.14"/>
 <text x="390.0" y="30" text-anchor="middle" font-weight="600" letter-spacing="1.6" font-size="11.5" fill="#e9e4d8">CPU · % OF ONE CORE PER CHANNEL</text>
 <rect x="220.0" y="43" width="14" height="10" rx="2" fill="#4a8bd8"/>
 <text x="240.0" y="52" font-size="12" fill="#8f8f94">Normal (circuit at 96 kHz)</text>
@@ -18,35 +18,35 @@
 <line x1="700.0" x2="700.0" y1="104" y2="284" stroke="#333336"/>
 <text x="700.0" y="300" text-anchor="middle" font-size="10.5" fill="#8f8f94">100 %</text>
 <text x="176" y="123" text-anchor="end" fill="#e9e4d8">Classic 95</text>
-<path d="M190 110h3.5a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-3.5z" fill="#4a8bd8"/>
-<text x="202.5" y="118" font-size="11" fill="#8f8f94">1.3 %</text>
-<path d="M190 121h9.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-9.7z" fill="#eaa03c"/>
-<text x="208.7" y="129" font-size="11" fill="#8f8f94">2.5 %</text>
+<path d="M190 110h3.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-3.7z" fill="#4a8bd8"/>
+<text x="202.7" y="118" font-size="11" fill="#8f8f94">1.3 %</text>
+<path d="M190 121h10.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-10.1z" fill="#eaa03c"/>
+<text x="209.1" y="129" font-size="11" fill="#8f8f94">2.6 %</text>
 <text x="176" y="153" text-anchor="end" fill="#e9e4d8">Brit 67</text>
-<path d="M190 140h3.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-3.4z" fill="#4a8bd8"/>
-<text x="202.4" y="148" font-size="11" fill="#8f8f94">1.3 %</text>
-<path d="M190 151h9.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-9.6z" fill="#eaa03c"/>
-<text x="208.6" y="159" font-size="11" fill="#8f8f94">2.5 %</text>
+<path d="M190 140h3.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-3.6z" fill="#4a8bd8"/>
+<text x="202.6" y="148" font-size="11" fill="#8f8f94">1.3 %</text>
+<path d="M190 151h10.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-10.2z" fill="#eaa03c"/>
+<text x="209.2" y="159" font-size="11" fill="#8f8f94">2.6 %</text>
 <text x="176" y="183" text-anchor="end" fill="#e9e4d8">Color 70</text>
-<path d="M190 170h4.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-4.0z" fill="#4a8bd8"/>
-<text x="203.0" y="178" font-size="11" fill="#8f8f94">1.4 %</text>
-<path d="M190 181h10.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-10.3z" fill="#eaa03c"/>
-<text x="209.3" y="189" font-size="11" fill="#8f8f94">2.6 %</text>
+<path d="M190 170h4.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-4.3z" fill="#4a8bd8"/>
+<text x="203.3" y="178" font-size="11" fill="#8f8f94">1.4 %</text>
+<path d="M190 181h11.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-11.0z" fill="#eaa03c"/>
+<text x="210.0" y="189" font-size="11" fill="#8f8f94">2.8 %</text>
 <text x="176" y="213" text-anchor="end" fill="#e9e4d8">Boomer</text>
-<path d="M190 200h3.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-3.6z" fill="#4a8bd8"/>
-<text x="202.6" y="208" font-size="11" fill="#8f8f94">1.3 %</text>
-<path d="M190 211h10.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-10.0z" fill="#eaa03c"/>
-<text x="209.0" y="219" font-size="11" fill="#8f8f94">2.5 %</text>
+<path d="M190 200h3.9a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-3.9z" fill="#4a8bd8"/>
+<text x="202.9" y="208" font-size="11" fill="#8f8f94">1.4 %</text>
+<path d="M190 211h10.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-10.6z" fill="#eaa03c"/>
+<text x="209.6" y="219" font-size="11" fill="#8f8f94">2.7 %</text>
 <text x="176" y="243" text-anchor="end" fill="#e9e4d8">Wild Horso</text>
-<path d="M190 230h6.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-6.3z" fill="#4a8bd8"/>
-<text x="205.3" y="238" font-size="11" fill="#8f8f94">1.8 %</text>
-<path d="M190 241h15.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-15.3z" fill="#eaa03c"/>
-<text x="214.3" y="249" font-size="11" fill="#8f8f94">3.6 %</text>
+<path d="M190 230h6.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-6.8z" fill="#4a8bd8"/>
+<text x="205.8" y="238" font-size="11" fill="#8f8f94">1.9 %</text>
+<path d="M190 241h16.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16.2z" fill="#eaa03c"/>
+<text x="215.2" y="249" font-size="11" fill="#8f8f94">3.8 %</text>
 <text x="176" y="273" text-anchor="end" fill="#e9e4d8">Wild Horso Contour</text>
-<path d="M190 260h6.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-6.7z" fill="#4a8bd8"/>
-<text x="205.7" y="268" font-size="11" fill="#8f8f94">1.9 %</text>
-<path d="M190 271h15.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-15.7z" fill="#eaa03c"/>
-<text x="214.7" y="279" font-size="11" fill="#8f8f94">3.7 %</text>
+<path d="M190 260h7.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-7.1z" fill="#4a8bd8"/>
+<text x="206.1" y="268" font-size="11" fill="#8f8f94">2.0 %</text>
+<path d="M190 271h16.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16.6z" fill="#eaa03c"/>
+<text x="215.6" y="279" font-size="11" fill="#8f8f94">3.8 %</text>
 <rect x="16" y="322" width="748" height="240" rx="10" fill="#1b1b1d" stroke="#e9e4d8" stroke-opacity="0.14"/>
 <text x="390.0" y="344" text-anchor="middle" font-weight="600" letter-spacing="1.6" font-size="11.5" fill="#e9e4d8">FUZZLAB</text>
 <line x1="190.0" x2="190.0" y1="356" y2="536" stroke="#4a4a4e"/>
@@ -60,35 +60,35 @@
 <line x1="700.0" x2="700.0" y1="356" y2="536" stroke="#333336"/>
 <text x="700.0" y="552" text-anchor="middle" font-size="10.5" fill="#8f8f94">100 %</text>
 <text x="176" y="375" text-anchor="end" fill="#e9e4d8">Si Face</text>
-<path d="M190 362h6.9a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-6.9z" fill="#4a8bd8"/>
-<text x="205.9" y="370" font-size="11" fill="#8f8f94">1.9 %</text>
-<path d="M190 373h17.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-17.3z" fill="#eaa03c"/>
-<text x="216.3" y="381" font-size="11" fill="#8f8f94">4.0 %</text>
+<path d="M190 362h7.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-7.4z" fill="#4a8bd8"/>
+<text x="206.4" y="370" font-size="11" fill="#8f8f94">2.0 %</text>
+<path d="M190 373h18.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-18.2z" fill="#eaa03c"/>
+<text x="217.2" y="381" font-size="11" fill="#8f8f94">4.2 %</text>
 <text x="176" y="405" text-anchor="end" fill="#e9e4d8">Ge Face</text>
-<path d="M190 392h6.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-6.7z" fill="#4a8bd8"/>
-<text x="205.7" y="400" font-size="11" fill="#8f8f94">1.9 %</text>
-<path d="M190 403h16.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16.1z" fill="#eaa03c"/>
-<text x="215.1" y="411" font-size="11" fill="#8f8f94">3.7 %</text>
+<path d="M190 392h7.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-7.1z" fill="#4a8bd8"/>
+<text x="206.1" y="400" font-size="11" fill="#8f8f94">2.0 %</text>
+<path d="M190 403h16.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16.7z" fill="#eaa03c"/>
+<text x="215.7" y="411" font-size="11" fill="#8f8f94">3.9 %</text>
 <text x="176" y="435" text-anchor="end" fill="#e9e4d8">Range 66</text>
-<path d="M190 422h3.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-3.8z" fill="#4a8bd8"/>
-<text x="202.8" y="430" font-size="11" fill="#8f8f94">1.3 %</text>
-<path d="M190 433h10.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-10.3z" fill="#eaa03c"/>
-<text x="209.3" y="441" font-size="11" fill="#8f8f94">2.6 %</text>
+<path d="M190 422h4.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-4.1z" fill="#4a8bd8"/>
+<text x="203.1" y="430" font-size="11" fill="#8f8f94">1.4 %</text>
+<path d="M190 433h10.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-10.8z" fill="#eaa03c"/>
+<text x="209.8" y="441" font-size="11" fill="#8f8f94">2.7 %</text>
 <text x="176" y="465" text-anchor="end" fill="#e9e4d8">Bender II</text>
-<path d="M190 452h10.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-10.8z" fill="#4a8bd8"/>
-<text x="209.8" y="460" font-size="11" fill="#8f8f94">2.7 %</text>
-<path d="M190 463h22.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-22.8z" fill="#eaa03c"/>
-<text x="221.8" y="471" font-size="11" fill="#8f8f94">5.1 %</text>
+<path d="M190 452h11.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-11.3z" fill="#4a8bd8"/>
+<text x="210.3" y="460" font-size="11" fill="#8f8f94">2.8 %</text>
+<path d="M190 463h23.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-23.7z" fill="#eaa03c"/>
+<text x="222.7" y="471" font-size="11" fill="#8f8f94">5.2 %</text>
 <text x="176" y="495" text-anchor="end" fill="#e9e4d8">Muff 77</text>
-<path d="M190 482h26.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-26.8z" fill="#4a8bd8"/>
-<text x="225.8" y="490" font-size="11" fill="#8f8f94">5.8 %</text>
-<path d="M190 493h34.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-34.8z" fill="#eaa03c"/>
-<text x="233.8" y="501" font-size="11" fill="#8f8f94">7.4 %</text>
+<path d="M190 482h28.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-28.0z" fill="#4a8bd8"/>
+<text x="227.0" y="490" font-size="11" fill="#8f8f94">6.1 %</text>
+<path d="M190 493h36.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-36.1z" fill="#eaa03c"/>
+<text x="235.1" y="501" font-size="11" fill="#8f8f94">7.7 %</text>
 <text x="176" y="525" text-anchor="end" fill="#e9e4d8">Octavia</text>
-<path d="M190 512h21.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-21.4z" fill="#4a8bd8"/>
-<text x="220.4" y="520" font-size="11" fill="#8f8f94">4.8 %</text>
-<path d="M190 523h40.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-40.7z" fill="#eaa03c"/>
-<text x="239.7" y="531" font-size="11" fill="#8f8f94">8.6 %</text>
+<path d="M190 512h21.9a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-21.9z" fill="#4a8bd8"/>
+<text x="220.9" y="520" font-size="11" fill="#8f8f94">4.9 %</text>
+<path d="M190 523h42.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-42.1z" fill="#eaa03c"/>
+<text x="241.1" y="531" font-size="11" fill="#8f8f94">8.8 %</text>
 <rect x="16" y="574" width="748" height="210" rx="10" fill="#1b1b1d" stroke="#e9e4d8" stroke-opacity="0.14"/>
 <text x="390.0" y="596" text-anchor="middle" font-weight="600" letter-spacing="1.6" font-size="11.5" fill="#e9e4d8">PHASELAB</text>
 <line x1="190.0" x2="190.0" y1="608" y2="758" stroke="#4a4a4e"/>
@@ -102,30 +102,30 @@
 <line x1="700.0" x2="700.0" y1="608" y2="758" stroke="#333336"/>
 <text x="700.0" y="774" text-anchor="middle" font-size="10.5" fill="#8f8f94">100 %</text>
 <text x="176" y="627" text-anchor="end" fill="#e9e4d8">Phase 90</text>
-<path d="M190 614h14.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-14.7z" fill="#4a8bd8"/>
-<text x="213.7" y="622" font-size="11" fill="#8f8f94">3.5 %</text>
-<path d="M190 625h29.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-29.2z" fill="#eaa03c"/>
-<text x="228.2" y="633" font-size="11" fill="#8f8f94">6.3 %</text>
+<path d="M190 614h15.5a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-15.5z" fill="#4a8bd8"/>
+<text x="214.5" y="622" font-size="11" fill="#8f8f94">3.6 %</text>
+<path d="M190 625h30.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-30.8z" fill="#eaa03c"/>
+<text x="229.8" y="633" font-size="11" fill="#8f8f94">6.6 %</text>
 <text x="176" y="657" text-anchor="end" fill="#e9e4d8">Phase 45</text>
-<path d="M190 644h6.9a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-6.9z" fill="#4a8bd8"/>
-<text x="205.9" y="652" font-size="11" fill="#8f8f94">1.9 %</text>
-<path d="M190 655h16.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16.2z" fill="#eaa03c"/>
-<text x="215.2" y="663" font-size="11" fill="#8f8f94">3.8 %</text>
+<path d="M190 644h7.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-7.2z" fill="#4a8bd8"/>
+<text x="206.2" y="652" font-size="11" fill="#8f8f94">2.0 %</text>
+<path d="M190 655h16.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-16.8z" fill="#eaa03c"/>
+<text x="215.8" y="663" font-size="11" fill="#8f8f94">3.9 %</text>
 <text x="176" y="687" text-anchor="end" fill="#e9e4d8">Uni-Vibe</text>
-<path d="M190 674h37.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-37.4z" fill="#4a8bd8"/>
-<text x="236.4" y="682" font-size="11" fill="#8f8f94">7.9 %</text>
-<path d="M190 685h74.5a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-74.5z" fill="#eaa03c"/>
-<text x="273.5" y="693" font-size="11" fill="#8f8f94">15.2 %</text>
+<path d="M190 674h38.9a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-38.9z" fill="#4a8bd8"/>
+<text x="237.9" y="682" font-size="11" fill="#8f8f94">8.2 %</text>
+<path d="M190 685h77.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-77.3z" fill="#eaa03c"/>
+<text x="276.3" y="693" font-size="11" fill="#8f8f94">15.7 %</text>
 <text x="176" y="717" text-anchor="end" fill="#e9e4d8">Small Stone</text>
-<path d="M190 704h28.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-28.1z" fill="#4a8bd8"/>
-<text x="227.1" y="712" font-size="11" fill="#8f8f94">6.1 %</text>
-<path d="M190 715h52.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-52.4z" fill="#eaa03c"/>
-<text x="251.4" y="723" font-size="11" fill="#8f8f94">10.9 %</text>
+<path d="M190 704h28.9a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-28.9z" fill="#4a8bd8"/>
+<text x="227.9" y="712" font-size="11" fill="#8f8f94">6.2 %</text>
+<path d="M190 715h54.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-54.4z" fill="#eaa03c"/>
+<text x="253.4" y="723" font-size="11" fill="#8f8f94">11.2 %</text>
 <text x="176" y="747" text-anchor="end" fill="#e9e4d8">Tremulator</text>
-<path d="M190 734h5.5a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-5.5z" fill="#4a8bd8"/>
-<text x="204.5" y="742" font-size="11" fill="#8f8f94">1.7 %</text>
-<path d="M190 745h13.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-13.3z" fill="#eaa03c"/>
-<text x="212.3" y="753" font-size="11" fill="#8f8f94">3.2 %</text>
+<path d="M190 734h5.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-5.8z" fill="#4a8bd8"/>
+<text x="204.8" y="742" font-size="11" fill="#8f8f94">1.7 %</text>
+<path d="M190 745h14.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-14.1z" fill="#eaa03c"/>
+<text x="213.1" y="753" font-size="11" fill="#8f8f94">3.4 %</text>
 <rect x="16" y="796" width="748" height="180" rx="10" fill="#1b1b1d" stroke="#e9e4d8" stroke-opacity="0.14"/>
 <text x="390.0" y="818" text-anchor="middle" font-weight="600" letter-spacing="1.6" font-size="11.5" fill="#e9e4d8">COMPLAB</text>
 <line x1="190.0" x2="190.0" y1="830" y2="950" stroke="#4a4a4e"/>
@@ -139,25 +139,25 @@
 <line x1="700.0" x2="700.0" y1="830" y2="950" stroke="#333336"/>
 <text x="700.0" y="966" text-anchor="middle" font-size="10.5" fill="#8f8f94">100 %</text>
 <text x="176" y="849" text-anchor="end" fill="#e9e4d8">Dyna Comp</text>
-<path d="M190 836h31.5a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-31.5z" fill="#4a8bd8"/>
-<text x="230.5" y="844" font-size="11" fill="#8f8f94">6.8 %</text>
-<path d="M190 847h59.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-59.8z" fill="#eaa03c"/>
-<text x="258.8" y="855" font-size="11" fill="#8f8f94">12.3 %</text>
+<path d="M190 836h33.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-33.1z" fill="#4a8bd8"/>
+<text x="232.1" y="844" font-size="11" fill="#8f8f94">7.1 %</text>
+<path d="M190 847h63.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-63.0z" fill="#eaa03c"/>
+<text x="262.0" y="855" font-size="11" fill="#8f8f94">12.9 %</text>
 <text x="176" y="879" text-anchor="end" fill="#e9e4d8">Ross Comp</text>
-<path d="M190 866h27.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-27.8z" fill="#4a8bd8"/>
-<text x="226.8" y="874" font-size="11" fill="#8f8f94">6.0 %</text>
-<path d="M190 877h50.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-50.6z" fill="#eaa03c"/>
-<text x="249.6" y="885" font-size="11" fill="#8f8f94">10.5 %</text>
+<path d="M190 866h29.1a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-29.1z" fill="#4a8bd8"/>
+<text x="228.1" y="874" font-size="11" fill="#8f8f94">6.3 %</text>
+<path d="M190 877h53.6a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-53.6z" fill="#eaa03c"/>
+<text x="252.6" y="885" font-size="11" fill="#8f8f94">11.1 %</text>
 <text x="176" y="909" text-anchor="end" fill="#e9e4d8">Squeezer</text>
-<path d="M190 896h7.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-7.2z" fill="#4a8bd8"/>
-<text x="206.2" y="904" font-size="11" fill="#8f8f94">2.0 %</text>
-<path d="M190 907h14.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-14.4z" fill="#eaa03c"/>
-<text x="213.4" y="915" font-size="11" fill="#8f8f94">3.4 %</text>
+<path d="M190 896h7.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-7.7z" fill="#4a8bd8"/>
+<text x="206.7" y="904" font-size="11" fill="#8f8f94">2.1 %</text>
+<path d="M190 907h15.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-15.3z" fill="#eaa03c"/>
+<text x="214.3" y="915" font-size="11" fill="#8f8f94">3.6 %</text>
 <text x="176" y="939" text-anchor="end" fill="#e9e4d8">Diamond</text>
-<path d="M190 926h23.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-23.0z" fill="#4a8bd8"/>
-<text x="222.0" y="934" font-size="11" fill="#8f8f94">5.1 %</text>
-<path d="M190 937h43.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-43.2z" fill="#eaa03c"/>
-<text x="242.2" y="945" font-size="11" fill="#8f8f94">9.1 %</text>
+<path d="M190 926h24.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-24.0z" fill="#4a8bd8"/>
+<text x="223.0" y="934" font-size="11" fill="#8f8f94">5.3 %</text>
+<path d="M190 937h43.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-43.7z" fill="#eaa03c"/>
+<text x="242.7" y="945" font-size="11" fill="#8f8f94">9.2 %</text>
 <rect x="16" y="988" width="748" height="120" rx="10" fill="#1b1b1d" stroke="#e9e4d8" stroke-opacity="0.14"/>
 <text x="390.0" y="1010" text-anchor="middle" font-weight="600" letter-spacing="1.6" font-size="11.5" fill="#e9e4d8">SPRINGLAB</text>
 <line x1="190.0" x2="190.0" y1="1022" y2="1082" stroke="#4a4a4e"/>
@@ -171,13 +171,40 @@
 <line x1="700.0" x2="700.0" y1="1022" y2="1082" stroke="#333336"/>
 <text x="700.0" y="1098" text-anchor="middle" font-size="10.5" fill="#8f8f94">100 %</text>
 <text x="176" y="1041" text-anchor="end" fill="#e9e4d8">Surf 61</text>
-<path d="M190 1028h39.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-39.7z" fill="#4a8bd8"/>
-<text x="238.7" y="1036" font-size="11" fill="#8f8f94">8.4 %</text>
-<path d="M190 1039h77.2a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-77.2z" fill="#eaa03c"/>
-<text x="276.2" y="1047" font-size="11" fill="#8f8f94">15.7 %</text>
+<path d="M190 1028h41.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-41.0z" fill="#4a8bd8"/>
+<text x="240.0" y="1036" font-size="11" fill="#8f8f94">8.6 %</text>
+<path d="M190 1039h79.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-79.7z" fill="#eaa03c"/>
+<text x="278.7" y="1047" font-size="11" fill="#8f8f94">16.2 %</text>
 <text x="176" y="1071" text-anchor="end" fill="#e9e4d8">Black 64</text>
-<path d="M190 1058h26.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-26.7z" fill="#4a8bd8"/>
-<text x="225.7" y="1066" font-size="11" fill="#8f8f94">5.8 %</text>
-<path d="M190 1069h46.3a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-46.3z" fill="#eaa03c"/>
-<text x="245.3" y="1077" font-size="11" fill="#8f8f94">9.7 %</text>
+<path d="M190 1058h27.8a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-27.8z" fill="#4a8bd8"/>
+<text x="226.8" y="1066" font-size="11" fill="#8f8f94">6.0 %</text>
+<path d="M190 1069h48.0a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-48.0z" fill="#eaa03c"/>
+<text x="247.0" y="1077" font-size="11" fill="#8f8f94">10.0 %</text>
+<rect x="16" y="1120" width="748" height="150" rx="10" fill="#1b1b1d" stroke="#e9e4d8" stroke-opacity="0.14"/>
+<text x="390.0" y="1142" text-anchor="middle" font-weight="600" letter-spacing="1.6" font-size="11.5" fill="#e9e4d8">ECHOLAB</text>
+<line x1="190.0" x2="190.0" y1="1154" y2="1244" stroke="#4a4a4e"/>
+<text x="190.0" y="1260" text-anchor="middle" font-size="10.5" fill="#8f8f94">0 %</text>
+<line x1="317.5" x2="317.5" y1="1154" y2="1244" stroke="#333336"/>
+<text x="317.5" y="1260" text-anchor="middle" font-size="10.5" fill="#8f8f94">25 %</text>
+<line x1="445.0" x2="445.0" y1="1154" y2="1244" stroke="#333336"/>
+<text x="445.0" y="1260" text-anchor="middle" font-size="10.5" fill="#8f8f94">50 %</text>
+<line x1="572.5" x2="572.5" y1="1154" y2="1244" stroke="#333336"/>
+<text x="572.5" y="1260" text-anchor="middle" font-size="10.5" fill="#8f8f94">75 %</text>
+<line x1="700.0" x2="700.0" y1="1154" y2="1244" stroke="#333336"/>
+<text x="700.0" y="1260" text-anchor="middle" font-size="10.5" fill="#8f8f94">100 %</text>
+<text x="176" y="1173" text-anchor="end" fill="#e9e4d8">Dark 81</text>
+<path d="M190 1160h22.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-22.7z" fill="#4a8bd8"/>
+<text x="221.7" y="1168" font-size="11" fill="#8f8f94">5.0 %</text>
+<path d="M190 1171h44.4a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-44.4z" fill="#eaa03c"/>
+<text x="243.4" y="1179" font-size="11" fill="#8f8f94">9.3 %</text>
+<text x="176" y="1203" text-anchor="end" fill="#e9e4d8">Warble 78</text>
+<path d="M190 1190h12.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12.7z" fill="#4a8bd8"/>
+<text x="211.7" y="1198" font-size="11" fill="#8f8f94">3.1 %</text>
+<path d="M190 1201h26.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-26.7z" fill="#eaa03c"/>
+<text x="225.7" y="1209" font-size="11" fill="#8f8f94">5.8 %</text>
+<text x="176" y="1233" text-anchor="end" fill="#e9e4d8">Tape 70</text>
+<path d="M190 1220h25.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-25.7z" fill="#4a8bd8"/>
+<text x="224.7" y="1228" font-size="11" fill="#8f8f94">5.6 %</text>
+<path d="M190 1231h56.7a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-56.7z" fill="#eaa03c"/>
+<text x="255.7" y="1239" font-size="11" fill="#8f8f94">11.7 %</text>
 </svg>
